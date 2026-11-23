@@ -20,6 +20,18 @@ export function fixedDailyLimit(kind: Exclude<QuotaKind, 'positions'>, level: Co
   return kind === 'openings' ? openingsPerDay(level) : PLAYOUTS_PER_DAY;
 }
 
+/**
+ * Which limits a /training focus draws on. Opening sessions use the openings
+ * limit. Everything else trains positions, and an endgame focus (the
+ * "Endgame positions" tile, the Endgame phase chip) also stops once the
+ * day's endgames are done: players count it as their endgames.
+ */
+export function quotaKindsFor(focus: { kindFilter?: string | null; phaseFilter?: string | null }): QuotaKind[] {
+  if (focus.kindFilter === 'opening') return ['openings'];
+  if (focus.phaseFilter === 'endgame') return ['positions', 'endgames'];
+  return ['positions'];
+}
+
 /** Wall-clock parts of `now` in `tz` (falls back to UTC for an unknown zone). */
 function wallClock(tz: string, now: Date): { h: number; m: number; s: number } {
   let parts: Intl.DateTimeFormatPart[];
