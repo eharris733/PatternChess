@@ -42,6 +42,27 @@ enum ChessLogic {
         )
     }
 
+    enum Status: Equatable { case normal, check, checkmate, stalemate }
+
+    /// Check / mate / stalemate for the side to move in `fen`.
+    ///
+    /// ChessKit's `Board(position:)` scores a loaded position as if the side to
+    /// move had just moved (it inspects the *other* king), so we flip the turn
+    /// first and read the state it then computes for our side.
+    static func status(_ fen: String) -> Status {
+        var parts = fen.split(separator: " ").map(String.init)
+        guard parts.count >= 2 else { return .normal }
+        parts[1] = parts[1] == "w" ? "b" : "w"
+        if parts.count >= 4 { parts[3] = "-" }
+        guard let pos = Position(fen: parts.joined(separator: " ")) else { return .normal }
+        switch Board(position: pos).state {
+        case .checkmate: return .checkmate
+        case .draw(.stalemate): return .stalemate
+        case .check: return .check
+        default: return .normal
+        }
+    }
+
     /// Side to move from a FEN.
     static func sideToMove(_ fen: String) -> BoardSide {
         fen.split(separator: " ").dropFirst().first == "b" ? .black : .white

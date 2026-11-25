@@ -256,12 +256,9 @@ struct ChessBoardView: View {
     }
 
     private func kingInCheckSquare(_ pos: Position) -> String? {
-        let fenParts = pos.fen.split(separator: " ")
-        guard !fenParts.isEmpty else { return nil }
-        let board = Board(position: pos)
-        switch board.state {
-        case .check(let color), .checkmate(let color):
-            return pos.pieces.first { $0.kind == .king && $0.color == color }?.square.notation
+        switch ChessLogic.status(pos.fen) {
+        case .check, .checkmate:
+            return pos.pieces.first { $0.kind == .king && $0.color == pos.sideToMove }?.square.notation
         default:
             return nil
         }

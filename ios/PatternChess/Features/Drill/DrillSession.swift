@@ -25,7 +25,7 @@ struct DrillRecordNote: Equatable {
 @MainActor
 @Observable
 final class DrillSession {
-    enum Phase: Equatable { case solving, stepCorrect, correct, incorrect, complete }
+    enum Phase: Equatable { case solving, checking, stepCorrect, correct, incorrect, complete }
     enum Tone: Equatable { case success, danger, info }
 
     struct Feedback: Equatable {
@@ -59,6 +59,8 @@ final class DrillSession {
     private(set) var goalCorrect = 0
 
     var showAnswerOnMiss = false
+    /// Judge moves outside the stored answers with on-device Stockfish.
+    var useEngine = true
     var repertoire: (_ side: BoardSide, _ fen: String) -> RepertoireMove? = { _, _ in nil }
     /// Called when a free player's daily cap is reached mid-session; return
     /// true to stop before the next position.
@@ -199,7 +201,46 @@ final class DrillSession {
             return
         }
 
-        let isLastStep = ply >= plies.count - 1
+        // Not a stored answer: let the engine judge it like the web does
+        // (`evaluatePositionFull(fen, 18)` in trainingStore.processMove). Within
+        // 5% of the best move = correct (ends the drill: the stored line no
+        // longer applies); under 10% = "good, keep looking" with no SR change.
+        if !isCorrect, useEngine, let bestEval = item.correctMoves?.first?.eval {
+            phase = .checking
+            let token = sequenceToken
+            Task { @MainActor in
+                let ev = try? await StockfishEngine.shared.evaluate(fen: applied.fen, depth: 18, timeout: 20)
+                guard self.sequenceToken == token, self.phase == .checking else { return }
+                guard let ev else {
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: nil)
+                    return
+                }
+                let lost = WinningChances.winPercent(bestEval) - WinningChances.winPercent(Double(-ev.scoreCp))
+                if abs(lost) <= WinningChances.acceptThresholdPercent {
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: true, accepted: true, chancesLost: lost)
+                } else if lost < WinningChances.inaccuracyThresholdPercent {
+                    // Good but not best: snap back and keep solving; not an attempt.
+                    self.fen = stepFen
+                    self.lastMove = isStep0 ? nil : self.lastMove
+                    self.phase = .solving
+                    self.stepFeedback = "Good move, but keep looking for the best one"
+                    if !isStep0, let prev = self.plies[safe: self.ply - 1].flatMap({ UCIMove(DrillLine.normalize($0)) }) {
+                        self.lastMove = prev
+                    }
+                } else {
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: lost)
+                }
+            }
+            return
+        }
+        resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: isCorrect, accepted: false, chancesLost: nil)
+    }
+
+    /// Finishes a move once it's judged: next step, solved, or missed.
+    private func resolve(item: BlunderRow, move: UCIMove, applied: ChessLogic.Applied, isStep0: Bool,
+                         isCorrect: Bool, accepted: Bool, chancesLost: Double?) {
+        let uci = move.uci
+        let isLastStep = accepted || ply >= plies.count - 1
         if isCorrect && !isLastStep {
             // Intermediate step: auto-play the opponent's reply after a beat.
             phase = .stepCorrect
@@ -238,7 +279,19 @@ final class DrillSession {
         } else {
             phase = .incorrect
             let repeated = isStep0 && DrillLine.sameUci(uci, item.playedMove)
-            feedback = Feedback(message: repeated ? "This was the move you played in the game" : "Not the move", tone: .danger)
+            let message: String
+            if repeated {
+                message = "This was the move you played in the game"
+            } else if let chancesLost {
+                switch WinningChances.classify(chancesLost) {
+                case .blunder: message = "That's a blunder"
+                case .mistake: message = "That's a mistake"
+                default: message = "That's an inaccuracy"
+                }
+            } else {
+                message = "Not the move"
+            }
+            feedback = Feedback(message: message, tone: .danger)
             marks = [BoardMark(square: move.to, color: PC.incorrect.opacity(0.45))]
             Haptics.error()
             if showAnswerOnMiss { revealSolution() }

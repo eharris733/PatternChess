@@ -3,3 +3,5 @@ build/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+PatternChess/Engine/*.nnue
+PatternChess/Engine/*.part

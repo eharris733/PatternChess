@@ -11,6 +11,11 @@ packages:
   ChessKit:
     url: https://github.com/chesskit-app/chesskit-swift
     from: 0.17.0
+  # Stockfish (GPLv3) packaged for Apple platforms; MIT wrapper. See ios/README.md
+  # for the licence obligations before shipping.
+  ChessKitEngine:
+    url: https://github.com/chesskit-app/chesskit-engine
+    from: 0.7.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -26,6 +31,7 @@ targets:
       - path: PatternChess
     dependencies:
       - package: ChessKit
+      - package: ChessKitEngine
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.patternchess.app

@@ -212,7 +212,7 @@ private struct DrillBody: View {
     @ViewBuilder private var actionBar: some View {
         HStack(spacing: 10) {
             switch session.phase {
-            case .solving, .stepCorrect:
+            case .solving, .stepCorrect, .checking:
                 Button {
                     session.hint()
                 } label: {
@@ -281,7 +281,8 @@ private struct MessageCard: View {
 
     private var headline: String {
         switch session.phase {
-        case .solving: session.prompt
+        case .solving: session.stepFeedback ?? session.prompt
+        case .checking: "Checking your move…"
         case .stepCorrect: session.stepFeedback ?? "Correct. Keep going."
         case .correct, .incorrect: session.feedback?.message ?? ""
         case .complete: ""
