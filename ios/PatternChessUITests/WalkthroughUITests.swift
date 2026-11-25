@@ -141,7 +141,17 @@ final class WalkthroughUITests: XCTestCase {
         let wrong = debugAnswer.split(separator: "|", omittingEmptySubsequences: false).last.map(String.init) ?? ""
         if !wrong.isEmpty {
             play(wrong, on: board)
-            wait(app.buttons["drill-retry"], 10)
+            // The engine judges moves outside the stored answers (depth 18):
+            // a real miss shows Try again; a move within 5% is accepted (Next);
+            // within 10% snaps back with "keep looking". All three are valid.
+            let deadline = Date().addingTimeInterval(25)
+            while Date() < deadline, !app.buttons["drill-retry"].exists, !app.buttons["drill-next"].exists,
+                  !app.staticTexts["Good move, but keep looking for the best one"].exists {
+                usleep(300_000)
+            }
+            XCTAssertTrue(app.buttons["drill-retry"].exists || app.buttons["drill-next"].exists
+                          || app.staticTexts["Good move, but keep looking for the best one"].exists,
+                          "the engine never judged the move")
             sleep(1)
             shot("04-drill-miss")
         }
@@ -167,7 +177,7 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["chapter-openings"].tap()
         sleep(1)
         shot("10-insights-openings")
-        if let lb = hittable("chapter-leaderboard") ?? { app.buttons["chapter-endgames"].swipeLeft(); return hittable("chapter-leaderboard") }() {
+        if let lb = hittable("chapter-leaderboard") ?? { hittable("chapter-blunders")?.swipeLeft(); sleep(1); return hittable("chapter-leaderboard") }() {
             lb.tap()
             sleep(3)
             shot("10b-insights-leaderboard")
@@ -205,9 +215,12 @@ final class WalkthroughUITests: XCTestCase {
         hittable("account-button")?.tap()
         sleep(2)
         shot("14-account")
-        app.buttons["Become a supporter"].tap()
-        sleep(3)
-        shot("15-paywall")
+        // Supporters see their thank-you instead of the upgrade button.
+        if app.buttons["Become a supporter"].exists {
+            app.buttons["Become a supporter"].tap()
+            sleep(3)
+            shot("15-paywall")
+        }
     }
 }
 
