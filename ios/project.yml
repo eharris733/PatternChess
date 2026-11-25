@@ -51,6 +51,8 @@ targets:
     platform: iOS
     sources:
       - path: PatternChessTests
+      - path: PatternChess/Supporter.storekit
+        buildPhase: resources
     dependencies:
       - target: PatternChess
     settings:

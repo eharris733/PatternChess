@@ -94,6 +94,8 @@ export const TABLES: Record<string, TableSpec> = {
   social_posts: spec({ json: ['puzzle', 'script'], ts: ['insights_at', 'posted_at', 'created_at'] }),
   // D1-native (0005): Supporter perks granted without Stripe (the referral reward).
   supporter_grants: spec({ ts: ['starts_at', 'ends_at', 'created_at'] }),
+  // D1-native (0010_apple_iap.sql): App Store subscriptions from the iOS app.
+  apple_subscriptions: spec({ ts: ['expires_at', 'revoked_at', 'created_at', 'updated_at'] }),
   // D1-native (0006_courses.sql): finished course days and the followed course.
   course_progress: spec({ ts: ['completed_at'] }),
   course_focus: spec({ ts: ['updated_at'] }),
@@ -129,6 +131,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'achievement_rarity_cache',
       'alert_state',
       'rpc_errors',
+      'apple_subscriptions',
     ].includes(t),
 );
 

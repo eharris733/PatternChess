@@ -1,3 +1,4 @@
+import { appleSubscriptionUntil } from '../appleIap';
 import { createProfileForUser } from '../auth';
 import { all, first, nowIso, run, scalar, stmt, type SqlParam } from '../db';
 import { encodeRow } from '../schema';
@@ -712,7 +713,7 @@ export const handlers: RpcRegistry = {
    * null when they have neither. Perks = a PERK_STATUSES status OR a grant.
    */
   'supporters.mine': userRpc(async (ctx) => {
-    const [row, grantEndsAt] = await Promise.all([
+    const [row, grantEndsAt, appleExpiresAt] = await Promise.all([
       first<Record<string, unknown>>(
         ctx.db,
         'SELECT status, current_period_end, cancel_at_period_end, first_supported_at FROM supporters WHERE user_id = ?',
@@ -720,8 +721,9 @@ export const handlers: RpcRegistry = {
         'supporters',
       ),
       grantPerksUntil(ctx.db, ctx.user.id),
+      appleSubscriptionUntil(ctx.db, ctx.user.id),
     ]);
-    if (!row && !grantEndsAt) return null;
+    if (!row && !grantEndsAt && !appleExpiresAt) return null;
     return {
       status: 'none',
       current_period_end: null,
@@ -729,6 +731,8 @@ export const handlers: RpcRegistry = {
       first_supported_at: null,
       ...(row ?? {}),
       grant_ends_at: grantEndsAt,
+      // A running App Store subscription (iOS); perks like a grant, managed in Apple's settings.
+      apple_expires_at: appleExpiresAt,
     };
   }),
 

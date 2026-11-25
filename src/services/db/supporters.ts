@@ -8,6 +8,8 @@ interface SupporterRow {
   first_supported_at: string | null;
   /** End of a running supporter grant (the referral reward), if any. */
   grant_ends_at?: string | null;
+  /** End of a running App Store subscription bought in the iOS app, if any. */
+  apple_expires_at?: string | null;
 }
 
 /** The player's own `supporters` row (server-scoped to the session), mirrored from Stripe by the webhook. */
@@ -37,9 +39,11 @@ export async function getMySupporterStatus(): Promise<SupporterStatus | null> {
   const subscribed = PERK_STATUSES.has(data.status);
   const grantEndsAt = data.grant_ends_at ? new Date(data.grant_ends_at) : null;
   const granted = grantEndsAt != null && grantEndsAt.getTime() > Date.now();
+  // Bought in the iOS app: perks here too, managed in the App Store.
+  const appleActive = !!data.apple_expires_at && new Date(data.apple_expires_at).getTime() > Date.now();
   return {
     status: data.status,
-    active: subscribed || granted,
+    active: subscribed || granted || appleActive,
     subscribed,
     grantEndsAt: granted ? grantEndsAt : null,
     early: data.first_supported_at != null,

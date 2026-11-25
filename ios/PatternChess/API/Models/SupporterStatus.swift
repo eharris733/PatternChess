@@ -11,6 +11,8 @@ struct SupporterStatus: Codable, Hashable, Sendable {
     var cancelAtPeriodEnd: Bool?
     var firstSupportedAt: String?
     var grantEndsAt: String?
+    /// End of a running App Store subscription (bought in this app).
+    var appleExpiresAt: String?
 
     enum CodingKeys: String, CodingKey {
         case status
@@ -18,6 +20,7 @@ struct SupporterStatus: Codable, Hashable, Sendable {
         case cancelAtPeriodEnd = "cancel_at_period_end"
         case firstSupportedAt = "first_supported_at"
         case grantEndsAt = "grant_ends_at"
+        case appleExpiresAt = "apple_expires_at"
     }
 
     static let perkStatuses: Set<String> = ["active", "trialing", "past_due"]
@@ -30,7 +33,9 @@ struct SupporterStatus: Codable, Hashable, Sendable {
         return end
     }
     /// Supporter perks on now (`SupporterStatus.active` on the web; `useSupporter().isSupporter`).
-    func isActive(now: Date = Date()) -> Bool { subscribed || runningGrantEnd(now: now) != nil }
+    func isActive(now: Date = Date()) -> Bool { subscribed || runningGrantEnd(now: now) != nil || appleActive(now: now) }
+    /// An App Store subscription is running (manage it in the App Store, not Stripe).
+    func appleActive(now: Date = Date()) -> Bool { appleExpiresAt.flatMap(ISODate.parse).map { $0 > now } ?? false }
     /// Ever subscribed (keeps the Early Supporter flair).
     var early: Bool { firstSupportedAt != nil }
     var currentPeriodEndDate: Date? { currentPeriodEnd.flatMap(ISODate.parse) }

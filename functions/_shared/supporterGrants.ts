@@ -1,3 +1,4 @@
+import { appleSubscriptionUntil } from './appleIap';
 import { all, first, insertStmt, nowIso, scalar, uuid } from './db';
 
 /**
@@ -73,11 +74,15 @@ export async function usersWithActiveGrant(
   return out;
 }
 
-/** The server-side perk check: a Stripe subscription in a perk status, or an active grant. */
+/**
+ * The server-side perk check: a Stripe subscription in a perk status, an
+ * active grant, or a running App Store subscription (iOS, appleIap.ts).
+ */
 export async function hasSupporterPerks(db: D1Database, userId: string, now = nowIso()): Promise<boolean> {
   const status = await scalar<string>(db, 'SELECT status FROM supporters WHERE user_id = ?', [userId]);
   if (status && PERK_STATUS_LIST.includes(status)) return true;
-  return (await grantPerksUntil(db, userId, now)) != null;
+  if ((await grantPerksUntil(db, userId, now)) != null) return true;
+  return (await appleSubscriptionUntil(db, userId, now)) != null;
 }
 
 export interface GrantResult {
