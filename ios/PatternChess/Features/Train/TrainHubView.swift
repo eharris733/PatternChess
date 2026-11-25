@@ -38,8 +38,9 @@ struct TrainHubView: View {
                         }
                         .accessibilityIdentifier("tool-openings")
                         ToolCard(icon: "crown", title: "Endgames", subtitle: "Hold the points you dropped",
-                                 status: endgamesStatus, statusDone: false, locked: false, badge: "Web") {
-                            openURL(APIConfig.siteURL.appendingPathComponent("endgames"))
+                                 status: endgamesStatus, statusDone: (app.counts?.dueEndgames ?? 0) == 0 && (app.counts?.endgamePlayoutsToday ?? 0) > 0,
+                                 locked: app.quota.endgames.locked) {
+                            router.showEndgames = true
                         }
                         ToolCard(icon: "forward", title: "Practice ahead", subtitle: "Positions due soon",
                                  status: upcomingStatus, statusDone: false,

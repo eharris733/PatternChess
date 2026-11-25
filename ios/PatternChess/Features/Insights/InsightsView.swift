@@ -374,7 +374,7 @@ private struct OpeningsChapter: View {
 
 private struct EndgamesChapter: View {
     let data: InsightsData
-    @Environment(\.openURL) private var openURL
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         if !data.loaded {
@@ -390,7 +390,7 @@ private struct EndgamesChapter: View {
                     Text("Points dropped in endgames").font(PCFont.headingMD)
                     Text("\(wins) wins and \(draws) draws slipped away in the endgame. You've rescued \(passed) of them in play-outs.")
                         .font(PCFont.body)
-                    Button("Play them out on the web") { openURL(APIConfig.siteURL.appendingPathComponent("endgames")) }
+                    Button("Play them out") { router.showEndgames = true }
                         .buttonStyle(.pcSecondary)
                 }
                 .foregroundStyle(PC.ink)

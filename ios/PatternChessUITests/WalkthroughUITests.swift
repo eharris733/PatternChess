@@ -83,6 +83,33 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["drill-close"].tap()
     }
 
+    func testEndgames() throws {
+        let start = app.buttons["plan-action-endgames"]
+        wait(start, 40)
+        start.tap()
+        let play = app.buttons.matching(identifier: "endgame-play").firstMatch
+        wait(play, 30)
+        sleep(2)
+        shot("40-endgames-list")
+        play.tap()
+        wait(app.otherElements["endgame-board"].firstMatch, 30)
+        sleep(4)
+        shot("41-endgame-playout")
+        if let hint = hittable("endgame-hint") {
+            hint.tap()
+            sleep(6)
+            shot("42-endgame-hint")
+        }
+        if let resign = hittable("endgame-resign") {
+            resign.tap()
+            sleep(1)
+            let confirm = app.buttons.matching(NSPredicate(format: "label == 'Resign'")).allElementsBoundByIndex.last
+            confirm?.tap()
+            sleep(3)
+            shot("43-endgame-resigned")
+        }
+    }
+
     func testWalkthrough() throws {
         // Today
         let train = app.buttons["plan-action-train"]

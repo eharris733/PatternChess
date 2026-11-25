@@ -5,3 +5,4 @@ DerivedData/
 xcuserdata/
 PatternChess/Engine/*.nnue
 PatternChess/Engine/*.part
+build-*/

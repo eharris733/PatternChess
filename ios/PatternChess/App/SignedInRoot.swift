@@ -14,6 +14,7 @@ final class AppRouter {
     var drill: DrillRequest?
     var paywall: PaywallReason?
     var showAccount = false
+    var showEndgames = false
 
     /// Start a drill run, unless the free daily limit for its kind is used up
     /// (then the daily-limit sheet, like `useQuotaGuard`).
@@ -112,6 +113,26 @@ struct SignedInRoot: View {
                 .environment(router)
                 .environment(store)
                 .environment(auth)
+        }
+        .fullScreenCover(isPresented: $router.showEndgames) {
+            NavigationStack {
+                EndgamesView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { router.showEndgames = false } label: {
+                                Image(systemName: "xmark").foregroundStyle(PC.ink)
+                            }
+                            .accessibilityLabel("Close")
+                            .accessibilityIdentifier("endgames-close")
+                        }
+                    }
+            }
+            .environment(app)
+            .environment(router)
+            .environment(store)
+            .environment(auth)
+            .environment(sync)
+            .onDisappear { Task { await app.refreshCounts() } }
         }
     }
 

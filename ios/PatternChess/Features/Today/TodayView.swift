@@ -210,8 +210,7 @@ private struct PlanCard: View {
         case .openings:
             router.startDrill(.openings, app: app)
         case .endgames:
-            // Play-outs need the on-device engine (next milestone): the web has them today.
-            openURL(APIConfig.siteURL.appendingPathComponent("endgames"))
+            router.showEndgames = true
         case .play:
             if let target = DailyPlanner.playTarget(lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername),
                let url = URL(string: target.href) {
