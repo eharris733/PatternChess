@@ -7,7 +7,7 @@ import SwiftUI
 /// player's own data.
 struct InsightsView: View {
     enum Chapter: String, CaseIterable, Identifiable {
-        case overview = "Overview", blunders = "Blunders", openings = "Openings", endgames = "Endgames"
+        case overview = "Overview", blunders = "Blunders", openings = "Openings", endgames = "Endgames", leaderboard = "Leaderboard"
         var id: String { rawValue }
         var icon: String {
             switch self {
@@ -15,6 +15,7 @@ struct InsightsView: View {
             case .blunders: "exclamationmark.triangle"
             case .openings: "book.closed"
             case .endgames: "crown"
+            case .leaderboard: "trophy"
             }
         }
     }
@@ -34,6 +35,7 @@ struct InsightsView: View {
                 case .blunders: BlundersChapter(data: data)
                 case .openings: OpeningsChapter(data: data)
                 case .endgames: EndgamesChapter(data: data)
+                case .leaderboard: LeaderboardChapter()
                 }
             }
             .padding(.horizontal, 16)

@@ -140,6 +140,11 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["chapter-openings"].tap()
         sleep(1)
         shot("10-insights-openings")
+        if let lb = hittable("chapter-leaderboard") ?? { app.buttons["chapter-endgames"].swipeLeft(); return hittable("chapter-leaderboard") }() {
+            lb.tap()
+            sleep(3)
+            shot("10b-insights-leaderboard")
+        }
 
         // Games
         app.buttons["tab-games"].tap()
