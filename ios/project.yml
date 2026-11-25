@@ -1,0 +1,59 @@
+# PatternChess iOS app. Generate the Xcode project with `xcodegen` (run in ios/);
+# the .xcodeproj is gitignored. See ios/README.md.
+name: PatternChess
+options:
+  bundleIdPrefix: com.patternchess
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  ChessKit:
+    url: https://github.com/chesskit-app/chesskit-swift
+    from: 0.17.0
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  PatternChess:
+    type: application
+    platform: iOS
+    sources:
+      - path: PatternChess
+    dependencies:
+      - package: ChessKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.patternchess.app
+        PRODUCT_NAME: PatternChess
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: PatternChess/Info.plist
+        CODE_SIGN_ENTITLEMENTS: PatternChess/PatternChess.entitlements
+      configs:
+        Debug:
+          PC_API_BASE_URL: "http://localhost:8788"
+        Release:
+          PC_API_BASE_URL: "https://patternchess.com"
+    scheme:
+      testTargets:
+        - PatternChessTests
+      storeKitConfiguration: PatternChess/Supporter.storekit
+  PatternChessTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PatternChessTests
+    dependencies:
+      - target: PatternChess
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: $(TEST_HOST)
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/PatternChess.app/PatternChess

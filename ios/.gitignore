@@ -1,0 +1,5 @@
+PatternChess.xcodeproj/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/

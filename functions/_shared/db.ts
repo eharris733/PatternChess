@@ -26,6 +26,12 @@ export interface AppEnv {
   GOOGLE_CLIENT_SECRET?: string;
   /** '1' enables email+password sign-up/in without verification (automated tests; never prod). */
   AUTH_TEST_MODE?: string;
+  /** iOS bundle id (e.g. com.patternchess.app): turns on Sign in with Apple for the app. */
+  APPLE_APP_BUNDLE_ID?: string;
+  /** Apple Services ID for web sign-in; defaults to the bundle id (native only). */
+  APPLE_CLIENT_ID?: string;
+  /** Apple client secret JWT, needed only for the web redirect flow. */
+  APPLE_CLIENT_SECRET?: string;
   /**
    * Service binding to the notifier Worker (workers/notifier, RPC). Optional:
    * without it (local dev without the notifier) the hourly run still mails

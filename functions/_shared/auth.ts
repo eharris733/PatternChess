@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { genericOAuth } from 'better-auth/plugins';
+import { bearer, genericOAuth } from 'better-auth/plugins';
 import { Kysely } from 'kysely';
 import { D1Dialect } from 'kysely-d1';
 import { ADMIN_EMAILS } from '../../src/auth/admin';
@@ -243,9 +243,21 @@ function buildAuth(env: AppEnv) {
   const local = isLocalEnv(env);
   const db = new Kysely({ dialect: new D1Dialect({ database: env.DB }) });
 
-  const socialProviders: Record<string, { clientId: string; clientSecret: string }> = {};
+  const socialProviders: Record<string, { clientId: string; clientSecret: string; appBundleIdentifier?: string }> = {};
   if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
     socialProviders.google = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET };
+  }
+  // Sign in with Apple for the iOS app (App Store rule 4.8: an app that offers
+  // Google sign-in must offer Apple's too). The app signs in natively and posts
+  // the identity token to /api/auth/sign-in/social { provider: 'apple', idToken },
+  // which better-auth verifies against Apple's keys with the bundle id as the
+  // audience. Off until APPLE_APP_BUNDLE_ID is set.
+  if (env.APPLE_APP_BUNDLE_ID) {
+    socialProviders.apple = {
+      clientId: env.APPLE_CLIENT_ID || env.APPLE_APP_BUNDLE_ID,
+      clientSecret: env.APPLE_CLIENT_SECRET ?? '',
+      appBundleIdentifier: env.APPLE_APP_BUNDLE_ID,
+    };
   }
 
   const hosts = local ? [...PROD_HOSTS, ...LOCAL_HOSTS] : PROD_HOSTS;
@@ -259,7 +271,11 @@ function buildAuth(env: AppEnv) {
     // preview branch and localhost all work with one instance; unknown hosts
     // fall back to BETTER_AUTH_URL.
     baseURL: { allowedHosts: hosts, fallback, protocol: local ? 'http' : 'https' },
-    trustedOrigins: hosts.map((h) => `${local && LOCAL_HOSTS.includes(h) ? 'http' : 'https'}://${h}`),
+    trustedOrigins: [
+      ...hosts.map((h) => `${local && LOCAL_HOSTS.includes(h) ? 'http' : 'https'}://${h}`),
+      // Apple's web sign-in form posts back from here.
+      ...(env.APPLE_APP_BUNDLE_ID ? ['https://appleid.apple.com'] : []),
+    ],
     secondaryStorage: env.AUTH_KV ? kvSecondaryStorage(env.AUTH_KV) : undefined,
     session: { expiresIn: SESSION_EXPIRES_IN_S, updateAge: SESSION_UPDATE_AGE_S },
     advanced: {
@@ -280,9 +296,15 @@ function buildAuth(env: AppEnv) {
     // never merged; profile.update refuses a typed-in address another account
     // owns, so a duplicate isn't created in the first place.
     account: {
-      accountLinking: { enabled: true, trustedProviders: ['google', 'lichess'], allowDifferentEmails: true },
+      accountLinking: { enabled: true, trustedProviders: ['google', 'lichess', 'apple'], allowDifferentEmails: true },
     },
     plugins: [
+      // The iOS app has no cookie jar of its own: it sends the session token as
+      // `Authorization: Bearer <token>`, which this plugin turns back into the
+      // session cookie for every endpoint and for getSessionUser. Sign-in
+      // responses carry the token in `set-auth-token`; OAuth sign-ins reach the
+      // app through the one-time code in functions/api/auth/mobile/[action].ts.
+      bearer(),
       genericOAuth({
         config: [
           {
@@ -389,7 +411,7 @@ export function toSessionUser(u: {
   };
 }
 
-/** The authenticated user behind the request's session cookie, or null. */
+/** The authenticated user behind the request's session cookie (or bearer token), or null. */
 export async function getSessionUser(request: Request, env: AppEnv): Promise<SessionUser | null> {
   try {
     const res = await getAuth(env).api.getSession({ headers: request.headers });
