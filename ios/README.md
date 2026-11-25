@@ -112,5 +112,10 @@ background deepening fills it), and the opening-deviation scan.
    how to meet the GPL in an App Store binary (publish the app's source, as
    this repo already is, and say so in the app's licences screen) before
    shipping.
-5. Account deletion must be possible from inside the app (App Store rule
-   5.1.1(v)); the backend has no delete-account endpoint yet.
+5. Account deletion (App Store rule 5.1.1(v)) is in the Account sheet:
+   `POST /api/account/delete` cancels a billing Stripe subscription first,
+   deletes the user (every table cascades) and ends the sessions. Deploy it
+   with the rest.
+6. Size: the app is ~92 MB, 71 MB of it the big Stockfish network. If that
+   matters, ship only the small network for on-device analysis (depth 12 is
+   fine with it) and check the accept rule's results against the web.
