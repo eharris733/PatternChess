@@ -12,6 +12,7 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 18) {
                 TopBar(title: greeting)
                 SyncPill()
+                FreshBlundersCard()
                 if !app.isSupporter { UsageMeter() }
                 PlanCard()
                 StatsStrip()

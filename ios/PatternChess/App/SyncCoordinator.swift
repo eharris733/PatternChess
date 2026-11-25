@@ -15,6 +15,10 @@ final class SyncCoordinator {
     private(set) var analysis: GameAnalyzer.Progress?
     private(set) var blundersFound = 0
     private(set) var newGames = 0
+    private var newGameIds: [String] = []
+    /// Positions found in this sync's new games (the web's FreshBlundersCard).
+    private(set) var freshBlunderIds: [String] = []
+    func dismissFresh() { freshBlunderIds = [] }
     /// The first position found this run (onboarding's "Solve it now").
     private(set) var firstBlunderId: String?
     private(set) var errorMessage: String?
@@ -56,6 +60,8 @@ final class SyncCoordinator {
         errorMessage = nil
         blundersFound = 0
         newGames = 0
+        newGameIds = []
+        freshBlunderIds = []
         firstBlunderId = nil
         var platforms: [(ChessPlatform, String)] = []
         if let u = profile.chesscomUsername, !u.isEmpty { platforms.append((.chesscom, u)) }
@@ -72,6 +78,7 @@ final class SyncCoordinator {
                     self?.importProgress = p
                 }
                 newGames += result.insertedGameIds.count
+                newGameIds += result.insertedGameIds
                 if let p = try? await API.getProfile() { latestProfile = p }
             } catch is CancellationError {
                 return
@@ -108,6 +115,9 @@ final class SyncCoordinator {
                         await app.refreshCounts()
                     }
                 }
+            }
+            if !newGameIds.isEmpty {
+                freshBlunderIds = (try? await API.liveBlunderIdsForGames(newGameIds)) ?? []
             }
             phase = .done
             await app.refresh()
