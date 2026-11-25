@@ -6,6 +6,7 @@ struct DrillCompleteView: View {
     let session: DrillSession
     let focus: DrillFocus
     let onClose: () -> Void
+    var onRestart: (DrillFocus) -> Void = { _ in }
     @Environment(AppModel.self) private var app
     @State private var showPaywall = false
 
@@ -64,8 +65,22 @@ struct DrillCompleteView: View {
                     .pcCard(shadow: false)
                 }
 
+                if !limitReached {
+                    // A focus is sticky: keep going with the same kind of
+                    // positions; an empty run always offers practice ahead.
+                    if session.totalAttempted > 0 {
+                        Button("Keep training") { onRestart(focus) }
+                            .buttonStyle(.pcPrimary)
+                            .accessibilityIdentifier("complete-keep")
+                    }
+                    if focus == .due || session.totalAttempted == 0, focus != .practiceAhead {
+                        Button("Practice ahead") { onRestart(focus == .openings ? .openings : .practiceAhead) }
+                            .buttonStyle(.pcSecondary)
+                            .accessibilityIdentifier("complete-practice")
+                    }
+                }
                 Button("Done", action: onClose)
-                    .buttonStyle(.pcPrimary)
+                    .buttonStyle(session.totalAttempted > 0 && !limitReached ? .pcSecondary : .pcPrimary)
                     .accessibilityIdentifier("complete-done")
             }
             .padding(16)
@@ -81,8 +96,8 @@ struct DrillCompleteView: View {
 
     private var emptyCopy: String {
         switch focus {
-        case .due: "Nothing due right now. Practice ahead from the Train tab."
-        case .openings: "No openings due. Practice them from the Train tab."
+        case .due: "You're caught up. Keep going with the positions due next."
+        case .openings: "No opening drills yet. They come from games where you left theory."
         case .practiceAhead: "Nothing coming up yet. Play a game and we'll find fresh material."
         default: "Nothing to drill here yet."
         }

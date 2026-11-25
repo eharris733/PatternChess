@@ -22,7 +22,11 @@ enum DrillFocus: Hashable {
 /// The drill screen, Chessigma's layout in our look: close + title, whose move,
 /// a full-width board, the message card under it, and the action bar.
 struct DrillView: View {
-    let focus: DrillFocus
+    @State private var focus: DrillFocus
+
+    init(focus: DrillFocus) {
+        _focus = State(initialValue: focus)
+    }
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var session: DrillSession?
@@ -35,7 +39,7 @@ struct DrillView: View {
             header
             if let session {
                 if session.phase == .complete {
-                    DrillCompleteView(session: session, focus: focus, onClose: close)
+                    DrillCompleteView(session: session, focus: focus, onClose: close, onRestart: restart)
                 } else {
                     DrillBody(session: session)
                 }
@@ -84,6 +88,19 @@ struct DrillView: View {
         dismiss()
     }
 
+    /// "Keep training" / "Practice ahead": a fresh run after the writes settle
+    /// (the web remounts TrainingSession after flushTrainingWrites()).
+    private func restart(_ next: DrillFocus) {
+        Task {
+            await recorder?.finish()
+            focus = next
+            session = nil
+            recorder = nil
+            loadError = nil
+            await start()
+        }
+    }
+
     private func start() async {
         guard session == nil else { return }
         do {
@@ -126,6 +143,10 @@ struct DrillView: View {
             items = try await API.dueBlunders().filter { $0.drillKind == .tactic }
         case .openings:
             items = try await API.drillsOfKind(.opening).filter { $0.isDue() }
+            if items.isEmpty {
+                // Nothing due: practice the soonest ones (never a dead end).
+                items = try await API.upcomingBlunders(kind: .opening, limit: 10)
+            }
         case .practiceAhead:
             items = try await API.upcomingBlunders(excludeKind: .opening, limit: 10).filter { $0.drillKind == .tactic }
         case .positions(let ids):

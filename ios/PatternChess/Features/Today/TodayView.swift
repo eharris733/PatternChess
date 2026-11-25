@@ -11,6 +11,7 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 TopBar(title: greeting)
+                SyncPill()
                 if !app.isSupporter { UsageMeter() }
                 PlanCard()
                 StatsStrip()
@@ -96,6 +97,35 @@ struct StreakBadge: View {
         .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(days) day streak")
+    }
+}
+
+/// Sync status (the web's SyncIndicator pill): live while importing or
+/// analyzing, then "N new games synced" once, hidden when nothing happened.
+private struct SyncPill: View {
+    @Environment(SyncCoordinator.self) private var sync
+
+    var body: some View {
+        if sync.running || (sync.phase == .done && sync.newGames > 0) || sync.phase == .failed {
+            HStack(spacing: 8) {
+                if sync.running {
+                    ProgressView().scaleEffect(0.7)
+                } else {
+                    Image(systemName: sync.phase == .failed ? "exclamationmark.triangle" : "checkmark.circle.fill")
+                        .foregroundStyle(sync.phase == .failed ? PC.incorrect : PC.correct)
+                }
+                Text(sync.statusLine).font(PCFont.mono(12, .medium)).lineLimit(1)
+                Spacer()
+                if sync.blundersFound > 0 {
+                    Text("+\(sync.blundersFound) positions").font(PCFont.mono(12, .semibold))
+                }
+            }
+            .foregroundStyle(PC.ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            .accessibilityIdentifier("sync-pill")
+        }
     }
 }
 
@@ -234,7 +264,7 @@ private struct PlanStepView: View {
         case .loading:
             EmptyView()
         default:
-            if !row.action.isEmpty {
+            if !row.action.isEmpty, row.state != .idle {
                 Button(action: action) {
                     HStack(spacing: 4) {
                         if row.limitLocked { Image(systemName: "lock.fill").font(.system(size: 10)) }

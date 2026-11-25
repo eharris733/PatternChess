@@ -160,7 +160,7 @@ struct CommitmentPicker: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(level.label).font(PCFont.headingMD)
-                        Text(DailyGoal.planSummary(goals)).font(PCFont.small)
+                        Text(DailyGoal.planSummary(goals)).font(PCFont.small).multilineTextAlignment(.leading)
                     }
                     Spacer()
                     if locked { LockBadge(text: "Supporter") }

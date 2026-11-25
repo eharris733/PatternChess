@@ -5,11 +5,12 @@ import SwiftUI
 /// promises. Mirrors src/components/OnboardingFlow.tsx.
 struct OnboardingFlow: View {
     @Environment(AppModel.self) private var app
+    var onFinish: () -> Void = {}
 
     var body: some View {
         NavigationStack {
             if app.hasLinkedAccount {
-                ImportView()
+                ImportView(onFinish: onFinish)
             } else {
                 ConnectView()
             }

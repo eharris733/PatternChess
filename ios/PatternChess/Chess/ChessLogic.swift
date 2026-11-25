@@ -33,7 +33,8 @@ enum ChessLogic {
         let capture: Bool
         if case .capture = played.result { capture = true } else { capture = false }
         return Applied(
-            fen: board.position.fen,
+            // chess.js-compatible: castling rights and en-passant written like the web (EPD keys match).
+            fen: OpeningClassifier.normalizedFEN(board.position.fen, after: move),
             san: played.san,
             move: move,
             isCapture: capture,

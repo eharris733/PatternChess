@@ -29,6 +29,9 @@ targets:
     platform: iOS
     sources:
       - path: PatternChess
+      # The web's opening book (EPD → "eco|name"), shared rather than copied.
+      - path: ../src/generated/openingBook.json
+        buildPhase: resources
     dependencies:
       - package: ChessKit
       - package: ChessKitEngine
@@ -58,6 +61,9 @@ targets:
     sources:
       - path: PatternChessTests
       - path: PatternChess/Supporter.storekit
+        buildPhase: resources
+      # Shared with cargo test (book builder) and Vitest: EPDs must match chess.js.
+      - path: ../tests/fixtures/epd-parity.json
         buildPhase: resources
     dependencies:
       - target: PatternChess

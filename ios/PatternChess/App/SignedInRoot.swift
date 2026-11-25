@@ -42,6 +42,10 @@ struct SignedInRoot: View {
     @State private var app = AppModel()
     @State private var router = AppRouter()
     @State private var store = SupporterStore()
+    @State private var sync = SyncCoordinator()
+    /// Latched when the profile first loads with no games (the web's
+    /// useOnboardingGate): stays until the player taps "Start today's plan".
+    @State private var onboarding: Bool?
 
     var body: some View {
         Group {
@@ -60,8 +64,10 @@ struct SignedInRoot: View {
                 } else {
                     SplashView()
                 }
-            } else if needsOnboarding {
-                OnboardingFlow()
+            } else if onboarding == true {
+                OnboardingFlow(onFinish: finishOnboarding)
+            } else if onboarding == nil {
+                SplashView()
             } else {
                 MainTabs(selection: $router.tab) { tab in
                     switch tab {
@@ -76,12 +82,19 @@ struct SignedInRoot: View {
         .environment(app)
         .environment(router)
         .environment(store)
+        .environment(sync)
         .task {
             store.onVerified = { [app] in await app.reloadSupporter() }
             await app.load()
+            if onboarding == nil, app.profile != nil {
+                onboarding = (app.gameCount ?? 0) == 0
+                // Returning players: pick up new games quietly, like the web on each visit.
+                if onboarding == false, app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
+            }
         }
         .fullScreenCover(item: $router.drill) { request in
             NavigationStack { DrillView(focus: request.focus) }
+                .environment(sync)
                 .environment(app)
                 .environment(router)
                 .environment(store)
@@ -102,9 +115,8 @@ struct SignedInRoot: View {
         }
     }
 
-    /// The web's onboarding gate: a profile with no games yet.
-    private var needsOnboarding: Bool {
-        guard let count = app.gameCount else { return false }
-        return count == 0
+    private func finishOnboarding() {
+        onboarding = false
+        Task { await app.refresh() }
     }
 }
