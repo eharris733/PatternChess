@@ -1,0 +1,115 @@
+import Foundation
+
+/// Today's numbers behind the daily plan (`useDailyPlan`, src/hooks/useDailyPlan.ts)
+/// and the free daily limits (`useDailyQuota`, src/hooks/useDailyQuota.ts), from
+/// the same RPCs the web uses. "Today" is the local date in the profile's zone
+/// (`profile.timezone ?? detectTimezone()`; pass `ProfileRow.tz`).
+///
+/// Goals and limits are not fetched here; combine with the profile:
+/// - Train goal / positions limit = the profile's `daily_positions_goal` after
+///   `effectiveGoals` (src/lib/dailyGoal.ts: a lapsed supporter's Obsessed plan
+///   reads as Serious 20+2, a custom goal caps at 20).
+/// - Openings goal = `openingsGoal`, Endgames goal = `endgamesGoal`; the free
+///   limits are the fixed 3 / 2 (`FIXED_DAILY_LIMIT`, src/lib/dailyLimit.ts).
+/// - Supporters have no limits (`SupporterStatus.isActive`).
+struct TodayCounts: Hashable, Sendable {
+    /// OPENINGS_PER_DAY / PLAYOUTS_PER_DAY (src/lib/dailyGoal.ts).
+    static let openingsPerDay = 3
+    static let playoutsPerDay = 2
+
+    /// `YYYY-MM-DD` the counts are for.
+    var localDate: String
+    /// The zone they were computed in.
+    var tz: String
+    /// Next local midnight: when today's counts (and free limits) reset.
+    var resetsAt: Date
+
+    /// Train step + positions limit. `useDrillsToday` (src/hooks/useTrainingActivity.ts):
+    /// sum of `blunders_attempted` over `sessions.since(today)`. First attempts only,
+    /// openings excluded (trainingStore `goalAttempted`).
+    var positionsToday: Int
+    /// Openings step + openings limit. `useDailyPlan`: live opening drills
+    /// (`blunders.drillsOfKind('opening')`) whose `last_drilled_at` falls on today.
+    var openingReviewsToday: Int
+    /// Endgames step + play-outs limit. `useDailyPlan`: live scenarios
+    /// (`endgameScenarios.list`) whose `last_played_at` falls on today.
+    var endgamePlayoutsToday: Int
+    /// Play step. `useGamesPlayedToday` (src/hooks/useGamesPlayedToday.ts):
+    /// `games.playedSince(now − 36h)` filtered to today's local date.
+    var gamesPlayedToday: Int
+
+    /// Train "N in queue": `blunders.dueCount({ excludeKind: 'opening' })` (`useDueCount`).
+    var dueTrain: Int
+    /// Openings "N due": opening drills with `next_drill_at <= now` (`isDue`).
+    var dueOpenings: Int
+    /// Endgames "N due": scenarios with no `next_drill_at` or one <= now (`isScenarioDue`).
+    var dueEndgames: Int
+    /// Not-yet-due non-opening positions (`blunders.upcoming({ excludeKind: 'opening' })`,
+    /// limit 10, fetched only when `dueTrain == 0`, like the web). nil when not fetched.
+    var upcomingTrain: Int?
+
+    /// Live opening drills (the Openings step is idle without any).
+    var openingDrillCount: Int
+    /// Live endgame scenarios (the Endgames step is idle without any).
+    var endgameScenarioCount: Int
+    /// Lifetime first-attempt positions (`profile.trainingTotals.positions`, the /path metric).
+    var totalPositions: Int
+
+    var hasOpeningDrills: Bool { openingDrillCount > 0 }
+    var hasEndgameScenarios: Bool { endgameScenarioCount > 0 }
+    /// `openingsGoal = min(OPENINGS_PER_DAY, opening drills)`.
+    var openingsGoal: Int { min(Self.openingsPerDay, openingDrillCount) }
+    /// `endgamesGoal = min(PLAYOUTS_PER_DAY, scenarios)`.
+    var endgamesGoal: Int { min(Self.playoutsPerDay, endgameScenarioCount) }
+    /// `trainIdle`: nothing due and nothing coming up, so the Train step can't block Play.
+    var trainIdle: Bool { dueTrain == 0 && (upcomingTrain ?? 0) == 0 }
+    /// `practiceNext`: queue clear but practice ahead available.
+    var practiceAheadAvailable: Bool { dueTrain == 0 && (upcomingTrain ?? 0) > 0 }
+    var openingsDone: Bool { openingReviewsToday >= openingsGoal }
+    var endgamesDone: Bool { endgamePlayoutsToday >= endgamesGoal }
+    func trainDone(positionsGoal: Int) -> Bool { positionsToday >= positionsGoal }
+    func playDone(gamesGoal: Int) -> Bool { gamesPlayedToday >= gamesGoal }
+}
+
+extension API {
+    /// Fetches everything `TodayCounts` needs, in parallel. `tz` = the profile's
+    /// zone (`ProfileRow.tz`).
+    static func todayCounts(tz: String = LocalDate.detectTimezone(), now: Date = Date()) async throws -> TodayCounts {
+        let today = LocalDate.localDate(tz: tz, date: now)
+        async let sessionsReq = sessionsSince(today)
+        async let dueReq = dueCount(excludeKind: .opening)
+        async let openingsReq = drillsOfKind(.opening)
+        async let scenariosReq = endgameScenarios()
+        // 36h covers every zone's "today"; the local-date filter does the rest.
+        async let playedReq = gamesPlayedSince(now.addingTimeInterval(-36 * 3600))
+        async let totalsReq = trainingTotals()
+
+        let sessions = try await sessionsReq
+        let due = try await dueReq
+        let openingDrills = try await openingsReq.filter { $0.drillKind == .opening }
+        let scenarios = try await scenariosReq
+        let played = try await playedReq
+        let totals = try await totalsReq
+        let upcoming: Int? = due == 0 ? try await upcomingBlunders(excludeKind: .opening, limit: 10).count : nil
+
+        func isToday(_ date: Date?) -> Bool { date.map { LocalDate.localDate(tz: tz, date: $0) == today } ?? false }
+
+        return TodayCounts(
+            localDate: today,
+            tz: tz,
+            resetsAt: APIDayClock.nextMidnight(after: now, tz: tz),
+            // Same as the web: every row sessions.since(today) returns (local_date >= today).
+            positionsToday: sessions.reduce(0) { $0 + $1.attempted },
+            openingReviewsToday: openingDrills.filter { isToday($0.lastDrilledDate) }.count,
+            endgamePlayoutsToday: scenarios.filter { isToday($0.lastPlayedDate) }.count,
+            gamesPlayedToday: played.filter { isToday($0) }.count,
+            dueTrain: due,
+            dueOpenings: openingDrills.filter { $0.isDue(now: now) }.count,
+            dueEndgames: scenarios.filter { $0.isDue(now: now) }.count,
+            upcomingTrain: upcoming,
+            openingDrillCount: openingDrills.count,
+            endgameScenarioCount: scenarios.count,
+            totalPositions: totals.positions
+        )
+    }
+}

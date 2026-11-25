@@ -1,0 +1,510 @@
+import Foundation
+
+/// The plan's steps, in display (and "Next") order. Ports `PlanStepId` (src/hooks/useDailyPlan.ts).
+enum PlanStepId: String, Codable, CaseIterable, Sendable { case lesson, train, openings, endgames, play }
+
+/// A finished course day. Ports `DayDone` (src/lib/coursePacing.ts).
+struct CourseDayDone: Codable, Equatable, Sendable {
+    var day: Int
+    /// The player's local date (`YYYY-MM-DD`) when they finished it.
+    var localDate: String
+}
+
+/// Course day status. Ports `DayStatus` (src/lib/coursePacing.ts).
+enum CourseDayStatus: String, Codable, Sendable { case done, open, locked }
+
+/// Course pacing: lessons open in order with no waiting. Ports src/lib/coursePacing.ts.
+enum CoursePacing {
+    /// `FREE_COURSE_DAYS` (`freeDays` in src/generated/courses-catalog.json).
+    static let freeCourseDays = 2
+
+    /// `isSupporterDay`.
+    static func isSupporterDay(_ day: Int) -> Bool { day > freeCourseDays }
+
+    /// `dayStatuses(total, done)`.
+    static func dayStatuses(total: Int, done: [CourseDayDone]) -> [CourseDayStatus] {
+        let finished = Set(done.map(\.day))
+        guard total >= 1 else { return [] }
+        return (1...total).map { n in
+            if finished.contains(n) { return .done }
+            return n == 1 || finished.contains(n - 1) ? .open : .locked
+        }
+    }
+
+    /// `nextDay(total, done)`: the first day not yet completed, or nil once finished.
+    static func nextDay(total: Int, done: [CourseDayDone]) -> (day: Int, status: CourseDayStatus)? {
+        let statuses = dayStatuses(total: total, done: done)
+        guard let i = statuses.firstIndex(where: { $0 != .done }) else { return nil }
+        return (i + 1, statuses[i])
+    }
+
+    /// `completedOn(done, today)`.
+    static func completedOn(_ done: [CourseDayDone], today: String) -> Bool {
+        done.contains { $0.localDate == today }
+    }
+}
+
+/// The followed course, for the "Today's lesson" step.
+struct PlanLessonInput: Equatable, Sendable {
+    var courseSlug: String
+    var courseTitle: String
+    /// Day titles, day 1 first (`course.days[].title`).
+    var dayTitles: [String]
+    /// Finished days (`courses.progress` rows for this course).
+    var done: [CourseDayDone]
+}
+
+/// Everything `useDailyPlan` reads, as plain counts. Pending flags = that query is still loading.
+struct DailyPlanInput: Equatable, Sendable {
+    /// `profile.dailyGoals` as stored.
+    var storedGoals: DailyGoals = DailyGoal.defaultDailyGoals
+    var isSupporter: Bool = false
+    var supporterPending: Bool = false
+    /// A Lichess or Chess.com account is linked (`playTarget` non-nil).
+    var hasPlayTarget: Bool = false
+    /// The player's local date (`YYYY-MM-DD`).
+    var today: String
+
+    // Train
+    /// First-attempt drills today, openings excluded (`useDrillsToday`).
+    var drillsToday: Int = 0
+    var drillsPending: Bool = false
+    /// Due positions, openings excluded.
+    var dueCount: Int = 0
+    var duePending: Bool = false
+    /// Upcoming (practice-ahead) positions, openings excluded; only read when nothing is due.
+    var upcomingCount: Int = 0
+    var upcomingPending: Bool = false
+
+    // Openings
+    /// Live opening drills (`useDrillsOfKind('opening')`).
+    var openingDrillCount: Int = 0
+    /// Opening drills whose `lastDrilledAt` falls on `today`.
+    var openingsToday: Int = 0
+    /// Opening drills with `nextDrillAt <= now`.
+    var openingsDue: Int = 0
+    var openingsPending: Bool = false
+
+    // Endgames
+    var scenarioCount: Int = 0
+    /// Scenarios whose `lastPlayedAt` falls on `today`.
+    var playoutsToday: Int = 0
+    /// Scenarios due now (`isScenarioDue`).
+    var playoutsDue: Int = 0
+    var scenariosPending: Bool = false
+
+    // Lesson (nil = no followed course, or no courses in this build)
+    var lesson: PlanLessonInput? = nil
+    var lessonPending: Bool = false
+
+    // Play
+    var gamesToday: Int = 0
+    var gamesTodayPending: Bool = false
+    /// A sync is running (the Play detail reads "Checking for new games…").
+    var syncing: Bool = false
+}
+
+/// A free player's daily limit for one kind. Ports `QuotaState` (src/hooks/useDailyQuota.ts).
+struct DailyQuotaState: Equatable, Sendable {
+    /// Done today.
+    var used: Int
+    /// Today's free limit.
+    var limit: Int
+    /// A free player used it all: this kind is locked until local midnight.
+    var locked: Bool
+    /// Today's count (or the supporter status) is still loading.
+    var pending: Bool
+    /// What's left today; nil = unlimited (supporters).
+    var remaining: Int?
+}
+
+/// Free players' limits from the plan's counts. Ports `useDailyQuota` (minus the reset timer;
+/// use `DailyLimit.nextLocalMidnight` for `resetsAt`).
+struct DailyQuota: Equatable, Sendable {
+    var unlimited: Bool
+    var ready: Bool
+    var positions: DailyQuotaState
+    var openings: DailyQuotaState
+    var endgames: DailyQuotaState
+
+    subscript(kind: QuotaKind) -> DailyQuotaState {
+        switch kind {
+        case .positions: return positions
+        case .openings: return openings
+        case .endgames: return endgames
+        }
+    }
+}
+
+/// How a plan row renders (`data-state` on the web, plus a skeleton while loading).
+enum PlanStepState: String, Codable, Sendable { case open, done, idle, locked, loading }
+
+/// One row of the plan card, with the web card's English copy. Ports `PlanStep`'s props in DailyHabitCard.tsx.
+struct PlanStepRow: Equatable, Sendable {
+    var id: PlanStepId
+    var state: PlanStepState
+    var title: String
+    /// The queue line ("N in queue", "Queue clear: practice ahead", "None yet", …); nil = none.
+    var detail: String?
+    var done: Int
+    var goal: Int
+    /// "3/10" (min(done, goal)/goal), shown above `PlanCopy.today`; nil when idle or loading.
+    var count: String?
+    var action: String
+    /// Shorter action for narrow widths ("Practice" for "Practice ahead", "Next" for "Next lesson").
+    var actionShort: String?
+    /// The free daily limit for this step is used up: show the reset countdown, lock the button
+    /// (still tappable: it opens the daily-limit sheet).
+    var limitLocked: Bool
+    /// Play only: link out to the platform instead of an in-app action.
+    var isExternalLink: Bool
+
+    var complete: Bool { state == .done }
+}
+
+/// Today's plan. Ports the return of `useDailyPlan` (src/hooks/useDailyPlan.ts) plus the rows `DailyHabitCard` renders.
+struct DailyPlan: Equatable, Sendable {
+    var goals: DailyGoals
+    var today: String
+    var showPlay: Bool
+    // Train
+    var drillsPending: Bool
+    var drillsToday: Int
+    var dueCount: Int
+    var upcomingCount: Int
+    var trainPending: Bool
+    var trainIdle: Bool
+    var trainDone: Bool
+    var practiceNext: Bool
+    // Openings
+    var openingsPending: Bool
+    var openingsToday: Int
+    var openingsDue: Int
+    var openingsGoal: Int
+    var openingsIdle: Bool
+    var openingsDone: Bool
+    // Endgames
+    var scenariosPending: Bool
+    var playoutsToday: Int
+    var playoutsDue: Int
+    var endgamesGoal: Int
+    var endgamesIdle: Bool
+    var endgamesDone: Bool
+    // Lesson
+    var lessonPending: Bool
+    var lessonDoneToday: Bool
+    var lessonNextDay: Int?
+    var lessonNextOpen: Bool
+    var showLesson: Bool
+    /// `/courses/<slug>/<day>`.
+    var lessonTarget: String?
+    // Play
+    var gamesToday: Int
+    var gamesTodayPending: Bool
+    var playLocked: Bool
+    // Summary
+    var restPending: Bool
+    var stepsDone: Int
+    var stepsTotal: Int
+    /// Anything the verdict depends on is still loading.
+    var pending: Bool
+    var allDone: Bool
+    /// The first unfinished counted step (nil while loading or when all are done).
+    var nextStep: PlanStepId?
+    /// Free players' limits from the same counts.
+    var quota: DailyQuota
+    /// The card rows in display order (lesson only while shown; play only when `showPlay`).
+    var rows: [PlanStepRow]
+
+    /// Header right side: "Plan done" or "N/M done" (nil while `restPending`: skeleton).
+    var progressText: String? {
+        if restPending { return nil }
+        return allDone ? PlanCopy.planDone : PlanCopy.progress(done: stepsDone, total: stepsTotal)
+    }
+
+    /// The footer button when `allDone`: "Practice ahead" or "Keep going".
+    var keepGoingAction: String { practiceNext ? PlanCopy.practiceAhead : PlanCopy.keepGoing }
+}
+
+/// The plan card's English copy (src/i18n/en.json `plan.*` / `common.*`).
+/// Plurals follow the catalog rule: `_one` only for exactly 1 (0 reads plural).
+enum PlanCopy {
+    static let title = "Today's plan"
+    static let today = "today"
+    static let queueClear = "Queue clear: practice ahead"
+    static let noneYet = "None yet"
+    static let planDone = "Plan done"
+    static let allDone = "Plan done. Keep going?"
+    static let keepGoing = "Keep going"
+    static let practiceAhead = "Practice ahead"
+    static let practice = "Practice"
+    static let lessonTitle = "Today's lesson"
+    static let lessonNextLesson = "Next lesson"
+    static let lessonStart = "Start"
+    static let openingsIdleTitle = "Review openings"
+    static let endgamesIdleTitle = "Play endgames"
+    static let playLocked = "Unlocks when your plan is done."
+    static let playChecking = "Checking for new games…"
+    static let playCheck = "Check for new games"
+    static let nextAchievement = "Next achievement"
+    static let yourPath = "Your path"
+    // common.* / nav.*
+    static let train = "Train"
+    static let review = "Review"
+    static let play = "Play"
+    static let next = "Next"
+    static let openings = "Openings"
+    static let endgames = "Endgames"
+
+    private static func plural(_ count: Int, one: String, other: String) -> String {
+        (count == 1 ? one : other).replacingOccurrences(of: "{count}", with: "\(count)")
+    }
+
+    static func inQueue(_ count: Int) -> String { "\(count) in queue" }
+    static func progress(done: Int, total: Int) -> String { "\(done)/\(total) done" }
+    static func lockedSuffix(_ action: String) -> String { "\(action) (locked)" }
+    static func trainTitle(_ count: Int) -> String {
+        plural(count, one: "Train {count} position", other: "Train {count} positions")
+    }
+    static func openingsTitle(_ count: Int) -> String {
+        plural(count, one: "Review {count} opening", other: "Review {count} openings")
+    }
+    static func endgamesTitle(_ count: Int) -> String {
+        plural(count, one: "Play {count} endgame", other: "Play {count} endgames")
+    }
+    static func playTitle(_ count: Int) -> String {
+        plural(count, one: "Play {count} game", other: "Play {count} games")
+    }
+    static func nextUnlock(_ count: Int) -> String {
+        plural(count, one: "Next unlock in {count} position", other: "Next unlock in {count} positions")
+    }
+    static func lessonDone(course: String) -> String { "\(course): done for today" }
+    static func lessonNext(course: String, day: Int, lesson: String) -> String { "\(course) · Day \(day): \(lesson)" }
+}
+
+/// Today's plan rules. Ports `useDailyPlan` (src/hooks/useDailyPlan.ts), the rows of
+/// `DailyHabitCard` (src/components/insights/DailyHabitCard.tsx) and `useDailyQuota`.
+/// A step with no material at all is idle and never blocks Play or the plan.
+enum DailyPlanner {
+    /// `playTarget(lichess, chesscom)`: where Play sends you (Lichess first).
+    static func playTarget(lichess: String?, chesscom: String?) -> (platform: String, href: String)? {
+        if let l = lichess, !l.isEmpty { return ("lichess", "https://lichess.org/") }
+        if let c = chesscom, !c.isEmpty { return ("chesscom", "https://www.chess.com/play/online") }
+        return nil
+    }
+
+    static func compute(_ input: DailyPlanInput) -> DailyPlan {
+        // A lapsed supporter's Obsessed/custom plan reads as its free cap.
+        let goals = input.supporterPending
+            ? input.storedGoals
+            : DailyGoal.effectiveGoals(input.storedGoals, isSupporter: input.isSupporter)
+        let showPlay = goals.gamesPerDay > 0 && input.hasPlayTarget
+
+        // Train
+        let dueCount = input.dueCount
+        let upcomingCount = input.upcomingCount
+        let trainPending = input.duePending || (dueCount == 0 && input.upcomingPending)
+        let trainIdle = !trainPending && dueCount == 0 && upcomingCount == 0
+        let trainDone = input.drillsToday >= goals.positionsPerDay
+        let practiceNext = dueCount == 0 && upcomingCount > 0
+
+        // Openings
+        let openingsGoal = min(DailyGoal.openingsPerDay, input.openingDrillCount)
+        let openingsIdle = !input.openingsPending && input.openingDrillCount == 0
+        let openingsDone = input.openingsToday >= openingsGoal
+
+        // Endgames
+        let endgamesGoal = min(DailyGoal.playoutsPerDay, input.scenarioCount)
+        let endgamesIdle = !input.scenariosPending && input.scenarioCount == 0
+        let endgamesDone = input.playoutsToday >= endgamesGoal
+
+        // Lesson
+        let lesson = input.lesson
+        let lessonDays = lesson?.done ?? []
+        let lessonDoneToday = CoursePacing.completedOn(lessonDays, today: input.today)
+        let lessonNext = lesson.flatMap { CoursePacing.nextDay(total: $0.dayTitles.count, done: lessonDays) }
+        let lessonNextOpen = lessonNext.map {
+            $0.status == .open && !(CoursePacing.isSupporterDay($0.day) && !input.isSupporter)
+        } ?? false
+        let showLesson = lesson != nil && (lessonDoneToday || lessonNextOpen)
+        let lastDoneDay = lessonDays.reduce(0) { max($0, $1.day) }
+        let lessonTarget = lesson.map { course -> String in
+            let day = lessonNextOpen && lessonNext != nil ? lessonNext!.day : max(1, lastDoneDay)
+            return "/courses/\(course.courseSlug)/\(day)"
+        }
+
+        // Play
+        let gamesPending = showPlay && input.gamesTodayPending
+        let playDone = input.gamesToday >= goals.gamesPerDay
+        let restPending = trainPending || input.openingsPending || input.scenariosPending || input.lessonPending
+        let restDone = !restPending
+            && (lessonDoneToday || !showLesson)
+            && (trainDone || trainIdle)
+            && (openingsDone || openingsIdle)
+            && (endgamesDone || endgamesIdle)
+        let playLocked = !restDone
+
+        var counted: [(id: PlanStepId, done: Bool)] = []
+        if showLesson { counted.append((.lesson, lessonDoneToday)) }
+        if !(trainIdle && !trainDone) { counted.append((.train, trainDone)) }
+        if !openingsIdle { counted.append((.openings, openingsDone)) }
+        if !endgamesIdle { counted.append((.endgames, endgamesDone)) }
+        if showPlay { counted.append((.play, playDone)) }
+        let stepsTotal = counted.count
+        let stepsDone = counted.filter(\.done).count
+        let pending = input.drillsPending || restPending || gamesPending
+        let allDone = !pending && stepsDone == stepsTotal
+        let nextStep = pending ? nil : counted.first(where: { !$0.done })?.id
+
+        let quota = dailyQuota(
+            drillsToday: input.drillsToday, drillsPending: input.drillsPending,
+            positionsGoal: goals.positionsPerDay,
+            openingsToday: input.openingsToday, openingsPending: input.openingsPending,
+            playoutsToday: input.playoutsToday, scenariosPending: input.scenariosPending,
+            isSupporter: input.isSupporter, supporterPending: input.supporterPending
+        )
+
+        // --- Rows (DailyHabitCard) ---
+        var rows: [PlanStepRow] = []
+        if input.lessonPending {
+            rows.append(loadingRow(.lesson))
+        } else if showLesson, let course = lesson {
+            let detail: String? = lessonDoneToday
+                ? PlanCopy.lessonDone(course: course.courseTitle)
+                : lessonNext.map { next in
+                    let title = next.day - 1 < course.dayTitles.count ? course.dayTitles[next.day - 1] : ""
+                    return PlanCopy.lessonNext(course: course.courseTitle, day: next.day, lesson: title)
+                }
+            rows.append(row(
+                .lesson, title: PlanCopy.lessonTitle, detail: detail,
+                done: lessonDoneToday ? 1 : 0, goal: 1,
+                action: lessonDoneToday ? (lessonNextOpen ? PlanCopy.lessonNextLesson : PlanCopy.review) : PlanCopy.lessonStart,
+                actionShort: lessonDoneToday && lessonNextOpen ? PlanCopy.next : nil
+            ))
+        }
+
+        let trainDetail: String? = trainPending
+            ? nil
+            : dueCount > 0 ? PlanCopy.inQueue(dueCount) : upcomingCount > 0 ? PlanCopy.queueClear : PlanCopy.noneYet
+        rows.append(row(
+            .train, title: PlanCopy.trainTitle(goals.positionsPerDay), detail: trainDetail,
+            done: input.drillsToday, goal: goals.positionsPerDay,
+            idle: trainIdle && input.drillsToday == 0,
+            limitLocked: quota.positions.locked,
+            action: practiceNext ? PlanCopy.practiceAhead : PlanCopy.train,
+            actionShort: practiceNext ? PlanCopy.practice : nil
+        ))
+
+        if input.openingsPending {
+            rows.append(loadingRow(.openings))
+        } else if openingsIdle {
+            rows.append(row(
+                .openings, title: PlanCopy.openingsIdleTitle, detail: PlanCopy.noneYet,
+                done: 0, goal: 0, idle: true, action: PlanCopy.openings
+            ))
+        } else {
+            rows.append(row(
+                .openings, title: PlanCopy.openingsTitle(openingsGoal),
+                detail: input.openingsDue > 0 ? PlanCopy.inQueue(input.openingsDue) : PlanCopy.queueClear,
+                done: input.openingsToday, goal: openingsGoal,
+                limitLocked: quota.openings.locked,
+                action: input.openingsDue > 0 ? PlanCopy.review : PlanCopy.practice
+            ))
+        }
+
+        if input.scenariosPending {
+            rows.append(loadingRow(.endgames))
+        } else if endgamesIdle {
+            rows.append(row(
+                .endgames, title: PlanCopy.endgamesIdleTitle, detail: PlanCopy.noneYet,
+                done: 0, goal: 0, idle: true, action: PlanCopy.endgames
+            ))
+        } else {
+            rows.append(row(
+                .endgames, title: PlanCopy.endgamesTitle(endgamesGoal),
+                detail: input.playoutsDue > 0 ? PlanCopy.inQueue(input.playoutsDue) : PlanCopy.queueClear,
+                done: input.playoutsToday, goal: endgamesGoal,
+                limitLocked: quota.endgames.locked,
+                action: PlanCopy.play
+            ))
+        }
+
+        if showPlay {
+            var play = row(
+                .play, title: PlanCopy.playTitle(goals.gamesPerDay),
+                detail: playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : PlanCopy.playCheck,
+                done: input.gamesToday, goal: goals.gamesPerDay,
+                locked: playLocked, action: PlanCopy.play
+            )
+            play.isExternalLink = true
+            if input.gamesTodayPending { play.count = nil }
+            rows.append(play)
+        }
+
+        return DailyPlan(
+            goals: goals, today: input.today, showPlay: showPlay,
+            drillsPending: input.drillsPending, drillsToday: input.drillsToday,
+            dueCount: dueCount, upcomingCount: upcomingCount,
+            trainPending: trainPending, trainIdle: trainIdle, trainDone: trainDone, practiceNext: practiceNext,
+            openingsPending: input.openingsPending, openingsToday: input.openingsToday, openingsDue: input.openingsDue,
+            openingsGoal: openingsGoal, openingsIdle: openingsIdle, openingsDone: openingsDone,
+            scenariosPending: input.scenariosPending, playoutsToday: input.playoutsToday, playoutsDue: input.playoutsDue,
+            endgamesGoal: endgamesGoal, endgamesIdle: endgamesIdle, endgamesDone: endgamesDone,
+            lessonPending: input.lessonPending, lessonDoneToday: lessonDoneToday, lessonNextDay: lessonNext?.day,
+            lessonNextOpen: lessonNextOpen, showLesson: showLesson, lessonTarget: lessonTarget,
+            gamesToday: input.gamesToday, gamesTodayPending: input.gamesTodayPending, playLocked: playLocked,
+            restPending: restPending, stepsDone: stepsDone, stepsTotal: stepsTotal,
+            pending: pending, allDone: allDone, nextStep: nextStep,
+            quota: quota, rows: rows
+        )
+    }
+
+    /// `useDailyQuota`'s rule: supporters (and anything still loading) are never locked.
+    static func dailyQuota(
+        drillsToday: Int, drillsPending: Bool, positionsGoal: Int,
+        openingsToday: Int, openingsPending: Bool,
+        playoutsToday: Int, scenariosPending: Bool,
+        isSupporter: Bool, supporterPending: Bool
+    ) -> DailyQuota {
+        let unlimited = isSupporter
+        let ready = !supporterPending
+        func state(_ used: Int, _ limit: Int, _ countPending: Bool) -> DailyQuotaState {
+            DailyQuotaState(
+                used: used,
+                limit: limit,
+                locked: ready && !unlimited && !countPending && used >= limit,
+                pending: !ready || (!unlimited && countPending),
+                remaining: unlimited ? nil : max(0, limit - used)
+            )
+        }
+        return DailyQuota(
+            unlimited: unlimited,
+            ready: ready,
+            positions: state(drillsToday, positionsGoal, drillsPending),
+            openings: state(openingsToday, DailyGoal.openingsPerDay, openingsPending),
+            endgames: state(playoutsToday, DailyGoal.playoutsPerDay, scenariosPending)
+        )
+    }
+
+    private static func row(
+        _ id: PlanStepId, title: String, detail: String?, done: Int, goal: Int,
+        idle: Bool = false, locked: Bool = false, limitLocked: Bool = false,
+        action: String, actionShort: String? = nil
+    ) -> PlanStepRow {
+        let complete = !idle && done >= goal
+        let state: PlanStepState = locked && !complete ? .locked : complete ? .done : idle ? .idle : .open
+        return PlanStepRow(
+            id: id, state: state, title: title, detail: detail, done: done, goal: goal,
+            count: idle ? nil : "\(min(done, goal))/\(goal)",
+            action: action, actionShort: actionShort,
+            limitLocked: limitLocked, isExternalLink: false
+        )
+    }
+
+    private static func loadingRow(_ id: PlanStepId) -> PlanStepRow {
+        PlanStepRow(
+            id: id, state: .loading, title: "", detail: nil, done: 0, goal: 0, count: nil,
+            action: "", actionShort: nil, limitLocked: false, isExternalLink: false
+        )
+    }
+}

@@ -44,6 +44,7 @@ targets:
     scheme:
       testTargets:
         - PatternChessTests
+        - PatternChessUITests
       storeKitConfiguration: PatternChess/Supporter.storekit
   PatternChessTests:
     type: bundle.unit-test
@@ -57,3 +58,14 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: $(TEST_HOST)
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/PatternChess.app/PatternChess
+  PatternChessUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PatternChessUITests
+    dependencies:
+      - target: PatternChess
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PatternChess

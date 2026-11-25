@@ -1,0 +1,37 @@
+import Foundation
+
+/// `leaderboard.get` metrics (functions/_shared/rpc/leaderboard.ts).
+enum LeaderboardMetric: String, Codable, CaseIterable, Sendable {
+    case solved, mastered, openings, endgames, elo, streak
+}
+
+/// `leaderboard.get` windows: lifetime or this ISO week (from Monday).
+enum LeaderboardWindow: String, Codable, CaseIterable, Sendable {
+    case all, week
+}
+
+/// One ranked player. `label` is lichess → chess.com → display name → "Player",
+/// never an id or email.
+struct LeaderboardRow: Codable, Hashable, Sendable {
+    var rank: Int
+    var label: String
+    var value: Double
+    var isMe: Bool
+    /// Flair id (unknown ids render nothing).
+    var flair: String?
+    /// `supporter` (active) | `early` (lapsed) | nil.
+    var supporter: String?
+    /// Their avatar or the id-seeded default.
+    @Lenient var avatar: AvatarParts?
+}
+
+/// `leaderboard.get` response.
+struct Leaderboard: Codable, Hashable, Sendable {
+    var metric: String
+    var window: String
+    /// Start of the window (ISO) for `week`; nil for all-time.
+    var since: String?
+    var rows: [LeaderboardRow]
+    /// The caller's own row (nil when they opted out).
+    var me: LeaderboardRow?
+}
