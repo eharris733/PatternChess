@@ -25,6 +25,10 @@ struct AccountView: View {
     @AppStorage("pc:appearance") private var appearance: AppearanceSetting = .system
     @AppStorage("pc:haptics") private var haptics = true
     @State private var confirmSignOut = false
+    @State private var confirmDelete = false
+    @State private var showDeleted = false
+    @State private var appleStillActive = false
+    @State private var deleteError: String?
 
     var body: some View {
         NavigationStack {
@@ -97,6 +101,9 @@ struct AccountView: View {
                 Section {
                     Button("Sign out", role: .destructive) { confirmSignOut = true }
                         .accessibilityIdentifier("sign-out")
+                    Button("Delete account", role: .destructive) { confirmDelete = true }
+                        .accessibilityIdentifier("delete-account")
+                    if let deleteError { Text(deleteError).font(PCFont.small).foregroundStyle(PC.incorrect) }
                 } footer: {
                     Text("PatternChess \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                         .font(PCFont.mono(11))
@@ -117,8 +124,32 @@ struct AccountView: View {
                     Task { await auth.signOut() }
                 }
             }
+            .alert("Delete your account?", isPresented: $confirmDelete) {
+                Button("Delete everything", role: .destructive) { Task { await deleteAccount() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This deletes your games, positions, progress and settings for good. A web Supporter subscription is canceled. This can't be undone.")
+            }
+            .alert("Account deleted", isPresented: $showDeleted) {
+                Button("OK") { auth.finishDeletion() }
+            } message: {
+                Text(appleStillActive
+                     ? "Your App Store subscription keeps renewing until you cancel it in Settings → Apple ID → Subscriptions."
+                     : "Thanks for training with PatternChess.")
+            }
         }
         .preferredColorScheme(appearance.scheme)
+    }
+
+    private func deleteAccount() async {
+        deleteError = nil
+        do {
+            let result = try await auth.deleteAccount()
+            appleStillActive = result.appleSubscriptionActive
+            showDeleted = true
+        } catch {
+            deleteError = (error as? APIError)?.message ?? "We couldn't delete your account. Try again."
+        }
     }
 
     /// A toggle bound to one boolean profile column (optimistic: the local

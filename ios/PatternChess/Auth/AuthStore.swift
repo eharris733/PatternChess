@@ -175,6 +175,37 @@ final class AuthStore {
         clearLocal()
     }
 
+    // MARK: Delete account (App Store rule 5.1.1(v))
+
+    struct DeletionResult: Decodable {
+        let deleted: Bool
+        let stripeCanceled: Bool
+        let appleSubscriptionActive: Bool
+    }
+
+    /// `POST /api/account/delete { confirm: "DELETE" }`: cancels a Stripe
+    /// subscription, deletes the account and its data, ends every session.
+    func deleteAccount() async throws -> DeletionResult {
+        guard let token = tokenBox.get() else { throw APIError(status: 401, code: "unauthorized", message: "Sign in first") }
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("api/account/delete"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.httpBody = Data(#"{"confirm":"DELETE"}"#.utf8)
+        let (data, response) = try await client.perform(req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        struct Envelope: Decodable { let data: DeletionResult?; let error: RPCClient.ErrorBody? }
+        let env = try? JSONDecoder().decode(Envelope.self, from: data)
+        guard (200..<300).contains(status), let result = env?.data else {
+            throw APIError(status: status, code: env?.error?.code ?? "delete_failed",
+                           message: env?.error?.message ?? "We couldn't delete your account. Try again.")
+        }
+        return result
+    }
+
+    /// After a successful deletion: forget the token and go back to sign-in.
+    func finishDeletion() { clearLocal() }
+
     // MARK: Email (test mode: local + preview only)
 
     /// `POST /api/auth/sign-in/email` (or sign-up) — only works where
