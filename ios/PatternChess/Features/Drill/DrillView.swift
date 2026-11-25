@@ -201,6 +201,10 @@ private struct DrillBody: View {
                 MessageCard(session: session)
                 if let item = session.current, session.phase == .correct || session.phase == .incorrect {
                     PositionInfoCard(item: item, practiceNote: session.practiceNote)
+                    if item.drillKind == .opening, session.phase == .correct, let solved = session.solvedMove {
+                        AddToRepertoireButton(item: item, side: session.playerSide, uci: solved.uci, san: solved.san)
+                            .id(item.id)
+                    }
                 }
             }
             .padding(.horizontal, 12)
@@ -233,6 +237,10 @@ private struct DrillBody: View {
     @ViewBuilder private var actionBar: some View {
         HStack(spacing: 10) {
             switch session.phase {
+            case .introducing:
+                Button("Skip") { session.skipIntro() }
+                    .buttonStyle(.pc(.secondary))
+                    .accessibilityIdentifier("drill-skip-intro")
             case .solving, .stepCorrect, .checking:
                 Button {
                     session.hint()
@@ -304,6 +312,7 @@ private struct MessageCard: View {
         switch session.phase {
         case .solving: session.stepFeedback ?? session.prompt
         case .checking: "Checking your move…"
+        case .introducing: "Your game, up to the moment you left theory"
         case .stepCorrect: session.stepFeedback ?? "Correct. Keep going."
         case .correct, .incorrect: session.feedback?.message ?? ""
         case .complete: ""

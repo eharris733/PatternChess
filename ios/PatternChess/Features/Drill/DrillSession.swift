@@ -25,7 +25,7 @@ struct DrillRecordNote: Equatable {
 @MainActor
 @Observable
 final class DrillSession {
-    enum Phase: Equatable { case solving, checking, stepCorrect, correct, incorrect, complete }
+    enum Phase: Equatable { case introducing, solving, checking, stepCorrect, correct, incorrect, complete }
     enum Tone: Equatable { case success, danger, info }
 
     struct Feedback: Equatable {
@@ -49,6 +49,8 @@ final class DrillSession {
     private(set) var hintLevel = 0
     /// The answer as SAN, shown after a solve (or after a miss with show-answer on).
     private(set) var solutionText: String?
+    /// The move that solved the current position (opening drills offer "Add to repertoire").
+    private(set) var solvedMove: (uci: String, san: String)?
     private(set) var plies: [String] = []
     private(set) var ply = 0
 
@@ -112,10 +114,52 @@ final class DrillSession {
         feedback = nil
         stepFeedback = nil
         practiceNote = nil
+        solvedMove = nil
         hintLevel = 0
         solutionText = nil
         phase = .solving
+        if item.drillKind == .opening, playIntros, !introducedIds.contains(item.id), let gameId = item.gameId {
+            introducedIds.insert(item.id)
+            startIntro(item: item, gameId: gameId)
+        }
     }
+
+    // MARK: Opening intro (src/chess/openingLine.ts introLineTo)
+
+    /// Replay the player's own game up to an opening drill's position, 400 ms
+    /// a move, the first time it shows this session (skippable).
+    var playIntros = true
+    private var introducedIds = Set<String>()
+    static let maxIntroPlies = 30
+
+    private func startIntro(item: BlunderRow, gameId: String) {
+        let token = sequenceToken
+        phase = .introducing
+        Task { @MainActor in
+            guard let game = try? await API.game(id: gameId), let pgn = game.pgn else { return self.endIntro(token) }
+            let positions = GameAnalyzer.positions(pgn: pgn)
+            let target = ChessLogic.epd(item.fen)
+            guard let end = positions.prefix(Self.maxIntroPlies + 1).firstIndex(where: { ChessLogic.epd($0.fen) == target }), end > 0 else {
+                return self.endIntro(token)
+            }
+            for j in 0...end {
+                guard self.sequenceToken == token, self.phase == .introducing else { return }
+                self.fen = positions[j].fen
+                self.lastMove = j > 0 ? positions[j - 1].uciMove.flatMap(UCIMove.init) : nil
+                if j < end { try? await Task.sleep(nanoseconds: 400_000_000) }
+            }
+            self.endIntro(token)
+        }
+    }
+
+    private func endIntro(_ token: Int) {
+        guard sequenceToken == token, phase == .introducing, let item = current else { return }
+        fen = item.fen
+        phase = .solving
+    }
+
+    /// "Skip" during the intro.
+    func skipIntro() { endIntro(sequenceToken) }
 
     func next() {
         guard phase == .correct || phase == .incorrect else { return }
@@ -272,6 +316,7 @@ final class DrillSession {
         if isCorrect {
             phase = .correct
             feedback = Feedback(message: item.drillKind == .opening ? "Great! \(applied.san) is the move." : "Correct", tone: .success)
+            solvedMove = (uci: move.uci, san: applied.san)
             arrows = [BoardArrow(from: move.from, to: move.to)]
             Haptics.success()
             let line = ChessLogic.playLine(plies, from: item.fen)

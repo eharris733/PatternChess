@@ -95,7 +95,9 @@ actor StockfishEngine {
     }
 
     /// `go depth N` from `fen` (evaluatePositionFull).
-    func evaluate(fen: String, depth: Int = 12, timeout: TimeInterval = 45) async throws -> EngineEval {
+    /// With `movetimeMs`, the search stops at whichever comes first: the depth or the time
+    /// (`go depth N movetime M`, the web's evaluateSmart without a decided-score stop).
+    func evaluate(fen: String, depth: Int = 12, movetimeMs: Int? = nil, timeout: TimeInterval = 45) async throws -> EngineEval {
         try await start()
         await acquire()
         defer { release() }
@@ -112,7 +114,7 @@ actor StockfishEngine {
             pending = cont
             Task {
                 await engine.send(command: .position(.fen(fen)))
-                await engine.send(command: .go(depth: depth))
+                await engine.send(command: .go(depth: depth, movetime: movetimeMs))
             }
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))

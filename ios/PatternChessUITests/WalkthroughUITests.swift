@@ -60,6 +60,29 @@ final class WalkthroughUITests: XCTestCase {
         point(Substring(String(chars[2...3]))).tap()
     }
 
+    func testOpeningIntroThenSolve() throws {
+        let review = app.buttons["plan-action-openings"]
+        wait(review, 40)
+        review.tap()
+        let skip = app.buttons["drill-skip-intro"]
+        if skip.waitForExistence(timeout: 15) {
+            sleep(1)
+            shot("30-opening-intro")
+            skip.tap()
+        }
+        let board = app.otherElements["drill-board"].firstMatch
+        wait(board)
+        sleep(1)
+        shot("31-opening-solve")
+        let answer = debugAnswer.split(separator: "|").first.map(String.init) ?? ""
+        XCTAssertFalse(answer.isEmpty)
+        play(answer, on: board)
+        wait(app.buttons["drill-next"], 10)
+        sleep(1)
+        shot("32-opening-correct")
+        app.buttons["drill-close"].tap()
+    }
+
     func testWalkthrough() throws {
         // Today
         let train = app.buttons["plan-action-train"]
