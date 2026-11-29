@@ -425,6 +425,43 @@ test('admin sees email reach and return rates at /analytics', async ({ page }) =
   await expect(card.getByRole('cell', { name: 'Daily plan' })).toBeVisible();
 });
 
+test('admin sees sign-ups by channel and switches the window', async ({ page }) => {
+  await stub(page, ADMIN_EMAIL, { kpis: KPIS, retention: RETENTION });
+  // Registered after the stub, so this route wins for admin.signupChannels.
+  await page.route('**/api/rpc/admin.signupChannels', async (route) => {
+    const days = (route.request().postDataJSON() as { days?: number }).days;
+    const report =
+      days === 30
+        ? {
+            total: 10,
+            channels: [
+              { channel: 'unknown', count: 5 },
+              { channel: 'reddit', count: 3 },
+              { channel: 'other', count: 2 },
+            ],
+            otherSites: [{ host: 'chessforums.org', count: 2 }],
+            landingPaths: [
+              { path: '/', count: 3 },
+              { path: '/watch', count: 1 },
+            ],
+            withLandingPath: 4,
+          }
+        : { total: 0, channels: [], otherSites: [], landingPaths: [], withLandingPath: 0 };
+    await route.fulfill({ json: { data: report } });
+  });
+  await page.goto('/analytics');
+  const card = page.getByTestId('signup-channels-card');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card).toContainText('10 sign-ups');
+  await expect(card).toContainText('Reddit');
+  await expect(card).toContainText('30%');
+  await expect(card).toContainText('chessforums.org (2)');
+  await expect(card).toContainText('First page · 4 of 10 recorded');
+  await expect(card).toContainText('/watch (1)');
+  await card.getByRole('tab', { name: '7d' }).click();
+  await expect(card).toContainText('No sign-ups in this window.');
+});
+
 test('admin reviews the daily puzzle-video queue: veto and restore', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

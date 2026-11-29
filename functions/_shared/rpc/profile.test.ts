@@ -294,6 +294,32 @@ describe('referrals + signup source', () => {
     expect(await call('profile.claimSignupSource', alice, { source: 'other' })).toBe(false);
     expect(sql("SELECT signup_source s FROM profiles WHERE id = 'u-alice'")[0].s).toBe('events/event/otb');
   });
+
+  it('records the first-touch referrer and landing path, each only while empty', async () => {
+    const row = () =>
+      sql("SELECT signup_source s, signup_referrer r, signup_landing_path p FROM profiles WHERE id = 'u-alice'")[0];
+    expect(
+      await call('profile.claimSignupSource', alice, {
+        source: null,
+        referrer: 'android-app://com.reddit.frontpage/',
+        landingPath: '/watch',
+      }),
+    ).toBe(true);
+    expect(row()).toEqual({ s: null, r: 'android-app://com.reddit.frontpage/', p: '/watch' });
+    // A later touch never overwrites, but UTM tags still fill the empty source.
+    expect(
+      await call('profile.claimSignupSource', alice, { referrer: 'https://google.com/', landingPath: '/' }),
+    ).toBe(false);
+    expect(await call('profile.claimSignupSource', alice, { source: 'instagram/bio/' })).toBe(true);
+    expect(row()).toEqual({ s: 'instagram/bio/', r: 'android-app://com.reddit.frontpage/', p: '/watch' });
+  });
+
+  it('drops malformed touch fields', async () => {
+    expect(
+      await call('profile.claimSignupSource', alice, { referrer: 'javascript alert(1)', landingPath: 'watch' }),
+    ).toBe(false);
+    expect(await call('profile.claimSignupSource', alice, { referrer: `https://a.com/${'x'.repeat(200)}` })).toBe(false);
+  });
 });
 
 describe('profile.getOrCreate', () => {

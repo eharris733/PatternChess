@@ -16,6 +16,7 @@
  */
 import { adminRpc, argString, badRequest, publicRpc, type RpcRegistry } from './core';
 import { all, first, nowIso, run, uuid } from '../db';
+import { signupChannelsReport } from './signupChannels';
 
 /** The owner's own account stays out of the KPI funnel / retention (as in Postgres). */
 const KPI_EXCLUDED_EMAIL = 'elliotmharris@gmail.com';
@@ -936,6 +937,14 @@ export const handlers: RpcRegistry = {
        ORDER BY type, events DESC`,
       [new Date(Date.now() - days * DAY_MS).toISOString()],
     );
+  }),
+
+  /** Sign-ups by channel over the last `days` (default 30; 0 = all time), owner excluded like the KPIs. */
+  'admin.signupChannels': adminRpc<{ days?: unknown }>(async (ctx, args) => {
+    const raw = typeof args.days === 'number' && Number.isFinite(args.days) ? Math.floor(args.days) : 30;
+    const days = Math.min(Math.max(raw, 0), 3650);
+    const since = days === 0 ? '0000' : new Date(Date.now() - days * DAY_MS).toISOString();
+    return signupChannelsReport(ctx.db, since, KPI_EXCLUDED_EMAIL);
   }),
 
   /** Supporter roster (snake_case rows, as the old `admin_supporters()` TABLE returned). */

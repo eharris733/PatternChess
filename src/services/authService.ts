@@ -2,6 +2,7 @@ import { authClient } from '../lib/authClient';
 import { rpc } from '../lib/api';
 import type { AuthUser } from '../auth/AuthProvider';
 import { getAnonId } from '../lib/anonId';
+import type { SignupTouch } from '../lib/signupSource';
 import type { Tables, TablesUpdate } from '../lib/database.types';
 import { currentUserId } from './db/currentUser';
 import { loginUrlWithNext, safeNextPath } from '../lib/nextPath';
@@ -143,11 +144,12 @@ export const authService = {
     return typeof data === 'number' ? data : 0;
   },
 
-  /** Credit the friend whose invite link brought this user here (no-op if not eligible). */
-  async claimSignupSource(source: string): Promise<boolean> {
-    return (await rpc<boolean>('profile.claimSignupSource', { source })) === true;
+  /** Record a new account's first touch (UTM tags, referrer, landing path); no-op if not eligible. */
+  async claimSignupSource(touch: SignupTouch): Promise<boolean> {
+    return (await rpc<boolean>('profile.claimSignupSource', { ...touch })) === true;
   },
 
+  /** Credit the friend whose invite link brought this user here (no-op if not eligible). */
   async claimReferral(code: string): Promise<boolean> {
     return (await rpc<boolean>('profile.claimReferral', { code })) === true;
   },

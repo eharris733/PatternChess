@@ -554,18 +554,37 @@ export const handlers: RpcRegistry = {
     return true;
   }),
 
-  /** claim_signup_source(source): set once (≤ 120 chars) within 7 days of sign-up. */
-  'profile.claimSignupSource': userRpc<{ source: string | null }>(async (ctx, args) => {
-    const source = argOptString(args, 'source');
-    if (source == null || source.length > 120) return false;
-    const meta = await run(
-      ctx.db,
-      `UPDATE profiles SET signup_source = ?
-        WHERE id = ? AND signup_source IS NULL AND (created_at IS NULL OR created_at > ?)`,
-      [source, ctx.user.id, sevenDaysAgoIso()],
-    );
-    return (meta.changes ?? 0) > 0;
-  }),
+  /**
+   * First-touch attribution for a new account (≤ 7 days old): UTM tags
+   * (`source`, ≤ 120 chars), the external referrer (`scheme://host/path`,
+   * ≤ 200) and the landing path (`/…`, ≤ 120). Each field is written only
+   * while empty; true when anything was stored.
+   */
+  'profile.claimSignupSource': userRpc<{ source?: string | null; referrer?: string | null; landingPath?: string | null }>(
+    async (ctx, args) => {
+      const pick = (key: string, max: number, re: RegExp): string | null => {
+        const v = argOptString(args, key)?.trim();
+        return v && v.length <= max && re.test(v) ? v : null;
+      };
+      const source = pick('source', 120, /^[^\s]+$/);
+      const referrer = pick('referrer', 200, /^[a-z][a-z0-9+.-]*:\/\/[^\s]+$/i);
+      const landingPath = pick('landingPath', 120, /^\/[^\s]*$/);
+      if (source == null && referrer == null && landingPath == null) return false;
+      const meta = await run(
+        ctx.db,
+        `UPDATE profiles
+            SET signup_source = coalesce(signup_source, ?1),
+                signup_referrer = coalesce(signup_referrer, ?2),
+                signup_landing_path = coalesce(signup_landing_path, ?3)
+          WHERE id = ?4 AND (created_at IS NULL OR created_at > ?5)
+            AND ((signup_source IS NULL AND ?1 IS NOT NULL)
+              OR (signup_referrer IS NULL AND ?2 IS NOT NULL)
+              OR (signup_landing_path IS NULL AND ?3 IS NOT NULL))`,
+        [source, referrer, landingPath, ctx.user.id, sevenDaysAgoIso()],
+      );
+      return (meta.changes ?? 0) > 0;
+    },
+  ),
 
   /**
    * Claim ownerless games played under `username` (RLS let any user update

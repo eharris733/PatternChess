@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useAuth } from '../auth/useAuth';
 import { isAdminEmail } from '../auth/admin';
 import { rpc } from '../lib/api';
+import type { SignupChannelsReport } from '../lib/signupChannel';
 
 /** Funnel segments of the `admin.outreachLeads` RPC (functions/_shared/rpc/admin.ts). */
 export type OutreachSegment =
@@ -101,5 +102,18 @@ export function useLandingCtas(days = 30) {
     queryFn: async (): Promise<LandingCtaRow[]> => {
       return (await rpc<LandingCtaRow[] | null>('admin.landingCtas', { days })) ?? [];
     },
+  });
+}
+
+/** Sign-ups by channel over the last `days` (0 = all time). */
+export function useSignupChannels(days: number) {
+  const { user, admin } = useIsAdmin();
+  return useQuery({
+    queryKey: ['admin', 'signupChannels', user?.id, days],
+    enabled: admin,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<SignupChannelsReport | null> =>
+      rpc<SignupChannelsReport | null>('admin.signupChannels', { days }),
   });
 }
