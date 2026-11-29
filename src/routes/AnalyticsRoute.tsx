@@ -16,6 +16,7 @@ import { Skeleton } from '../components/Skeleton';
 import { UserListModal } from '../components/admin/UserListModal';
 import { WinBackPanel } from '../components/admin/WinBackPanel';
 import { LandingCtasCard } from '../components/admin/LandingCtasCard';
+import { SignupChannelsCard } from '../components/admin/SignupChannelsCard';
 import { RetentionCard } from '../components/admin/RetentionCard';
 import { EmailStatsCard } from '../components/admin/EmailStatsCard';
 import { SocialQueueCard } from '../components/admin/SocialQueueCard';
@@ -81,6 +82,7 @@ function AnalyticsContent() {
             </header>
             <SignupsChart data={data.signupsByDay} />
           </section>
+          <SignupChannelsCard />
 
           <FunnelCard data={data} onDrilldown={setDrilldown} />
           <ActivityCard data={data} onDrilldown={setDrilldown} />
