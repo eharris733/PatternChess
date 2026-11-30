@@ -60,6 +60,9 @@ export function nextStepAfter(
   return open.find(([id, isOpen]) => isOpen && id !== finished)?.[0] ?? null;
 }
 
+/** Where the plan's Play step goes: the bot ladder (the next villain is highlighted). */
+export const PLAN_PLAY_PATH = '/play';
+
 /** The endgames page in plan-run mode. */
 export const PLAN_ENDGAMES_PATH = '/endgames?plan=1';
 
@@ -125,8 +128,8 @@ export function stepDoneLine(step: PlanStepId, plan: DailyPlan, t: Translator): 
 /**
  * Opens a plan step. `startFocus` restarts /training in place (a /training
  * session can't navigate to itself); without it /training is navigated to.
- * Returns false when the step can't be opened here (Play links out, or a
- * free player's limit for it is used up — `guard` then shows the sheet).
+ * Returns false when the step can't be opened here (a lesson without a
+ * target, or a free player's limit for it is used up — `guard` then shows the sheet).
  */
 export function goToPlanStep(
   step: PlanStepId,
@@ -152,6 +155,10 @@ export function goToPlanStep(
   }
   if (step === 'endgames') {
     deps.navigate(PLAN_ENDGAMES_PATH);
+    return true;
+  }
+  if (step === 'play') {
+    deps.navigate(PLAN_PLAY_PATH);
     return true;
   }
   return false;

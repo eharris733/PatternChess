@@ -1095,5 +1095,7 @@
   "planRun.done.openings": "Aberturas feitas",
   "planRun.done.endgames": "Finais feitos",
   "onboarding.scan.scanning": "Analisando suas partidas",
-  "onboarding.scan.found": "Erro grave encontrado · lance {move} · −{pct}%"
+  "onboarding.scan.found": "Erro grave encontrado · lance {move} · −{pct}%",
+  "nav.play": "Jogar",
+  "plan.play.vs": "Próximo: {name}."
 }

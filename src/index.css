@@ -141,3 +141,41 @@
 @media (prefers-reduced-motion: reduce) {
   .scan-pop, .scan-hit { animation: none; }
 }
+
+/* Comic halftone behind character panels (the bot ladder). */
+.halftone {
+  background-image: radial-gradient(rgb(var(--text-primary) / 0.22) 1.4px, transparent 1.6px);
+  background-size: 9px 9px;
+}
+/* Speech bubble with a tail on the left (bot quotes). */
+.speech {
+  position: relative;
+  border: 2px solid rgb(var(--text-primary));
+  background: rgb(var(--surface));
+}
+.speech::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 14px;
+  border-width: 7px 12px 7px 0;
+  border-style: solid;
+  border-color: transparent rgb(var(--text-primary)) transparent transparent;
+}
+.speech::after {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 16px;
+  border-width: 5px 9px 5px 0;
+  border-style: solid;
+  border-color: transparent rgb(var(--surface)) transparent transparent;
+}
+@keyframes speech-in {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.speech-in { animation: speech-in 180ms ease-out both; transform-origin: left center; }
+@media (prefers-reduced-motion: reduce) {
+  .speech-in { animation: none; }
+}

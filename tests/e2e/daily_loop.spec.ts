@@ -109,10 +109,12 @@ test('Play unlocks once the rest of the plan is done', async ({ page }) => {
   await page.goto('/dashboard');
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep).toHaveAttribute('data-state', 'open');
-  await expect(playStep.getByRole('link', { name: 'Play' })).toHaveAttribute('href', 'https://lichess.org/');
-  await expect(playStep.getByTestId('logo-lichess')).toBeVisible();
+  // Play happens in the app: the bot ladder, naming the next villain.
+  await expect(playStep.getByTestId('play-next-villain')).toContainText('Next: Pawnguin.');
   await expect(page.getByTestId('check-new-games')).toBeVisible();
   await expect(page.getByTestId('plan-done')).toHaveCount(0);
+  await playStep.getByRole('button', { name: 'Play' }).click();
+  await expect(page).toHaveURL(/\/play$/);
 });
 
 test('a finished plan invites you to keep going instead of saying see you tomorrow', async ({ page }) => {

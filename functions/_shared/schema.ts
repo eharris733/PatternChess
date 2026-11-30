@@ -105,6 +105,10 @@ export const TABLES: Record<string, TableSpec> = {
   achievement_rarity_cache: spec({ json: ['payload'], ts: ['computed_at'] }),
   alert_state: spec({ ts: ['failing_since', 'last_alert_at', 'updated_at'] }),
   rpc_errors: spec({}),
+  // D1-native (0011_bots_reviews.sql): the bot ladder and question-led reviews.
+  bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),
+  bot_games: spec({ ts: ['created_at'] }),
+  game_reviews: spec({ json: ['answers'], ts: ['completed_at'] }),
   // better-auth tables (camelCase columns; better-auth's own adapter handles
   // them, these entries exist for admin queries and the importer).
   user: spec({ bool: ['emailVerified'], ts: ['createdAt', 'updatedAt'] }),
@@ -132,6 +136,9 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'alert_state',
       'rpc_errors',
       'apple_subscriptions',
+      'bot_progress',
+      'bot_games',
+      'game_reviews',
     ].includes(t),
 );
 

@@ -139,7 +139,6 @@ export function TrainingCompleteScreen({
         nextTitle={copy.title}
         action={copy.action}
         locked={locked}
-        href={runNext === 'play' ? plan.playHref : null}
         // A lesson opens a video page: wait for the tap.
         auto={runNext !== 'lesson'}
         onGo={() => {

@@ -11,8 +11,6 @@ import { TrophyIcon } from '../icons/TrophyIcon';
 import { EndgameIcon } from '../icons/EndgameIcon';
 import { TrainIcon } from '../icons/TrainIcon';
 import { OpeningIcon } from '../icons/OpeningIcon';
-import { KingIcon } from '../icons/KingIcon';
-import { PlatformLogo } from '../icons/PlatformLogos';
 import { LockIcon } from '../icons/LockIcon';
 import { SnowflakeIcon } from '../icons/SnowflakeIcon';
 import { CloseIcon } from '../icons/CloseIcon';
@@ -25,7 +23,10 @@ import { useAuth } from '../../auth/useAuth';
 import { useLabel, useT } from '../../i18n/useT';
 import { useQuotaGuard } from '../../hooks/useDailyQuota';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
-import { goToPlanStep, PLAN_ENDGAMES_PATH } from '../plan/planRun';
+import { goToPlanStep, PLAN_ENDGAMES_PATH, PLAN_PLAY_PATH } from '../plan/planRun';
+import { BishopmanIcon } from '../icons/BishopmanIcon';
+import { useBotProgress } from '../../hooks/useBotProgress';
+import { nextBot } from '../../bots/roster';
 
 function PlanStep({
   icon,
@@ -205,6 +206,8 @@ export function DailyHabitCard() {
   const notice = useStreakNoticeStore((s) => s.notice);
   const clearNotice = useStreakNoticeStore((s) => s.clear);
   const path = usePathProgress();
+  const botProgress = useBotProgress();
+  const nextVillain = nextBot(new Set(botProgress.data?.beaten ?? []));
   const pathOn = useFeature('path');
   const {
     goals,
@@ -411,18 +414,19 @@ export function DailyHabitCard() {
             onAction={() => guard('endgames') && navigate(PLAN_ENDGAMES_PATH)}
           />
         )}
-        {showPlay && playHref && profile && (
+        {showPlay && profile && (
           <PlanStep
             testId="plan-step-play"
-            icon={play ? <PlatformLogo platform={play.platform} className="h-5 w-5" /> : <KingIcon color="white" className="h-5 w-5" />}
+            icon={<BishopmanIcon className="h-5 w-5" />}
             title={t('plan.play.title', { count: goals.gamesPerDay })}
             detail={
               playLocked ? (
                 t('plan.play.locked')
               ) : (
                 <>
-                  {syncing && t('plan.play.checking')}
-                  {!syncing && (
+                  {nextVillain && <span data-testid="play-next-villain">{t('plan.play.vs', { name: nextVillain.name })} </span>}
+                  {playHref && syncing && t('plan.play.checking')}
+                  {playHref && !syncing && (
                     <button
                       type="button"
                       className="underline underline-offset-2 hover:text-gold-dark"
@@ -440,7 +444,7 @@ export function DailyHabitCard() {
             loading={gamesTodayPending}
             locked={playLocked}
             action={t('common.play')}
-            href={playHref}
+            onAction={() => navigate(PLAN_PLAY_PATH)}
           />
         )}
       </ul>

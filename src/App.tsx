@@ -54,6 +54,8 @@ const CourseDayRoute = lazy(() =>
 const LeaderboardsRoute = lazy(() =>
   import('./routes/LeaderboardsRoute').then((m) => ({ default: m.LeaderboardsRoute })),
 );
+const PlayRoute = lazy(() => import('./routes/PlayRoute').then((m) => ({ default: m.PlayRoute })));
+const BotGameRoute = lazy(() => import('./routes/BotGameRoute').then((m) => ({ default: m.BotGameRoute })));
 const EndgamesRoute = lazy(() =>
   import('./routes/EndgamesRoute').then((m) => ({ default: m.EndgamesRoute })),
 );
@@ -139,6 +141,8 @@ export default function App() {
         <Route path="/training" element={<TrainingRoute />} />
         <Route path="/vault" element={<VaultRoute />} />
         <Route path="/endgames" element={<EndgamesRoute />} />
+        <Route path="/play" element={<PlayRoute />} />
+        <Route path="/play/:botId" element={<BotGameRoute />} />
         <Route path="/openings" element={<OpeningsRoute />} />
         {/* The game-replay review was removed (2026-10-03); old links land on /openings. */}
         <Route path="/openings/review/*" element={<Navigate to="/openings" replace />} />

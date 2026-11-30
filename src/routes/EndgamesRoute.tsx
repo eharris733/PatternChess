@@ -414,7 +414,6 @@ export function EndgamesRoute() {
         doneLine={stepDoneLine('endgames', plan, t)}
         nextTitle={copy.title}
         action={copy.action}
-        href={next === 'play' ? plan.playHref : null}
         auto={next !== 'lesson'}
         onGo={() => {
           if (!goToPlanStep(next, plan, { navigate, guard })) stopPlan();

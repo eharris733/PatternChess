@@ -95,11 +95,16 @@ describe('goToPlanStep', () => {
     expect(navigate).toHaveBeenCalledWith('/endgames?plan=1');
   });
 
-  it('stops at a used-up daily limit and at Play (it links out)', () => {
+  it('stops at a used-up daily limit', () => {
     const navigate = vi.fn();
     expect(goToPlanStep('train', plan(), { navigate, guard: () => false })).toBe(false);
-    expect(goToPlanStep('play', plan(), { navigate, guard: () => true })).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('Play opens the bot ladder in the app', () => {
+    const navigate = vi.fn();
+    expect(goToPlanStep('play', plan(), { navigate, guard: () => true })).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/play');
   });
 });
 

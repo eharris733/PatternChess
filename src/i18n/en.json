@@ -1020,5 +1020,7 @@
   "planRun.done.openings": "Openings done",
   "planRun.done.endgames": "Endgames done",
   "onboarding.scan.scanning": "Scanning your games",
-  "onboarding.scan.found": "Blunder found · move {move} · −{pct}%"
+  "onboarding.scan.found": "Blunder found · move {move} · −{pct}%",
+  "nav.play": "Play",
+  "plan.play.vs": "Next: {name}."
 }
