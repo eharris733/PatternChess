@@ -77,7 +77,7 @@ async function stubRichAuth(
 test('dashboard renders the renamed + new cards for an established user', async ({ page }) => {
   await stubRichAuth(page);
   await page.goto('/dashboard');
-  await expect(page.getByText("Today's plan")).toBeVisible();
+  await expect(page.getByTestId('daily-plan')).toBeVisible();
   await expect(page.getByText('Training timeline')).toBeVisible();
   // Stat strip leads for returning users; the explainer is gone once they've drilled.
   await expect(page.getByText('Positions solved')).toBeVisible();

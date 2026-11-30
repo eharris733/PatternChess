@@ -114,12 +114,15 @@ enum API {
     }
 
     /// `insertBlunders` (sync analysis): deduped by (fen, kind) and chunked by 500 like the web; conflicts are skipped.
-    static func insertBlunders(_ rows: [BlunderInsert]) async throws {
+    /// `revive` = a player saving by hand (game review): a retired row comes back, due now.
+    static func insertBlunders(_ rows: [BlunderInsert], revive: Bool = false) async throws {
         var seen = Set<String>()
         let deduped = rows.filter { seen.insert("\($0.fen)|\($0.kind ?? "tactic")").inserted }
         for start in stride(from: 0, to: deduped.count, by: 500) {
             let chunk = Array(deduped[start..<min(start + 500, deduped.count)])
-            try await rpc.send("blunders.insert", ["blunders": .of(chunk)])
+            var args: RPCArgs = ["blunders": .of(chunk)]
+            if revive { args["revive"] = .bool(true) }
+            try await rpc.send("blunders.insert", args)
         }
     }
 

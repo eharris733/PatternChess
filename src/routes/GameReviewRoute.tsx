@@ -153,7 +153,7 @@ export function GameReviewRoute() {
         evalBefore: row.eval_before,
         evalAfter: row.eval_after,
       });
-      await insertBlunders([{ ...row, motifs }]);
+      await insertBlunders([{ ...row, motifs }], { revive: true });
       setSavedFens((s) => new Set(s).add(p.fenBefore));
       playSound('correct');
       void queryClient.invalidateQueries({ queryKey: ['blunders'] });

@@ -85,6 +85,7 @@ test('five questions with popup verdicts, lines on the board, saving to training
       await expect(page.getByTestId('review-saved')).toBeVisible();
       saved = true;
       const call = await rec.waitFor('blunders.insert', () => true);
+      expect(call.args.revive).toBe(true);
       const row = (call.args.blunders as Record<string, unknown>[])[0];
       expect(row).toMatchObject({ game_id: 'g-review', kind: 'tactic', side_to_move: 'white' });
       expect(row.solution_line).toMatchObject({ v: 1 });

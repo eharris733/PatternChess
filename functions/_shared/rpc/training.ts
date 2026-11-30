@@ -579,7 +579,25 @@ const blunders: RpcRegistry = {
       if (!DRILL_KINDS.includes(r.kind as (typeof DRILL_KINDS)[number])) throw badRequest(`bad kind "${String(r.kind)}"`);
     }
     if (rows.length === 0) return null;
-    await batch(ctx.db, insertManyStmts(ctx.db, 'blunders', rows, { onConflict: { target: ['user_id', 'fen', 'kind'] } }));
+    const stmts = insertManyStmts(ctx.db, 'blunders', rows, { onConflict: { target: ['user_id', 'fen', 'kind'] } });
+    // `revive` (a player saving a position from a game review): a row the
+    // deepening pass had retired comes back and is due now; it is stamped
+    // `deepened_at` so the pass doesn't retire it again. Sync analysis never
+    // passes it, so its inserts keep skipping existing rows untouched.
+    if (args.revive === true) {
+      const now = nowIso();
+      for (const r of rows) {
+        stmts.push(
+          stmt(
+            ctx.db,
+            `UPDATE blunders SET retired_at = NULL, deepened_at = COALESCE(deepened_at, ?), next_drill_at = ?
+             WHERE user_id = ? AND fen = ? AND kind = ? AND retired_at IS NOT NULL`,
+            [now, now, ctx.user.id, r.fen as string, r.kind as string],
+          ),
+        );
+      }
+    }
+    await batch(ctx.db, stmts);
     return null;
   }),
 

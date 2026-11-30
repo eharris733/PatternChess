@@ -377,7 +377,7 @@ struct GameQuizView: View {
         defer { savingFen = nil }
         let row = ReviewLogic.trainingRow(p, gameId: gameId, depth: GameAnalyzer.initialDepth, now: ISODate.format(Date()))
         do {
-            try await API.insertBlunders([row])
+            try await API.insertBlunders([row], revive: true)
             inTraining.insert(p.fenBefore)
             Haptics.success()
             Sounds.play(.correct)

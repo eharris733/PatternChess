@@ -14,6 +14,7 @@ import { orderedPlayers } from '../../models/gameRecord';
 import { Blunder } from '../../models/blunder';
 import type { TrainingStateShape } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 interface TrainingAnalysisPanelProps {
   state: TrainingStateShape;
@@ -68,6 +69,9 @@ export function TrainingAnalysisPanel({
   onDeleteClick,
 }: TrainingAnalysisPanelProps) {
   const t = useT();
+  // Tailwind `lg`: the pinned phone bar is only rendered below it, so its
+  // copy never duplicates the desktop panel's.
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const solutionVisible = showAnswer && state.solutionMoves.length > 0;
   // Opening drills reveal their kind through the intro, so they can be named
   // throughout; tactics and endgames stay concealed until the first move.
@@ -480,7 +484,7 @@ export function TrainingAnalysisPanel({
 
       {/* Phones: the board fills the screen, so the verdict and the next step
           stay pinned to the bottom edge instead of sitting below the fold. */}
-      {(state.phase === 'correct' || (state.phase === 'incorrect' && state.incorrectFeedback)) && (
+      {!isDesktop && (state.phase === 'correct' || (state.phase === 'incorrect' && state.incorrectFeedback)) && (
         <>
           <div className="h-20 lg:hidden" aria-hidden />
           <div
