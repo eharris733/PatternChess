@@ -11,7 +11,7 @@ final class BotTests: XCTestCase {
         XCTAssertEqual(roster.hero.name, "Bishopman")
         XCTAssertEqual(roster.bots.count, 8)
         XCTAssertEqual(roster.bots.last?.id, "clown-with-the-crown")
-        XCTAssertEqual(roster.bots.map(\.elo), [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1900])
+        XCTAssertEqual(roster.bots.map(\.elo), [600, 800, 1000, 1200, 1400, 1600, 1800, 2000])
         for bot in roster.bots {
             XCTAssertNotNil(MaiaEngine.weightsURL(bot.net), "missing net \(bot.net): run scripts/maia/download.sh")
             XCTAssertFalse(bot.quote(.greet).isEmpty)
@@ -50,6 +50,56 @@ final class BotTests: XCTestCase {
         XCTAssertNil(d["h2h4"])
         XCTAssertGreaterThan(d["e2e4"]!, d["g1f3"]!)
         XCTAssertEqual(d.values.reduce(0, +), 1, accuracy: 1e-9)
+    }
+
+    func testSharpnessLeansOrFlattens() {
+        let moves = [
+            MaiaPolicy.LegalMove(uci: "g1f3", piece: "n", capture: false, check: false),
+            MaiaPolicy.LegalMove(uci: "e2e4", piece: "p", capture: false, check: false),
+            MaiaPolicy.LegalMove(uci: "h2h4", piece: "p", capture: false, check: false),
+        ]
+        let odds = ["g1f3": 0.6, "e2e4": 0.398, "h2h4": 0.002]
+        let sharp = MaiaPolicy.styled(odds, moves: moves, style: BotStyle(sharpness: 1.6))
+        let flat = MaiaPolicy.styled(odds, moves: moves, style: BotStyle(sharpness: 0.55))
+        XCTAssertGreaterThan(sharp["g1f3"]!, 0.6)
+        XCTAssertLessThan(flat["g1f3"]!, 0.6)
+        XCTAssertNotNil(flat["h2h4"])
+    }
+
+    func testSlipSkipsTheTopTwoAndKeepsThePersonality() {
+        let moves = [
+            MaiaPolicy.LegalMove(uci: "g1f3", piece: "n", capture: false, check: false),
+            MaiaPolicy.LegalMove(uci: "e2e4", piece: "p", capture: false, check: false),
+            MaiaPolicy.LegalMove(uci: "h2h4", piece: "p", capture: false, check: false),
+            MaiaPolicy.LegalMove(uci: "a2a3", piece: "p", capture: false, check: false),
+            MaiaPolicy.LegalMove(uci: "b1c3", piece: "n", capture: false, check: false),
+        ]
+        let odds = ["g1f3": 0.6, "e2e4": 0.398, "h2h4": 0.002, "a2a3": 0.001, "b1c3": 0.001]
+        let style = BotStyle(sharpness: 1, piece: ["p": 2])
+        let d = MaiaPolicy.slip(odds, moves: moves, style: style)
+        XCTAssertEqual(Set(d.keys), ["h2h4", "a2a3", "b1c3"])
+        XCTAssertEqual(d["h2h4"]!, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(d["b1c3"]!, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(d.values.reduce(0, +), 1, accuracy: 1e-9)
+        let two = Array(moves.prefix(2))
+        XCTAssertEqual(MaiaPolicy.slip(odds, moves: two, style: style), MaiaPolicy.styled(odds, moves: two, style: style))
+        XCTAssertEqual(MaiaPolicy.distribution(odds, moves: moves, style: style, slip: true), d)
+        XCTAssertFalse(MaiaPolicy.rollSlip(BotStyle(sharpness: 1), rand: 0))
+        XCTAssertTrue(MaiaPolicy.rollSlip(BotStyle(sharpness: 1, blunderRate: 0.15), rand: 0.1))
+        XCTAssertFalse(MaiaPolicy.rollSlip(BotStyle(sharpness: 1, blunderRate: 0.15), rand: 0.2))
+    }
+
+    func testRosterWeakensAndStrengthensTheEndNets() throws {
+        let weak = roster.bots.filter { $0.elo < 1100 }
+        XCTAssertEqual(weak.count, 3)
+        for b in weak {
+            XCTAssertEqual(b.net, 1100)
+            XCTAssertLessThan(b.style.sharpness, 1)
+            XCTAssertGreaterThan(b.style.blunderRate ?? 0, 0)
+        }
+        let boss = try XCTUnwrap(roster.bots.last)
+        XCTAssertEqual(boss.net, 1900)
+        XCTAssertGreaterThan(boss.style.sharpness, 1)
     }
 
     func testSamplesByCumulativeProbability() {

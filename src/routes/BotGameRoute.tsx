@@ -15,6 +15,8 @@ import { recordBotGame, type RecordedBotGame } from '../services/db/bots';
 import { analyzeGames } from '../services/analysisService';
 import { getStockfish } from '../hooks/useStockfish';
 import { playSound } from '../lib/sounds';
+import { loginUrlWithNext } from '../lib/nextPath';
+import { trackCtaClick } from '../services/funnelService';
 
 type Stage = 'intro' | 'playing' | 'over';
 type Result = 'win' | 'loss' | 'draw';
@@ -43,21 +45,27 @@ function delay(ms: number) {
  * /play/:botId — a game against one villain (Maia net + style). Untimed,
  * free takebacks, offer a draw or resign. The villain reacts in a speech
  * bubble; the finished game is recorded (bots.recordGame), analysed for
- * blunders like any synced game, and can be reviewed.
+ * blunders like any synced game, and can be reviewed. The result is a popup
+ * over the board; the bubble, board and controls fit a phone screen.
+ *
+ * Signed out, a guest plays the first two villains: nothing is recorded and
+ * the result popup asks them to sign up instead.
  */
 export function BotGameRoute() {
   const { botId = '' } = useParams();
+  const { user } = useAuth();
+  const guest = !user;
   const bot = botById(botId);
   const progress = useBotProgress();
   const supporter = useSupporter();
   if (!bot) return <Navigate to="/play" replace />;
-  if (progress.isPending || supporter.isPending) return <div className="mx-auto max-w-4xl" aria-busy="true" />;
-  const beaten = new Set(progress.data?.beaten ?? []);
-  if (!isBotUnlocked(bot.id, beaten, supporter.isSupporter)) return <Navigate to="/play" replace />;
-  return <BotGame key={bot.id} bot={bot} beatenBefore={beaten.has(bot.id)} />;
+  if (!guest && (progress.isPending || supporter.isPending)) return <div className="mx-auto max-w-4xl" aria-busy="true" />;
+  const beaten = new Set(guest ? [] : progress.data?.beaten ?? []);
+  if (!isBotUnlocked(bot.id, beaten, !guest && supporter.isSupporter)) return <Navigate to="/play" replace />;
+  return <BotGame key={bot.id} bot={bot} beatenBefore={beaten.has(bot.id)} guest={guest} />;
 }
 
-function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
+function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean; guest: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { profile } = useAuth();
@@ -73,7 +81,9 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
   const [recorded, setRecorded] = useState<RecordedBotGame | null>(null);
   const [recordError, setRecordError] = useState<string | null>(null);
   const [drawPending, setDrawPending] = useState(false);
+  const [showResult, setShowResult] = useState(false);
   const turnToken = useRef(0);
+  const movesRef = useRef<HTMLOListElement>(null);
 
   // Fetch the net while the intro is on screen.
   useEffect(() => {
@@ -93,6 +103,7 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
       turnToken.current++;
       setResult(r);
       setStage('over');
+      setShowResult(true);
       setThinking(false);
       if (r === 'win') {
         say('loss', 'shocked');
@@ -103,6 +114,8 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
       } else {
         say('draw', 'neutral');
       }
+      // A guest's game isn't saved: the popup asks them to sign up.
+      if (guest) return;
       try {
         const rec = await recordBotGame({
           botId: bot.id,
@@ -123,7 +136,7 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
         setRecordError("Couldn't save this game. Your result still counts here.");
       }
     },
-    [bot.id, profile, queryClient, say, userColor],
+    [bot.id, guest, profile, queryClient, say, userColor],
   );
 
   const afterMove = useCallback(
@@ -183,6 +196,7 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
     setResult(null);
     setRecorded(null);
     setRecordError(null);
+    setShowResult(false);
     setStage('playing');
     say('greet', 'smug');
   };
@@ -226,6 +240,22 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
       setDrawPending(false);
     }
   };
+
+  // The phone's move list is one line: keep the latest move in view.
+  useEffect(() => {
+    const el = movesRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [sans.length]);
+
+  // Escape closes the result popup (the final position stays on the board).
+  useEffect(() => {
+    if (!showResult) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowResult(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showResult]);
 
   const idx = BOTS.findIndex((b) => b.id === bot.id);
   const unlockedBot = recorded?.unlocked ? botById(recorded.unlocked) : null;
@@ -276,31 +306,92 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
   }
 
   // ---- Game ----
+  // Phone: bubble, board, controls stacked to fit one screen (the board gives
+  // way on short screens). Desktop: the board left, bubble + controls right.
   const over = stage === 'over';
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]" data-testid="bot-game">
-      <div className="flex flex-col gap-3">
-        <BoardPanel
-          fen={fen}
-          orientation={userColor}
-          movableFor={userTurn ? userColor : null}
-          lastMove={lastMove}
-          onMove={onMove}
-        />
-      </div>
-      <aside className="flex flex-col gap-4 self-start">
-        <div className="card flex items-start gap-3" data-testid="bot-speech">
-          <BotPortrait id={bot.id as PortraitId} expr={speech.expr} className="h-20 w-20 shrink-0" title={bot.name} />
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="label">{bot.name}</span>
-            <p key={speech.key} className="speech speech-in ml-3 px-3 py-2 text-sm text-text-primary" data-testid="bot-quote">
-              {thinking ? 'Thinking…' : speech.text}
-            </p>
-          </div>
+    <div
+      className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4"
+      data-testid="bot-game"
+    >
+      <div className="card flex items-start gap-3 p-3 lg:col-start-2 lg:row-start-1 lg:self-start lg:p-4" data-testid="bot-speech">
+        <BotPortrait id={bot.id as PortraitId} expr={speech.expr} className="h-14 w-14 shrink-0 lg:h-20 lg:w-20" title={bot.name} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="label">{bot.name}</span>
+          <p key={speech.key} className="speech speech-in ml-3 px-3 py-2 text-sm text-text-primary" data-testid="bot-quote">
+            {thinking ? 'Thinking…' : speech.text}
+          </p>
         </div>
+      </div>
 
-        {over && result ? (
-          <section className="card flex flex-col gap-4" data-testid="bot-result" data-result={result}>
+      <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <div className="mx-auto w-full max-w-[calc(100dvh-20rem)] lg:max-w-none">
+          <BoardPanel
+            fen={fen}
+            orientation={userColor}
+            movableFor={userTurn ? userColor : null}
+            lastMove={lastMove}
+            onMove={onMove}
+          />
+        </div>
+      </div>
+
+      <section className="card flex flex-col gap-3 p-3 lg:col-start-2 lg:row-start-2 lg:self-start lg:p-4" data-testid="bot-controls">
+        <ol
+          ref={movesRef}
+          className="flex min-h-5 flex-nowrap gap-x-3 overflow-x-auto whitespace-nowrap font-mono text-sm lg:max-h-48 lg:flex-wrap lg:gap-y-1 lg:overflow-y-auto lg:whitespace-normal"
+          data-testid="bot-moves"
+        >
+          {sans.map((san, i) =>
+            i % 2 === 0 ? (
+              <li key={i} className="shrink-0">
+                <span className="text-gold-dark">{i / 2 + 1}.</span> {san} {sans[i + 1] ?? ''}
+              </li>
+            ) : null,
+          )}
+        </ol>
+        {over ? (
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" className="btn-primary h-9 px-2 text-xs" onClick={() => setShowResult(true)} data-testid="bot-show-result">
+              Result
+            </button>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={start}>
+              Rematch
+            </button>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => navigate('/play')}>
+              The city
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={takeBack} disabled={!userTurn || sans.length < 2} data-testid="bot-takeback">
+              Take back
+            </button>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => void offerDraw()} disabled={!userTurn || drawPending} data-testid="bot-draw">
+              Draw?
+            </button>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => void finish('loss')} data-testid="bot-resign">
+              Resign
+            </button>
+          </div>
+        )}
+      </section>
+
+      {over && result && showResult && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/40 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Game result"
+          onClick={() => setShowResult(false)}
+          data-testid="bot-result-popup"
+        >
+          <section
+            className="card relative flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto p-4 sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+            data-testid="bot-result"
+            data-result={result}
+          >
             <div className="flex items-center gap-3">
               <BotPortrait id="bishopman" expr={result === 'win' ? 'smug' : result === 'loss' ? 'shocked' : 'neutral'} className="h-16 w-16 shrink-0" title={HERO.name} />
               <div className="flex flex-col">
@@ -321,6 +412,14 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
                 </span>
               </div>
             )}
+            {guest && (
+              <div className="flex flex-col gap-3 border-2 border-gold-dark bg-surface-3 p-3" data-testid="bot-guest-cta">
+                <p className="text-sm text-text-primary">Sign up to save this game, find its blunders and unlock the next villain.</p>
+                <Link to={loginUrlWithNext('/play')} className="btn-primary" onClick={() => trackCtaClick('bot_result')} data-testid="bot-guest-signup">
+                  Sign up
+                </Link>
+              </div>
+            )}
             {recordError && <p className="text-sm text-incorrect">{recordError}</p>}
             {recorded && (
               <Link to={`/review/${recorded.gameId}`} className="btn-primary" data-testid="bot-review">
@@ -335,35 +434,17 @@ function BotGame({ bot, beatenBefore }: { bot: Bot; beatenBefore: boolean }) {
             <button type="button" className="btn-outline" onClick={start} data-testid="bot-rematch">
               Rematch
             </button>
-            <button type="button" className="btn-outline" onClick={() => navigate('/play')}>
-              Back to the city
-            </button>
-          </section>
-        ) : (
-          <section className="card flex flex-col gap-3">
-            <ol className="flex max-h-48 flex-wrap gap-x-3 gap-y-1 overflow-y-auto font-mono text-sm" data-testid="bot-moves">
-              {sans.map((san, i) =>
-                i % 2 === 0 ? (
-                  <li key={i}>
-                    <span className="text-gold-dark">{i / 2 + 1}.</span> {san} {sans[i + 1] ?? ''}
-                  </li>
-                ) : null,
-              )}
-            </ol>
-            <div className="grid grid-cols-3 gap-2">
-              <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={takeBack} disabled={!userTurn || sans.length < 2} data-testid="bot-takeback">
-                Take back
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-outline px-2" onClick={() => setShowResult(false)} data-testid="bot-see-board">
+                See the board
               </button>
-              <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => void offerDraw()} disabled={!userTurn || drawPending} data-testid="bot-draw">
-                Draw?
-              </button>
-              <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => void finish('loss')} data-testid="bot-resign">
-                Resign
+              <button type="button" className="btn-outline px-2" onClick={() => navigate('/play')}>
+                Back to the city
               </button>
             </div>
           </section>
-        )}
-      </aside>
+        </div>
+      )}
     </div>
   );
 }

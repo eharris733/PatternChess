@@ -9,6 +9,8 @@ struct BotStyle: Decodable, Equatable {
     var capture: Double?
     var check: Double?
     var wildSharpness: Double?
+    /// Villains below the 1100 net: the chance per move of a slip (`MaiaPolicy.slip`).
+    var blunderRate: Double?
 }
 
 enum QuoteKind: String { case greet, check, botCapture, yourCapture, win, loss, draw }

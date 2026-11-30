@@ -61,6 +61,20 @@ final class DrillSession {
     private(set) var goalCorrect = 0
 
     var showAnswerOnMiss = false
+    /// `profiles.autoplay_refutation` (default on, like the web's `?? true`):
+    /// after every miss, play why the move fails, then the solution when
+    /// `showAnswerOnMiss` is on. Ports `useLineAutoplay` (700 ms a move).
+    var autoplayRefutation = true
+    /// `profiles.reveal_before_solve` (off = "Hide extra info when solving"):
+    /// show the kind and the game's move while solving.
+    var revealBeforeSolve = false
+    /// True while a post-miss line is playing on the board.
+    private(set) var autoplaying = false
+    /// Milliseconds between autoplayed positions (`STEP_MS` in useLineAutoplay).
+    static let autoplayStepMs: UInt64 = 700
+    /// The refutation shown is at most this many plies (the PV can run long).
+    static let maxRefutationPlies = 10
+    private var autoplayToken = 0
     /// Judge moves outside the stored answers with on-device Stockfish.
     var useEngine = true
     var repertoire: (_ side: BoardSide, _ fen: String) -> RepertoireMove? = { _, _ in nil }
@@ -94,6 +108,7 @@ final class DrillSession {
     private func load(_ i: Int) {
         index = i
         sequenceToken += 1
+        stopAutoplay()
         guard let item = current else {
             phase = .complete
             return
@@ -176,6 +191,7 @@ final class DrillSession {
     func retry() {
         guard phase == .incorrect, let item = current else { return }
         sequenceToken += 1
+        stopAutoplay()
         ply = 0
         fen = item.fen
         lastMove = nil
@@ -201,16 +217,78 @@ final class DrillSession {
         }
     }
 
-    /// Reveal the answer after a miss.
+    /// Reveal the answer after a miss (stops a line that is still playing).
     func revealSolution() {
+        stopAutoplay()
+        showSolution()
+    }
+
+    private func showSolution() {
         guard let item = current else { return }
-        let line = ChessLogic.playLine(plies, from: item.fen)
-        solutionText = line.isEmpty ? nil : ChessLogic.numbered(line.map(\.san), from: item.fen)
+        solutionText = solutionLineText(item)
         if let first = plies.first.flatMap({ UCIMove(DrillLine.normalize($0)) }) {
             fen = item.fen
             lastMove = nil
             arrows = [BoardArrow(from: first.from, to: first.to)]
         }
+    }
+
+    private func solutionLineText(_ item: BlunderRow) -> String? {
+        let line = ChessLogic.playLine(plies, from: item.fen)
+        return line.isEmpty ? nil : ChessLogic.numbered(line.map(\.san), from: item.fen)
+    }
+
+    // MARK: Post-miss autoplay (useLineAutoplay)
+
+    /// Plays the refutation of the missed move from the position after it,
+    /// then (show-answer on) the solution from the step position, one move
+    /// every 700 ms. Without a stored or judged line the engine is asked for
+    /// one. Ends on the answer arrow when show-answer is on.
+    private func startAutoplay(stepFen: String, afterFen: String, playedPv: [String]?) {
+        autoplayToken += 1
+        let token = autoplayToken
+        let solutionPlies = Array(plies.dropFirst(ply))
+        let showAnswer = showAnswerOnMiss
+        let useEngine = self.useEngine
+        autoplaying = true
+        Task { @MainActor in
+            var pv = playedPv ?? []
+            if pv.isEmpty, useEngine {
+                pv = (try? await StockfishEngine.shared.evaluate(fen: afterFen, depth: 12, timeout: 6))?.pv ?? []
+            }
+            guard self.autoplayToken == token else { return }
+            let refutation = ChessLogic.playLine(Array(pv.prefix(Self.maxRefutationPlies)), from: afterFen)
+            let solution = showAnswer ? ChessLogic.playLine(solutionPlies, from: stepFen) : []
+            var frames: [(fen: String, move: UCIMove?)] = refutation.map { ($0.fen, $0.move) }
+            if !solution.isEmpty {
+                frames.append((stepFen, nil))
+                frames += solution.map { ($0.fen, $0.move) }
+            }
+            for frame in frames {
+                try? await Task.sleep(nanoseconds: Self.autoplayStepMs * 1_000_000)
+                guard self.autoplayToken == token, self.phase == .incorrect else { return }
+                self.marks = []
+                self.fen = frame.fen
+                self.lastMove = frame.move
+            }
+            if !frames.isEmpty { try? await Task.sleep(nanoseconds: Self.autoplayStepMs * 1_000_000) }
+            guard self.autoplayToken == token, self.phase == .incorrect else { return }
+            self.autoplaying = false
+            if showAnswer { self.showSolution() }
+        }
+    }
+
+    /// Cancels a playing line where it is.
+    func stopAutoplay() {
+        autoplayToken += 1
+        autoplaying = false
+    }
+
+    /// "Skip": stop the line and show where it ends (the answer, when on).
+    func skipAutoplay() {
+        guard autoplaying else { return }
+        stopAutoplay()
+        if showAnswerOnMiss { showSolution() }
     }
 
     // MARK: Moves
@@ -256,12 +334,12 @@ final class DrillSession {
                 let ev = try? await StockfishEngine.shared.evaluate(fen: applied.fen, depth: 18, timeout: 20)
                 guard self.sequenceToken == token, self.phase == .checking else { return }
                 guard let ev else {
-                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: nil)
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: nil, stepFen: stepFen)
                     return
                 }
                 let lost = WinningChances.winPercent(bestEval) - WinningChances.winPercent(Double(-ev.scoreCp))
                 if abs(lost) <= WinningChances.acceptThresholdPercent {
-                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: true, accepted: true, chancesLost: lost)
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: true, accepted: true, chancesLost: lost, stepFen: stepFen)
                 } else if lost < WinningChances.inaccuracyThresholdPercent {
                     // Good but not best: snap back and keep solving; not an attempt.
                     self.fen = stepFen
@@ -272,17 +350,18 @@ final class DrillSession {
                         self.lastMove = prev
                     }
                 } else {
-                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: lost)
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: lost, stepFen: stepFen, playedPv: ev.pv)
                 }
             }
             return
         }
-        resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: isCorrect, accepted: false, chancesLost: nil)
+        resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: isCorrect, accepted: false, chancesLost: nil, stepFen: stepFen)
     }
 
     /// Finishes a move once it's judged: next step, solved, or missed.
     private func resolve(item: BlunderRow, move: UCIMove, applied: ChessLogic.Applied, isStep0: Bool,
-                         isCorrect: Bool, accepted: Bool, chancesLost: Double?) {
+                         isCorrect: Bool, accepted: Bool, chancesLost: Double?, stepFen: String,
+                         playedPv: [String]? = nil) {
         let uci = move.uci
         let isLastStep = accepted || ply >= plies.count - 1
         if isCorrect && !isLastStep {
@@ -339,7 +418,15 @@ final class DrillSession {
             feedback = Feedback(message: message, tone: .danger)
             marks = [BoardMark(square: move.to, color: PC.incorrect.opacity(0.45))]
             Haptics.error(); Sounds.play(.incorrect)
-            if showAnswerOnMiss { revealSolution() }
+            if autoplayRefutation {
+                // The engine's line after the move is why it fails; the game's
+                // own move has its stored refutation.
+                let pv = playedPv ?? (isStep0 && DrillLine.sameUci(uci, item.playedMove) ? item.solutionLine?.playedPv : nil)
+                if showAnswerOnMiss { solutionText = solutionLineText(item) }
+                startAutoplay(stepFen: stepFen, afterFen: applied.fen, playedPv: pv)
+            } else if showAnswerOnMiss {
+                showSolution()
+            }
         }
 
         if isFirstAttempt {

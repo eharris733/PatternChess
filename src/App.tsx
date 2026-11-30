@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { GuestShell } from './components/GuestShell';
+import { useAuth } from './auth/useAuth';
 import { RequireAuth } from './auth/RequireAuth';
 // Public routes are eager: they are prerendered to static HTML, so React should
 // render over that markup immediately without a Suspense fallback flash.
@@ -98,6 +100,27 @@ function RouteFallback() {
   );
 }
 
+/** App pages a signed-out visitor may open: the bot ladder and its games. */
+const GUEST_PATHS = /^\/play(\/|$)/;
+
+/**
+ * The signed-in app frame (sidebar + RequireAuth's gates). A signed-out
+ * visitor on a guest path gets the public frame instead of the login
+ * redirect; signed-in players always get the app frame, gates included.
+ */
+function AppLayout() {
+  const { session, loading } = useAuth();
+  const { pathname } = useLocation();
+  if (!loading && !session && GUEST_PATHS.test(pathname)) return <GuestShell fallback={<RouteFallback />} />;
+  return (
+    <AppShell>
+      <Suspense fallback={<RouteFallback />}>
+        <RequireAuth />
+      </Suspense>
+    </AppShell>
+  );
+}
+
 export default function App() {
   return (
     <Routes>
@@ -129,15 +152,7 @@ export default function App() {
           </Suspense>
         }
       />
-      <Route
-        element={
-          <AppShell>
-            <Suspense fallback={<RouteFallback />}>
-              <RequireAuth />
-            </Suspense>
-          </AppShell>
-        }
-      >
+      <Route element={<AppLayout />}>
         <Route path="/dashboard" element={<DashboardRoute />} />
         <Route path="/training" element={<TrainingRoute />} />
         <Route path="/vault" element={<VaultRoute />} />

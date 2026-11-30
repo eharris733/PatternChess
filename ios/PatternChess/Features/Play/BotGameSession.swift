@@ -89,7 +89,8 @@ final class BotGameSession {
                 let odds = try await MaiaEngine.shared.policy(net: bot.net, history: history)
                 let legal = odds.keys.compactMap { Self.describe($0, in: fenNow) }
                 let wild = bot.style.wildSharpness != nil && Bool.random()
-                let dist = MaiaPolicy.styled(odds, moves: legal, style: bot.style, wild: wild)
+                let slip = MaiaPolicy.rollSlip(bot.style, rand: Double.random(in: 0..<1))
+                let dist = MaiaPolicy.distribution(odds, moves: legal, style: bot.style, wild: wild, slip: slip)
                 try? await pause
                 guard token == turnToken, let pick = MaiaPolicy.sample(dist, rand: Double.random(in: 0..<1)),
                       let move = UCIMove(pick), let applied = ChessLogic.apply(move, to: fen) else { return }
@@ -190,6 +191,9 @@ final class BotGameSession {
 
     func attach(app: AppModel) { self.app = app }
 
+    /// Guest mode: the game is played but never saved.
+    var isGuest: Bool { app?.isGuest ?? true }
+
     private func finish(_ r: Result) {
         turnToken += 1
         result = r
@@ -206,6 +210,8 @@ final class BotGameSession {
         case .draw:
             say(.draw, .neutral)
         }
+        // Guests: nothing is recorded (bots.recordGame needs an account).
+        if app?.isGuest ?? true { return }
         let movetext = ChessLogic.numbered(sans, from: Position.standard.fen)
         let name = app?.profile?.lichessUsername ?? app?.profile?.chesscomUsername ?? app?.profile?.displayName
         Task {

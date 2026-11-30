@@ -110,6 +110,14 @@ final class WalkthroughUITests: XCTestCase {
         wait(app.staticTexts["bot-result"], 10)
         wait(app.buttons["bot-review"], 20)
         shot("53-bot-result")
+        // The result is a popup over the board: close it, bring it back.
+        app.buttons["bot-see-board"].tap()
+        let reopen = app.buttons["bot-show-result"]
+        wait(reopen, 5)
+        XCTAssertFalse(app.buttons["bot-review"].exists)
+        shot("54-bot-final-board")
+        reopen.tap()
+        wait(app.buttons["bot-review"], 5)
     }
 
     /// The question-led review: five calls, then the summary with accuracy.

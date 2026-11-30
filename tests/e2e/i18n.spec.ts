@@ -38,7 +38,7 @@ test('picking Español and Português on /profile switches the dashboard plan', 
   await page.goto('/dashboard');
   const plan = page.getByTestId('daily-plan');
   await expect(plan.getByText("Today's plan")).toBeVisible();
-  await expect(plan.getByText('Train 10 positions')).toBeVisible();
+  await expect(plan.getByText('Fix 10 blunders')).toBeVisible();
 
   await page.goto('/profile#language');
   await page.getByTestId('language-es').click();
@@ -48,7 +48,7 @@ test('picking Español and Português on /profile switches the dashboard plan', 
 
   await page.goto('/dashboard');
   await expect(plan.getByText('Plan de hoy')).toBeVisible();
-  await expect(plan.getByText('Entrena 10 posiciones')).toBeVisible();
+  await expect(plan.getByText('Corrige 10 errores graves')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Bóveda' })).toBeVisible();
 
   // The choice survives a reload (per-device).
@@ -59,7 +59,7 @@ test('picking Español and Português on /profile switches the dashboard plan', 
   await page.getByTestId('language-pt').click();
   await page.goto('/dashboard');
   await expect(plan.getByText('Plano de hoje')).toBeVisible();
-  await expect(plan.getByText('Treine 10 posições')).toBeVisible();
+  await expect(plan.getByText('Corrija 10 erros graves')).toBeVisible();
 
   await page.goto('/profile#language');
   await page.getByTestId('language-en').click();

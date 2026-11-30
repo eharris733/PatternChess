@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { CourseCard } from '../components/courses/CourseCard';
+import { CourseThumbnailSmall } from '../components/courses/CourseThumbnail';
 import { Skeleton } from '../components/Skeleton';
 import { AVAILABLE_COURSES, COURSE_TYPE_HEADING, availableCourse } from '../lib/courses';
 import { FREE_COURSE_DAYS, type Course } from '../lib/courseCatalog';
@@ -59,23 +60,28 @@ export function CoursesRoute() {
       </header>
 
       {focus && (
-        <section className="card flex flex-col gap-3 border-gold-dark" data-testid="course-focus">
-          <span className="label">Your course</span>
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="heading-md">{focus.title}</h2>
-            <span className="font-mono text-xs tabular-nums text-text-primary">
-              {Math.min(done(focus.slug).length, focus.days.length)}/{focus.days.length} lessons
-            </span>
-          </div>
-          <p className="text-sm text-text-primary">
-            {focusNext == null
-              ? 'You finished this course. Pick your next one below.'
-              : `Next: day ${focusNext.day}, ${focus.days[focusNext.day - 1].title}.`}
-          </p>
-          <div>
-            <Link to={`/courses/${focus.slug}`} className="btn-primary">
-              {focusNext ? 'Continue' : 'Open course'}
-            </Link>
+        <section className="card flex flex-col gap-4 border-gold-dark sm:flex-row sm:items-center" data-testid="course-focus">
+          <Link to={`/courses/${focus.slug}`} className="sm:w-56 shrink-0" tabIndex={-1} aria-hidden>
+            <CourseThumbnailSmall course={focus} className="w-full" />
+          </Link>
+          <div className="flex flex-1 flex-col gap-3 min-w-0">
+            <span className="label">Your course</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="heading-md">{focus.title}</h2>
+              <span className="font-mono text-xs tabular-nums text-text-primary">
+                {Math.min(done(focus.slug).length, focus.days.length)}/{focus.days.length} lessons
+              </span>
+            </div>
+            <p className="text-sm text-text-primary">
+              {focusNext == null
+                ? 'You finished this course. Pick your next one below.'
+                : `Next: day ${focusNext.day}, ${focus.days[focusNext.day - 1].title}.`}
+            </p>
+            <div>
+              <Link to={`/courses/${focus.slug}`} className="btn-primary">
+                {focusNext ? 'Continue' : 'Open course'}
+              </Link>
+            </div>
           </div>
         </section>
       )}

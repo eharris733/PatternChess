@@ -18,6 +18,9 @@ struct RootView: View {
     @Environment(AuthStore.self) private var auth
     @AppStorage("pc:appearance") private var appearance: AppearanceSetting = .system
     @State private var look = LookModel.shared
+    /// Shared by guest mode and the signed-in shell, so signing in from an
+    /// account wall lands on the same tab.
+    @State private var router = AppRouter()
 
     var body: some View {
         Group {
@@ -25,14 +28,90 @@ struct RootView: View {
             case .loading:
                 SplashView()
             case .signedOut:
-                SignInView()
+                // Signed out is guest mode: the tab shell, with account walls
+                // on everything that needs your games.
+                GuestRoot()
             case .signedIn:
                 SignedInRoot()
             }
         }
+        .environment(router)
         .animation(.easeInOut(duration: 0.2), value: auth.phase)
+        .onChange(of: auth.phase) { _, phase in
+            switch phase {
+            case .signedIn:
+                // Keep the tab; drop guest-only sheets and games.
+                router.showSignIn = false
+                router.signInReason = nil
+                router.botGame = nil
+            case .signedOut:
+                router = AppRouter()
+                // Guests get the default look (a signed-in theme came from the profile).
+                LookModel.shared.apply(theme: DebugLaunch.theme, pieceSet: nil)
+            case .loading:
+                break
+            }
+        }
         // A themed page (anything but Default) sets its own light or dark.
-        .preferredColorScheme(look.forcedScheme ?? appearance.scheme)
+        // Set on the window, so sheets and covers follow and "System" really
+        // goes back to the system (`.preferredColorScheme(nil)` doesn't undo
+        // an earlier dark in an open sheet).
+        .background(WindowStyleSetter(scheme: look.forcedScheme ?? appearance.scheme))
+    }
+}
+
+/// Sets the hosting window's `overrideUserInterfaceStyle` (nil = follow the system).
+struct WindowStyleSetter: UIViewRepresentable {
+    var scheme: ColorScheme?
+
+    func makeUIView(context: Context) -> StyleView { StyleView() }
+
+    func updateUIView(_ view: StyleView, context: Context) {
+        view.style = scheme.map { $0 == .dark ? .dark : .light } ?? .unspecified
+    }
+
+    final class StyleView: UIView {
+        var style: UIUserInterfaceStyle = .unspecified { didSet { apply() } }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
+            guard let window, window.overrideUserInterfaceStyle != style else { return }
+            window.overrideUserInterfaceStyle = style
+        }
+    }
+}
+
+/// Debug-only launch hooks for simulator screenshots and UI tests (launch
+/// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
+/// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin` opens a screen, and
+/// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
+/// Release builds ignore all of it.
+enum DebugLaunch {
+    #if DEBUG
+    private static var env: [String: String] { ProcessInfo.processInfo.environment }
+    static var theme: String? { env["PC_DEBUG_THEME"] }
+    static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
+    #else
+    static let theme: String? = nil
+    static let resetSession = false
+    #endif
+
+    @MainActor
+    static func openScreens(_ router: AppRouter) {
+        #if DEBUG
+        if let tab = env["PC_DEBUG_TAB"].flatMap(AppTab.init(rawValue:)) { router.tab = tab }
+        switch env["PC_DEBUG_SHEET"] {
+        case "account": router.showAccount = true
+        case "drill": router.drill = AppRouter.DrillRequest(focus: .practiceAhead)
+        case "signin": router.askToSignIn()
+        default: break
+        }
+        #endif
     }
 }
 
@@ -62,8 +141,11 @@ struct SplashView: View {
     }
 }
 
-/// The BrandMark drawn in SwiftUI so each part can animate: four squares in
-/// (top, middle, bottom, left), then the knight's dashed trajectory.
+/// The BrandMark (src/components/BrandLogo.tsx, the bundled `brand-mark`)
+/// drawn in SwiftUI so each part can animate: the 120-unit viewBox shifted by
+/// translate(20, 0); four flat gold squares drop in (top, middle, bottom,
+/// left), the thin ink grid lines and the start dot follow, then the knight's
+/// dashed trajectory draws itself to the end dot.
 struct AnimatedBrandMark: View {
     var step: Int
     var size: CGFloat = 110
@@ -75,26 +157,44 @@ struct AnimatedBrandMark: View {
             square(x: 40, y: 40, gold: PC.goldDark, visible: step >= 2, u: u)
             square(x: 40, y: 80, gold: PC.goldLight, visible: step >= 3, u: u)
             square(x: 0, y: 80, gold: PC.goldDark, visible: step >= 4, u: u)
+            // M 0 80 L 80 80 M 40 0 L 40 120 M 40 40 L 80 40, stroke 1.5
             Path { p in
-                p.move(to: CGPoint(x: 20 * u, y: 100 * u))
-                p.addQuadCurve(to: CGPoint(x: 60 * u, y: 20 * u), control: CGPoint(x: 20 * u, y: 50 * u))
+                p.move(to: pt(0, 80, u)); p.addLine(to: pt(80, 80, u))
+                p.move(to: pt(40, 0, u)); p.addLine(to: pt(40, 120, u))
+                p.move(to: pt(40, 40, u)); p.addLine(to: pt(80, 40, u))
+            }
+            .stroke(PC.ink, lineWidth: 1.5 * u)
+            .opacity(step >= 4 ? 1 : 0)
+            // M 20 100 Q 20 50 60 20, stroke 2, dash 3 4, opacity 0.75
+            Path { p in
+                p.move(to: pt(20, 100, u))
+                p.addQuadCurve(to: pt(60, 20, u), control: pt(20, 50, u))
             }
             .trim(from: 0, to: step >= 5 ? 1 : 0)
-            .stroke(PC.ink, style: StrokeStyle(lineWidth: 2.4 * u, dash: [4 * u, 4 * u]))
-            Circle().fill(PC.ink).frame(width: 8 * u, height: 8 * u).position(x: 20 * u, y: 100 * u).opacity(step >= 4 ? 1 : 0)
-            Circle().fill(PC.ink).frame(width: 8 * u, height: 8 * u).position(x: 60 * u, y: 20 * u).opacity(step >= 5 ? 1 : 0)
+            .stroke(PC.ink, style: StrokeStyle(lineWidth: 2 * u, dash: [3 * u, 4 * u]))
+            .opacity(0.75)
+            dot(20, 100, u).opacity(step >= 4 ? 1 : 0)
+            dot(60, 20, u).opacity(step >= 5 ? 1 : 0)
         }
-        .frame(width: 80 * u, height: 120 * u, alignment: .topLeading)
+        .frame(width: size, height: size, alignment: .topLeading)
+        .accessibilityElement()
         .accessibilityLabel("PatternChess")
+    }
+
+    /// A point in the mark's own units, after translate(20, 0).
+    private func pt(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat) -> CGPoint {
+        CGPoint(x: (x + 20) * u, y: y * u)
+    }
+
+    private func dot(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat) -> some View {
+        Circle().fill(PC.ink).frame(width: 8 * u, height: 8 * u).position(pt(x, y, u))
     }
 
     private func square(x: CGFloat, y: CGFloat, gold: Color, visible: Bool, u: CGFloat) -> some View {
         Rectangle()
             .fill(gold)
             .frame(width: 40 * u, height: 40 * u)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 2 * u))
-            .background(Rectangle().fill(PC.ink).offset(x: 3 * u, y: 3 * u))
-            .offset(x: x * u, y: visible ? y * u : y * u - 30 * u)
+            .offset(x: (x + 20) * u, y: visible ? y * u : y * u - 30 * u)
             .opacity(visible ? 1 : 0)
             .scaleEffect(visible ? 1 : 0.6)
     }

@@ -210,3 +210,57 @@ enum ProfileField: String, CaseIterable, Sendable {
     case eventsState = "events_state"
     case eventsCountry = "events_country"
 }
+
+extension ProfileRow {
+    /// The row with a `profile.update` patch applied locally, for the columns
+    /// the app shows right away (daily plan, training prefs). Other columns are
+    /// left to the server's returned row.
+    func applying(_ patch: [ProfileField: RPCValue?]) -> ProfileRow {
+        var row = self
+        for (field, value) in patch {
+            var string: String?, int: Int?, bool: Bool?
+            switch value {
+            case .string(let s)?: string = s
+            case .int(let n)?: int = n
+            case .bool(let b)?: bool = b
+            default: break
+            }
+            switch field {
+            case .commitmentLevel: row.commitmentLevel = string
+            case .dailyPositionsGoal: row.dailyPositionsGoal = int
+            case .dailyGamesGoal: row.dailyGamesGoal = int
+            case .showEngineEvals: row.showEngineEvals = bool
+            case .revealBeforeSolve: row.revealBeforeSolve = bool
+            case .autoplayRefutation: row.autoplayRefutation = bool
+            case .showAnswerOnMiss: row.showAnswerOnMiss = bool
+            case .soundsEnabled: row.soundsEnabled = bool
+            case .preferredRatedOnly: row.preferredRatedOnly = bool
+            default: break
+            }
+        }
+        return row
+    }
+}
+
+/// Orders profile reads against local writes, so a read already in flight when
+/// the player changed a setting can never put the old value back. Ports
+/// src/auth/profileFreshness.ts (the Casual → Regular bug, 2026-11-29: picking
+/// Casual and pressing "Start today's plan" raced the onboarding refresh, whose
+/// stale row put Regular back).
+struct ProfileFreshness {
+    private var writes = 0
+    private var pending = 0
+
+    /// Token to hand back to `canApply` when the read returns.
+    func beginRead() -> Int { writes }
+
+    /// A read applies only if no write started since it began and none is pending.
+    func canApply(_ token: Int) -> Bool { token == writes && pending == 0 }
+
+    mutating func beginWrite() {
+        writes += 1
+        pending += 1
+    }
+
+    mutating func endWrite() { pending = max(0, pending - 1) }
+}

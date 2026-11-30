@@ -103,7 +103,7 @@ struct DrillCompleteView: View {
 
                 if limitReached {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Today's positions: done").font(PCFont.headingMD)
+                        Text("Today's blunders: done").font(PCFont.headingMD)
                         if let resets = app.counts?.resetsAt {
                             Text("Unlocks in \(DailyLimit.formatCountdown(until: resets))")
                                 .font(PCFont.mono(13))

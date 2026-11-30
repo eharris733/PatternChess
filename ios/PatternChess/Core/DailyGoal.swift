@@ -99,10 +99,10 @@ enum DailyGoal {
         return parts
     }
 
-    /// `planSummary`: "10 positions, 3 opening reviews, 2 endgames, 1 game".
+    /// `planSummary`: "10 blunders, 3 opening reviews, 2 endgames, 1 game".
     static func planSummary(positionsPerDay: Int, gamesPerDay: Int) -> String {
         var parts = [
-            plural(positionsPerDay, "position", "positions"),
+            plural(positionsPerDay, "blunder", "blunders"),
             plural(openingsPerDay, "opening review", "opening reviews"),
             plural(playoutsPerDay, "endgame", "endgames"),
         ]

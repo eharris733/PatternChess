@@ -121,7 +121,7 @@ test('signed out, the demo shows a plan: blunders, a playable position, the open
   const plan = page.getByTestId('demo-plan');
   await expect(plan).toBeVisible({ timeout: 90_000 });
   await expect(plan.getByRole('heading', { name: 'Your plan for today' })).toBeVisible();
-  await expect(plan.getByTestId('demo-plan-train')).toContainText(/Train \d+ of your blunders?/);
+  await expect(plan.getByTestId('demo-plan-train')).toContainText(/Fix \d+ of your blunders?/);
   const openings = plan.getByTestId('demo-plan-openings');
   await expect(openings).toContainText('You played it in 1 of 1 game (100%).');
   await expect(openings).toContainText('You left theory at move 2 with 2...a6.');

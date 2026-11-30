@@ -22,6 +22,9 @@ final class AppRouter {
     var botGame: BotGameRequest?
     var paywall: PaywallReason?
     var showAccount = false
+    /// Guest mode: the sign-in sheet, with the line that asked for it.
+    var showSignIn = false
+    var signInReason: String?
     var showEndgames = false
     /// The endgames screen opened as a plan-run step.
     var endgamesPlanRun = false
@@ -39,6 +42,12 @@ final class AppRouter {
             }
         }
         drill = DrillRequest(focus: focus, planRun: planRun)
+    }
+
+    /// Guest mode: anything that needs an account opens the sign-in sheet.
+    func askToSignIn(_ reason: String? = nil) {
+        signInReason = reason
+        showSignIn = true
     }
 
     func openEndgames(planRun: Bool = false) {
@@ -95,7 +104,7 @@ extension PaywallReason: Identifiable {
 struct SignedInRoot: View {
     @Environment(AuthStore.self) private var auth
     @State private var app = AppModel()
-    @State private var router = AppRouter()
+    @Environment(AppRouter.self) private var router
     @State private var store = SupporterStore()
     @State private var sync = SyncCoordinator()
     /// Latched when the profile first loads with no games (the web's
@@ -103,6 +112,7 @@ struct SignedInRoot: View {
     @State private var onboarding: Bool?
 
     var body: some View {
+        @Bindable var router = router
         Group {
             if app.profile == nil {
                 if let error = app.loadError {
@@ -138,7 +148,7 @@ struct SignedInRoot: View {
             }
         }
         .onChange(of: "\(app.profile?.theme ?? "")|\(app.profile?.pieceSet ?? "")", initial: true) {
-            LookModel.shared.apply(theme: app.profile?.theme, pieceSet: app.profile?.pieceSet)
+            LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet)
         }
         .onChange(of: app.profile?.soundsEnabled ?? true, initial: true) { _, on in Sounds.enabled = on }
         .environment(app)
@@ -152,6 +162,7 @@ struct SignedInRoot: View {
                 onboarding = (app.gameCount ?? 0) == 0
                 // Returning players: pick up new games quietly, like the web on each visit.
                 if onboarding == false, app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
+                if onboarding == false { DebugLaunch.openScreens(router) }
             }
         }
         .fullScreenCover(item: $router.drill) { request in

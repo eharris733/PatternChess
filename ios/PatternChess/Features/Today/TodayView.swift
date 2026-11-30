@@ -49,12 +49,19 @@ struct TopBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer()
-            StreakBadge()
-            Button { router.showAccount = true } label: {
-                AccountGlyph(name: app.profile?.displayName)
+            if app.isGuest {
+                // Guest mode: the account button is the way to sign in.
+                Button("Sign in") { router.askToSignIn() }
+                    .buttonStyle(.pc(.ink, fullWidth: false))
+                    .accessibilityIdentifier("guest-sign-in")
+            } else {
+                StreakBadge()
+                Button { router.showAccount = true } label: {
+                    AccountGlyph(name: app.profile?.displayName)
+                }
+                .accessibilityLabel("Account")
+                .accessibilityIdentifier("account-button")
             }
-            .accessibilityLabel("Account")
-            .accessibilityIdentifier("account-button")
         }
         .padding(.top, 8)
     }
@@ -139,7 +146,7 @@ private struct SyncPill: View {
     }
 }
 
-/// Free players: "Positions today N/M", then "Today's positions: done" with a
+/// Free players: "Blunders today N/M", then "Today's blunders: done" with a
 /// countdown and "Go unlimited" (the sidebar DailyUsageMeter).
 private struct UsageMeter: View {
     @Environment(AppModel.self) private var app
@@ -150,7 +157,7 @@ private struct UsageMeter: View {
         HStack(spacing: 12) {
             if q.locked {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Today's positions: done").font(PCFont.label)
+                    Text("Today's blunders: done").font(PCFont.label)
                     if let resets = app.counts?.resetsAt {
                         Text("Unlocks in \(DailyLimit.formatCountdown(until: resets))").font(PCFont.mono(12))
                     }
@@ -159,7 +166,7 @@ private struct UsageMeter: View {
                 Button("Go unlimited") { router.paywall = .dailyLimit(.positions) }
                     .buttonStyle(.pc(.ink, fullWidth: false))
             } else {
-                Text("Positions today").font(PCFont.label)
+                Text("Blunders today").font(PCFont.label)
                 Spacer()
                 Text("\(q.used)/\(q.limit)").font(PCFont.mono(14, .semibold))
             }
@@ -275,7 +282,7 @@ private struct PlanStepView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             ZStack {
-                Rectangle().fill(done ? PC.correct : isCurrent ? PC.goldLight : PC.surface3)
+                Rectangle().fill(done ? PC.correct : isCurrent ? PC.accentLight : PC.surface3)
                 Image(systemName: done ? "checkmark" : icon)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(done ? Color.white : PC.ink)
@@ -356,11 +363,13 @@ private struct StatsStrip: View {
 
     var body: some View {
         if let totals = app.totals, totals.positions > 0 {
-            HStack(spacing: 10) {
+            // Equal-height tiles, top-aligned, when one label wraps.
+            HStack(alignment: .top, spacing: 10) {
                 stat(totals.positions, "positions trained")
                 stat(totals.activeDays, "active days")
                 stat(app.profile?.longestStreakDays ?? 0, "best streak")
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -370,7 +379,7 @@ private struct StatsStrip: View {
             Text(label).font(PCFont.small)
         }
         .foregroundStyle(PC.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .pcCard(padding: 12, shadow: false)
     }
 }

@@ -21,7 +21,7 @@ import { applyScenarioResult } from '../state/drills/applyDrillResult';
 import { MasteryDots } from '../components/MasteryDots';
 import { SR_BUCKET_PILL } from '../components/training/PositionSrState';
 import { useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
-import { FINISH_RULES } from '../chess/adjudication';
+import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
 import { playSound } from '../lib/sounds';
 import { useAuth } from '../auth/useAuth';
 import { useDailyQuota, useQuotaGuard } from '../hooks/useDailyQuota';
@@ -230,6 +230,12 @@ export function EndgamesRoute() {
       return;
     }
     setSelected(scenario);
+    startPlayout(scenario);
+  };
+
+  // Puts the scenario on the board. Only begin() (which checks the daily
+  // limit) and the restart guard below call it.
+  const startPlayout = (scenario: EndgameScenario) => {
     setPaused(false);
     hint.reset();
     setPreview(null);
@@ -264,6 +270,16 @@ export function EndgamesRoute() {
       },
     });
   };
+
+  // A selected scenario always has a play-out behind it. The play-out store is
+  // shared and reset from outside this render (the unmount cleanup above runs
+  // in StrictMode's mount → unmount → mount right after the plan run started a
+  // play-out, and the plan run never starts twice), which used to leave the
+  // board static: no moves, no hint, a stopped clock. Restart it instead.
+  useEffect(() => {
+    if (selected && playout.phase === 'idle') startPlayout(selected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, playout.phase]);
 
   const retry = (from: 'start' | 'slip') => {
     hint.reset();
@@ -341,8 +357,10 @@ export function EndgamesRoute() {
     }
     // Due first, then the least recently played (never-played first) as replays.
     const today = localDate(tz);
-    const due = scenarios.filter((s) => isScenarioDue(s)).sort(byReviewPriority);
-    const replays = scenarios
+    // A start the user can't move from never opens a plan run.
+    const playable = scenarios.filter((s) => !playoutStartProblem(s.startFen, s.userColor));
+    const due = playable.filter((s) => isScenarioDue(s)).sort(byReviewPriority);
+    const replays = playable
       .filter((s) => !isScenarioDue(s) && !(s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today))
       .sort((a, z) => (a.lastPlayedAt?.getTime() ?? 0) - (z.lastPlayedAt?.getTime() ?? 0));
     const [first, ...rest] = [...due, ...replays];
@@ -609,6 +627,22 @@ export function EndgamesRoute() {
           )}
           {playout.engineError && (
             <FeedbackBadge tone="warning">{t('egDrill.hiccup')}</FeedbackBadge>
+          )}
+          {playout.phase === 'unplayable' && (
+            <>
+              <FeedbackBadge tone="warning">
+                <span data-testid="playout-unplayable">{t('eg.unplayable')}</span>
+              </FeedbackBadge>
+              {hasNextDue ? (
+                <button className="btn-primary" onClick={nextDue}>
+                  {t('eg.skipNext', { count: reviewQueue?.length ?? 0 })}
+                </button>
+              ) : (
+                <button className="btn-primary" onClick={backToList}>
+                  {t('eg.returnToList')}
+                </button>
+              )}
+            </>
           )}
           {hint.level > 0 && playing && (
             <p className="text-text-primary text-xs">{t('eg.hintShown')}</p>

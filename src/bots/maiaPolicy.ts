@@ -115,7 +115,15 @@ export interface PlayStyle {
   check?: number;
   /** Two-Knights-style mood swings: a second sharpness used on a coin flip. */
   wildSharpness?: number;
+  /**
+   * The weakest villains (below the 1100 net): the chance per move of a slip,
+   * a move picked among the net's lower-ranked moves (`slipPolicy`).
+   */
+  blunderRate?: number;
 }
+
+/** A slip skips the net's top moves and picks among the rest. */
+export const SLIP_SKIP_TOP = 2;
 
 /**
  * The bot's move distribution: Maia's odds, reweighted by style, renormalised.
@@ -144,6 +152,52 @@ export function styledPolicy(
   const total = [...out.values()].reduce((a, b) => a + b, 0) || 1;
   for (const [k, v] of out) out.set(k, v / total);
   return out;
+}
+
+/**
+ * A slip (a 600-rated hang): the legal moves ranked by Maia's odds (ties by
+ * UCI), the top `SLIP_SKIP_TOP` skipped, the rest equally likely before the
+ * style's piece/capture/check multipliers, so a slip still has the villain's
+ * personality. With too few moves it is the ordinary `styledPolicy`.
+ */
+export function slipPolicy(
+  policy: Map<string, number>,
+  moves: readonly LegalMove[],
+  style: PlayStyle,
+): Map<string, number> {
+  if (moves.length <= SLIP_SKIP_TOP) return styledPolicy(policy, moves, style);
+  const ranked = [...moves].sort((a, b) => {
+    const d = (policy.get(b.uci) ?? 0) - (policy.get(a.uci) ?? 0);
+    return d !== 0 ? d : a.uci < b.uci ? -1 : a.uci > b.uci ? 1 : 0;
+  });
+  const rest = ranked.slice(SLIP_SKIP_TOP);
+  const weights = rest.map((m) => {
+    let w = style.piece?.[m.piece] ?? 1;
+    if (m.capture) w *= style.capture ?? 1;
+    if (m.check) w *= style.check ?? 1;
+    return w;
+  });
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  return new Map(rest.map((m, i) => [m.uci, weights[i] / sum]));
+}
+
+/**
+ * The distribution a bot samples from this move: a slip (`slip`, rolled
+ * against `blunderRate` by the caller) or its styled odds (`wild` = Two
+ * Knights' coin flip).
+ */
+export function botPolicy(
+  policy: Map<string, number>,
+  moves: readonly LegalMove[],
+  style: PlayStyle,
+  { wild = false, slip = false }: { wild?: boolean; slip?: boolean } = {},
+): Map<string, number> {
+  return slip ? slipPolicy(policy, moves, style) : styledPolicy(policy, moves, style, wild);
+}
+
+/** True when this move is a slip; `rand` in [0, 1). */
+export function rollSlip(style: PlayStyle, rand: number): boolean {
+  return (style.blunderRate ?? 0) > 0 && rand < (style.blunderRate ?? 0);
 }
 
 /** Sample one move. `rand` in [0, 1). Falls back to the most likely move. */

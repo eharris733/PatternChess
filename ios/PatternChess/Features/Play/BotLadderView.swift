@@ -16,6 +16,7 @@ struct BotLadderView: View {
             VStack(alignment: .leading, spacing: 18) {
                 TopBar(title: "Play")
                 hero
+                if app.isGuest { guestNote }
                 if let progress {
                     ladder(progress)
                 } else if let loadError {
@@ -40,12 +41,38 @@ struct BotLadderView: View {
     }
 
     private func load() async {
+        // Guests: nothing saved, so the first two villains are open (FREE_BOTS).
+        if app.isGuest {
+            progress = BotProgress(progress: [], beaten: [])
+            return
+        }
         do {
             progress = try await API.botProgress()
             loadError = nil
         } catch {
             if progress == nil { loadError = (error as? APIError)?.message ?? error.localizedDescription }
         }
+    }
+
+    /// Guests play the first two villains; wins are saved once you sign up.
+    private var guestNote: some View {
+        HStack(spacing: 12) {
+            Text("Playing as a guest. Sign up free to save your wins and unlock the rest of the city.")
+                .font(PCFont.small)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Sign up") {
+                router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).")
+            }
+            .buttonStyle(.pc(.ink, fullWidth: false))
+            .accessibilityIdentifier("play-guest-sign-up")
+        }
+        .foregroundStyle(PC.ink)
+        .padding(12)
+        .background(PC.surface3)
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("play-guest-note")
     }
 
     private var hero: some View {
@@ -86,7 +113,13 @@ struct BotLadderView: View {
                     record: records[bot.id],
                     previous: i > 0 ? roster.bots[i - 1].name : nil
                 ) {
-                    if unlocked { router.botGame = AppRouter.BotGameRequest(botId: bot.id) } else { router.paywall = .item("\(bot.name), early") }
+                    if unlocked {
+                        router.botGame = AppRouter.BotGameRequest(botId: bot.id)
+                    } else if app.isGuest {
+                        router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).")
+                    } else {
+                        router.paywall = .item("\(bot.name), early")
+                    }
                 }
                 .padding(.leading, i % 2 == 0 ? 0 : 28)
                 .padding(.trailing, i % 2 == 0 ? 28 : 0)
@@ -161,7 +194,7 @@ private struct VillainCard: View {
             }
             .padding(10)
             .background(PC.surface)
-            .overlay(Rectangle().strokeBorder(isNext ? PC.goldLight : PC.ink, lineWidth: isNext ? 3 : PC.border))
+            .overlay(Rectangle().strokeBorder(isNext ? PC.accentLight : PC.ink, lineWidth: isNext ? 3 : PC.border))
             .background(Rectangle().fill(PC.ink).offset(x: unlocked ? PC.shadowOffset : 0, y: unlocked ? PC.shadowOffset : 0))
             .opacity(unlocked ? 1 : 0.75)
         }

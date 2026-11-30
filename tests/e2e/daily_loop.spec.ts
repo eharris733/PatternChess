@@ -78,7 +78,7 @@ test('the commitment level sizes the plan and the Play step counts games played 
   await page.goto('/dashboard');
   await expect(page.getByTestId('commitment-level')).toHaveText('Serious');
   await expect(page.getByText('Play 2 games')).toBeVisible();
-  await expect(page.getByText('Train 20 positions')).toBeVisible();
+  await expect(page.getByText('Fix 20 blunders')).toBeVisible();
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep.getByText('1/2')).toBeVisible();
   // Play comes last, and stays locked until the rest of the plan is done.
@@ -94,7 +94,7 @@ test('the plan runs Train, Openings, Endgames, Play and always shows every step'
   await page.goto('/dashboard');
   const steps = page.locator('[data-plan-step]');
   await expect(steps).toHaveCount(4);
-  await expect(steps.nth(0)).toContainText('Train 10 positions');
+  await expect(steps.nth(0)).toContainText('Fix 10 blunders');
   // No opening drills or saved endgames yet: the steps still show, idle, with a way in.
   await expect(steps.nth(1)).toHaveAttribute('data-testid', 'plan-step-openings');
   await expect(steps.nth(1)).toHaveAttribute('data-state', 'idle');
@@ -128,7 +128,7 @@ test('a finished plan invites you to keep going instead of saying see you tomorr
 test('a zero-game commitment hides the Play step', async ({ page }) => {
   await stub(page, { profile: { commitment_level: 'custom', daily_positions_goal: 15, daily_games_goal: 0 } });
   await page.goto('/dashboard');
-  await expect(page.getByText('Train 15 positions')).toBeVisible();
+  await expect(page.getByText('Fix 15 blunders')).toBeVisible();
   await expect(page.getByText(/^Play \d+ games?$/)).toHaveCount(0);
 });
 
@@ -160,11 +160,35 @@ test('picking a commitment on /profile saves it', async ({ page }) => {
   await expect(picker.getByRole('button', { name: /Obsessed/ })).toHaveAttribute('aria-pressed', 'true');
   // Every level describes the whole day, openings and endgames included.
   await expect(picker.getByTestId('commitment-summary')).toHaveText(
-    'Your day: 30 positions, 3 opening reviews, 2 endgames, 3 games.',
+    'Your day: 30 blunders, 3 opening reviews, 2 endgames, 3 games.',
   );
   await expect
     .poll(() => profilePatches(rec).find((p) => p.commitment_level))
     .toEqual({ commitment_level: 'obsessed', daily_positions_goal: 30, daily_games_goal: 3 });
+});
+
+// Regression (2026-11-29, "I was Casual, it moved me to Regular"): the pick
+// reached the rest of the app only after the write and a profile re-read, so
+// starting the plan right away ran on the old Regular profile.
+test('a picked commitment drives the plan at once, before the save returns', async ({ page }) => {
+  let release!: () => void;
+  const saved = new Promise<void>((r) => (release = r));
+  await stub(page);
+  // Hold the write until the plan is checked, then let stubApp save it.
+  await page.route('**/api/rpc/profile.update', async (route) => {
+    await saved;
+    await route.fallback();
+  });
+  await page.goto('/profile#commitment');
+  const picker = page.getByTestId('commitment-picker');
+  await picker.getByTestId('commitment-casual').click();
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
+  await expect(page.getByTestId('daily-plan').getByText('Fix 5 blunders')).toBeVisible();
+  await expect(page.getByTestId('daily-plan').getByText('Fix 10 blunders')).toHaveCount(0);
+  release();
+  // The server's row agrees once the write lands; nothing flips back.
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('daily-plan').getByText('Fix 5 blunders')).toBeVisible();
 });
 
 test('a sync that finds new blunders is celebrated, and Train them now drills them', async ({ page }) => {
@@ -195,7 +219,7 @@ test('custom numbers save on blur, not per keystroke', async ({ page }) => {
   await page.goto('/profile#commitment');
   const picker = page.getByTestId('commitment-picker');
   await picker.getByRole('button', { name: 'Custom' }).click();
-  const positions = picker.getByLabel('Positions per day');
+  const positions = picker.getByLabel('Blunders per day');
   await positions.fill('');
   await positions.fill('15');
   await positions.press('Enter');
