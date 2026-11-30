@@ -29,6 +29,8 @@ actor StockfishEngine {
     private var currentFen = ""
     private var targetDepth = 0
     private var fallbackArmed = false
+    /// The running search is a `go searchmoves …` with no limits (stopped by us).
+    private var unbounded = false
 
     /// chesskit's EngineMessenger splits each pipe read on newlines, so a line
     /// that straddles two reads reaches us as two unparseable fragments and is
@@ -147,7 +149,14 @@ actor StockfishEngine {
     /// `go depth N` from `fen` (evaluatePositionFull).
     /// With `movetimeMs`, the search stops at whichever comes first: the depth or the time
     /// (`go depth N movetime M`, the web's evaluateSmart without a decided-score stop).
+    /// With `searchMoves`, only those moves are searched (`go searchmoves …`: the
+    /// review's second-best search passes every legal move but the best). That
+    /// search is bounded by time only (see `goCommand`).
     func evaluate(fen: String, depth: Int = 12, movetimeMs: Int? = nil, timeout: TimeInterval = 45) async throws -> EngineEval {
+        try await evaluate(fen: fen, depth: depth, movetimeMs: movetimeMs, searchMoves: nil, timeout: timeout)
+    }
+
+    func evaluate(fen: String, depth: Int, movetimeMs: Int?, searchMoves: [String]?, timeout: TimeInterval) async throws -> EngineEval {
         try await start()
         await acquire()
         defer { release() }
@@ -161,28 +170,56 @@ actor StockfishEngine {
         let id = searchId
         infos = [:]
         currentFen = fen
-        targetDepth = depth
+        let restricted = !(searchMoves ?? []).isEmpty
+        // A restricted search runs unbounded until we stop it: it never ends by depth.
+        unbounded = restricted
+        targetDepth = restricted ? Int.max : depth
         fallbackArmed = false
-        trace("go #\(id) depth=\(depth) mt=\(movetimeMs.map(String.init) ?? "-")")
+        let capMs = movetimeMs ?? (restricted ? Self.searchMovesDefaultMs : nil)
+        trace("go #\(id) depth=\(depth) mt=\(capMs.map(String.init) ?? "-") sm=\(searchMoves?.count ?? 0)")
         let result: EngineEval = try await withCheckedThrowingContinuation { cont in
             pending = cont
             Task {
                 await engine.send(command: .position(.fen(fen)))
-                await engine.send(command: .go(depth: depth, movetime: movetimeMs))
+                await engine.send(command: Self.goCommand(depth: depth, movetimeMs: movetimeMs, searchMoves: searchMoves))
             }
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 await self?.timeOut(id)
             }
-            if let movetimeMs {
+            if restricted, let capMs {
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(capMs) * 1_000_000)
+                    await self?.stopSearch(id)
+                }
+            }
+            if let capMs {
                 // A capped search ends by time: its bestmove is due right after.
                 Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: UInt64(movetimeMs) * 1_000_000 + Self.lostBestmoveGraceNs)
+                    try? await Task.sleep(nanoseconds: UInt64(capMs) * 1_000_000 + Self.lostBestmoveGraceNs)
                     await self?.finishFromInfos(id)
                 }
             }
         }
         return result
+    }
+
+    /// The `go` line. Stockfish reads every token after `searchmoves` as a move
+    /// ("needs to be the last command on the line"), and chesskit writes
+    /// `searchmoves` first — so a restricted search goes out with no limits
+    /// (`go searchmoves …`, unbounded) and `evaluate` stops it on time itself.
+    static func goCommand(depth: Int, movetimeMs: Int?, searchMoves: [String]?) -> EngineCommand {
+        guard let searchMoves, !searchMoves.isEmpty else { return .go(depth: depth, movetime: movetimeMs) }
+        return .go(searchmoves: searchMoves)
+    }
+
+    /// Time budget of a restricted search with no `movetimeMs` (it has no depth cap).
+    static let searchMovesDefaultMs = 500
+
+    /// Ends this search's unbounded `go searchmoves` (its bestmove follows).
+    private func stopSearch(_ id: Int) async {
+        guard id == searchId, pending != nil else { return }
+        await engine?.send(command: .stop)
     }
 
     private func armFallback(after ns: UInt64) {
@@ -201,6 +238,8 @@ actor StockfishEngine {
         trace("fallback #\(id) depth=\(best.key)")
         pending = nil
         infos = [:]
+        // Never leave an unbounded search running under the next one.
+        if unbounded, let engine { Task { await engine.send(command: .stop) } }
         p.resume(returning: EngineEval(scoreCp: best.value.score, bestMove: best.value.pv.first, pv: best.value.pv, depth: best.key))
     }
 

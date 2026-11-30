@@ -120,38 +120,95 @@ final class WalkthroughUITests: XCTestCase {
         sleep(3)
         app.segmentedControls.buttons["With mistakes"].tap()
         sleep(1)
-        // The third game: the first ones may already be reviewed (they open on the summary).
-        let rows = app.descendants(matching: .any).matching(identifier: "game-row").allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-        let row = try XCTUnwrap(rows.count > 2 ? rows[2] : rows.last)
-        row.tap()
-        let quiz = app.buttons["game-quiz"]
-        wait(quiz, 20)
-        quiz.tap()
-        shot("60-review-preparing")
-        // A question, or the summary for a game reviewed before.
+        // A game reviewed before opens on its summary: try games from the third
+        // on until one asks questions (the summary's analysis board is checked too).
         let ready = NSPredicate { _, _ in
             self.app.staticTexts["review-prompt"].exists || self.app.staticTexts["review-score"].exists
         }
-        let readyExp = expectation(for: ready, evaluatedWith: nil)
-        if XCTWaiter().wait(for: [readyExp], timeout: 180) != .completed {
-            shot("61-review-timeout")
-            XCTFail("review never became ready")
-            return
+        var checkedSummary = false
+        for attempt in 0..<5 {
+            // Older games are less likely reviewed: scroll further down each time.
+            for _ in 0..<attempt { app.swipeUp() }
+            sleep(1)
+            let rows = app.descendants(matching: .any).matching(identifier: "game-row").allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+            guard !rows.isEmpty else { break }
+            (attempt == 0 ? rows[min(2, rows.count - 1)] : rows[rows.count - 1]).tap()
+            let quiz = app.buttons["game-quiz"]
+            wait(quiz, 20)
+            quiz.tap()
+            if attempt == 0 { shot("60-review-preparing") }
+            let readyExp = expectation(for: ready, evaluatedWith: nil)
+            if XCTWaiter().wait(for: [readyExp], timeout: 180) != .completed {
+                shot("61-review-timeout")
+                XCTFail("review never became ready")
+                return
+            }
+            if app.staticTexts["review-prompt"].exists { break }
+            if !checkedSummary {
+                // The full review's board branches lines too.
+                exploreLine()
+                shot("65-review-summary-line")
+                checkedSummary = true
+            }
+            app.buttons["top-close"].tap()
+            sleep(1)
+            app.buttons["top-back"].firstMatch.tap()
+            sleep(1)
         }
+        XCTAssertTrue(app.staticTexts["review-prompt"].exists, "no unreviewed game to ask about")
         shot("61-review-question")
+        var saved = false
         for i in 0..<5 {
             guard app.staticTexts["review-prompt"].waitForExistence(timeout: 5) else { break }
+            // The answer grid fits under the board: no scrolling to answer.
+            XCTAssertTrue(app.buttons["answer-blunder"].isHittable)
+            let mine = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'You played'")).count > 0
             app.buttons["answer-mistake"].tap()
-            if app.staticTexts["review-better"].waitForExistence(timeout: 2) {
-                app.buttons["Skip"].tap()
-            }
+            // Calling your own move a mistake asks for your alternative; never the opponent's.
+            XCTAssertEqual(app.staticTexts["review-better"].waitForExistence(timeout: 2), mine)
+            if mine { app.buttons["Skip"].tap() }
             wait(app.staticTexts["review-verdict"], 30)
-            if i == 0 { shot("62-review-reveal") }
+            // The verdict pops up on screen, with its button, without scrolling.
+            XCTAssertTrue(app.buttons["review-next"].isHittable)
+            if i == 0 {
+                shot("62-review-reveal")
+                exploreLine()
+            }
+            if !saved, let save = hittable("review-save") {
+                save.tap()
+                wait(app.descendants(matching: .any)["review-saved"], 15)
+                saved = true
+                shot("64-review-saved")
+            }
             app.buttons["review-next"].tap()
         }
         wait(app.staticTexts["review-score"], 20)
         sleep(1)
         shot("63-review-summary")
+    }
+
+    /// On the reveal's analysis board: back to the start, branch 1. a3, engine on.
+    private func exploreLine() {
+        app.buttons["nav-first"].tap()
+        let board = app.otherElements["review-board"].firstMatch
+        wait(board, 5)
+        let side = app.buttons.matching(identifier: "move-side")
+        for flipped in [false, true] where side.count == 0 {
+            // a2 → a3 (White moves first; the board faces the player's colour).
+            let col = flipped ? 7.0 : 0.0
+            let from = flipped ? 1.0 : 6.0, to = flipped ? 2.0 : 5.0
+            board.coordinate(withNormalizedOffset: CGVector(dx: (col + 0.5) / 8, dy: (from + 0.5) / 8)).tap()
+            board.coordinate(withNormalizedOffset: CGVector(dx: (col + 0.5) / 8, dy: (to + 0.5) / 8)).tap()
+            sleep(1)
+        }
+        XCTAssertGreaterThan(side.count, 0, "playing a move should branch a line")
+        app.buttons["engine-toggle"].tap()
+        let eval = app.staticTexts["engine-eval"]
+        wait(eval, 5)
+        let ready = expectation(for: NSPredicate(format: "label != '…'"), evaluatedWith: eval)
+        _ = XCTWaiter().wait(for: [ready], timeout: 15)
+        shot("62b-review-line-engine")
+        app.buttons["engine-toggle"].tap()
     }
 
     func testEndgames() throws {

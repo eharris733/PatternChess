@@ -179,3 +179,13 @@
 @media (prefers-reduced-motion: reduce) {
   .speech-in { animation: none; }
 }
+
+/* The game review's feedback popup slides up from the bottom. */
+@keyframes sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.sheet-in { animation: sheet-in 200ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in { animation: none; }
+}

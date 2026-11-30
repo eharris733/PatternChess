@@ -1,35 +1,52 @@
-import { Chess } from 'chess.js';
-import { winPercent, winningChancesLost } from '../chess/winningChances';
+import { Chess, type Square } from 'chess.js';
+import { inaccuracyThresholdPercent, winPercent, winningChancesLost } from '../chess/winningChances';
+import { derivePhase } from '../models/blunder';
 
 /**
  * The question-led game review: before any engine line, the player judges
  * five key moves ("Brilliant or blunder?"), then sees the verdicts and the
  * full review. Pure, so the iOS port (ios/PatternChess/Core/Review/) can
  * mirror it with copied tests. Ideas follow Lichess's analysis (winning
- * chances, accuracy), written fresh.
+ * chances, accuracy) and chess.com's Brilliant/Great labels, written fresh.
  */
 
 /** The answer scale, best to worst (the question's buttons). */
-export const REVIEW_CLASSES = ['brilliant', 'good', 'inaccuracy', 'mistake', 'blunder'] as const;
+export const REVIEW_CLASSES = ['brilliant', 'great', 'good', 'inaccuracy', 'mistake', 'blunder'] as const;
 export type ReviewClass = (typeof REVIEW_CLASSES)[number];
 
 export const REVIEW_CLASS_LABEL: Record<ReviewClass, string> = {
   brilliant: 'Brilliant',
+  great: 'Great',
   good: 'Good',
   inaccuracy: 'Inaccuracy',
   mistake: 'Mistake',
   blunder: 'Blunder',
 };
 
-/** A brilliant move loses at most this much (essentially the engine's move). */
-export const BRILLIANT_MAX_LOSS = 2;
-/** …and isn't played from an already-won position (winning chances, mover's view). */
-export const BRILLIANT_MAX_WIN_BEFORE = 85;
+/** Answers that mean "I'd play something else" (they ask for the alternative). */
+export const BAD_CLASSES: readonly ReviewClass[] = ['inaccuracy', 'mistake', 'blunder'];
+
+/** A brilliant move is the engine's move, or loses at most this much. */
+export const BRILLIANT_MAX_LOSS = 3;
+/** …isn't played from an already-won position (the mover's winning chances)… */
+export const BRILLIANT_MAX_WIN_BEFORE = 80;
+/** …doesn't leave the mover worse off… */
+export const BRILLIANT_MIN_WIN_AFTER = 40;
+/** …and gives up at least this much material on the square (pawns, by exchange). */
+export const BRILLIANT_MIN_SACRIFICE = 2;
+/** Great = the only good move: the next-best move loses at least this much. */
+export const GREAT_MIN_GAP = 10;
+/** …in a position that isn't already lost. */
+export const GREAT_MIN_WIN_BEFORE = 25;
+/** Positions past this (|cp|) don't get the second-best search. */
+export const SECOND_BEST_MAX_CP = 2000;
 /** Positions this decided (|cp|) make poor questions. */
 export const DECIDED_CP = 600;
 export const KEY_MOVES = 5;
 /** The first two moves each make poor questions (book or not). */
 export const SKIP_OPENING_PLIES = 4;
+/** "What would you play instead?" holds within this much of the best (the drill accept rule). */
+export const ALTERNATIVE_OK_LOSS = 5;
 
 /** One ply of the game with the engine's view of the positions around it. */
 export interface ReviewPly {
@@ -48,40 +65,122 @@ export interface ReviewPly {
   bestMove: string | null;
   /** A book move (skipped as a question). */
   book?: boolean;
+  /** Engine eval of fenBefore with the best move excluded (mover's view), when searched. */
+  secondBestEval?: number | null;
+  /** Takes back on the square the opponent just captured on (never Great). */
+  recapture?: boolean;
+  /** The engine's line from fenBefore (UCI), for saving to training. */
+  pv?: string[];
+  /** The engine's line from fenAfter: the reply to the played move. */
+  replyPv?: string[];
 }
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+/** Attacker order for the exchange: the king goes last. */
+const ATTACKER_ORDER: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 
 /**
- * A sacrifice: the moved piece (a minor or more) can be taken for less than
- * it's worth, counting what the move itself captured. Static, one exchange
- * deep — the engine (which must still like the move) does the rest.
+ * Static exchange evaluation: what the side to move wins by capturing on
+ * `square` with its least valuable piece each time, either side free to stop.
+ * Legal moves only, so pins, checks and the king's own safety count.
  */
-export function isSacrifice(fenBefore: string, uci: string): boolean {
+export function seeGain(fen: string, square: string): number {
+  const chess = new Chess(fen);
+  const target = chess.get(square as Square);
+  if (!target) return 0;
+  const captures = chess
+    .moves({ verbose: true })
+    .filter((m) => m.to === square && m.captured && !m.flags.includes('e'));
+  if (captures.length === 0) return 0;
+  // Least valuable attacker; ties go to the lower square name (the iOS port does the same).
+  const rank = (m: (typeof captures)[number]) => ATTACKER_ORDER[m.piece];
+  const lva = captures.reduce((a, b) => (rank(b) < rank(a) || (rank(b) === rank(a) && b.from < a.from) ? b : a));
+  chess.move({ from: lva.from, to: lva.to, promotion: lva.promotion ? 'q' : undefined });
+  return Math.max(0, VALUE[target.type] - seeGain(chess.fen(), square));
+}
+
+/**
+ * Material the move gives up on its own square (pawns): what the opponent
+ * wins there by a full exchange, less what the move captured or promoted to.
+ */
+export function materialSacrificed(fenBefore: string, uci: string): number {
   const chess = new Chess(fenBefore);
   let move;
   try {
     move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   } catch {
-    return false;
+    return 0;
   }
-  const moved = VALUE[move.promotion ?? move.piece];
-  if (moved < 3) return false;
-  const gained = move.captured ? VALUE[move.captured] : 0;
-  const takers = chess.moves({ verbose: true }).filter((m) => m.to === move.to && m.captured);
-  if (takers.length === 0) return false;
-  const cheapest = Math.min(...takers.map((m) => VALUE[m.piece]));
-  // Can we take back on that square after their cheapest capture?
-  const reply = takers.find((m) => VALUE[m.piece] === cheapest)!;
-  chess.move(reply);
-  const recapture = chess.moves({ verbose: true }).some((m) => m.to === move.to && m.captured);
-  const net = recapture ? moved - cheapest - gained : moved - gained;
-  return net >= 2;
+  const gained = (move.captured ? VALUE[move.captured] : 0) + (move.promotion ? VALUE[move.promotion] - 1 : 0);
+  return seeGain(chess.fen(), move.to) - gained;
+}
+
+/** A real sacrifice: the exchange on the square costs at least a minor piece for a pawn. */
+export function isSacrifice(fenBefore: string, uci: string): boolean {
+  return materialSacrificed(fenBefore, uci) >= BRILLIANT_MIN_SACRIFICE;
+}
+
+/** Board squares from a FEN: square → piece letter. */
+function pieceAt(fen: string, square: string): string | null {
+  const rows = (fen.split(' ')[0] ?? '').split('/');
+  const rank = 8 - Number(square[1]);
+  const file = square.charCodeAt(0) - 97;
+  let f = 0;
+  for (const ch of rows[rank] ?? '') {
+    if (/\d/.test(ch)) {
+      f += Number(ch);
+      continue;
+    }
+    if (f === file) return ch;
+    f++;
+  }
+  return null;
+}
+
+/** Both moves capture, on the same square (the second takes back). */
+export function isRecapture(prev: Pick<ReviewPly, 'fenBefore' | 'uci'> | undefined, p: Pick<ReviewPly, 'fenBefore' | 'uci'>): boolean {
+  if (!prev) return false;
+  const square = p.uci.slice(2, 4);
+  return prev.uci.slice(2, 4) === square && pieceAt(prev.fenBefore, square) != null && pieceAt(p.fenBefore, square) != null;
+}
+
+function playedBest(p: Pick<ReviewPly, 'uci' | 'bestMove'>): boolean {
+  return p.bestMove != null && p.bestMove.toLowerCase() === p.uci.toLowerCase();
+}
+
+/**
+ * Worth the second-best search (`go searchmoves` without the best move): the
+ * player found the engine's move, not a book move or a take-back, with a
+ * real choice and nothing decided yet.
+ */
+export function needsSecondBest(p: ReviewPly): boolean {
+  if (p.book || p.index < SKIP_OPENING_PLIES || !playedBest(p) || p.recapture) return false;
+  if (Math.abs(p.evalBefore) >= SECOND_BEST_MAX_CP) return false;
+  return new Chess(p.fenBefore).moves().length >= 2;
 }
 
 /** Winning chances lost by the move, from the mover's side (≥ 0 means it got worse). */
 export function plyLoss(p: Pick<ReviewPly, 'evalBefore' | 'evalAfter'>): number {
   return winningChancesLost(p.evalBefore, p.evalAfter);
+}
+
+/**
+ * Brilliant: the engine's move (or within 3%) that gives up material by a
+ * full exchange on its square, from a position that wasn't already won, and
+ * the mover isn't worse after it.
+ */
+export function isBrilliant(p: ReviewPly): boolean {
+  if (!playedBest(p) && plyLoss(p) > BRILLIANT_MAX_LOSS) return false;
+  if (winPercent(p.evalBefore) >= BRILLIANT_MAX_WIN_BEFORE) return false;
+  if (winPercent(-p.evalAfter) < BRILLIANT_MIN_WIN_AFTER) return false;
+  return isSacrifice(p.fenBefore, p.uci);
+}
+
+/** Great: the engine's move, and every other move loses at least 10% (the only good move). */
+export function isGreat(p: ReviewPly): boolean {
+  if (!playedBest(p) || p.recapture || p.secondBestEval == null) return false;
+  const before = winPercent(p.evalBefore);
+  return before >= GREAT_MIN_WIN_BEFORE && before - winPercent(p.secondBestEval) >= GREAT_MIN_GAP;
 }
 
 /** The verdict for a move. */
@@ -90,9 +189,8 @@ export function classifyReviewMove(p: ReviewPly): ReviewClass {
   if (lost >= 25) return 'blunder';
   if (lost >= 15) return 'mistake';
   if (lost >= 10) return 'inaccuracy';
-  if (lost <= BRILLIANT_MAX_LOSS && winPercent(p.evalBefore) < BRILLIANT_MAX_WIN_BEFORE && isSacrifice(p.fenBefore, p.uci)) {
-    return 'brilliant';
-  }
+  if (isBrilliant(p)) return 'brilliant';
+  if (isGreat(p)) return 'great';
   return 'good';
 }
 
@@ -102,41 +200,47 @@ export interface KeyMove {
   ply: ReviewPly;
   kind: KeyMoveKind;
   verdict: ReviewClass;
-  /** Ask "What would you play instead?" after the verdict question. */
-  askBetter: boolean;
+  /** The player's own move. */
+  mine: boolean;
+}
+
+export interface PickOptions {
+  /** Ask only about the player's moves (bot games: the bot's moves don't matter). */
+  onlyMine?: boolean;
 }
 
 /**
  * Five moves worth a question, in game order: up to two of the player's
- * worst, up to two of their best (a brilliant move, or punishing a mistake),
- * one opponent mistake they let go, then the biggest swings to fill. Book
- * moves, the first two moves each and decided positions are skipped.
+ * worst (three against a bot), up to two of their best (brilliant, great, or
+ * punishing a mistake), one opponent mistake they let go, then the biggest
+ * swings to fill. Book moves, the first two moves each and decided positions
+ * are skipped. With `onlyMine`, the opponent's moves are never asked.
  */
-export function pickKeyMoves(plies: readonly ReviewPly[], userColor: 'white' | 'black'): KeyMove[] {
+export function pickKeyMoves(plies: readonly ReviewPly[], userColor: 'white' | 'black', opts: PickOptions = {}): KeyMove[] {
   const usable = plies.filter(
     (p) => !p.book && p.index >= SKIP_OPENING_PLIES && Math.abs(p.evalBefore) < DECIDED_CP,
   );
   const mine = usable.filter((p) => p.mover === userColor);
-  const theirs = usable.filter((p) => p.mover !== userColor);
+  const theirs = opts.onlyMine ? [] : usable.filter((p) => p.mover !== userColor);
   const chosen = new Map<number, KeyMove>();
   const add = (p: ReviewPly, kind: KeyMoveKind) => {
     if (chosen.size >= KEY_MOVES || chosen.has(p.index)) return;
-    const verdict = classifyReviewMove(p);
-    const askBetter = p.mover === userColor && (verdict === 'mistake' || verdict === 'blunder' || verdict === 'inaccuracy');
-    chosen.set(p.index, { ply: p, kind, verdict, askBetter });
+    chosen.set(p.index, { ply: p, kind, verdict: classifyReviewMove(p), mine: p.mover === userColor });
   };
 
   const byLoss = (a: ReviewPly, b: ReviewPly) => plyLoss(b) - plyLoss(a);
-  for (const p of [...mine].filter((p) => plyLoss(p) >= 10).sort(byLoss).slice(0, 2)) add(p, 'yourMistake');
+  const mistakeSlots = opts.onlyMine ? 3 : 2;
+  for (const p of [...mine].filter((p) => plyLoss(p) >= 10).sort(byLoss).slice(0, mistakeSlots)) add(p, 'yourMistake');
 
   const brilliant = mine.filter((p) => classifyReviewMove(p) === 'brilliant');
+  const great = mine.filter((p) => classifyReviewMove(p) === 'great');
   // Punished: the opponent's previous move lost ≥ 10 and yours kept it (< 3 lost).
   const punished = mine.filter((p) => {
     const prev = plies[p.index - 1];
     return prev && prev.mover !== userColor && plyLoss(prev) >= 10 && plyLoss(p) < 3;
   });
   let best = 0;
-  for (const p of [...brilliant, ...punished]) {
+  for (const p of [...brilliant, ...great, ...punished]) {
     if (best >= 2) break;
     if (!chosen.has(p.index)) {
       add(p, 'yourBest');
@@ -162,10 +266,147 @@ export function pickKeyMoves(plies: readonly ReviewPly[], userColor: 'white' | '
   return [...chosen.values()].sort((a, b) => a.ply.index - b.ply.index);
 }
 
+/**
+ * Ask "What would you play instead?" exactly when it's the player's own move
+ * and they called it an inaccuracy, mistake or blunder (whatever the engine says).
+ */
+export function asksForAlternative(key: Pick<KeyMove, 'mine'>, answer: ReviewClass): boolean {
+  return key.mine && BAD_CLASSES.includes(answer);
+}
+
 /** 2 for the exact verdict, 1 for a neighbour on the scale, else 0. */
 export function scoreAnswer(answer: ReviewClass, verdict: ReviewClass): number {
   const d = Math.abs(REVIEW_CLASSES.indexOf(answer) - REVIEW_CLASSES.indexOf(verdict));
   return d === 0 ? 2 : d === 1 ? 1 : 0;
+}
+
+export type BetterOutcome = 'same' | 'best' | 'holds' | 'better' | 'worse';
+
+export interface BetterJudgement {
+  outcome: BetterOutcome;
+  /** The alternative holds (within 5% of the best), or is the move played when that was fine. */
+  ok: boolean;
+  /** The move actually played was fine (under the inaccuracy line). */
+  originalFine: boolean;
+  playedLoss: number;
+  altLoss: number;
+}
+
+/**
+ * Judge "what would you play instead?" honestly: the engine's move and the
+ * move played are known exactly; anything else holds within 5%.
+ */
+export function judgeBetter(args: {
+  playedUci: string;
+  bestUci: string | null;
+  altUci: string;
+  playedLoss: number;
+  /** Winning chances the alternative loses (ignored for the played or best move). */
+  altLoss: number;
+}): BetterJudgement {
+  const { playedUci, bestUci, altUci, playedLoss } = args;
+  const originalFine = playedLoss < inaccuracyThresholdPercent;
+  if (altUci === playedUci) return { outcome: 'same', ok: originalFine, originalFine, playedLoss, altLoss: playedLoss };
+  if (bestUci && altUci === bestUci) return { outcome: 'best', ok: true, originalFine, playedLoss, altLoss: 0 };
+  const altLoss = Math.max(0, args.altLoss);
+  if (altLoss <= ALTERNATIVE_OK_LOSS) return { outcome: 'holds', ok: true, originalFine, playedLoss, altLoss };
+  if (altLoss < playedLoss - 3) return { outcome: 'better', ok: false, originalFine, playedLoss, altLoss };
+  return { outcome: 'worse', ok: false, originalFine, playedLoss, altLoss };
+}
+
+/** The sentence for a judgement (SAN of the alternative and of the move played). */
+export function betterMessage(j: BetterJudgement, altSan: string, playedSan: string): string {
+  const pct = (n: number) => `${Math.round(n)}%`;
+  if (j.outcome === 'same') {
+    return j.originalFine
+      ? `${altSan} is the move you played, and it was fine.`
+      : `${altSan} is the move you played. It gives up ${pct(j.playedLoss)}.`;
+  }
+  const lead = j.originalFine ? `${playedSan} was fine: it kept the position. ` : '';
+  switch (j.outcome) {
+    case 'best':
+      return `${lead}${altSan} is the engine's move.`;
+    case 'holds':
+      return `${lead}${altSan} holds${j.originalFine ? ' too' : ''}: within 5% of the best.`;
+    case 'better':
+      return `${lead}${altSan} is better than ${playedSan}, but still gives up ${pct(j.altLoss)}.`;
+    default:
+      return j.originalFine
+        ? `${lead}${altSan} would give up ${pct(j.altLoss)}.`
+        : `${altSan} doesn't hold it either: it gives up ${pct(j.altLoss)}.`;
+  }
+}
+
+/** The reveal's explanation line under the verdict. */
+export function revealLine(p: ReviewPly, verdict: ReviewClass, bestSan: string | null): string {
+  const lost = plyLoss(p);
+  let s =
+    lost >= 10
+      ? `It gave up ${Math.round(lost)}% winning chances.`
+      : verdict === 'brilliant'
+        ? 'A real sacrifice, and the engine agrees.'
+        : verdict === 'great'
+          ? 'The only move that keeps it: everything else gives up at least 10%.'
+          : 'It kept the position.';
+  if (bestSan && p.bestMove && p.bestMove !== p.uci && lost >= 5) s += ` The engine's move: ${bestSan}.`;
+  return s;
+}
+
+/** A position worth saving to training: the player's move, and the engine preferred another. */
+export function canSaveToTraining(p: ReviewPly, userColor: 'white' | 'black'): boolean {
+  return p.mover === userColor && !!p.bestMove && p.bestMove !== p.uci;
+}
+
+/** A `blunders.insert` row (kind 'tactic') for a move of the game; the web adds motifs. */
+export interface ReviewTrainingRow {
+  game_id: string;
+  fen: string;
+  move_number: number;
+  played_move: string;
+  correct_moves: { move: string; eval: number }[];
+  eval_before: number;
+  eval_after: number;
+  eval_swing: number;
+  side_to_move: 'white' | 'black';
+  phase: 'opening' | 'middlegame' | 'endgame';
+  kind: 'tactic';
+  solution_line: { pv: string[]; playedPv: string[]; v: 1 };
+  analysis_depth: number;
+  /** Set for a move under the inaccuracy line, so the deepening pass (10% retire bar) keeps it. */
+  deepened_at?: string;
+}
+
+/** Full-move number from a FEN. */
+export function fenMoveNumber(fen: string): number {
+  return Number(fen.split(' ')[5]) || 1;
+}
+
+/** The training row for the position before `p` (the player's move); the best move is the answer. */
+export function trainingRowForPly(p: ReviewPly, gameId: string, depth: number, nowIso: string): ReviewTrainingRow {
+  const moveNumber = fenMoveNumber(p.fenBefore);
+  const lost = plyLoss(p);
+  const best = p.bestMove ?? p.uci;
+  const row: ReviewTrainingRow = {
+    game_id: gameId,
+    fen: p.fenBefore,
+    move_number: moveNumber,
+    played_move: p.uci,
+    correct_moves: [{ move: best, eval: p.evalBefore }],
+    eval_before: p.evalBefore,
+    eval_after: p.evalAfter,
+    eval_swing: Math.max(0, Math.round(lost)),
+    side_to_move: p.mover,
+    phase: derivePhase(moveNumber, p.fenBefore),
+    kind: 'tactic',
+    solution_line: {
+      pv: (p.pv?.length ? p.pv : [best]).slice(0, 10),
+      playedPv: (p.replyPv ?? []).slice(0, 10),
+      v: 1,
+    },
+    analysis_depth: depth,
+  };
+  if (lost < inaccuracyThresholdPercent) row.deepened_at = nowIso;
+  return row;
 }
 
 /** Lichess-style move accuracy (0–100) from the win% the mover had and kept. */
@@ -204,4 +445,15 @@ export function evalSeries(plies: readonly ReviewPly[]): number[] {
     const afterForMover = 100 - winPercent(p.evalAfter);
     return p.mover === 'white' ? afterForMover : 100 - afterForMover;
   });
+}
+
+/** An engine score (side to move) as White-relative text: "+0.8", "-2.3", "#3", "#-2". */
+export function formatEval(scoreCp: number, sideToMove: 'white' | 'black'): string {
+  const white = sideToMove === 'white' ? scoreCp : -scoreCp;
+  if (Math.abs(white) >= 9000) {
+    const mateIn = 10000 - Math.abs(white);
+    return white > 0 ? `#${mateIn}` : `#-${mateIn}`;
+  }
+  const pawns = white / 100;
+  return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
 }

@@ -124,6 +124,25 @@ enum ChessLogic {
         return UCIMove(from: move.start.notation, to: move.end.notation, promotion: promo)
     }
 
+    /// Every legal move from `fen` in UCI (promotions spelled out, castling as the king's move).
+    static func legalMoves(_ fen: String) -> [String] {
+        guard let pos = Position(fen: fen) else { return [] }
+        let board = Board(position: pos)
+        var out: [String] = []
+        for piece in pos.pieces where piece.color == pos.sideToMove {
+            let from = piece.square.notation
+            for to in board.legalMoves(forPieceAt: piece.square) {
+                let dest = to.notation
+                if piece.kind == .pawn, dest.hasSuffix("8") || dest.hasSuffix("1") {
+                    out += ["q", "r", "b", "n"].map { from + dest + $0 }
+                } else {
+                    out.append(from + dest)
+                }
+            }
+        }
+        return out
+    }
+
     /// EPD (FEN without the move counters), the book/repertoire key.
     static func epd(_ fen: String) -> String {
         fen.split(separator: " ").prefix(4).joined(separator: " ")
