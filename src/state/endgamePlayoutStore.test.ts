@@ -287,6 +287,52 @@ describe('endgamePlayoutStore setup and background evals', () => {
     await awaitRef();
     expect(getState().refEval).not.toBeNull();
   });
+
+  // The owner's dead board: Kb1 in check from Ra1, White (the user) to move.
+  const IN_CHECK = 'r4n1R/5k2/2R1p3/3pPp2/3P1P2/1P4P1/8/rK6 w - - 0 40';
+
+  it('starts a live play-out with the user in check, and takes the escape', async () => {
+    evalQueue.push(ev(-150, 'b1b2'));
+    await getState().start({
+      startFen: IN_CHECK,
+      userColor: 'white',
+      target: 'draw',
+      sourceGameId: null,
+      rules: FINISH_RULES,
+    });
+    expect(getState().phase).toBe('solving');
+    expect(getState().unplayable).toBeNull();
+    await awaitRef();
+    evalQueue.push(ev(150)); // postEval (opponent to move): still holdable
+    replyQueue.push('a1a2');
+    evalQueue.push(ev(-150)); // next reference eval
+    await getState().processMove({ from: 'b1', to: 'b2' });
+    await awaitRef();
+    expect(getState().phase).toBe('solving');
+    expect(getState().userMovesPlayed).toBe(1);
+  });
+
+  it.each([
+    ['wrong-side', IN_CHECK.replace(' w ', ' b ')],
+    // Black is checkmated (back-rank): no legal move for the user.
+    ['game-over', '4R1k1/5ppp/8/8/8/8/8/K7 b - - 0 1'],
+    ['invalid-fen', 'not a fen'],
+  ])('refuses a %s start without touching the engine', async (problem, fen) => {
+    const userColor = problem === 'game-over' ? 'black' : 'white';
+    await getState().start({ startFen: fen, userColor, target: 'draw', sourceGameId: null, rules: FINISH_RULES });
+    expect(getState().phase).toBe('unplayable');
+    expect(getState().unplayable).toBe(problem);
+    expect(getState().refPending).toBe(false);
+    expect(evalQueue).toHaveLength(0);
+    // Nothing to retry, and a move is ignored.
+    await getState().retry('start');
+    await getState().processMove({ from: 'e1', to: 'e2' });
+    expect(getState().phase).toBe('unplayable');
+    // Reset leaves it.
+    getState().reset();
+    expect(getState().phase).toBe('idle');
+    expect(getState().unplayable).toBeNull();
+  });
 });
 
 describe('endgamePlayoutStore take-back', () => {

@@ -906,6 +906,7 @@
   "eg.youPlayWhiteOpp": "Você joga de brancas: vez do adversário",
   "eg.youPlayBlackOpp": "Você joga de pretas: vez do adversário",
   "eg.settingUp": "Preparando a posição…",
+  "eg.unplayable": "Esta posição não pode ser jogada.",
   "eg.hintShown": "Dica mostrada.",
   "eg.nextDueLeft": "Próximo pendente (faltam {count})",
   "eg.skipNext": "Pular para o próximo pendente (faltam {count})",

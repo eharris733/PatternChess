@@ -11,6 +11,7 @@ import {
   HOLD_RULES,
   judgeTerminal,
   judgeUserMove,
+  playoutStartProblem,
   terminalState,
   trivialDrawMaterial,
 } from './adjudication';
@@ -231,5 +232,20 @@ describe('engineAcceptsDraw', () => {
   it('accepts textbook material regardless of the clock', () => {
     expect(engineAcceptsDraw({ fen: '4k3/8/8/8/8/8/8/R3K2r w - - 0 1', scoreCp: 80, depth: 5 })).toBe(true);
     expect(engineAcceptsDraw({ fen: '4k3/8/8/8/8/8/8/R3K2b w - - 0 1', scoreCp: 0, depth: 30 })).toBe(false);
+  });
+});
+
+describe('playoutStartProblem', () => {
+  const IN_CHECK = 'r4n1R/5k2/2R1p3/3pPp2/3P1P2/1P4P1/8/rK6 w - - 0 40';
+
+  it('accepts a start with the user to move, in check included', () => {
+    expect(playoutStartProblem(IN_CHECK, 'white')).toBeNull();
+  });
+
+  it('flags the opponent to move, a finished game and a corrupt FEN', () => {
+    expect(playoutStartProblem(IN_CHECK, 'black')).toBe('wrong-side');
+    expect(playoutStartProblem('4R1k1/5ppp/8/8/8/8/8/K7 b - - 0 1', 'black')).toBe('game-over');
+    expect(playoutStartProblem('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 'black')).toBe('game-over');
+    expect(playoutStartProblem('nonsense', 'white')).toBe('invalid-fen');
   });
 });
