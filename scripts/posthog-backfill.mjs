@@ -6,6 +6,11 @@
  *   node scripts/posthog-backfill.mjs --send     # send everything
  *   node scripts/posthog-backfill.mjs --send --user <id>   # one account only (test batch)
  *   node scripts/posthog-backfill.mjs --send --exclude <id,…>   # everyone else
+ *   node scripts/posthog-backfill.mjs --cutoffs cutoffs.json --live-from <iso> [--send]
+ *       # gap fill: only events newer than each type's last backfilled timestamp
+ *       # (cutoffs.json: {"<event>": "<iso>", "*": "<iso fallback>"}, read from
+ *       # PostHog: max(timestamp) of `backfill = true` events per event name), and
+ *       # never the events live tracking sends itself (LIVE_EVENTS) from --live-from on.
  *
  * Reads D1 read-only through `wrangler d1 execute --remote` (CLOUDFLARE_ACCOUNT_ID
  * from .env.local, OAuth login). Sends to PostHog's /batch endpoint with
@@ -27,6 +32,13 @@ const SEND = args.includes('--send');
 const ONLY_USER = args.includes('--user') ? args[args.indexOf('--user') + 1] : null;
 // Accounts already sent (e.g. a test batch), left out so nothing is counted twice before PostHog merges duplicates.
 const EXCLUDE = new Set(args.includes('--exclude') ? args[args.indexOf('--exclude') + 1].split(',') : []);
+// Gap fill (see the header): per-event "already sent up to" timestamps, and when live tracking started.
+const CUTOFFS = args.includes('--cutoffs')
+  ? JSON.parse(readFileSync(args[args.indexOf('--cutoffs') + 1], 'utf8'))
+  : null;
+const LIVE_FROM = args.includes('--live-from') ? new Date(args[args.indexOf('--live-from') + 1]).toISOString() : null;
+/** Events src/lib/analytics.ts also sends live (same names); the backfill stops where live tracking began. */
+const LIVE_EVENTS = new Set(['training_session_completed']);
 
 function loadEnv(file) {
   try {
@@ -41,7 +53,7 @@ function loadEnv(file) {
 loadEnv('.env.production');
 loadEnv('.env.local');
 const TOKEN = process.env.VITE_POSTHOG_PROJECT_TOKEN;
-// The app may point VITE_POSTHOG_HOST at its same-origin `/ingest` proxy, which
+// The app points VITE_POSTHOG_HOST at its same-origin `/pcs` proxy, which
 // only exists in the browser; this script needs the ingestion host itself.
 const HOST = process.env.POSTHOG_BACKFILL_HOST ?? process.env.VITE_POSTHOG_HOST;
 if (!TOKEN) throw new Error('VITE_POSTHOG_PROJECT_TOKEN missing');
@@ -258,6 +270,19 @@ for (const f of funnel) {
     funnel_anon_id: f.anon_id,
     ...(userId ? {} : { $process_person_profile: false }),
   });
+}
+
+if (CUTOFFS || LIVE_FROM) {
+  const before = events.length;
+  const keep = events.filter((e) => {
+    const cutoff = CUTOFFS?.[e.event] ?? CUTOFFS?.['*'];
+    if (cutoff && e.timestamp <= new Date(cutoff).toISOString()) return false;
+    if (LIVE_FROM && LIVE_EVENTS.has(e.event) && e.timestamp >= LIVE_FROM) return false;
+    return true;
+  });
+  events.length = 0;
+  events.push(...keep);
+  console.log(`Gap fill: ${keep.length} of ${before} events are newer than the cutoffs.`);
 }
 
 events.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
