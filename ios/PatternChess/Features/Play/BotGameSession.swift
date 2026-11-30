@@ -89,7 +89,8 @@ final class BotGameSession {
                 let odds = try await MaiaEngine.shared.policy(net: bot.net, history: history)
                 let legal = odds.keys.compactMap { Self.describe($0, in: fenNow) }
                 let wild = bot.style.wildSharpness != nil && Bool.random()
-                let dist = MaiaPolicy.styled(odds, moves: legal, style: bot.style, wild: wild)
+                let slip = MaiaPolicy.rollSlip(bot.style, rand: Double.random(in: 0..<1))
+                let dist = MaiaPolicy.distribution(odds, moves: legal, style: bot.style, wild: wild, slip: slip)
                 try? await pause
                 guard token == turnToken, let pick = MaiaPolicy.sample(dist, rand: Double.random(in: 0..<1)),
                       let move = UCIMove(pick), let applied = ChessLogic.apply(move, to: fen) else { return }

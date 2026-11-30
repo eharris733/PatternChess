@@ -1,8 +1,10 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { BOTS, CITY, HERO, isBotUnlocked, nextBot, type Bot } from '../bots/roster';
 import { useBotProgress } from '../hooks/useBotProgress';
 import { useSupporter } from '../hooks/useSupporter';
+import { useAuth } from '../auth/useAuth';
+import { loginUrlWithNext } from '../lib/nextPath';
 import { BotPortrait, type PortraitId } from '../components/bots/BotPortrait';
 import { LockIcon } from '../components/icons/LockIcon';
 import { CheckIcon } from '../components/icons/CheckIcon';
@@ -13,11 +15,16 @@ import { openSupporterUnlock } from '../state/supporterUnlockStore';
  * /play: the bot ladder as a comic-book city map. You are Bishopman; each
  * stop is a villain on a real Maia net (src/bots/roster.json). Beat one to
  * open the next (the first two are open to everyone; supporters can face any).
+ * Signed out, a guest plays the first two; the rest lead to sign-up.
  */
 export function PlayRoute() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const guest = !user;
   const progress = useBotProgress();
   const supporter = useSupporter();
+  // A guest has no ladder to load (the query never runs signed out).
+  const pending = !guest && progress.isPending;
   const beaten = new Set(progress.data?.beaten ?? []);
   const next = nextBot(beaten);
   const record = new Map((progress.data?.progress ?? []).map((r) => [r.bot_id, r]));
@@ -25,6 +32,10 @@ export function PlayRoute() {
   const open = (bot: Bot) => {
     if (isBotUnlocked(bot.id, beaten, supporter.isSupporter)) {
       navigate(`/play/${bot.id}`);
+      return;
+    }
+    if (guest) {
+      navigate(loginUrlWithNext('/play'));
       return;
     }
     const i = BOTS.findIndex((b) => b.id === bot.id);
@@ -42,13 +53,18 @@ export function PlayRoute() {
             <h1 className="heading-xl">You are {HERO.name}</h1>
             <p className="text-text-primary">{HERO.tagline} Clean up the city, one villain at a time. Every game you play joins your training.</p>
             <span className="font-mono text-sm" data-testid="play-progress">
-              {progress.isPending ? '…' : `${beaten.size} of ${BOTS.length} villains beaten`}
+              {pending ? '…' : `${beaten.size} of ${BOTS.length} villains beaten`}
             </span>
+            {guest && (
+              <Link to={loginUrlWithNext('/play')} className="btn-primary self-center sm:self-start" data-testid="play-guest-signup">
+                Sign up to climb the ladder
+              </Link>
+            )}
           </div>
         </div>
       </section>
 
-      {progress.isPending ? (
+      {pending ? (
         <div className="flex flex-col gap-4">
           {BOTS.slice(0, 3).map((b) => (
             <Skeleton key={b.id} className="h-32 w-full" />
@@ -110,7 +126,7 @@ export function PlayRoute() {
                           {r.wins}W {r.losses}L {r.draws}D
                         </span>
                       ) : null}
-                      {!unlocked && i > 0 && <span>Beat {BOTS[i - 1].name} to unlock</span>}
+                      {!unlocked && i > 0 && (guest ? <span>Sign up to unlock</span> : <span>Beat {BOTS[i - 1].name} to unlock</span>)}
                     </span>
                   </div>
                   {unlocked && (

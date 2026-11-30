@@ -62,8 +62,11 @@ struct SplashView: View {
     }
 }
 
-/// The BrandMark drawn in SwiftUI so each part can animate: four squares in
-/// (top, middle, bottom, left), then the knight's dashed trajectory.
+/// The BrandMark (src/components/BrandLogo.tsx, the bundled `brand-mark`)
+/// drawn in SwiftUI so each part can animate: the 120-unit viewBox shifted by
+/// translate(20, 0); four flat gold squares drop in (top, middle, bottom,
+/// left), the thin ink grid lines and the start dot follow, then the knight's
+/// dashed trajectory draws itself to the end dot.
 struct AnimatedBrandMark: View {
     var step: Int
     var size: CGFloat = 110
@@ -75,26 +78,44 @@ struct AnimatedBrandMark: View {
             square(x: 40, y: 40, gold: PC.goldDark, visible: step >= 2, u: u)
             square(x: 40, y: 80, gold: PC.goldLight, visible: step >= 3, u: u)
             square(x: 0, y: 80, gold: PC.goldDark, visible: step >= 4, u: u)
+            // M 0 80 L 80 80 M 40 0 L 40 120 M 40 40 L 80 40, stroke 1.5
             Path { p in
-                p.move(to: CGPoint(x: 20 * u, y: 100 * u))
-                p.addQuadCurve(to: CGPoint(x: 60 * u, y: 20 * u), control: CGPoint(x: 20 * u, y: 50 * u))
+                p.move(to: pt(0, 80, u)); p.addLine(to: pt(80, 80, u))
+                p.move(to: pt(40, 0, u)); p.addLine(to: pt(40, 120, u))
+                p.move(to: pt(40, 40, u)); p.addLine(to: pt(80, 40, u))
+            }
+            .stroke(PC.ink, lineWidth: 1.5 * u)
+            .opacity(step >= 4 ? 1 : 0)
+            // M 20 100 Q 20 50 60 20, stroke 2, dash 3 4, opacity 0.75
+            Path { p in
+                p.move(to: pt(20, 100, u))
+                p.addQuadCurve(to: pt(60, 20, u), control: pt(20, 50, u))
             }
             .trim(from: 0, to: step >= 5 ? 1 : 0)
-            .stroke(PC.ink, style: StrokeStyle(lineWidth: 2.4 * u, dash: [4 * u, 4 * u]))
-            Circle().fill(PC.ink).frame(width: 8 * u, height: 8 * u).position(x: 20 * u, y: 100 * u).opacity(step >= 4 ? 1 : 0)
-            Circle().fill(PC.ink).frame(width: 8 * u, height: 8 * u).position(x: 60 * u, y: 20 * u).opacity(step >= 5 ? 1 : 0)
+            .stroke(PC.ink, style: StrokeStyle(lineWidth: 2 * u, dash: [3 * u, 4 * u]))
+            .opacity(0.75)
+            dot(20, 100, u).opacity(step >= 4 ? 1 : 0)
+            dot(60, 20, u).opacity(step >= 5 ? 1 : 0)
         }
-        .frame(width: 80 * u, height: 120 * u, alignment: .topLeading)
+        .frame(width: size, height: size, alignment: .topLeading)
+        .accessibilityElement()
         .accessibilityLabel("PatternChess")
+    }
+
+    /// A point in the mark's own units, after translate(20, 0).
+    private func pt(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat) -> CGPoint {
+        CGPoint(x: (x + 20) * u, y: y * u)
+    }
+
+    private func dot(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat) -> some View {
+        Circle().fill(PC.ink).frame(width: 8 * u, height: 8 * u).position(pt(x, y, u))
     }
 
     private func square(x: CGFloat, y: CGFloat, gold: Color, visible: Bool, u: CGFloat) -> some View {
         Rectangle()
             .fill(gold)
             .frame(width: 40 * u, height: 40 * u)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 2 * u))
-            .background(Rectangle().fill(PC.ink).offset(x: 3 * u, y: 3 * u))
-            .offset(x: x * u, y: visible ? y * u : y * u - 30 * u)
+            .offset(x: (x + 20) * u, y: visible ? y * u : y * u - 30 * u)
             .opacity(visible ? 1 : 0)
             .scaleEffect(visible ? 1 : 0.6)
     }

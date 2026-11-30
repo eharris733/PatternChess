@@ -5,7 +5,18 @@ import { describe, expect, it } from 'vitest';
 import * as ort from 'onnxruntime-web';
 import { encodeHistory, INPUT_PLANES } from './maiaEncode';
 import { legalMovesFor } from './legalMoves';
-import { legalPolicy, policyIndex, POLICY_MOVES, POLICY_SIZE, sampleMove, styledPolicy } from './maiaPolicy';
+import {
+  botPolicy,
+  legalPolicy,
+  policyIndex,
+  POLICY_MOVES,
+  POLICY_SIZE,
+  rollSlip,
+  sampleMove,
+  slipPolicy,
+  styledPolicy,
+} from './maiaPolicy';
+import { BOTS } from './roster';
 
 // tests/fixtures/maia-parity.json is lc0's own policy for Maia (VerboseMoveStats,
 // one node); the web's encoder + ONNX must reproduce it. Regenerate with
@@ -111,4 +122,53 @@ describe('bot styles', () => {
     expect(sampleMove(d, 0.5)).toBe('b');
     expect(sampleMove(d, 0.9999)).toBe('b');
   });
+
+  it('sharpness above 1 leans toward the favourite, below 1 flattens', () => {
+    const sharp = styledPolicy(policy, moves, { sharpness: 1.6 });
+    const flat = styledPolicy(policy, moves, { sharpness: 0.55 });
+    expect(sharp.get('g1f3')!).toBeGreaterThan(0.6);
+    expect(flat.get('g1f3')!).toBeLessThan(0.6);
+    // A flattened style keeps moves the plain odds would drop.
+    expect(flat.has('h2h4')).toBe(true);
+  });
+
+  it('a slip skips the net\'s top two moves and keeps the personality', () => {
+    const five = [
+      ...moves,
+      { uci: 'a2a3', castle: false, piece: 'p', capture: false, check: false },
+      { uci: 'b1c3', castle: false, piece: 'n', capture: false, check: false },
+    ];
+    const odds = new Map([...policy, ['a2a3', 0.001], ['b1c3', 0.001]]);
+    const d = slipPolicy(odds, five, { sharpness: 1, piece: { p: 2 } });
+    expect([...d.keys()].sort()).toEqual(['a2a3', 'b1c3', 'h2h4']);
+    expect(d.get('h2h4')).toBeCloseTo(0.4, 6);
+    expect(d.get('b1c3')).toBeCloseTo(0.2, 6);
+    expect([...d.values()].reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+    // Too few moves to slip: the ordinary odds.
+    expect(slipPolicy(policy, moves.slice(0, 2), { sharpness: 1 })).toEqual(styledPolicy(policy, moves.slice(0, 2), { sharpness: 1 }));
+    expect(botPolicy(odds, five, { sharpness: 1 }, { slip: true })).toEqual(slipPolicy(odds, five, { sharpness: 1 }));
+    expect(botPolicy(odds, five, { sharpness: 1 })).toEqual(styledPolicy(odds, five, { sharpness: 1 }));
+  });
+
+  it('rolls a slip only for styles with a blunder rate', () => {
+    expect(rollSlip({ sharpness: 1 }, 0)).toBe(false);
+    expect(rollSlip({ sharpness: 1, blunderRate: 0.15 }, 0.1)).toBe(true);
+    expect(rollSlip({ sharpness: 1, blunderRate: 0.15 }, 0.2)).toBe(false);
+  });
 });
+
+describe('roster', () => {
+  it('spreads the eight villains from 600 to 2000 on the nets we ship', () => {
+    expect(BOTS.map((b) => b.elo)).toEqual([600, 800, 1000, 1200, 1400, 1600, 1800, 2000]);
+    for (const b of BOTS) expect(existsSync(join(root, `public/maia/maia-${b.net}.onnx`))).toBe(true);
+    // Below the weakest net: the 1100 net, flattened, with slips (weaker = more).
+    const weak = BOTS.filter((b) => b.elo < 1100);
+    expect(weak.every((b) => b.net === 1100 && b.style.sharpness < 1 && (b.style.blunderRate ?? 0) > 0)).toBe(true);
+    for (let i = 1; i < weak.length; i++) expect(weak[i].style.blunderRate!).toBeLessThan(weak[i - 1].style.blunderRate!);
+    // Above the strongest net: the 1900 net, sharpened toward its favourite.
+    const boss = BOTS[BOTS.length - 1];
+    expect(boss.net).toBe(1900);
+    expect(boss.style.sharpness).toBeGreaterThan(1);
+  });
+});
+

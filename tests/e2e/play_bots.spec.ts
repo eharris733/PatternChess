@@ -1,9 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp } from './helpers/api';
+import { stubApp, stubRpc, stubSession } from './helpers/api';
 
 // The bot ladder (/play): free players have the first two villains open and
 // the rest locked behind the one before; a game runs against the real Maia
-// net in the browser and is recorded through bots.recordGame.
+// net in the browser and is recorded through bots.recordGame. Signed out, a
+// guest plays the first two and the result popup asks them to sign up.
+
+/** Drag e2-e4 on the (white-oriented) board, then wait for Maia's reply. */
+async function playE4(page: Page) {
+  const board = page.locator('cg-board');
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  const sq = box.width / 8;
+  await page.mouse.move(box.x + sq * 4.5, box.y + sq * 6.5); // e2
+  await page.mouse.down();
+  await page.mouse.move(box.x + sq * 4.5, box.y + sq * 4.5, { steps: 6 }); // e4
+  await page.mouse.up();
+  // The net loads and answers: two half-moves in the list.
+  await expect(page.getByTestId('bot-moves')).toContainText(/1\. e4 \S+/, { timeout: 30_000 });
+}
 
 async function stub(page: Page, beaten: string[] = []) {
   return stubApp(page, {
@@ -46,20 +61,91 @@ test('a game against Pawnguin: Maia replies, resigning records the loss', async 
   await page.goto('/play/pawnguin');
   await expect(page.getByTestId('bot-intro-text')).toContainText('Pawnguin');
   await page.getByTestId('bot-start').click();
-  const board = page.locator('cg-board');
-  await board.scrollIntoViewIfNeeded();
-  const box = (await board.boundingBox())!;
-  const sq = box.width / 8;
-  await page.mouse.move(box.x + sq * 4.5, box.y + sq * 6.5); // e2
-  await page.mouse.down();
-  await page.mouse.move(box.x + sq * 4.5, box.y + sq * 4.5, { steps: 6 }); // e4
-  await page.mouse.up();
-  // The net loads and answers: two half-moves in the list.
-  await expect(page.getByTestId('bot-moves')).toContainText(/1\. e4 \S+/, { timeout: 30_000 });
+  await playE4(page);
   await page.getByTestId('bot-resign').click();
+  // The result is a popup over the board.
+  await expect(page.getByTestId('bot-result-popup')).toBeVisible();
   await expect(page.getByTestId('bot-result')).toHaveAttribute('data-result', 'loss');
   const call = await rec.waitFor('bots.recordGame', () => true);
   expect(call.args).toMatchObject({ botId: 'pawnguin', userColor: 'white', result: 'loss' });
   expect(String(call.args.moves)).toContain('1. e4');
   await expect(page.getByTestId('bot-review')).toHaveAttribute('href', '/review/g-bot-1');
+});
+
+test('the result popup closes to the final board and comes back', async ({ page }) => {
+  await stub(page);
+  await page.goto('/play/pawnguin');
+  await page.getByTestId('bot-start').click();
+  await page.getByTestId('bot-resign').click();
+  await expect(page.getByTestId('bot-result-popup')).toBeVisible();
+  await page.getByTestId('bot-see-board').click();
+  await expect(page.getByTestId('bot-result-popup')).toHaveCount(0);
+  await page.getByTestId('bot-show-result').click();
+  await expect(page.getByTestId('bot-result-popup')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('bot-result-popup')).toHaveCount(0);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the villain, the board and the controls fit without scrolling', async ({ page }) => {
+    await stub(page);
+    await page.goto('/play/pawnguin');
+    await page.getByTestId('bot-start').click();
+    for (const id of ['bot-speech', 'bot-controls']) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${id} is below the fold`).toBeLessThanOrEqual(844);
+    }
+    const board = (await page.locator('cg-board').boundingBox())!;
+    expect(board.y + board.height).toBeLessThanOrEqual(844);
+    await page.getByTestId('bot-resign').click();
+    const card = (await page.getByTestId('bot-result').boundingBox())!;
+    expect(card.y + card.height).toBeLessThanOrEqual(844);
+  });
+});
+
+test.describe('signed out', () => {
+  async function guest(page: Page) {
+    await stubSession(page, null);
+    return stubRpc(page);
+  }
+
+  test('a guest has the first two villains; the rest lead to sign-up', async ({ page }) => {
+    await guest(page);
+    await page.goto('/play');
+    await expect(page.getByTestId('guest-shell')).toBeVisible();
+    await expect(page.getByTestId('play-progress')).toHaveText('0 of 8 villains beaten');
+    await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'open');
+    await expect(page.getByTestId('bot-poisoned-pawn')).toHaveAttribute('data-state', 'open');
+    await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'locked');
+    await expect(page.getByTestId('bot-en-purrsant')).toContainText('Sign up to unlock');
+    await page.getByTestId('bot-en-purrsant').click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fplay$/);
+  });
+
+  test('a locked villain link sends a guest back to the ladder', async ({ page }) => {
+    await guest(page);
+    await page.goto('/play/en-purrsant');
+    await expect(page).toHaveURL(/\/play$/);
+    await expect(page.getByTestId('play-ladder')).toBeVisible();
+  });
+
+  test('a guest plays Pawnguin; nothing is recorded and the popup asks them to sign up', async ({ page }) => {
+    const rec = await guest(page);
+    await page.goto('/play/pawnguin');
+    await expect(page.getByTestId('bot-intro-text')).toContainText('Pawnguin');
+    await page.getByTestId('bot-start').click();
+    await playE4(page);
+    await page.getByTestId('bot-resign').click();
+    await expect(page.getByTestId('bot-result')).toHaveAttribute('data-result', 'loss');
+    await expect(page.getByTestId('bot-guest-cta')).toContainText(
+      'Sign up to save this game, find its blunders and unlock the next villain',
+    );
+    await expect(page.getByTestId('bot-guest-signup')).toHaveAttribute('href', '/login?next=%2Fplay');
+    await expect(page.getByTestId('bot-review')).toHaveCount(0);
+    expect(rec.callsTo('bots.recordGame')).toHaveLength(0);
+    expect(rec.callsTo('bots.progress')).toHaveLength(0);
+  });
 });

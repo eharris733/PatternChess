@@ -14,11 +14,11 @@
     {
       "id": "pawnguin",
       "name": "Pawnguin",
-      "elo": 1100,
+      "elo": 600,
       "net": 1100,
       "color": "#2B4C7E",
       "tagline": "Runs the pawn rackets down at the docks.",
-      "style": { "sharpness": 1, "piece": { "p": 1.6 } },
+      "style": { "sharpness": 0.55, "blunderRate": 0.15, "piece": { "p": 1.6 } },
       "intro": "The docks smell of fish and doubled pawns. Somewhere under an umbrella, Pawnguin is counting his little men. \"Every pawn wants to be a queen, Bishopman. I just make sure they pay me first.\"",
       "defeat": "Pawnguin waddles off into the fog, monocle cracked. Before he goes, he drops a seed packet. It smells like trouble, and like a garden.",
       "quotes": {
@@ -34,11 +34,11 @@
     {
       "id": "poisoned-pawn",
       "name": "Poisoned Pawn",
-      "elo": 1200,
-      "net": 1200,
+      "elo": 800,
+      "net": 1100,
       "color": "#2F7A3A",
       "tagline": "Grows traps in the greenhouse. Every free pawn has thorns.",
-      "style": { "sharpness": 0.95, "piece": { "p": 1.3 }, "check": 1.2 },
+      "style": { "sharpness": 0.7, "blunderRate": 0.08, "piece": { "p": 1.3 }, "check": 1.2 },
       "intro": "The greenhouse is warm and something on the b-file is blooming. A pawn sits there, unguarded, practically begging. \"Go on, Bishopman. Take it. It's free.\"",
       "defeat": "The vines wilt and Poisoned Pawn hisses her way out through the skylight. On the floor: muddy paw prints, and a single stolen diamond.",
       "quotes": {
@@ -54,11 +54,11 @@
     {
       "id": "en-purrsant",
       "name": "En Purrsant",
-      "elo": 1300,
-      "net": 1300,
+      "elo": 1000,
+      "net": 1100,
       "color": "#5B3A7A",
       "tagline": "A cat burglar who steals anything you leave loose.",
-      "style": { "sharpness": 1, "capture": 1.6 },
+      "style": { "sharpness": 0.85, "blunderRate": 0.03, "capture": 1.6 },
       "intro": "A shadow slips across the museum skylight. The display case that held the Queen's Gambit diamond is empty. \"Finders keepers, Bishopman. And I find everything you leave unguarded.\"",
       "defeat": "En Purrsant lands on her feet, as always, and returns the diamond with a bow. \"You're no fun.\" She leaves a riddle scratched into the glass.",
       "quotes": {
@@ -74,8 +74,8 @@
     {
       "id": "rookler",
       "name": "The Rookler",
-      "elo": 1400,
-      "net": 1400,
+      "elo": 1200,
+      "net": 1200,
       "color": "#3E7D3A",
       "tagline": "Asks riddles. Answers them with rooks on open files.",
       "style": { "sharpness": 1, "piece": { "r": 1.6 } },
@@ -94,8 +94,8 @@
     {
       "id": "two-knights",
       "name": "Two Knights",
-      "elo": 1500,
-      "net": 1500,
+      "elo": 1400,
+      "net": 1400,
       "color": "#555555",
       "tagline": "Half white knight, half black knight. Flips a coin every move.",
       "style": { "sharpness": 1.3, "wildSharpness": 0.6, "piece": { "n": 1.4 } },
@@ -134,11 +134,11 @@
     {
       "id": "smothered-mate",
       "name": "Smothered Mate",
-      "elo": 1700,
+      "elo": 1800,
       "net": 1700,
       "color": "#2A2A2A",
       "tagline": "The crime boss of Checkham. Squeezes your king until it can't breathe.",
-      "style": { "sharpness": 1.05, "check": 1.6, "piece": { "n": 1.25 } },
+      "style": { "sharpness": 1.3, "check": 1.6, "piece": { "n": 1.25 } },
       "intro": "The penthouse is silent except for a cane tapping marble. Smothered Mate doesn't rise from his chair. \"Everyone in this city works for me, Bishopman. Your own pieces will box your king in, and my knight will do the rest.\"",
       "defeat": "Smothered Mate's empire falls in one move. As the cuffs click, he laughs. \"You think I was the top? Listen. Do you hear the bells?\" Somewhere a jester's cap jingles.",
       "quotes": {
@@ -154,11 +154,11 @@
     {
       "id": "clown-with-the-crown",
       "name": "The Clown with the Crown",
-      "elo": 1900,
+      "elo": 2000,
       "net": 1900,
       "color": "#A3242B",
       "tagline": "The final boss. Sacrifices everything just to watch the board burn.",
-      "style": { "sharpness": 0.85, "capture": 1.2, "check": 1.3 },
+      "style": { "sharpness": 1.6, "capture": 1.2, "check": 1.3 },
       "intro": "Every screen in Checkham City flickers to the same grin. The Clown with the Crown, bells jingling, sits on a throne made of captured pieces. \"Smile, Bishopman! It's only your whole position. Let's play a game where I give you everything... and you still lose.\"",
       "defeat": "The bells go quiet. The crown rolls off the board and comes to rest at your feet. Checkham City is safe, at least until the next rating update.",
       "quotes": {

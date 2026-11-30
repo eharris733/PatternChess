@@ -2,7 +2,7 @@ import type { Chess } from 'chess.js';
 import type { InferenceSession } from 'onnxruntime-web';
 import { encodeHistory, INPUT_PLANES } from './maiaEncode';
 import { legalMovesFor } from './legalMoves';
-import { legalPolicy, sampleMove, styledPolicy, type PlayStyle } from './maiaPolicy';
+import { botPolicy, legalPolicy, rollSlip, sampleMove, type PlayStyle } from './maiaPolicy';
 
 /**
  * Runs Maia nets in the browser (onnxruntime-web, wasm, one thread so the
@@ -55,7 +55,8 @@ export async function maiaPolicy(net: number, history: readonly string[], chess:
 /**
  * The bot's move: Maia's odds reweighted by its style, sampled. `history`
  * is every FEN from the game's start to now. Two Knights flips a coin for
- * its mood each move (`wildSharpness`).
+ * its mood each move (`wildSharpness`); the villains below the 1100 net
+ * sometimes slip (`blunderRate`).
  */
 export async function chooseBotMove(
   net: number,
@@ -66,6 +67,7 @@ export async function chooseBotMove(
 ): Promise<string> {
   const policy = await maiaPolicy(net, history, chess);
   const wild = style.wildSharpness != null && rand() < 0.5;
-  const dist = styledPolicy(policy, legalMovesFor(chess), style, wild);
+  const slip = rollSlip(style, rand());
+  const dist = botPolicy(policy, legalMovesFor(chess), style, { wild, slip });
   return sampleMove(dist, rand());
 }
