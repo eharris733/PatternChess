@@ -276,7 +276,7 @@ test('a state with nothing listed keeps the card and its picker', async ({ page 
 test('events card disappears quietly when the API is down', async ({ page }) => {
   await stubAuthAndEvents(page, 'error');
   await page.goto('/dashboard');
-  await expect(page.getByText("Today's plan")).toBeVisible();
+  await expect(page.getByTestId('daily-plan')).toBeVisible();
   await expect(page.getByText('Upcoming OTB events')).toHaveCount(0);
 });
 

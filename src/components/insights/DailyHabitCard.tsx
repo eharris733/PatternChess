@@ -353,7 +353,8 @@ export function DailyHabitCard() {
           limitResetsAt={lockedUntil('positions')}
           action={practiceNext ? t('plan.practiceAhead') : t('common.train')}
           actionShort={practiceNext ? t('plan.practice') : undefined}
-          onAction={() => guard('positions') && train({ planRun: true, ...(practiceNext ? { practiceAhead: true } : {}) })}
+          // A finished step means "train more", not a plan run capped at zero.
+          onAction={() => guard('positions') && train({ ...(plan.trainDone ? {} : { planRun: true }), ...(practiceNext ? { practiceAhead: true } : {}) })}
         />
         {openingsPending ? (
           <PlanStepSkeleton />
@@ -382,7 +383,7 @@ export function DailyHabitCard() {
             onAction={() =>
               guard('openings') &&
               train({
-                planRun: true,
+                ...(plan.openingsDone ? {} : { planRun: true }),
                 kindFilter: 'opening',
                 returnTo: '/openings',
                 ...(openingsDue > 0 ? {} : { practiceAhead: true }),
@@ -414,7 +415,7 @@ export function DailyHabitCard() {
             goal={endgamesGoal}
             limitResetsAt={lockedUntil('endgames')}
             action={t('common.play')}
-            onAction={() => guard('endgames') && navigate(PLAN_ENDGAMES_PATH)}
+            onAction={() => guard('endgames') && navigate(plan.endgamesDone ? '/endgames' : PLAN_ENDGAMES_PATH)}
           />
         )}
         {showPlay && profile && (

@@ -1,9 +1,8 @@
 import Foundation
 
 /// How a bot turns Maia's odds into a move. Ports `styledPolicy` /
-/// `sampleMove` (src/bots/maiaPolicy.ts) — change both sides together. On
-/// the phone the odds come from lc0 itself (`MaiaEngine`), which prints each
-/// legal move's policy share with VerboseMoveStats.
+/// `sampleMove` (src/bots/maiaPolicy.ts) — change both sides together. The
+/// odds come from `MaiaEngine` (the ONNX nets, encoded by `MaiaEncoder`).
 enum MaiaPolicy {
     struct LegalMove: Equatable {
         let uci: String
@@ -11,30 +10,6 @@ enum MaiaPolicy {
         let piece: String
         let capture: Bool
         let check: Bool
-    }
-
-    /// lc0 writes castling as king-takes-rook; UCI and ChessKit want the king's two-square move.
-    static func standardUci(_ lc0: String) -> String {
-        switch lc0 {
-        case "e1h1": return "e1g1"
-        case "e1a1": return "e1c1"
-        case "e8h8": return "e8g8"
-        case "e8a8": return "e8c8"
-        default: return lc0
-        }
-    }
-
-    /// One lc0 VerboseMoveStats line ("e2e4 (322 ) N: 0 (+ 0) (P: 12.34%) …") → (uci, probability).
-    /// The summary "node" line and anything else give nil.
-    static func parseVerbose(_ line: String) -> (uci: String, p: Double)? {
-        let s = line.trimmingCharacters(in: .whitespaces)
-        guard let space = s.firstIndex(of: " ") else { return nil }
-        let move = String(s[..<space])
-        guard move != "node", move.count >= 4, move.count <= 5 else { return nil }
-        guard let pRange = s.range(of: "(P:") else { return nil }
-        let rest = s[pRange.upperBound...].drop { $0 == " " }
-        guard let pct = rest.firstIndex(of: "%"), let value = Double(rest[..<pct]) else { return nil }
-        return (standardUci(move), value / 100)
     }
 
     /// `styledPolicy`: Maia's odds reweighted by style; moves under 0.5% dropped; renormalised.

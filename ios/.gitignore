@@ -5,5 +5,5 @@ DerivedData/
 xcuserdata/
 PatternChess/Engine/*.nnue
 PatternChess/Engine/*.part
-PatternChess/Bots/Weights/*.pb.gz
+PatternChess/Bots/Weights/*
 build-*/

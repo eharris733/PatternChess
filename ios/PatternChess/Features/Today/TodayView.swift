@@ -15,6 +15,7 @@ struct TodayView: View {
                 FreshBlundersCard()
                 if !app.isSupporter { UsageMeter() }
                 PlanCard()
+                ReviewBonusCard()
                 StatsStrip()
             }
             .padding(.horizontal, 16)
@@ -237,9 +238,18 @@ private struct PlanCard: View {
             return
         }
         switch row.id {
-        // Each step starts a plan run: it stops at the step's goal and moves on.
+        // An open step starts a plan run (it stops at the goal and moves on);
+        // a finished one means "train more".
         case .train, .openings, .endgames:
-            router.openPlanStep(row.id, app: app)
+            if row.state == .done {
+                switch row.id {
+                case .train: router.startDrill(plan.practiceNext ? .practiceAhead : .due, app: app)
+                case .openings: router.startDrill(.openings, app: app)
+                default: router.openEndgames()
+                }
+            } else {
+                router.openPlanStep(row.id, app: app)
+            }
         case .play:
             router.tab = .play
         case .lesson:
@@ -364,3 +374,44 @@ private struct StatsStrip: View {
         .pcCard(padding: 12, shadow: false)
     }
 }
+
+/// Bonus, never counted toward the plan: review a game from the last two
+/// days (reviews.candidate), like the web plan card's extra line.
+private struct ReviewBonusCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+    @State private var candidate: ReviewCandidate?
+    @State private var open: String?
+
+    var body: some View {
+        Group {
+            if let candidate {
+                HStack(spacing: 12) {
+                    Image(systemName: "questionmark.circle")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(PC.ink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Bonus: review a game").font(PCFont.label)
+                        Text("Your game vs \(candidate.opponent)").font(PCFont.small).lineLimit(1)
+                    }
+                    .foregroundStyle(PC.ink)
+                    Spacer()
+                    Button("Review") { open = candidate.gameId }
+                        .buttonStyle(.pc(.secondary, fullWidth: false))
+                        .accessibilityIdentifier("plan-review")
+                }
+                .padding(12)
+                .overlay(Rectangle().strokeBorder(PC.ink.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            }
+        }
+        .task(id: app.counts?.gamesPlayedToday) { candidate = try? await API.reviewCandidate() }
+        .fullScreenCover(item: Binding(get: { open.map(QuizTarget.init) }, set: { open = $0?.id })) { t in
+            GameQuizView(gameId: t.id)
+                .environment(app)
+                .environment(router)
+                .onDisappear { Task { candidate = try? await API.reviewCandidate() } }
+        }
+    }
+}
+
+private struct QuizTarget: Identifiable { let id: String }

@@ -112,6 +112,48 @@ final class WalkthroughUITests: XCTestCase {
         shot("53-bot-result")
     }
 
+    /// The question-led review: five calls, then the summary with accuracy.
+    func testGameQuiz() throws {
+        let tab = app.buttons["tab-games"]
+        wait(tab, 40)
+        tab.tap()
+        sleep(3)
+        app.segmentedControls.buttons["With mistakes"].tap()
+        sleep(1)
+        // The third game: the first ones may already be reviewed (they open on the summary).
+        let rows = app.descendants(matching: .any).matching(identifier: "game-row").allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+        let row = try XCTUnwrap(rows.count > 2 ? rows[2] : rows.last)
+        row.tap()
+        let quiz = app.buttons["game-quiz"]
+        wait(quiz, 20)
+        quiz.tap()
+        shot("60-review-preparing")
+        // A question, or the summary for a game reviewed before.
+        let ready = NSPredicate { _, _ in
+            self.app.staticTexts["review-prompt"].exists || self.app.staticTexts["review-score"].exists
+        }
+        let readyExp = expectation(for: ready, evaluatedWith: nil)
+        if XCTWaiter().wait(for: [readyExp], timeout: 180) != .completed {
+            shot("61-review-timeout")
+            XCTFail("review never became ready")
+            return
+        }
+        shot("61-review-question")
+        for i in 0..<5 {
+            guard app.staticTexts["review-prompt"].waitForExistence(timeout: 5) else { break }
+            app.buttons["answer-mistake"].tap()
+            if app.staticTexts["review-better"].waitForExistence(timeout: 2) {
+                app.buttons["Skip"].tap()
+            }
+            wait(app.staticTexts["review-verdict"], 30)
+            if i == 0 { shot("62-review-reveal") }
+            app.buttons["review-next"].tap()
+        }
+        wait(app.staticTexts["review-score"], 20)
+        sleep(1)
+        shot("63-review-summary")
+    }
+
     func testEndgames() throws {
         let start = app.buttons["plan-action-endgames"]
         wait(start, 40)

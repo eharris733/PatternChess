@@ -29,13 +29,14 @@ final class BotTests: XCTestCase {
         XCTAssertNil(roster.next(beaten: Set(ids)))
     }
 
-    func testParsesLc0VerboseLines() {
-        let line = "e1h1 (103 ) N: 0 (+ 0) (P: 12.34%) (WL: -.-----) (D: -.---)"
-        let parsed = MaiaPolicy.parseVerbose(line)
-        XCTAssertEqual(parsed?.uci, "e1g1") // king-takes-rook → UCI castling
-        XCTAssertEqual(parsed?.p ?? 0, 0.1234, accuracy: 1e-9)
-        XCTAssertNil(MaiaPolicy.parseVerbose("node  (  29) N: 1 (+ 0) (P:  0.00%)"))
-        XCTAssertEqual(MaiaPolicy.parseVerbose("b7b8n (1428) N: 0 (P:  3.10%)")?.uci, "b7b8n")
+    func testPolicyTableMatchesLc0() {
+        XCTAssertEqual(MaiaEncoder.policyMoves.count, 1858)
+        XCTAssertEqual(MaiaEncoder.policyIndex("g1f3", blackToMove: false, castle: false), 159)
+        XCTAssertEqual(MaiaEncoder.policyIndex("e7e5", blackToMove: true, castle: false),
+                       MaiaEncoder.policyIndex("e2e4", blackToMove: false, castle: false))
+        XCTAssertEqual(MaiaEncoder.policyMoves[1798], "b7a8q")
+        XCTAssertEqual(MaiaEncoder.policyIndex("b7b8n", blackToMove: false, castle: false), 1428)
+        XCTAssertEqual(MaiaEncoder.policyIndex("e8g8", blackToMove: true, castle: true), 103)
     }
 
     func testStylesReweightAndDropTinyMoves() {
@@ -57,8 +58,8 @@ final class BotTests: XCTestCase {
         XCTAssertEqual(MaiaPolicy.sample(d, rand: 0.5), "b")
     }
 
-    /// lc0 on the phone (chesskit's 0.31.1) gives the same odds as lc0 0.32.1 did for the fixture.
-    func testLc0OnDeviceMatchesTheFixture() async throws {
+    /// The Swift encoder + the Core ML nets reproduce lc0's own policy (the fixture).
+    func testEncoderAndCoreMLMatchLc0() async throws {
         struct Case: Decodable {
             let net: Int
             let startFen: String?
@@ -69,18 +70,26 @@ final class BotTests: XCTestCase {
         struct Fixture: Decodable { let cases: [Case] }
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "maia-parity", withExtension: "json"))
         let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
-        // Positions from the start (the app always plays from the start position).
-        let cases = fixture.cases.filter { $0.startFen == nil }.prefix(6)
-        XCTAssertFalse(cases.isEmpty)
-        for c in cases {
-            let odds = try await MaiaEngine.shared.policy(net: c.net, moves: c.moves)
-            var maxDiff = 0.0
-            for entry in c.policy.values {
-                let ours = (odds[MaiaPolicy.standardUci(entry.move)] ?? 0) * 100
-                maxDiff = max(maxDiff, abs(ours - entry.p))
+        XCTAssertEqual(fixture.cases.count, 24)
+        for c in fixture.cases {
+            var fen = c.startFen ?? "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            var history = [fen]
+            for m in c.moves {
+                let applied = try XCTUnwrap(ChessLogic.apply(XCTUnwrap(UCIMove(m)), to: fen), "move \(m)")
+                fen = applied.fen
+                history.append(fen)
             }
-            XCTAssertEqual(odds.count, c.policy.count, "moves after \(c.moves)")
-            XCTAssertLessThan(maxDiff, 0.5, "after \(c.moves) (net \(c.net))")
+            let odds = try await MaiaEngine.shared.policy(net: c.net, history: history)
+            let black = ChessLogic.sideToMove(fen) == .black
+            let legal = MaiaEngine.legalMoves(fen)
+            XCTAssertEqual(legal.count, c.policy.count, "legal moves after \(c.moves) from \(c.startFen ?? "start")")
+            var maxDiff = 0.0
+            for m in legal {
+                let idx = try XCTUnwrap(MaiaEncoder.policyIndex(m.uci, blackToMove: black, castle: m.castle))
+                let want = try XCTUnwrap(c.policy[String(idx)], "no fixture entry for \(m.uci)").p
+                maxDiff = max(maxDiff, abs((odds[m.uci] ?? 0) * 100 - want))
+            }
+            XCTAssertLessThan(maxDiff, 0.3, "after \(c.moves) from \(c.startFen ?? "start") (net \(c.net))")
         }
     }
 }

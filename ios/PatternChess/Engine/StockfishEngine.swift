@@ -25,11 +25,39 @@ actor StockfishEngine {
     private var busy = false
     private var searchId = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// The running search: its position and target depth (for the lost-line fallback).
+    private var currentFen = ""
+    private var targetDepth = 0
+    private var fallbackArmed = false
+
+    /// chesskit's EngineMessenger splits each pipe read on newlines, so a line
+    /// that straddles two reads reaches us as two unparseable fragments and is
+    /// dropped — now and then that's the `bestmove`. Once the target depth has
+    /// reported (or a capped search's time is up), wait this long for
+    /// `bestmove`, then finish from the deepest info line.
+    static let lostBestmoveGraceNs: UInt64 = 250_000_000
 
     enum EngineError: Error { case notStarted, timedOut }
 
+    /// The one start-up in flight: concurrent callers wait for it instead of
+    /// searching on an engine whose listener isn't attached yet (that search
+    /// was lost and timed out).
+    private var starting: Task<Void, Error>?
+
     /// Starts the engine once (loads the NNUE networks bundled by scripts/ios/fetch-nnue.sh).
     func start() async throws {
+        if let starting { return try await starting.value }
+        let task = Task { try await self.startOnce() }
+        starting = task
+        do {
+            try await task.value
+        } catch {
+            starting = nil
+            throw error
+        }
+    }
+
+    private func startOnce() async throws {
         if engine != nil { return }
         let e = Engine(type: .stockfish)
         engine = e
@@ -37,7 +65,10 @@ actor StockfishEngine {
         await e.start(coreCount: 3, multipv: 1)
         let deadline = Date().addingTimeInterval(15)
         while !(await e.isRunning) {
-            if Date() > deadline { throw EngineError.notStarted }
+            if Date() > deadline {
+                engine = nil
+                throw EngineError.notStarted
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         await e.send(command: .setoption(id: "Hash", value: "32"))
@@ -51,6 +82,7 @@ actor StockfishEngine {
     }
 
     func shutdown() async {
+        starting = nil
         listener?.cancel()
         listener = nil
         await engine?.stop()
@@ -66,7 +98,15 @@ actor StockfishEngine {
             let cp: Int
             if let mate = score.mate { cp = WinningChances.cpFromMate(mate) } else { cp = Int(score.cp ?? 0) }
             infos[depth] = (cp, info.pv ?? infos[depth]?.pv ?? [])
+            if depth >= targetDepth { armFallback(after: Self.lostBestmoveGraceNs) }
         case .bestmove(let move, _):
+            // A late bestmove from an earlier search (its own was resolved by the
+            // fallback) can't resolve this one: it must be legal here.
+            if move != "(none)", let m = UCIMove(move), ChessLogic.apply(m, to: currentFen) == nil {
+                trace("stale bestmove \(move) ignored")
+                return
+            }
+            trace("bestmove \(move) pending=\(pending != nil) search=\(searchId)")
             // The messenger hands lines over on separate tasks, so the last info
             // can land just after bestmove: give it a beat before reading.
             try? await Task.sleep(nanoseconds: 15_000_000)
@@ -83,6 +123,16 @@ actor StockfishEngine {
         default:
             break
         }
+    }
+
+    #if DEBUG
+    private(set) var trail: [String] = []
+    #endif
+    private func trace(_ s: String) {
+        #if DEBUG
+        trail.append(s)
+        if trail.count > 80 { trail.removeFirst(trail.count - 80) }
+        #endif
     }
 
     private func acquire() async {
@@ -110,6 +160,10 @@ actor StockfishEngine {
         searchId += 1
         let id = searchId
         infos = [:]
+        currentFen = fen
+        targetDepth = depth
+        fallbackArmed = false
+        trace("go #\(id) depth=\(depth) mt=\(movetimeMs.map(String.init) ?? "-")")
         let result: EngineEval = try await withCheckedThrowingContinuation { cont in
             pending = cont
             Task {
@@ -120,8 +174,34 @@ actor StockfishEngine {
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 await self?.timeOut(id)
             }
+            if let movetimeMs {
+                // A capped search ends by time: its bestmove is due right after.
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(movetimeMs) * 1_000_000 + Self.lostBestmoveGraceNs)
+                    await self?.finishFromInfos(id)
+                }
+            }
         }
         return result
+    }
+
+    private func armFallback(after ns: UInt64) {
+        guard !fallbackArmed else { return }
+        fallbackArmed = true
+        let id = searchId
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: ns)
+            await self?.finishFromInfos(id)
+        }
+    }
+
+    /// The bestmove line was lost: answer from the deepest info line.
+    private func finishFromInfos(_ id: Int) {
+        guard id == searchId, let p = pending, let best = infos.max(by: { $0.key < $1.key }) else { return }
+        trace("fallback #\(id) depth=\(best.key)")
+        pending = nil
+        infos = [:]
+        p.resume(returning: EngineEval(scoreCp: best.value.score, bestMove: best.value.pv.first, pv: best.value.pv, depth: best.key))
     }
 
     /// Mated → the mated side's mate score; stalemate → 0; otherwise nil.
@@ -135,6 +215,12 @@ actor StockfishEngine {
 
     private func timeOut(_ id: Int) async {
         guard id == searchId, let p = pending else { return }
+        trace("TIMEOUT #\(id)")
+        // Something reported: use it rather than fail the caller.
+        if !infos.isEmpty {
+            finishFromInfos(id)
+            return
+        }
         pending = nil
         await engine?.send(command: .stop)
         p.resume(throwing: EngineError.timedOut)

@@ -11,6 +11,7 @@ it, chapter tabs, account and paywall sheets) in the PatternChess look.
 ```bash
 brew install xcodegen
 scripts/ios/fetch-nnue.sh                 # Stockfish networks (~75 MB, gitignored)
+python3.12 scripts/maia/to_coreml.py     # Maia nets for the bots as Core ML (from public/maia/*.onnx; gitignored)
 xcodegen generate --spec ios/project.yml --project ios
 xcodebuild -project ios/PatternChess.xcodeproj -scheme PatternChess \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath ios/build \

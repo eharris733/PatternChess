@@ -14,6 +14,7 @@ struct GameReviewView: View {
     @State private var cursor = 0 // 0 = start position, n = after ply n
     @State private var mistakes: [Int: BlunderRow] = [:] // ply index (1-based, the mistake move) → row
     @State private var loading = true
+    @State private var quiz = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -33,6 +34,9 @@ struct GameReviewView: View {
                             arrows: arrowsAtMistake
                         )
                         noteCard
+                        Button("Review this game") { quiz = true }
+                            .buttonStyle(.pcSecondary)
+                            .accessibilityIdentifier("game-quiz")
                         if !mistakes.isEmpty {
                             Button("Drill this game's \(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s")") {
                                 router.startDrill(.positions(mistakes.values.map(\.id)), app: app)
@@ -49,6 +53,11 @@ struct GameReviewView: View {
         }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $quiz) {
+            GameQuizView(gameId: game.id)
+                .environment(app)
+                .environment(router)
+        }
         .task { await load() }
     }
 

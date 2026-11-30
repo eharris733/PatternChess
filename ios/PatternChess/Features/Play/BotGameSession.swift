@@ -82,11 +82,11 @@ final class BotGameSession {
         phase = .thinking
         let think = Double.random(in: 0.55...1.5)
         let fenNow = fen
-        let history = moves
+        let history = fens
         Task {
             async let pause: Void = Task.sleep(nanoseconds: UInt64(think * 1_000_000_000))
             do {
-                let odds = try await MaiaEngine.shared.policy(net: bot.net, moves: history)
+                let odds = try await MaiaEngine.shared.policy(net: bot.net, history: history)
                 let legal = odds.keys.compactMap { Self.describe($0, in: fenNow) }
                 let wild = bot.style.wildSharpness != nil && Bool.random()
                 let dist = MaiaPolicy.styled(odds, moves: legal, style: bot.style, wild: wild)
@@ -98,7 +98,7 @@ final class BotGameSession {
             } catch {
                 guard token == turnToken else { return }
                 phase = .playing
-                say(text: "\(bot.name) lost the thread. Tap Take back or try again.", .neutral)
+                say(text: "\(bot.name) lost the thread. Take back a move to try again.", .neutral)
             }
         }
     }

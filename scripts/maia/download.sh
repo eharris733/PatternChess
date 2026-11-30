@@ -12,9 +12,6 @@ for elo in 1100 1200 1300 1400 1500 1600 1700 1800 1900; do
 done
 [ -s data/maia/LICENSE.txt ] || curl -sfL -o data/maia/LICENSE.txt "$BASE/LICENSE"
 ls -la data/maia/weights
-# The iOS app bundles the same nets (lc0 reads the .pb.gz directly; gitignored).
-mkdir -p ios/PatternChess/Bots/Weights
-for elo in 1100 1200 1300 1400 1500 1600 1700 1900; do
-  [ -s "ios/PatternChess/Bots/Weights/maia-$elo.pb.gz" ] || cp "data/maia/weights/maia-$elo.pb.gz" ios/PatternChess/Bots/Weights/
-done
-ls -la ios/PatternChess/Bots/Weights
+# The iOS app runs Core ML builds of the same nets: after convert.sh, run
+#   python3.12 scripts/maia/to_coreml.py
+# (writes ios/PatternChess/Bots/Weights/maia-<elo>.mlpackage, gitignored).
