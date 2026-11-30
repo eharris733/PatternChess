@@ -29,6 +29,24 @@ export function courseTopicLabel(course: Course): string {
   return PHASE_NAME[keys[0]] ?? keys[0];
 }
 
+/** The kind of course, for the thumbnail chip ("Opening · Black", "Tactics", "Rook endgames"). */
+export function courseKindLabel(course: Course): string {
+  const { type, color } = course.topic;
+  if (type === 'opening') return color ? `Opening · ${SIDE[color]}` : 'Opening';
+  if (type === 'motif') return 'Tactics';
+  return courseTopicLabel(course);
+}
+
+/** The video a course's thumbnail comes from: its first lesson's (free days carry a youtubeId). */
+export function courseThumbnailVideo(course: Course): string | null {
+  return course.days.find((d) => d.youtubeId)?.youtubeId ?? null;
+}
+
+/** YouTube's still for a video (`sddefault`, `hqdefault`, `mqdefault`, …). */
+export function youtubeThumbnailUrl(videoId: string, quality: string): string {
+  return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/${quality}.jpg`;
+}
+
 /** Section headings on /courses, by topic type. */
 export const COURSE_TYPE_HEADING: Record<Course['topic']['type'], string> = {
   opening: 'Openings',

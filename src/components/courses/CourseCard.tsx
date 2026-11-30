@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import type { Course } from '../../lib/courseCatalog';
-import { courseTopicLabel } from '../../lib/courses';
 import { CheckIcon } from '../icons/CheckIcon';
+import { CourseThumbnail } from './CourseThumbnail';
 
 /**
- * One course in a list: title, creator, topic, progress. `reason` (from
- * courseRecommend) says why it was picked; `onStart` follows the course.
+ * One course in a list: a YouTube-still cover with the title, creator and
+ * lesson count on it (CourseThumbnail), then the summary and progress.
+ * `reason` (from courseRecommend) says why it was picked; `onStart` follows
+ * the course.
  */
 export function CourseCard({
   course,
@@ -31,29 +33,29 @@ export function CourseCard({
       data-testid="course-card"
       data-slug={course.slug}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="border border-text-primary/30 px-2 py-0.5 font-mono text-[11px] uppercase tracking-tight text-text-primary">
-          {courseTopicLabel(course)}
-        </span>
-        {isFocus && <span className="label text-gold-dark">Your course</span>}
-        {course.permission.status !== 'granted' && (
-          <span className="font-mono text-[11px] uppercase tracking-tight text-text-primary" title="Hidden in production until the creator agrees">
-            Awaiting creator OK
-          </span>
-        )}
-      </div>
-      <div className="flex flex-col gap-1">
-        <Link to={`/courses/${course.slug}`} className="heading-md text-text-primary underline-offset-4 hover:underline">
-          {course.title}
-        </Link>
-        <span className="text-sm text-text-primary">with {course.creator.name}</span>
-      </div>
+      <Link
+        to={`/courses/${course.slug}`}
+        aria-label={`${course.title} with ${course.creator.name}`}
+        className={clsx('group -mx-6 -mt-6 block border-b-2', isFocus ? 'border-gold-dark' : 'border-text-primary')}
+      >
+        <CourseThumbnail course={course} />
+      </Link>
+      {(isFocus || course.permission.status !== 'granted') && (
+        <div className="flex flex-wrap items-center gap-2">
+          {isFocus && <span className="label text-gold-dark">Your course</span>}
+          {course.permission.status !== 'granted' && (
+            <span className="font-mono text-[11px] uppercase tracking-tight text-text-primary" title="Hidden in production until the creator agrees">
+              Awaiting creator OK
+            </span>
+          )}
+        </div>
+      )}
       {reason && <p className="text-sm font-semibold text-text-primary">{reason}</p>}
       <p className="text-sm text-text-primary">{course.summary}</p>
       <div className="mt-auto flex items-center justify-between gap-3 pt-1">
         <span className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-text-primary">
           {finished && <CheckIcon className="h-3.5 w-3.5 text-correct" />}
-          {doneDays > 0 ? `${Math.min(doneDays, total)}/${total} lessons` : `${total} lessons`}
+          {doneDays > 0 ? `${Math.min(doneDays, total)}/${total} done` : null}
         </span>
         {onStart && !isFocus && !finished ? (
           <button type="button" className="btn-primary h-9 px-4 text-xs" onClick={onStart} disabled={starting} data-testid="course-start">
