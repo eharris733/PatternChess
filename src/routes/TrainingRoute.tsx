@@ -48,6 +48,8 @@ import { playSound } from '../lib/sounds';
 import { useT } from '../i18n/useT';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
 import type { QuotaKind } from '../lib/dailyLimit';
+import { useDailyPlan } from '../hooks/useDailyPlan';
+import { minCap, planRunCaps } from '../components/plan/planRun';
 
 /** Opening intro pace, and the pause on the final position before the prompt. */
 const INTRO_STEP_MS = 400;
@@ -83,6 +85,7 @@ function TrainingSession({
   const location = useLocation() as { state?: TrainingFocus | null };
   const { profile, refreshProfile } = useAuth();
   const { quota, guard } = useQuotaGuard();
+  const plan = useDailyPlan();
 
   const setBlunders = useTrainingStore((s) => s.setBlunders);
   const setContextFilter = useTrainingStore((s) => s.setContextFilter);
@@ -356,9 +359,14 @@ function TrainingSession({
   // Free players stop at their plan's limits for the day (dailyLimit.ts): the
   // store skips new goal positions past the Train goal and new opening drills
   // past the openings limit, and ends the session once only those are left.
-  const capReady = !!profile && !quota.positions.pending && !quota.openings.pending;
-  const dailyCap = quota.positions.remaining;
-  const openingsCap = quota.openings.remaining;
+  // A plan run also stops at what its step still needs today, for everyone
+  // (planRun.ts): a 10-position Train goal ends the session at 10.
+  const planRun = !!effectiveState.planRun;
+  const planCaps = planRunCaps(effectiveState, plan);
+  const planReady = !planRun || (!plan.drillsPending && !plan.openingsPending);
+  const capReady = !!profile && !quota.positions.pending && !quota.openings.pending && planReady;
+  const dailyCap = minCap(quota.positions.remaining, planCaps.positions);
+  const openingsCap = minCap(quota.openings.remaining, planCaps.openings);
 
   useEffect(() => {
     if (restarting || !sessionReady || !filteredBlunders || !capReady) return;
@@ -610,7 +618,10 @@ function TrainingSession({
         onBackToDashboard={() => navigate('/dashboard')}
         onStartFocus={(focus) => restartWith(focus)}
         sessionFocused={hasFilter(effectiveState)}
-        cappedOut={state.cappedOut}
+        // In a plan run the cap is the step's goal, not a limit to upsell.
+        cappedOut={planRun ? false : state.cappedOut}
+        planRun={planRun}
+        planStep={kindFilter === 'opening' ? 'openings' : 'train'}
         cappedKind={state.cappedKind}
         limitResetsAt={quota.resetsAt}
       />

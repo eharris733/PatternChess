@@ -8,6 +8,8 @@ final class AppRouter {
     struct DrillRequest: Identifiable {
         let id = UUID()
         let focus: DrillFocus
+        /// Part of a plan run: stop at the step's goal, then move on (PlanRun).
+        var planRun = false
     }
 
     var tab: AppTab = .today
@@ -15,10 +17,12 @@ final class AppRouter {
     var paywall: PaywallReason?
     var showAccount = false
     var showEndgames = false
+    /// The endgames screen opened as a plan-run step.
+    var endgamesPlanRun = false
 
     /// Start a drill run, unless the free daily limit for its kind is used up
     /// (then the daily-limit sheet, like `useQuotaGuard`).
-    func startDrill(_ focus: DrillFocus, app: AppModel) {
+    func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false) {
         let q = app.quota
         if !q.unlimited {
             let kind: QuotaKind = focus == .openings ? .openings : .positions
@@ -28,7 +32,45 @@ final class AppRouter {
                 return
             }
         }
-        drill = DrillRequest(focus: focus)
+        drill = DrillRequest(focus: focus, planRun: planRun)
+    }
+
+    func openEndgames(planRun: Bool = false) {
+        endgamesPlanRun = planRun
+        showEndgames = true
+    }
+
+    /// Opens a plan step as part of a plan run (the web's `goToPlanStep`).
+    /// Returns false when the step isn't an in-app screen (Play, a lesson).
+    @discardableResult
+    func openPlanStep(_ step: PlanStepId, app: AppModel) -> Bool {
+        let plan = app.plan
+        if let kind = PlanRun.quotaKind(step), app.quota[kind].locked {
+            paywall = .dailyLimit(kind)
+            return false
+        }
+        switch step {
+        case .train:
+            startDrill(plan.practiceNext ? .practiceAhead : .due, app: app, planRun: true)
+            return true
+        case .openings:
+            startDrill(.openings, app: app, planRun: true)
+            return true
+        case .endgames:
+            openEndgames(planRun: true)
+            return true
+        case .play, .lesson:
+            return false
+        }
+    }
+
+    /// Leave the drill screen for the endgames step: one full-screen cover at a time.
+    func handOffToEndgames() {
+        drill = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            openEndgames(planRun: true)
+        }
     }
 }
 
@@ -94,7 +136,7 @@ struct SignedInRoot: View {
             }
         }
         .fullScreenCover(item: $router.drill) { request in
-            NavigationStack { DrillView(focus: request.focus) }
+            NavigationStack { DrillView(focus: request.focus, planRun: request.planRun) }
                 .environment(sync)
                 .environment(app)
                 .environment(router)
@@ -116,7 +158,7 @@ struct SignedInRoot: View {
         }
         .fullScreenCover(isPresented: $router.showEndgames) {
             NavigationStack {
-                EndgamesView()
+                EndgamesView(planRun: router.endgamesPlanRun)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button { router.showEndgames = false } label: {
@@ -132,7 +174,10 @@ struct SignedInRoot: View {
             .environment(store)
             .environment(auth)
             .environment(sync)
-            .onDisappear { Task { await app.refreshCounts() } }
+            .onDisappear {
+                router.endgamesPlanRun = false
+                Task { await app.refreshCounts() }
+            }
         }
     }
 

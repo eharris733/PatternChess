@@ -109,3 +109,17 @@
     @apply border-text-primary/15 my-8;
   }
 }
+
+/* Plan run countdown: the ring empties over PLAN_AUTO_ADVANCE_S. */
+@keyframes plan-countdown-ring {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: var(--ring-c); }
+}
+.plan-countdown-ring {
+  animation-name: plan-countdown-ring;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-countdown-ring { animation: none; }
+}

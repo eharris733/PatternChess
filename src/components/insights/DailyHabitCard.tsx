@@ -25,6 +25,7 @@ import { useAuth } from '../../auth/useAuth';
 import { useLabel, useT } from '../../i18n/useT';
 import { useQuotaGuard } from '../../hooks/useDailyQuota';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
+import { goToPlanStep, PLAN_ENDGAMES_PATH } from '../plan/planRun';
 
 function PlanStep({
   icon,
@@ -346,7 +347,7 @@ export function DailyHabitCard() {
           limitResetsAt={lockedUntil('positions')}
           action={practiceNext ? t('plan.practiceAhead') : t('common.train')}
           actionShort={practiceNext ? t('plan.practice') : undefined}
-          onAction={() => guard('positions') && train(practiceNext ? { practiceAhead: true } : undefined)}
+          onAction={() => guard('positions') && train({ planRun: true, ...(practiceNext ? { practiceAhead: true } : {}) })}
         />
         {openingsPending ? (
           <PlanStepSkeleton />
@@ -375,6 +376,7 @@ export function DailyHabitCard() {
             onAction={() =>
               guard('openings') &&
               train({
+                planRun: true,
                 kindFilter: 'opening',
                 returnTo: '/openings',
                 ...(openingsDue > 0 ? {} : { practiceAhead: true }),
@@ -406,7 +408,7 @@ export function DailyHabitCard() {
             goal={endgamesGoal}
             limitResetsAt={lockedUntil('endgames')}
             action={t('common.play')}
-            onAction={() => guard('endgames') && navigate('/endgames')}
+            onAction={() => guard('endgames') && navigate(PLAN_ENDGAMES_PATH)}
           />
         )}
         {showPlay && playHref && profile && (
@@ -442,6 +444,17 @@ export function DailyHabitCard() {
           />
         )}
       </ul>
+
+      {!allDone && !restPending && plan.nextStep && plan.nextStep !== 'play' && (
+        <button
+          type="button"
+          className="btn-primary w-full"
+          data-testid="plan-start"
+          onClick={() => plan.nextStep && goToPlanStep(plan.nextStep, plan, { navigate, guard })}
+        >
+          {stepsDone === 0 ? t('planRun.start') : t('planRun.continue')}
+        </button>
+      )}
 
       {allDone && (
         <div className="flex items-center justify-between gap-3" data-testid="plan-done">

@@ -1009,5 +1009,14 @@
   "accounts.disconnect": "Disconnect",
   "accounts.alreadyLinked": "That account already has its own PatternChess account. Sign in with it to use it, or contact us to combine them.",
   "accounts.linkFailed": "Couldn't connect it. Try again.",
-  "accounts.unlinkFailed": "Couldn't disconnect it. Try again."
+  "accounts.unlinkFailed": "Couldn't disconnect it. Try again.",
+  "planRun.start": "Start today's plan",
+  "planRun.continue": "Continue today's plan",
+  "planRun.next": "Next",
+  "planRun.goNow": "Go now",
+  "planRun.stop": "Stop here",
+  "planRun.done.train_one": "{count} position done",
+  "planRun.done.train_other": "{count} positions done",
+  "planRun.done.openings": "Openings done",
+  "planRun.done.endgames": "Endgames done"
 }

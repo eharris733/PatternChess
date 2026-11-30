@@ -187,6 +187,14 @@ private struct PlanCard: View {
                 }
             }
 
+            if !plan.allDone, !plan.restPending, let next = plan.nextStep, next != .play, next != .lesson {
+                Button(plan.stepsDone == 0 ? "Start today's plan" : "Continue today's plan") {
+                    router.openPlanStep(next, app: app)
+                }
+                .buttonStyle(.pcPrimary)
+                .accessibilityIdentifier("plan-start")
+            }
+
             if plan.allDone {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Plan done. Keep going?").font(PCFont.headingMD).foregroundStyle(PC.ink)
@@ -205,12 +213,9 @@ private struct PlanCard: View {
             return
         }
         switch row.id {
-        case .train:
-            router.startDrill(plan.practiceNext ? .practiceAhead : .due, app: app)
-        case .openings:
-            router.startDrill(.openings, app: app)
-        case .endgames:
-            router.showEndgames = true
+        // Each step starts a plan run: it stops at the step's goal and moves on.
+        case .train, .openings, .endgames:
+            router.openPlanStep(row.id, app: app)
         case .play:
             if let target = DailyPlanner.playTarget(lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername),
                let url = URL(string: target.href) {

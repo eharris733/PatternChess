@@ -402,4 +402,14 @@ enum Haptics {
     static func success() { if on { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
     static func error() { if on { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
     static func tap() { if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
+    /// A capture or check: firmer than a plain move.
+    static func capture() { if on { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.8) } }
+    /// Something new unlocked (a reward, a bot): success, then a firm knock.
+    static func unlock() {
+        guard on else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        }
+    }
 }

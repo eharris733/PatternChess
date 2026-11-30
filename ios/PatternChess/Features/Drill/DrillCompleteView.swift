@@ -5,13 +5,65 @@ import SwiftUI
 struct DrillCompleteView: View {
     let session: DrillSession
     let focus: DrillFocus
+    var planRun = false
     let onClose: () -> Void
     var onRestart: (DrillFocus) -> Void = { _ in }
+    /// Plan run: open the next step (PlanRun).
+    var onPlanStep: (PlanStepId) -> Void = { _ in }
     @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
     @State private var showPaywall = false
+    @State private var planStopped = false
+    /// Today's counts have caught up with this run (judging the next step needs them).
+    @State private var countsFresh = false
 
     var body: some View {
         let plan = app.plan
+        Group {
+            if planRun && !planStopped {
+                if !countsFresh {
+                    VStack { Spacer(); ProgressView(); Spacer() }.frame(maxWidth: .infinity)
+                } else if !plan.allDone, let next = plan.nextStep {
+                    interstitial(next: next, plan: plan)
+                } else {
+                    summary(plan)
+                }
+            } else {
+                summary(plan)
+            }
+        }
+        .task {
+            guard planRun else { return }
+            await app.refreshCounts()
+            countsFresh = true
+        }
+    }
+
+    private func interstitial(next: PlanStepId, plan: DailyPlan) -> some View {
+        let copy = PlanRun.copy(next, plan: plan)
+        let kind = PlanRun.quotaKind(next)
+        let locked = kind.map { app.quota[$0].locked } ?? false
+        return PlanInterstitialView(
+            doneLine: PlanRun.doneLine(focus == .openings ? .openings : .train, plan: plan),
+            nextTitle: copy.title,
+            action: copy.action,
+            // Play and lessons leave the app: wait for the tap.
+            auto: next != .play && next != .lesson,
+            locked: locked,
+            onGo: {
+                if let kind, app.quota[kind].locked {
+                    router.paywall = .dailyLimit(kind)
+                    planStopped = true
+                    return
+                }
+                onPlanStep(next)
+                if next == .play || next == .lesson { planStopped = true }
+            },
+            onStop: { planStopped = true }
+        )
+    }
+
+    private func summary(_ plan: DailyPlan) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -55,7 +107,7 @@ struct DrillCompleteView: View {
                     }
                     .foregroundStyle(PC.ink)
                     .pcCard()
-                } else if !plan.allDone, let next = plan.rows.first(where: { $0.state == .open }) {
+                } else if !planRun, !plan.allDone, let next = plan.rows.first(where: { $0.state == .open }) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Next in today's plan").font(PCFont.label)
                         Text(next.title).font(PCFont.headingMD)
@@ -89,9 +141,11 @@ struct DrillCompleteView: View {
         .onDisappear { app.clearStreakNotice() }
     }
 
+    /// A free player's positions are used up. In a plan run the Train goal is
+    /// the step's own stop, not a limit to upsell (it equals the free limit).
     private var limitReached: Bool {
         let q = app.quota
-        return !q.unlimited && q.positions.locked
+        return !q.unlimited && q.positions.locked && !planRun
     }
 
     private var emptyCopy: String {

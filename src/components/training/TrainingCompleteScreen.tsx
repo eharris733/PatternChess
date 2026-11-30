@@ -2,10 +2,15 @@ import { useEffect, useState } from 'react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth';
-import { useDailyPlan, type DailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
+import { useDailyPlan } from '../../hooks/useDailyPlan';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { TrophyIcon } from '../icons/TrophyIcon';
-import { useT, type Translator } from '../../i18n/useT';
+import { useT } from '../../i18n/useT';
+import { goToPlanStep, nextStepCopy, quotaKindForStep, stepDoneLine } from '../plan/planRun';
+import { PlanInterstitial } from '../plan/PlanInterstitial';
+import { useDailyQuota } from '../../hooks/useDailyQuota';
+import { flushTrainingWrites } from '../../state/trainingStore';
+import { Skeleton } from '../Skeleton';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
 import { FIXED_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
@@ -20,28 +25,6 @@ function claimPlanDone(today: string): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-/** The "Next in today's plan" nudge: the step's title and its button label. */
-function nextStepCopy(step: PlanStepId, plan: DailyPlan, t: Translator): { title: string; action: string } {
-  switch (step) {
-    case 'lesson':
-      return { title: t('plan.lesson.title'), action: t('plan.lesson.start') };
-    case 'train':
-      return {
-        title: t('plan.train.title', { count: plan.goals.positionsPerDay }),
-        action: plan.practiceNext ? t('plan.practiceAhead') : t('common.train'),
-      };
-    case 'openings':
-      return {
-        title: t('plan.openings.title', { count: plan.openingsGoal }),
-        action: plan.openingsDue > 0 ? t('common.review') : t('plan.practice'),
-      };
-    case 'endgames':
-      return { title: t('plan.endgames.title', { count: plan.endgamesGoal }), action: t('common.play') };
-    case 'play':
-      return { title: t('plan.play.title', { count: plan.goals.gamesPerDay }), action: t('common.play') };
   }
 }
 
@@ -66,6 +49,8 @@ export function TrainingCompleteScreen({
   cappedOut = false,
   cappedKind = null,
   limitResetsAt = null,
+  planRun = false,
+  planStep = 'train',
 }: {
   totalCorrect: number;
   totalAttempted: number;
@@ -89,6 +74,10 @@ export function TrainingCompleteScreen({
   cappedKind?: 'positions' | 'openings' | null;
   /** When the limits reset (useDailyQuota().resetsAt), for the countdown. */
   limitResetsAt?: number | null;
+  /** The session was part of a plan run: move on to the next step after a short beat. */
+  planRun?: boolean;
+  /** Which plan step this session ran. */
+  planStep?: 'train' | 'openings';
 }) {
   const { profile } = useAuth();
   const t = useT();
@@ -123,6 +112,58 @@ export function TrainingCompleteScreen({
       onStartFocus({ kindFilter: 'opening', returnTo: '/openings', ...(plan.openingsDue > 0 ? {} : { practiceAhead: true }) });
     else if (nudge === 'endgames') navigate('/endgames');
   };
+
+  // Plan run: the next unfinished step follows after a short interstitial,
+  // unless the player stops here (then this screen shows as usual).
+  // The drill lists behind the Openings count only refresh once this session's
+  // writes are flushed, so judge the next step after that.
+  const quota = useDailyQuota();
+  const [stopped, setStopped] = useState(false);
+  const [flushed, setFlushed] = useState(!planRun);
+  useEffect(() => {
+    if (!planRun) return;
+    let live = true;
+    void flushTrainingWrites().finally(() => live && setFlushed(true));
+    return () => {
+      live = false;
+    };
+  }, [planRun]);
+  const runNext = planRun && !stopped && flushed && settled && !plan.allDone ? plan.nextStep : null;
+  if (runNext) {
+    const copy = nextStepCopy(runNext, plan, t);
+    const kind = quotaKindForStep(runNext);
+    const locked = kind != null && quota[kind].locked;
+    return (
+      <PlanInterstitial
+        doneLine={stepDoneLine(planStep, plan, t)}
+        nextTitle={copy.title}
+        action={copy.action}
+        locked={locked}
+        href={runNext === 'play' ? plan.playHref : null}
+        // A lesson opens a video page: wait for the tap.
+        auto={runNext !== 'lesson'}
+        onGo={() => {
+          if (kind != null && quota[kind].locked) {
+            openDailyLimit({ kind, limit: quota[kind].limit, resetsAt: quota.resetsAt });
+            setStopped(true);
+            return;
+          }
+          if (!goToPlanStep(runNext, plan, { navigate, guard: () => true, startFocus: onStartFocus })) setStopped(true);
+        }}
+        onStop={() => setStopped(true)}
+      />
+    );
+  }
+  // Still working out the next step: a placeholder, not a flash of the summary.
+  if (planRun && !stopped && (!flushed || !settled)) {
+    return (
+      <div className="max-w-md mx-auto card flex flex-col items-center gap-4" aria-busy="true" data-testid="plan-run-pending">
+        <Skeleton className="h-12 w-12" />
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-10 w-full" />
+      </div>
+    );
+  }
 
   const streak = profile?.currentStreakDays ?? 0;
   const streakToday = streak > 0 && profile?.lastDrillLocalDate === today;

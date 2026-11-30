@@ -23,12 +23,17 @@ enum DrillFocus: Hashable {
 /// a full-width board, the message card under it, and the action bar.
 struct DrillView: View {
     @State private var focus: DrillFocus
+    /// Part of a plan run: the run stops at the step's goal, then moves on.
+    @State private var planRun: Bool
 
-    init(focus: DrillFocus) {
+    init(focus: DrillFocus, planRun: Bool = false) {
         _focus = State(initialValue: focus)
+        _planRun = State(initialValue: planRun)
     }
     @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var session: DrillSession?
     @State private var recorder: LiveDrillRecorder?
     @State private var loadError: String?
@@ -39,7 +44,14 @@ struct DrillView: View {
             header
             if let session {
                 if session.phase == .complete {
-                    DrillCompleteView(session: session, focus: focus, onClose: close, onRestart: restart)
+                    DrillCompleteView(
+                        session: session,
+                        focus: focus,
+                        planRun: planRun,
+                        onClose: close,
+                        onRestart: restart,
+                        onPlanStep: goToPlanStep
+                    )
                 } else {
                     DrillBody(session: session)
                 }
@@ -88,11 +100,35 @@ struct DrillView: View {
         dismiss()
     }
 
+    /// The plan run moves on: Train and Openings restart this screen in place,
+    /// Endgames hands over to its own screen, Play and lessons link out.
+    private func goToPlanStep(_ step: PlanStepId) {
+        let plan = app.plan
+        switch step {
+        case .train: restart(plan.practiceNext ? .practiceAhead : .due, planRun: true)
+        case .openings: restart(.openings, planRun: true)
+        case .endgames:
+            Task { await recorder?.finish() }
+            router.handOffToEndgames()
+        case .play:
+            if let target = DailyPlanner.playTarget(lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername),
+               let url = URL(string: target.href) {
+                openURL(url)
+            }
+        case .lesson:
+            openURL(APIConfig.siteURL.appendingPathComponent("courses"))
+        }
+    }
+
     /// "Keep training" / "Practice ahead": a fresh run after the writes settle
-    /// (the web remounts TrainingSession after flushTrainingWrites()).
-    private func restart(_ next: DrillFocus) {
+    /// (the web remounts TrainingSession after flushTrainingWrites()). Keep
+    /// training goes past the plan's ask, so it leaves the plan run.
+    private func restart(_ next: DrillFocus) { restart(next, planRun: false) }
+
+    private func restart(_ next: DrillFocus, planRun nextPlanRun: Bool) {
         Task {
             await recorder?.finish()
+            planRun = nextPlanRun
             focus = next
             session = nil
             recorder = nil
@@ -156,9 +192,15 @@ struct DrillView: View {
             items.sort { ($0.nextDrillDate ?? .distantPast) < ($1.nextDrillDate ?? .distantPast) }
             items = Array(items.prefix(20))
         }
-        if !quota.unlimited {
-            let left = max(0, quota.positions.limit - quota.positions.used)
-            let openingsLeft = max(0, quota.openings.limit - quota.openings.used)
+        // Free limits, and in a plan run what the step still needs today.
+        let plan = PlanRun.caps(openings: focus == .openings, plan: app.plan)
+        let freePositions = quota.unlimited ? nil : max(0, quota.positions.limit - quota.positions.used)
+        let freeOpenings = quota.unlimited ? nil : max(0, quota.openings.limit - quota.openings.used)
+        let positionsCap = PlanRun.minCap(freePositions, planRun ? plan.positions : nil)
+        let openingsCap = PlanRun.minCap(freeOpenings, planRun ? plan.openings : nil)
+        if positionsCap != nil || openingsCap != nil {
+            let left = positionsCap ?? .max
+            let openingsLeft = openingsCap ?? .max
             var positions = 0, openings = 0
             items = items.filter { item in
                 if item.drillKind == .opening {

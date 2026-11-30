@@ -56,7 +56,16 @@ private enum EGCopy {
 /// by endgame type, with mastery, a status filter and "Review N due", which
 /// plays the due ones one after another. Reads `AppModel` from the environment.
 struct EndgamesView: View {
+    /// Opened as a plan-run step: start the play-outs today's step needs right away.
+    private let planRun: Bool
+
+    init(planRun: Bool = false) {
+        self.planRun = planRun
+    }
+
     @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+    @State private var planStarted = false
     @State private var rows: [EndgameScenarioRow]?
     @State private var loadError: String?
     @State private var filter: ListFilter = .all
@@ -76,6 +85,8 @@ struct EndgamesView: View {
     struct PlayoutRun: Identifiable {
         let id = UUID()
         var scenarios: [EndgameScenarioRow]
+        /// Plan run: play-outs today's step still needs.
+        var planNeeded: Int? = nil
     }
 
     var body: some View {
@@ -93,13 +104,17 @@ struct EndgamesView: View {
             }
         }
         .pcScreen()
-        .task { if rows == nil { await load() } }
+        .task {
+            if rows == nil { await load() }
+            startPlanRun()
+        }
         .fullScreenCover(item: $run) { run in
-            EndgamePlayoutView(run: run.scenarios, visit: visit) { updated in
+            EndgamePlayoutView(run: run.scenarios, visit: visit, planNeeded: run.planNeeded) { updated in
                 merge(updated)
                 Task { await load() }
             }
             .environment(app)
+            .environment(router)
         }
         .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.endgames)) }
     }
@@ -144,6 +159,28 @@ struct EndgamesView: View {
         guard !scenarios.isEmpty else { return }
         if locked { showPaywall = true; return }
         run = PlayoutRun(scenarios: scenarios)
+    }
+
+    /// Plan run: due ones first, then the least recently played as replays
+    /// (never played first), skipping any already played today.
+    private func startPlanRun() {
+        guard planRun, !planStarted, let all = rows else { return }
+        planStarted = true
+        let plan = app.plan
+        let needed = max(0, plan.endgamesGoal - plan.playoutsToday)
+        guard needed > 0 else { return }
+        if locked { showPaywall = true; return }
+        let today = LocalDate.localDate(tz: app.tz)
+        let playedToday: (EndgameScenarioRow) -> Bool = { s in
+            s.lastPlayedDate.map { LocalDate.localDate(tz: app.tz, date: $0) == today } ?? false
+        }
+        let due = all.filter { $0.isDue() }.sorted(by: byReviewPriority)
+        let replays = all
+            .filter { !$0.isDue() && !playedToday($0) }
+            .sorted { ($0.lastPlayedDate ?? .distantPast) < ($1.lastPlayedDate ?? .distantPast) }
+        let queue = due + replays
+        guard !queue.isEmpty else { return }
+        run = PlayoutRun(scenarios: queue, planNeeded: needed)
     }
 
     // MARK: Layout
@@ -344,8 +381,15 @@ struct EndgamePlayoutView: View {
     private let onFinish: ([EndgameScenarioRow]) -> Void
     private let sharedVisit: EndgameVisit?
 
+    private let planNeeded: Int?
+
     @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    /// Plan run: play-outs finished on this run (first attempts), and the hand-off.
+    @State private var planFinished = 0
+    @State private var planHandoff = false
     @State private var index = 0
     @State private var session: EndgamePlayoutSession?
     @State private var updated: [String: EndgameScenarioRow] = [:]
@@ -360,12 +404,21 @@ struct EndgamePlayoutView: View {
     }
 
     /// A run of scenarios ("Review N due"). Pass the list screen's `visit` so
-    /// replays on the same visit stay practice.
-    init(run: [EndgameScenarioRow], visit: EndgameVisit? = nil, onFinish: @escaping ([EndgameScenarioRow]) -> Void = { _ in }) {
+    /// replays on the same visit stay practice. `planNeeded`: a plan run that
+    /// hands off to the next step after that many finished play-outs.
+    init(
+        run: [EndgameScenarioRow],
+        visit: EndgameVisit? = nil,
+        planNeeded: Int? = nil,
+        onFinish: @escaping ([EndgameScenarioRow]) -> Void = { _ in }
+    ) {
         self.scenarios = run
         self.sharedVisit = visit
+        self.planNeeded = planNeeded
         self.onFinish = onFinish
     }
+
+    private var planGoalMet: Bool { planNeeded.map { planFinished >= $0 } ?? false }
 
     private var visit: EndgameVisit { sharedVisit ?? ownVisit }
     private var scenario: EndgameScenarioRow? {
@@ -378,7 +431,9 @@ struct EndgamePlayoutView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if let scenario, let session {
+            if planHandoff {
+                planHandoffView
+            } else if let scenario, let session {
                 PlayoutBody(scenario: scenario, session: session, practiceDueAt: practiceDueAt)
                     .safeAreaInset(edge: .bottom) { actionBar(session) }
             } else if blocked {
@@ -451,19 +506,81 @@ struct EndgamePlayoutView: View {
         s.onFinish = { result in
             let first = visit.claimFirstAttempt(row.id)
             Task { @MainActor in
+                if first { planFinished += 1 }
                 let base = updated[row.id] ?? row
                 let r = await EndgameResultRecorder.record(
                     row: base, success: result.success, isFirstAttempt: first, app: app
                 )
                 updated[row.id] = r.row
                 if r.outcome.practice, result.success { practiceDueAt = base.nextDrillDate }
+                // A pass that completes the plan step hands off after a beat
+                // (the result stays readable); a miss waits for "Next".
+                if result.success, planGoalMet {
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    planHandoff = true
+                }
             }
         }
         session = s
         s.start()
     }
 
-    private func next() { begin(at: index + 1) }
+    private func next() {
+        if planGoalMet { planHandoff = true; return }
+        begin(at: index + 1)
+    }
+
+    /// Endgames done: on to the next step (Play links out), or the plan is done.
+    @ViewBuilder private var planHandoffView: some View {
+        let plan = app.plan
+        if let step = PlanRun.nextStep(after: .endgames, plan: plan) {
+            let copy = PlanRun.copy(step, plan: plan)
+            PlanInterstitialView(
+                doneLine: PlanRun.doneLine(.endgames, plan: plan),
+                nextTitle: copy.title,
+                action: copy.action,
+                auto: step != .play && step != .lesson,
+                onGo: {
+                    switch step {
+                    case .play:
+                        if let target = DailyPlanner.playTarget(
+                            lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername
+                        ), let url = URL(string: target.href) {
+                            openURL(url)
+                        }
+                        close()
+                    case .lesson:
+                        openURL(APIConfig.siteURL.appendingPathComponent("courses"))
+                        close()
+                    default:
+                        close()
+                        router.showEndgames = false
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(450))
+                            router.openPlanStep(step, app: app)
+                        }
+                    }
+                },
+                onStop: close
+            )
+        } else {
+            VStack(spacing: 16) {
+                Spacer()
+                Text("Today's plan: done")
+                    .font(PCFont.headingXL)
+                    .foregroundStyle(PC.ink)
+                    .accessibilityIdentifier("plan-run-done")
+                Button("Done") {
+                    close()
+                    router.showEndgames = false
+                }
+                .buttonStyle(.pcPrimary)
+                Spacer()
+            }
+            .padding(16)
+            .onAppear { Haptics.success() }
+        }
+    }
 
     private func close() {
         session?.cancel()
@@ -495,7 +612,7 @@ struct EndgamePlayoutView: View {
                 }
             case .passed:
                 Button(remaining > 0 ? "Next due (\(remaining) left)" : "Done") {
-                    remaining > 0 ? next() : close()
+                    remaining > 0 || planGoalMet ? next() : close()
                 }
                 .buttonStyle(.pcPrimary)
                 .accessibilityIdentifier("endgame-next")
@@ -510,7 +627,7 @@ struct EndgamePlayoutView: View {
                         .buttonStyle(.pc(session.slip == nil ? .primary : .secondary))
                         .accessibilityIdentifier("endgame-restart")
                     Button(remaining > 0 ? "Next (\(remaining) left)" : "Done") {
-                        remaining > 0 ? next() : close()
+                        remaining > 0 || planGoalMet ? next() : close()
                     }
                     .buttonStyle(.pc(.secondary))
                     .accessibilityIdentifier("endgame-next")

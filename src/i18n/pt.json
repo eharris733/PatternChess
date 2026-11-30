@@ -1084,5 +1084,14 @@
   "accounts.disconnect": "Desconectar",
   "accounts.alreadyLinked": "Essa conta já tem sua própria conta no PatternChess. Entre com ela para usá-la, ou fale conosco para juntar as duas.",
   "accounts.linkFailed": "Não foi possível conectar. Tente de novo.",
-  "accounts.unlinkFailed": "Não foi possível desconectar. Tente de novo."
+  "accounts.unlinkFailed": "Não foi possível desconectar. Tente de novo.",
+  "planRun.start": "Começar o plano de hoje",
+  "planRun.continue": "Continuar o plano de hoje",
+  "planRun.next": "Próximo",
+  "planRun.goNow": "Bora",
+  "planRun.stop": "Parar aqui",
+  "planRun.done.train_one": "{count} posição feita",
+  "planRun.done.train_other": "{count} posições feitas",
+  "planRun.done.openings": "Aberturas feitas",
+  "planRun.done.endgames": "Finais feitos"
 }

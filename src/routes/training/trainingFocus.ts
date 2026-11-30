@@ -40,6 +40,11 @@ export interface TrainingFocus {
   practiceAhead?: boolean;
   /** Where "Back to …" goes when the focus runs out. */
   returnTo?: ReturnPath;
+  /**
+   * Part of a plan run ("Start today's plan"): the session stops at what its
+   * step still needs today, then moves on to the next step (planRun.ts).
+   */
+  planRun?: boolean;
 }
 
 function isReturnPath(v: unknown): v is ReturnPath {
@@ -82,7 +87,9 @@ export function returnPathFor(f: TrainingFocus, blunders: readonly Blunder[] | n
  * with a home page (opening → opening reviews, endgame → endgame positions);
  * a game's blunders and a mixed set go back to the picker (null).
  */
-export function continueFocus(f: TrainingFocus, blunders: readonly Blunder[] = []): TrainingFocus | null {
+export function continueFocus(focus: TrainingFocus, blunders: readonly Blunder[] = []): TrainingFocus | null {
+  // "Keep training" goes past the plan's ask, so it's no longer a plan run.
+  const { planRun: _planRun, ...f } = focus;
   if (f.gameIds) return null;
   if (f.blunderIds) {
     const back = returnPathFor(f, blunders);

@@ -168,7 +168,7 @@ test('picking a commitment on /profile saves it', async ({ page }) => {
 test('a sync that finds new blunders is celebrated, and Train them now drills them', async ({ page }) => {
   await stub(page);
   await page.goto('/dashboard');
-  await expect(page.getByText("Today's plan")).toBeVisible();
+  await expect(page.getByTestId('daily-plan')).toBeVisible();
   await expect(page.getByTestId('fresh-blunders-card')).toHaveCount(0);
   // Simulate what runOneUnlocked records after an incremental sync.
   await page.evaluate(async () => {

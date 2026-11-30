@@ -190,10 +190,11 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
 
 test('an openings session stays in openings: Keep training never leaks into the main queue', async ({ page }) => {
   const rec = await stub(page, [opening(), UPCOMING_OPENING, tactic()]);
-  await page.goto('/dashboard');
-  const step = page.getByTestId('plan-step-openings');
-  await expect(step).toContainText('1 in queue');
-  await step.getByRole('button', { name: 'Review' }).click();
+  // From the landing tile, not the plan card: the plan's buttons start a plan
+  // run, which moves on to the next step instead (plan_run.spec.ts).
+  await page.goto('/training');
+  await expect(page.getByTestId('focus-openings')).toContainText('1 in queue');
+  await page.getByTestId('focus-openings').click();
 
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 1 position');
