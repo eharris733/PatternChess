@@ -2,6 +2,7 @@ import { rpc } from '../../lib/api';
 import type { TablesUpdate } from '../../lib/database.types';
 import { currentUserId } from './currentUser';
 import type { DailyGoals } from '../../lib/dailyGoal';
+import type { OnboardingAnswers } from '../../lib/onboardingQuestions';
 
 /**
  * Allowlisted column write on the caller's own profile (server:
@@ -52,6 +53,11 @@ export async function updateDailyGoals(goals: DailyGoals): Promise<void> {
     daily_positions_goal: goals.positionsPerDay,
     daily_games_goal: goals.gamesPerDay,
   });
+}
+
+/** The onboarding questions' answers (`profiles.onboarding_answers`, 0012). */
+export async function saveOnboardingAnswers(answers: OnboardingAnswers): Promise<void> {
+  await rpc('profile.update', { patch: { onboarding_answers: answers } });
 }
 
 /** Training reminder emails on/off (opt-out; the one switch in /profile). */

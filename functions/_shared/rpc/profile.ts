@@ -12,6 +12,7 @@ import {
   referralRewardSummary,
 } from '../supporterGrants';
 import { sanitizeAvatar } from '../../../src/lib/avatar';
+import { sanitizeOnboardingAnswers } from '../../../src/lib/onboardingQuestions';
 import { PIECE_SETS } from '../../../src/lib/pieceSets';
 import { BOARD_THEMES as ALL_THEMES, LEGACY_BOARD_THEMES } from '../../../src/lib/themeIds';
 import { FREEZE_RUNGS } from '../../../src/lib/rewards';
@@ -118,6 +119,13 @@ const avatar: Validator = (v, col) => {
   return parts;
 };
 
+const onboardingAnswers: Validator = (v, col) => {
+  if (v === null) return null;
+  const answers = sanitizeOnboardingAnswers(v);
+  if (!answers) throw fail(col, 'has no known answers');
+  return answers;
+};
+
 const contactEmail: Validator = (v, col) => {
   if (v === null) return null;
   if (typeof v !== 'string') throw fail(col, 'must be a string');
@@ -174,6 +182,8 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   email_reminders: oneOf(['daily', 'few_days', 'off']),
   email_reports: oneOf(['weekly', 'monthly', 'off']),
   contact_email: contactEmail,
+  // onboarding questions (0012); src/lib/onboardingQuestions.ts
+  onboarding_answers: onboardingAnswers,
   // OTB events (dashboard card + weekly email); src/lib/usStates.ts
   events_state: oneOf(US_STATE_CODES, true),
   events_country: oneOf(EVENT_COUNTRY_CODES, true),

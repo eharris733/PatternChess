@@ -46,6 +46,11 @@ export interface TrainingFocus {
   planRun?: boolean;
   /** Where "Back to …" goes when the focus runs out. */
   returnTo?: ReturnPath;
+  /**
+   * Drill these first, then the rest of the queue (onboarding's "Fix them
+   * now"). Ordering only, never a filter, and never carried to the next session.
+   */
+  leadWith?: string[];
 }
 
 function isReturnPath(v: unknown): v is ReturnPath {
@@ -90,7 +95,7 @@ export function returnPathFor(f: TrainingFocus, blunders: readonly Blunder[] | n
  */
 export function continueFocus(focus: TrainingFocus, blunders: readonly Blunder[] = []): TrainingFocus | null {
   // "Keep training" goes past the plan's ask, so it's no longer a plan run.
-  const { planRun: _planRun, ...f } = focus;
+  const { planRun: _planRun, leadWith: _lead, ...f } = focus;
   if (f.gameIds) return null;
   if (f.blunderIds) {
     const back = returnPathFor(f, blunders);
@@ -104,7 +109,7 @@ export function continueFocus(focus: TrainingFocus, blunders: readonly Blunder[]
 
 /** The same focus, drilling what's due next. */
 export function practiceAheadFocus(f: TrainingFocus): TrainingFocus {
-  const { blunderIds: _ids, focusLabel: _label, gameIds: _games, ...rest } = f;
+  const { blunderIds: _ids, focusLabel: _label, gameIds: _games, leadWith: _lead, ...rest } = f;
   return { ...rest, practiceAhead: true };
 }
 

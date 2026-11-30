@@ -15,11 +15,13 @@ import { captureReferralFromUrl } from './lib/referral';
 import { installStaleChunkReload } from './lib/staleChunkReload';
 import { captureSignupSourceFromUrl } from './lib/signupSource';
 import { initLocale } from './i18n/localeStore';
+import { initAnalytics } from './lib/analytics';
 import './index.css';
 
 captureReferralFromUrl();
 captureSignupSourceFromUrl();
 installStaleChunkReload();
+initAnalytics();
 
 // A non-English player's catalog loads before the first render (capped wait),
 // so the app never flashes English at them.

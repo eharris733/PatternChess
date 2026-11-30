@@ -58,6 +58,12 @@ export async function getScenarioGames(
   }));
 }
 
+/** The most recently played analyzed game (`games.latest`), for "Review your last game". */
+export async function getLatestGame(): Promise<{ id: string; opponent: string | null } | null> {
+  const row = await rpc<{ id: string; opponent: string | null } | null>('games.latest');
+  return row ? { id: row.id, opponent: row.opponent ?? null } : null;
+}
+
 export async function getGame(id: string): Promise<GameRecord> {
   return gameRecordFromJson(await rpc<Tables<'games'>>('games.get', { id }));
 }

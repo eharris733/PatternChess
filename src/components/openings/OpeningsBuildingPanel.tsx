@@ -4,7 +4,7 @@ import { useSyncStore } from '../../state/syncStore';
 import { scanItemsLeft, type OpeningScanState } from '../../state/openingScanStore';
 import type { LibraryProgress } from '../../hooks/useLibraryProgress';
 import { ProgressBar } from '../ProgressBar';
-import { StepMarker } from '../OnboardingImport';
+import { StepMarker } from '../onboarding/importProgress';
 import { useT } from '../../i18n/useT';
 
 /**

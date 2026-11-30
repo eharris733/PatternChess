@@ -32,13 +32,13 @@ function markApplied(uid: string) {
 }
 
 /**
- * Onboarding (import screen): sets the three drill-feedback prefs once from
- * the player's rating (src/lib/feedbackDefaults.ts: under 1500 all help on,
- * 1500+ off), read from the imported games as soon as some have landed, and
- * shows one switch for all three with a line saying what it does.
+ * Sets the three drill-feedback prefs once per account from the player's
+ * rating (src/lib/feedbackDefaults.ts: under 1500 all help on, 1500+ off),
+ * read from the imported games as soon as some have landed. Headless: the
+ * multi-step onboarding runs it without a switch (the switch lives in
+ * /profile and the drill gear).
  */
-export function OnboardingFeedbackHelp({ gamesImported }: { gamesImported: boolean }) {
-  const t = useT();
+export function useRatingFeedbackDefaults(gamesImported: boolean) {
   const { profile, updateProfileOptimistic } = useAuth();
   const uid = profile?.id ?? null;
   const [applied, setApplied] = useState(() => (uid ? readApplied(uid) : false));
@@ -66,6 +66,15 @@ export function OnboardingFeedbackHelp({ gamesImported }: { gamesImported: boole
     write(feedbackDefaultsForRating(rating));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, applied, rating]);
+
+  return { rating, write };
+}
+
+/** The rating defaults plus one switch for all three, with a line saying what it does. */
+export function OnboardingFeedbackHelp({ gamesImported }: { gamesImported: boolean }) {
+  const t = useT();
+  const { profile } = useAuth();
+  const { rating, write } = useRatingFeedbackDefaults(gamesImported);
 
   if (!profile) return null;
   const on = helpOn({

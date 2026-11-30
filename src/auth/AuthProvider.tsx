@@ -15,6 +15,8 @@ import { hasStoredPieceSet, usePieceSetStore } from '../state/pieceSetStore';
 import { updateCosmetics } from '../services/db/cosmetics';
 import { setCachedUserId } from '../services/db/currentUser';
 import { ProfileFreshness } from './profileFreshness';
+import { isAdminEmail } from './admin';
+import { identifyUser, setPersonProps } from '../lib/analytics';
 
 export type AuthProviderId = 'google' | 'lichess' | 'email';
 
@@ -267,6 +269,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(null);
       return;
     }
+    identifyUser({ id: user.id, provider: user.provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
     if (user.id === loadedUserId.current) return;
     loadedUserId.current = user.id;
     let cancelled = false;
@@ -275,6 +278,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((p) => {
         if (cancelled || loadedUserId.current !== p.id) return;
         setProfile(p);
+        setPersonProps({
+          has_lichess: !!p.lichessUsername,
+          has_chesscom: !!p.chesscomUsername,
+          commitment_level: p.dailyGoals.level,
+        });
         const ref = takeStoredReferral();
         if (ref && ref !== p.referralCode) {
           void authService

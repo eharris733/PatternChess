@@ -11,6 +11,11 @@ import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
 import { FIXED_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
+import { KeepPlayingFree } from '../supporter/KeepPlayingFree';
+import { detectTimezone, localDate } from '../../services/streakService';
+import { track } from '../../lib/analytics';
+import { inShowcase } from '../../lib/showcase';
+import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 
 // The first session that finishes the whole plan says so; later ones say "Session done".
 const PLAN_DONE_KEY = 'pc:plan-done-shown';
@@ -82,10 +87,37 @@ export function TrainingCompleteScreen({
   /** A supporter: a capped plan-run step is just the plan, never a limit. */
   unlimited?: boolean;
 }) {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const t = useT();
   const plan = useDailyPlan();
   const today = plan.today;
+
+  // The account's first day: say what they fixed and why to come back tomorrow.
+  const tz = profile?.timezone ?? detectTimezone();
+  const totals = useTrainingTotals();
+  const firstDay =
+    !!profile &&
+    inShowcase(totals.data?.positions) &&
+    localDate(tz, profile.createdAt) === today &&
+    !planRun &&
+    totalAttempted > 0;
+  const emailReady = !!profile?.emailOptIn && (!!user?.email || !!profile?.contactEmailVerifiedAt);
+  const emailTime = profile
+    ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2026, 0, 1, profile.emailHour))
+    : '';
+
+  useEffect(() => {
+    track('training_session_completed', {
+      positions_attempted: totalAttempted,
+      positions_correct: totalCorrect,
+      capped: cappedOut,
+      plan_run: planRun,
+      first_day: firstDay,
+    });
+    if (cappedOut && !unlimited) track('daily_cap_hit', { kind: cappedKind ?? 'positions', source: 'session' });
+    // Once per completed session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Every drill write lands first, then the plan's counts refetch, so the
   // verdict (and the next session's caps) include this session.
@@ -132,6 +164,8 @@ export function TrainingCompleteScreen({
       <h1 className="heading-lg">
         {planDone
           ? t('train.complete.planDone')
+          : firstDay && totalCorrect > 0
+            ? t('train.complete.firstDay', { count: totalCorrect })
           : (planRun ? stepFinished : cappedOut)
             ? t((runStep ?? limitKind) === 'openings' ? 'limit.title.openings' : 'limit.title.positions')
             : t('train.complete.sessionDone')}
@@ -149,6 +183,13 @@ export function TrainingCompleteScreen({
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
+      {firstDay && (
+        <div className="flex flex-col gap-1 border-2 border-text-primary p-3 text-left" data-testid="complete-tomorrow">
+          <span className="label">{t('train.complete.tomorrowTitle')}</span>
+          <p className="text-text-primary">{t('train.complete.tomorrow', { count: totalAttempted })}</p>
+          {emailReady && <p className="text-text-primary">{t('train.complete.emailAt', { time: emailTime })}</p>}
+        </div>
+      )}
       {streakToday && <p className="text-text-primary">{t('train.complete.day', { count: streak })}</p>}
       {focusLabel && (
         <p className="text-sm text-text-primary" data-testid="complete-focus">
@@ -161,6 +202,7 @@ export function TrainingCompleteScreen({
         </p>
       )}
       {nudge && <PlanRunNext plan={plan} step={nudge} onGo={startStep} auto={planRun} />}
+      {cappedOut && !planRun && !unlimited && <KeepPlayingFree source="complete" />}
       {cappedOut && !unlimited ? (
         <button
           className={planRun && nudge ? 'btn-outline' : 'btn-primary'}

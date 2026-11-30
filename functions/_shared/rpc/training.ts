@@ -24,6 +24,7 @@ import {
   type SqlParam,
 } from '../db';
 import { decodeRow, encodeRow, toIsoTimestamp } from '../schema';
+import { CAUSE_MOTIFS, CAUSE_PHASE } from '../../../src/lib/onboardingQuestions';
 
 /**
  * Training-data RPCs: games, blunders (trainable items), endgame scenarios,
@@ -365,6 +366,20 @@ const games: RpcRegistry = {
     ),
   ),
 
+  /**
+   * getLatestGame: the caller's most recently played analyzed game, for
+   * "Review your last game" once the daily limit is reached. One row or null.
+   */
+  'games.latest': userRpc<Args>(async (ctx) =>
+    first(
+      ctx.db,
+      `SELECT id, opponent, played_at FROM games WHERE user_id = ? AND analyzed_at IS NOT NULL
+       ORDER BY played_at DESC NULLS LAST, created_at DESC, id LIMIT 1`,
+      [ctx.user.id],
+      'games',
+    ),
+  ),
+
   /** getScenarioGames */
   'games.scenarioGames': userRpc<Args>(async (ctx, args) =>
     selectIn(
@@ -660,6 +675,61 @@ const blunders: RpcRegistry = {
       'blunders',
     ),
   ),
+
+  /**
+   * getShowcaseTactics: the biggest never-attempted live tactics (by winning
+   * chances lost), for onboarding's "your biggest swings". The client re-ranks
+   * them with `rankShowcase` (src/lib/showcase.ts). Not filtered by due date.
+   */
+  'blunders.showcase': userRpc<Args>(async (ctx, args) => {
+    const limit = args.limit === undefined ? 30 : Math.trunc(argNumber(args, 'limit'));
+    return all(
+      ctx.db,
+      `SELECT * FROM blunders WHERE user_id = ? AND kind = 'tactic' AND times_attempted = 0
+       AND retired_at IS NULL ORDER BY eval_swing DESC, id LIMIT ?`,
+      [ctx.user.id, Math.min(Math.max(limit, 1), 30)],
+      'blunders',
+    );
+  }),
+
+  /**
+   * getCauseCounts: how many of the caller's tactic blunders fall under each
+   * onboarding "what loses you games" answer (src/lib/onboardingQuestions.ts).
+   * Each row counts once per cause; a row can count toward several causes.
+   */
+  'blunders.causeCounts': userRpc<Args>(async (ctx) => {
+    const motifCase = (motifs: readonly string[]) =>
+      `coalesce(sum(EXISTS (SELECT 1 FROM json_each(motifs) WHERE value IN (${motifs.map(() => '?').join(', ')}))), 0)`;
+    const row = await first<Record<string, number>>(
+      ctx.db,
+      `SELECT count(*) AS total,
+              ${motifCase(CAUSE_MOTIFS.hangingPieces)} AS hangingPieces,
+              ${motifCase(CAUSE_MOTIFS.missedTactics)} AS missedTactics,
+              ${motifCase(CAUSE_MOTIFS.walkedIntoTactics)} AS walkedIntoTactics,
+              coalesce(sum(phase = ?), 0) AS openings,
+              coalesce(sum(phase = ?), 0) AS endgames
+         FROM blunders WHERE user_id = ? AND kind = 'tactic' AND retired_at IS NULL`,
+      [
+        ...CAUSE_MOTIFS.hangingPieces,
+        ...CAUSE_MOTIFS.missedTactics,
+        ...CAUSE_MOTIFS.walkedIntoTactics,
+        CAUSE_PHASE.openings,
+        CAUSE_PHASE.endgames,
+        ctx.user.id,
+      ],
+    );
+    const n = (k: string) => Number(row?.[k] ?? 0);
+    return {
+      total: n('total'),
+      byCause: {
+        hangingPieces: n('hangingPieces'),
+        missedTactics: n('missedTactics'),
+        walkedIntoTactics: n('walkedIntoTactics'),
+        openings: n('openings'),
+        endgames: n('endgames'),
+      },
+    };
+  }),
 
   /** getDrillsOfKind */
   'blunders.drillsOfKind': userRpc<Args>(async (ctx, args) => {

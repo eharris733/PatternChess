@@ -49,9 +49,12 @@ import { useT } from '../i18n/useT';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
 import { detectTimezone, localDate } from '../services/streakService';
 import type { QuotaKind } from '../lib/dailyLimit';
+import { inShowcase, leadWith, showcaseOrder } from '../lib/showcase';
+import { useTrainingTotals } from '../hooks/useTrainingTotals';
 
 /** Opening intro pace, and the pause on the final position before the prompt. */
 const INTRO_STEP_MS = 400;
+const EMPTY_IDS: string[] = [];
 const INTRO_HOLD_MS = 500;
 
 /** Which daily limit a /training focus draws on: opening sessions use the openings one. */
@@ -119,6 +122,10 @@ function TrainingSession({
   const practiceAhead = !!effectiveState.practiceAhead;
   const planRun = !!effectiveState.planRun;
   const planTz = profile?.timezone ?? detectTimezone();
+  const leadIds = effectiveState.leadWith ?? EMPTY_IDS;
+  // Lifetime first-attempt positions decide whether the showcase order applies.
+  const totals = useTrainingTotals();
+  const showcase = inShowcase(totals.data?.positions);
   const dueBlunders = useDueBlunders(effectiveState.gameIds, focusIds ?? undefined);
   const dueData = dueBlunders.data;
   // Practice ahead: the drills due next. Also fetched (same key) for the empty
@@ -200,8 +207,14 @@ function TrainingSession({
       if (contextFilter) list = applyContextFilter(list, games, contextFilter);
     }
     // A practice-ahead pool may be larger than one batch (client-side filters).
-    return practiceAhead ? list.slice(0, PRACTICE_AHEAD_BATCH) : list;
+    if (practiceAhead) return list.slice(0, PRACTICE_AHEAD_BATCH);
+    // A new player's unfocused queue leads with their biggest, most satisfying
+    // swings (src/lib/showcase.ts); everyone else keeps sortDueQueue's order.
+    if (showcase && !hasFilter(effectiveState)) list = showcaseOrder(list);
+    return leadWith(list, leadIds);
   }, [
+    showcase,
+    leadIds,
     sourceData,
     practiceAhead,
     planRun,
@@ -380,6 +393,7 @@ function TrainingSession({
   // loaded: a failed fetch would read as nothing done and hand out the whole goal.
   const capReady =
     !!profile &&
+    !totals.isPending &&
     !quota.positions.pending &&
     !quota.openings.pending &&
     countsFetching === 0 &&

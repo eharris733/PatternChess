@@ -30,6 +30,12 @@ export function PrivacyRoute() {
             choose to connect.
           </li>
           <li>
+            <strong>Usage data:</strong> which pages you visit and what you click, your browser and
+            device type, approximate location from your IP address, and, before you sign up and
+            during your first two weeks, recordings of how you use the pages (with everything you
+            type masked). We use it to find what's confusing or broken and improve the Service.
+          </li>
+          <li>
             <strong>Game and training data:</strong> games imported from those platforms, engine
             analysis of those games, detected mistakes ("blunders"), your training sessions and
             results, spaced-repetition progress, streaks, annotations you write, and your
@@ -37,8 +43,8 @@ export function PrivacyRoute() {
           </li>
         </ul>
         <p>
-          We do not collect payment information, and we do not run advertising or third-party
-          tracking/analytics cookies. Chess engine analysis (Stockfish) runs locally in your browser.
+          We do not collect payment information, and we do not run advertising. Chess engine
+          analysis (Stockfish) runs locally in your browser.
         </p>
       </LegalSection>
 
@@ -80,6 +86,11 @@ export function PrivacyRoute() {
             <strong>Stripe</strong> — processes supporter payments. If you become a supporter, Stripe
             receives your email address and payment details; we store only your Stripe customer ID and
             subscription status, never your card number.
+          </li>
+          <li>
+            <strong>PostHog</strong> — product analytics and session recordings (the usage data
+            described above), stored in the United States. Signed-in usage is tied to your account
+            id, never your email address.
           </li>
           <li>
             <strong>Lichess Opening Explorer</strong> — queried to show opening reference data.
