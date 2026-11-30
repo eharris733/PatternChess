@@ -8,6 +8,7 @@ import type { ProviderProgress } from '../services/syncService';
 import { ProgressBar } from './ProgressBar';
 import { BrandLockup } from './BrandLogo';
 import { MiniBoard } from './MiniBoard';
+import { ScanBoard } from './onboarding/ScanBoard';
 import { CommitmentPicker } from './CommitmentPicker';
 import { freshBlunderLine } from '../content/freshBlunderLines';
 import { fetchingLine, summarizeFetch } from '../lib/syncProgress';
@@ -83,6 +84,8 @@ export function OnboardingImport() {
       <p className="text-text-primary mb-8">
         {t('onboarding.import.lede')}
       </p>
+
+      {(phase === 'fetching' || phase === 'analyzing') && <ScanBoard active />}
 
       {first && (
         <section

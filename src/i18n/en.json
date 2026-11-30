@@ -1018,5 +1018,7 @@
   "planRun.done.train_one": "{count} position done",
   "planRun.done.train_other": "{count} positions done",
   "planRun.done.openings": "Openings done",
-  "planRun.done.endgames": "Endgames done"
+  "planRun.done.endgames": "Endgames done",
+  "onboarding.scan.scanning": "Scanning your games",
+  "onboarding.scan.found": "Blunder found · move {move} · −{pct}%"
 }

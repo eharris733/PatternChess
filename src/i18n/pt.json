@@ -1093,5 +1093,7 @@
   "planRun.done.train_one": "{count} posição feita",
   "planRun.done.train_other": "{count} posições feitas",
   "planRun.done.openings": "Aberturas feitas",
-  "planRun.done.endgames": "Finais feitos"
+  "planRun.done.endgames": "Finais feitos",
+  "onboarding.scan.scanning": "Analisando suas partidas",
+  "onboarding.scan.found": "Erro grave encontrado · lance {move} · −{pct}%"
 }

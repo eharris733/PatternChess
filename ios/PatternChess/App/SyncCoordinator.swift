@@ -22,6 +22,13 @@ final class SyncCoordinator {
     /// The first position found this run (onboarding's "Solve it now").
     private(set) var firstBlunderId: String?
     private(set) var errorMessage: String?
+    /// The onboarding scan board (ScanBoardView): the position the engine is on
+    /// (read on a 300 ms tick), PGNs fetched this run, and blunders as they're found.
+    private(set) var scanFen: String?
+    private(set) var scanLastMove: String?
+    private(set) var fetchedPgns: [String] = []
+    /// Newest first, at most 12.
+    private(set) var recentBlunders: [GameAnalyzer.FoundBlunder] = []
     private var task: Task<Void, Never>?
     private var reportedFound = 0
 
@@ -63,6 +70,10 @@ final class SyncCoordinator {
         newGameIds = []
         freshBlunderIds = []
         firstBlunderId = nil
+        scanFen = nil
+        scanLastMove = nil
+        fetchedPgns = []
+        recentBlunders = []
         var platforms: [(ChessPlatform, String)] = []
         if let u = profile.chesscomUsername, !u.isEmpty { platforms.append((.chesscom, u)) }
         if let u = profile.lichessUsername, !u.isEmpty { platforms.append((.lichess, u)) }
@@ -74,7 +85,11 @@ final class SyncCoordinator {
         var latestProfile = profile
         for (platform, _) in platforms {
             do {
-                let result = try await importer.importGames(profile: latestProfile, platform: platform) { [weak self] p in
+                let result = try await importer.importGames(
+                    profile: latestProfile,
+                    platform: platform,
+                    onFetched: { [weak self] pgns in self?.fetchedPgns += pgns }
+                ) { [weak self] p in
                     self?.importProgress = p
                 }
                 newGames += result.insertedGameIds.count
@@ -106,6 +121,13 @@ final class SyncCoordinator {
                     guard let self else { return }
                     self.analysis = progress
                     self.blundersFound = progress.blundersFound
+                    if let fen = progress.fen {
+                        self.scanFen = fen
+                        self.scanLastMove = progress.lastMove
+                    }
+                    if !progress.newBlunders.isEmpty {
+                        self.recentBlunders = Array((progress.newBlunders.reversed() + self.recentBlunders).prefix(12))
+                    }
                     if progress.positionsTotal == 0, progress.blundersFound > self.reportedFound {
                         self.reportedFound = progress.blundersFound
                         if self.firstBlunderId == nil, progress.gameIndex > 0 {

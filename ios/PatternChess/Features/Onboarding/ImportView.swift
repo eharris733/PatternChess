@@ -20,6 +20,10 @@ struct ImportView: View {
                     .font(PCFont.body)
                     .foregroundStyle(PC.ink)
 
+                if sync.running || sync.phase == .idle {
+                    ScanBoardView()
+                }
+
                 VStack(alignment: .leading, spacing: 14) {
                     StepRow(title: "Importing games", detail: importDetail, state: importState)
                     StepRow(title: "Hunting for blunders", detail: huntDetail, state: huntState)

@@ -22,6 +22,22 @@ enum GameAnalyzer {
         var positionIndex: Int
         var positionsTotal: Int
         var blundersFound: Int
+        /// The position being evaluated, and the move that led to it (the onboarding scan board).
+        var fen: String? = nil
+        var lastMove: String? = nil
+        /// At a game boundary: the blunders that game just added.
+        var newBlunders: [FoundBlunder] = []
+    }
+
+    /// A blunder the analysis just found, for the onboarding scan board.
+    struct FoundBlunder: Equatable, Sendable, Identifiable {
+        let fen: String
+        let playedMove: String
+        let moveNumber: Int
+        /// Winning chances lost, in points.
+        let swing: Int
+        let side: BoardSide
+        var id: String { "\(fen)|\(playedMove)" }
     }
 
     /// PGN → positions (the last one has no move).
@@ -52,7 +68,7 @@ enum GameAnalyzer {
     static func analyze(
         game: GameRow,
         engine: StockfishEngine = .shared,
-        onPosition: (Int, Int) -> Void = { _, _ in }
+        onPosition: (_ index: Int, _ total: Int, _ fen: String, _ lastMove: String?) -> Void = { _, _, _, _ in }
     ) async throws -> [BlunderInsert] {
         guard let pgn = game.pgn, !pgn.isEmpty else { return [] }
         let positions = positions(pgn: pgn)
@@ -62,7 +78,7 @@ enum GameAnalyzer {
         var evals: [EngineEval] = []
         for (i, p) in positions.enumerated() {
             try Task.checkCancellation()
-            onPosition(i, positions.count)
+            onPosition(i, positions.count, p.fen, i > 0 ? positions[i - 1].uciMove : nil)
             evals.append(try await engine.evaluate(fen: p.fen, depth: initialDepth))
         }
 
@@ -105,8 +121,11 @@ enum GameAnalyzer {
             guard let game = try? await API.game(id: id) else { continue }
             var rows: [BlunderInsert] = []
             do {
-                rows = try await analyze(game: game) { pi, pt in
-                    onProgress(Progress(gameIndex: gi, gamesTotal: gameIds.count, positionIndex: pi, positionsTotal: pt, blundersFound: found))
+                rows = try await analyze(game: game) { pi, pt, fen, lastMove in
+                    onProgress(Progress(
+                        gameIndex: gi, gamesTotal: gameIds.count, positionIndex: pi, positionsTotal: pt,
+                        blundersFound: found, fen: fen, lastMove: lastMove
+                    ))
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -118,7 +137,16 @@ enum GameAnalyzer {
                 found += rows.count
             }
             try? await API.markGameAnalyzed(gameId: id)
-            onProgress(Progress(gameIndex: gi + 1, gamesTotal: gameIds.count, positionIndex: 0, positionsTotal: 0, blundersFound: found))
+            onProgress(Progress(
+                gameIndex: gi + 1, gamesTotal: gameIds.count, positionIndex: 0, positionsTotal: 0,
+                blundersFound: found,
+                newBlunders: rows.map {
+                    FoundBlunder(
+                        fen: $0.fen, playedMove: $0.playedMove, moveNumber: $0.moveNumber,
+                        swing: $0.evalSwing, side: BoardSide(rawValue: $0.sideToMove) ?? .white
+                    )
+                }
+            ))
         }
         return found
     }

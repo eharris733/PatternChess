@@ -59,6 +59,7 @@ struct GameImporter {
     func importGames(
         profile: ProfileRow,
         platform: ChessPlatform,
+        onFetched: @MainActor ([String]) -> Void = { _ in },
         onProgress: @MainActor (SyncProgress) -> Void
     ) async throws -> ImportResult {
         let raw = platform == .lichess ? profile.lichessUsername : profile.chesscomUsername
@@ -94,6 +95,7 @@ struct GameImporter {
         }
 
         await onProgress(SyncProgress(phase: .inserting, fetched: fetched.count, total: fetched.count))
+        await onFetched(fetched.prefix(30).map(\.pgn))
 
         var inserted: [GameRow] = []
         do {
