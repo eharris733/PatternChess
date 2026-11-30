@@ -8,7 +8,9 @@ import type { ProviderProgress } from '../services/syncService';
 import { ProgressBar } from './ProgressBar';
 import { BrandLockup } from './BrandLogo';
 import { MiniBoard } from './MiniBoard';
+import { ScanBoard } from './onboarding/ScanBoard';
 import { CommitmentPicker } from './CommitmentPicker';
+import { OnboardingFeedbackHelp } from './OnboardingFeedbackHelp';
 import { freshBlunderLine } from '../content/freshBlunderLines';
 import { fetchingLine, summarizeFetch } from '../lib/syncProgress';
 import { PlatformLogo, type PlatformId } from './icons/PlatformLogos';
@@ -83,6 +85,8 @@ export function OnboardingImport() {
       <p className="text-text-primary mb-8">
         {t('onboarding.import.lede')}
       </p>
+
+      {(phase === 'fetching' || phase === 'analyzing') && <ScanBoard active />}
 
       {first && (
         <section
@@ -188,6 +192,9 @@ export function OnboardingImport() {
           {t('onboarding.import.commitHelp')}
         </p>
         <CommitmentPicker compact />
+        <div className="mt-4">
+          <OnboardingFeedbackHelp gamesImported={phase === 'analyzing' || phase === 'done'} />
+        </div>
       </section>
     </div>
   );

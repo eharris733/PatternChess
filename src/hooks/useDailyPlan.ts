@@ -65,8 +65,9 @@ export function useDailyPlan() {
   const storedGoals = profile?.dailyGoals ?? DEFAULT_DAILY_GOALS;
   const goals = supporter.isPending ? storedGoals : effectiveGoals(storedGoals, supporter.isSupporter);
   const play = playTargets(profile?.lichessUsername ?? null, profile?.chesscomUsername ?? null);
-  // PGN-only players have nothing to sync, so the Play step can't detect games.
-  const showPlay = goals.gamesPerDay > 0 && play.length > 0;
+  // Play happens in the app too (the bot ladder, /play), so the step shows
+  // for everyone with a games goal; bot games count like synced ones.
+  const showPlay = goals.gamesPerDay > 0;
 
   const tz = profile?.timezone ?? detectTimezone();
   const today = localDate(tz);

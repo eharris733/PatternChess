@@ -57,7 +57,7 @@ const profilePatches = (rec: RpcRecorder) => rec.callsTo('profile.update').map((
 test('no ask on the first open', async ({ page }) => {
   const rec = await stub(page, { opens: 1 });
   await page.goto('/dashboard');
-  await expect(page.getByText('Train 10 positions')).toBeVisible();
+  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
   await expect(page.getByTestId('email-ask')).toHaveCount(0);
   expect(rec.calls.map((c) => c.name)).toContain('profile.bumpAppOpen');
 });
@@ -86,7 +86,7 @@ test('an ask answered 2 weeks ago twice never comes back', async ({ page }) => {
     profile: { email_prompted_at: new Date(Date.now() - 30 * 86_400_000).toISOString(), email_prompt_count: 2 },
   });
   await page.goto('/dashboard');
-  await expect(page.getByText('Train 10 positions')).toBeVisible();
+  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
   await expect(page.getByTestId('email-ask')).toHaveCount(0);
 });
 
@@ -114,7 +114,7 @@ test('a Lichess sign-in must add and confirm an address before the dashboard', a
   await expect(step.getByRole('heading', { name: 'Where should we send your daily plan?' })).toBeVisible();
   await expect(step.getByTestId('logo-lichess')).toBeVisible();
   // No skip: the dashboard stays behind the step, on every protected route.
-  await expect(page.getByText('Train 10 positions')).toHaveCount(0);
+  await expect(page.getByText('Fix 10 blunders')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /not now|skip/i })).toHaveCount(0);
   await page.goto('/profile');
   await expect(page.getByTestId('onboarding-email')).toBeVisible();
@@ -137,7 +137,7 @@ test('a Lichess sign-in must add and confirm an address before the dashboard', a
   confirmed = true;
   await expect(page.getByTestId('onboarding-email')).toHaveCount(0, { timeout: 10_000 });
   await page.goto('/dashboard');
-  await expect(page.getByText('Train 10 positions')).toBeVisible();
+  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
   // The address is in, so the dashboard's own email ask has nothing to ask.
   await expect(page.getByTestId('email-ask')).toHaveCount(0);
 });

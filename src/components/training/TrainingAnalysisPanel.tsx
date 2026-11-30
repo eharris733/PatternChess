@@ -7,13 +7,14 @@ import { WinningChancesDisplay } from '../WinningChancesDisplay';
 import { PositionSrState } from './PositionSrState';
 import { BlunderContextBadges } from './BlunderContextBadges';
 import { OpeningTheoryNote } from './OpeningTheoryNote';
-import { OpeningVerdictPanel } from './OpeningVerdictPanel';
+import { OpeningVerdictPanel, openingVerdictHeadline } from './OpeningVerdictPanel';
 import { ShareIcon } from '../icons/ShareIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { orderedPlayers } from '../../models/gameRecord';
 import { Blunder } from '../../models/blunder';
 import type { TrainingStateShape } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 interface TrainingAnalysisPanelProps {
   state: TrainingStateShape;
@@ -68,6 +69,9 @@ export function TrainingAnalysisPanel({
   onDeleteClick,
 }: TrainingAnalysisPanelProps) {
   const t = useT();
+  // Tailwind `lg`: the pinned phone bar is only rendered below it, so its
+  // copy never duplicates the desktop panel's.
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const solutionVisible = showAnswer && state.solutionMoves.length > 0;
   // Opening drills reveal their kind through the intro, so they can be named
   // throughout; tactics and endgames stay concealed until the first move.
@@ -477,6 +481,56 @@ export function TrainingAnalysisPanel({
           </div>
         )}
       </div>
+
+      {/* Phones: the board fills the screen, so the verdict and the next step
+          stay pinned to the bottom edge instead of sitting below the fold. */}
+      {!isDesktop && (state.phase === 'correct' || (state.phase === 'incorrect' && state.incorrectFeedback)) && (
+        <>
+          <div className="h-20 lg:hidden" aria-hidden />
+          <div
+            className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t-2 border-text-primary bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+            role="status"
+            data-testid="mobile-drill-result"
+          >
+            <p
+              className={clsx(
+                'min-w-0 flex-1 font-semibold leading-tight',
+                state.phase === 'correct'
+                  ? state.openingVerdict?.kind === 'sound'
+                    ? 'text-text-primary'
+                    : 'text-correct'
+                  : RESULT_TONE_TEXT[state.incorrectFeedback?.tone ?? 'danger'],
+              )}
+            >
+              {state.phase === 'correct'
+                ? state.openingVerdict
+                  ? openingVerdictHeadline(state.openingVerdict, t)
+                  : t('train.solutionCorrect')
+                : state.incorrectFeedback?.message}
+            </p>
+            {state.phase === 'correct' ? (
+              <button type="button" className="btn-primary shrink-0" onClick={() => state.advance()}>
+                {t('common.next')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary shrink-0"
+                onClick={() => (state.incorrectRequeue && !isOpening ? state.requeueAndAdvance() : state.retry())}
+              >
+                {state.incorrectRequeue && !isOpening ? t('train.continue') : t('common.tryAgain')}
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </aside>
   );
 }
+
+const RESULT_TONE_TEXT: Record<string, string> = {
+  success: 'text-correct',
+  warning: 'text-mistake',
+  danger: 'text-incorrect',
+  info: 'text-inaccuracy',
+};

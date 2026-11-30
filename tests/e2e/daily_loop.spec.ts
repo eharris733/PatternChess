@@ -78,7 +78,7 @@ test('the commitment level sizes the plan and the Play step counts games played 
   await page.goto('/dashboard');
   await expect(page.getByTestId('commitment-level')).toHaveText('Serious');
   await expect(page.getByText('Play 2 games')).toBeVisible();
-  await expect(page.getByText('Train 20 positions')).toBeVisible();
+  await expect(page.getByText('Fix 20 blunders')).toBeVisible();
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep.getByText('1/2')).toBeVisible();
   // Play comes last, and stays locked until the rest of the plan is done.
@@ -94,7 +94,7 @@ test('the plan runs Train, Openings, Endgames, Play and always shows every step'
   await page.goto('/dashboard');
   const steps = page.locator('[data-plan-step]');
   await expect(steps).toHaveCount(4);
-  await expect(steps.nth(0)).toContainText('Train 10 positions');
+  await expect(steps.nth(0)).toContainText('Fix 10 blunders');
   // No opening drills or saved endgames yet: the steps still show, idle, with a way in.
   await expect(steps.nth(1)).toHaveAttribute('data-testid', 'plan-step-openings');
   await expect(steps.nth(1)).toHaveAttribute('data-state', 'idle');
@@ -109,13 +109,15 @@ test('Play unlocks once the rest of the plan is done', async ({ page }) => {
   await page.goto('/dashboard');
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep).toHaveAttribute('data-state', 'open');
-  await expect(playStep.getByRole('link', { name: 'Play' })).toHaveAttribute('href', 'https://lichess.org/');
-  await expect(playStep.getByTestId('logo-lichess')).toBeVisible();
+  // Play happens in the app: the bot ladder, naming the next villain.
+  await expect(playStep.getByTestId('play-next-villain')).toContainText('Next: Pawnguin.');
   await expect(page.getByTestId('check-new-games')).toBeVisible();
   await expect(page.getByTestId('plan-done')).toHaveCount(0);
+  await playStep.getByRole('button', { name: 'Play' }).click();
+  await expect(page).toHaveURL(/\/play$/);
 });
 
-test('with Lichess and Chess.com both linked, Play offers both sites', async ({ page }) => {
+test('with Lichess and Chess.com both linked, Play goes to the bot ladder and checks both', async ({ page }) => {
   await stub(page, { drillsToday: 10, profile: { chesscom_username: 'tester_cc' } });
   await page.addInitScript(() => {
     sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester|tester_cc|0|', at: Date.now() }));
@@ -123,12 +125,10 @@ test('with Lichess and Chess.com both linked, Play offers both sites', async ({ 
   await page.goto('/dashboard');
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep).toHaveAttribute('data-state', 'open');
-  await expect(playStep.getByRole('link', { name: 'Play on Lichess' })).toHaveAttribute('href', 'https://lichess.org/');
-  await expect(playStep.getByRole('link', { name: 'Play on Chess.com' })).toHaveAttribute(
-    'href',
-    'https://www.chess.com/play/online',
-  );
-  await expect(playStep.getByRole('link', { name: 'Play', exact: true })).toHaveCount(0);
+  // Games on either site count; Play itself opens the in-app villains.
+  await expect(playStep.getByRole('button', { name: 'Check for new games' })).toBeVisible();
+  await playStep.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page).toHaveURL(/\/play$/);
 });
 
 test('a finished plan invites you to keep going instead of saying see you tomorrow', async ({ page }) => {
@@ -142,7 +142,7 @@ test('a finished plan invites you to keep going instead of saying see you tomorr
 test('a zero-game commitment hides the Play step', async ({ page }) => {
   await stub(page, { profile: { commitment_level: 'custom', daily_positions_goal: 15, daily_games_goal: 0 } });
   await page.goto('/dashboard');
-  await expect(page.getByText('Train 15 positions')).toBeVisible();
+  await expect(page.getByText('Fix 15 blunders')).toBeVisible();
   await expect(page.getByText(/^Play \d+ games?$/)).toHaveCount(0);
 });
 
@@ -174,17 +174,41 @@ test('picking a commitment on /profile saves it', async ({ page }) => {
   await expect(picker.getByRole('button', { name: /Obsessed/ })).toHaveAttribute('aria-pressed', 'true');
   // Every level describes the whole day, openings and endgames included.
   await expect(picker.getByTestId('commitment-summary')).toHaveText(
-    'Your day: 30 positions, 3 opening reviews, 2 endgames, 3 games.',
+    'Your day: 30 blunders, 3 opening reviews, 2 endgames, 3 games.',
   );
   await expect
     .poll(() => profilePatches(rec).find((p) => p.commitment_level))
     .toEqual({ commitment_level: 'obsessed', daily_positions_goal: 30, daily_games_goal: 3 });
 });
 
+// Regression (2026-11-29, "I was Casual, it moved me to Regular"): the pick
+// reached the rest of the app only after the write and a profile re-read, so
+// starting the plan right away ran on the old Regular profile.
+test('a picked commitment drives the plan at once, before the save returns', async ({ page }) => {
+  let release!: () => void;
+  const saved = new Promise<void>((r) => (release = r));
+  await stub(page);
+  // Hold the write until the plan is checked, then let stubApp save it.
+  await page.route('**/api/rpc/profile.update', async (route) => {
+    await saved;
+    await route.fallback();
+  });
+  await page.goto('/profile#commitment');
+  const picker = page.getByTestId('commitment-picker');
+  await picker.getByTestId('commitment-casual').click();
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
+  await expect(page.getByTestId('daily-plan').getByText('Fix 5 blunders')).toBeVisible();
+  await expect(page.getByTestId('daily-plan').getByText('Fix 10 blunders')).toHaveCount(0);
+  release();
+  // The server's row agrees once the write lands; nothing flips back.
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('daily-plan').getByText('Fix 5 blunders')).toBeVisible();
+});
+
 test('a sync that finds new blunders is celebrated, and Train them now drills them', async ({ page }) => {
   await stub(page);
   await page.goto('/dashboard');
-  await expect(page.getByText("Today's plan")).toBeVisible();
+  await expect(page.getByTestId('daily-plan')).toBeVisible();
   await expect(page.getByTestId('fresh-blunders-card')).toHaveCount(0);
   // Simulate what runOneUnlocked records after an incremental sync.
   await page.evaluate(async () => {
@@ -209,7 +233,7 @@ test('custom numbers save on blur, not per keystroke', async ({ page }) => {
   await page.goto('/profile#commitment');
   const picker = page.getByTestId('commitment-picker');
   await picker.getByRole('button', { name: 'Custom' }).click();
-  const positions = picker.getByLabel('Positions per day');
+  const positions = picker.getByLabel('Blunders per day');
   await positions.fill('');
   await positions.fill('15');
   await positions.press('Enter');

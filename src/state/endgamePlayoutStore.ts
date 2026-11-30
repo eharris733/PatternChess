@@ -6,6 +6,8 @@ import {
   engineAcceptsDraw,
   judgeTerminal,
   judgeUserMove,
+  playoutStartProblem,
+  PlayoutStartProblem,
   PlayoutTarget,
   TerminalKind,
   terminalState,
@@ -22,8 +24,17 @@ import { supabaseService } from '../services/supabaseService';
  * - `judging`: the user's move is on the board and the engine is scoring it
  *   (`confirming` while a would-be slip gets a longer second look).
  * - `thinking`: the move passed; the engine is choosing its reply.
+ * - `unplayable`: the start position can't be played (see `unplayable` for
+ *   why); the board stays static and the caller offers a way on.
  */
-export type PlayoutPhase = 'idle' | 'solving' | 'judging' | 'thinking' | 'passed' | 'failed';
+export type PlayoutPhase =
+  | 'idle'
+  | 'solving'
+  | 'judging'
+  | 'thinking'
+  | 'passed'
+  | 'failed'
+  | 'unplayable';
 
 export interface PlayoutSlip {
   fenBefore: string;
@@ -115,6 +126,8 @@ interface EndgamePlayoutState {
   slipLog: SlipLogStatus;
   history: PlayoutHistoryEntry[];
   allowTakeBack: boolean;
+  /** Why the start position can't be played; set only in phase `unplayable`. */
+  unplayable: PlayoutStartProblem | null;
 
   start: (opts: PlayoutStartOptions) => Promise<void>;
   processMove: (move: BoardMove) => Promise<void>;
@@ -337,6 +350,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
     slipLog: 'idle',
     history: [],
     allowTakeBack: false,
+    unplayable: null,
 
     start: async (opts) => {
       const token = ++nextToken;
@@ -354,7 +368,29 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         heldStreak: 0,
         userMovesPlayed: 0,
         history: [],
+        unplayable: null,
       });
+      // A start the user can't move from (opponent to move, game already
+      // over, corrupt FEN) would leave a dead board: say so instead, and keep
+      // the engine out of it.
+      const problem = playoutStartProblem(opts.startFen, opts.userColor);
+      if (problem) {
+        pendingRef = null;
+        pendingSlipLog = null;
+        set({
+          phase: 'unplayable',
+          unplayable: problem,
+          fen: problem === 'invalid-fen' ? '' : opts.startFen,
+          lastMove: null,
+          slip: null,
+          terminal: null,
+          engineError: null,
+          refEval: null,
+          refPending: false,
+          confirming: false,
+        });
+        return;
+      }
       beginFrom(opts.startFen, token, null);
     },
 
@@ -584,8 +620,9 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
 
     retry: async (from) => {
       const opts = activeOpts;
-      if (!opts) return;
       const state = get();
+      // An unplayable start stays unplayable; there is nothing to retry.
+      if (!opts || state.phase === 'unplayable') return;
       const slip = from === 'slip' ? state.slip : null;
       const token = ++nextToken;
       activeToken = token;
@@ -678,6 +715,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         slipLog: 'idle',
         history: [],
         allowTakeBack: false,
+        unplayable: null,
       });
     },
   };

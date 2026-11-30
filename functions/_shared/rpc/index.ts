@@ -12,6 +12,8 @@ import { handlers as vault } from './vault';
 import { handlers as events } from './events';
 import { handlers as courses } from './courses';
 import { handlers as achievements } from './achievements';
+import { handlers as bots } from './bots';
+import { handlers as reviews } from './reviews';
 
 export * from './core';
 
@@ -32,6 +34,8 @@ const DOMAINS: Record<string, RpcRegistry> = {
   events,
   courses,
   achievements,
+  bots,
+  reviews,
 };
 
 export function mergeRegistries(domains: Record<string, RpcRegistry>): RpcRegistry {

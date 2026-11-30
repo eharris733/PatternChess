@@ -109,3 +109,83 @@
     @apply border-text-primary/15 my-8;
   }
 }
+
+/* Plan run countdown: the ring empties over PLAN_AUTO_ADVANCE_S. */
+@keyframes plan-countdown-ring {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: var(--ring-c); }
+}
+.plan-countdown-ring {
+  animation-name: plan-countdown-ring;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-countdown-ring { animation: none; }
+}
+
+/* Onboarding scan board: found blunders drop into the strip; the board kicks on a find.
+   No scale(): chessground measures its size when it mounts, and a scaled box reads small. */
+@keyframes scan-pop {
+  0% { transform: translateY(-14px); opacity: 0; }
+  70% { transform: translateY(3px); opacity: 1; }
+  100% { transform: translateY(0); }
+}
+.scan-pop { animation: scan-pop 260ms ease-out both; }
+@keyframes scan-hit {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-3px, 0); }
+  75% { transform: translate(3px, 0); }
+}
+.scan-hit { animation: scan-hit 180ms ease-in-out 2; }
+@media (prefers-reduced-motion: reduce) {
+  .scan-pop, .scan-hit { animation: none; }
+}
+
+/* Comic halftone behind character panels (the bot ladder). */
+.halftone {
+  background-image: radial-gradient(rgb(var(--text-primary) / 0.22) 1.4px, transparent 1.6px);
+  background-size: 9px 9px;
+}
+/* Speech bubble with a tail on the left (bot quotes). */
+.speech {
+  position: relative;
+  border: 2px solid rgb(var(--text-primary));
+  background: rgb(var(--surface));
+}
+.speech::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 14px;
+  border-width: 7px 12px 7px 0;
+  border-style: solid;
+  border-color: transparent rgb(var(--text-primary)) transparent transparent;
+}
+.speech::after {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 16px;
+  border-width: 5px 9px 5px 0;
+  border-style: solid;
+  border-color: transparent rgb(var(--surface)) transparent transparent;
+}
+@keyframes speech-in {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.speech-in { animation: speech-in 180ms ease-out both; transform-origin: left center; }
+@media (prefers-reduced-motion: reduce) {
+  .speech-in { animation: none; }
+}
+
+/* The game review's feedback popup slides up from the bottom. */
+@keyframes sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.sheet-in { animation: sheet-in 200ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in { animation: none; }
+}

@@ -39,6 +39,8 @@ export interface FetchOpts {
   since?: Date | null;
   /** Live fetch progress: called as games arrive (Lichess stream, chess.com month bodies). */
   onProgress?: (p: FetchProgress) => void;
+  /** Each game's PGN as soon as it has fully arrived (the onboarding scan board flashes them). */
+  onGamePgn?: (pgn: string) => void;
 }
 
 export interface FetchProgress {
@@ -123,7 +125,7 @@ export async function fetchChessComGames(
   username: string,
   opts: FetchOpts = {},
 ): Promise<ImportedGame[]> {
-  const { maxGames = 200, ratedOnly = false, timeControls = [], since = null, onProgress } = opts;
+  const { maxGames = 200, ratedOnly = false, timeControls = [], since = null, onProgress, onGamePgn } = opts;
   const sinceMs = since?.getTime() ?? null;
   const sinceMonthKey = since ? archiveKeyFromDate(since) : null;
 
@@ -237,6 +239,7 @@ export async function fetchChessComGames(
         external_game_id: externalId,
         user_color: sideOf(username, white.username, black.username),
       });
+      onGamePgn?.(game.pgn as string);
     }
     report();
   }
@@ -267,7 +270,11 @@ export async function fetchLichessGames(
   if (!res.ok) throw new Error(`Failed to fetch lichess games for ${username}`);
   const target = since ? null : effectiveMax;
   onProgress?.({ fetched: 0, target });
-  const text = await readStreamWithProgress(res, (games) => onProgress?.({ fetched: games, target }));
+  const text = await readStreamWithProgress(
+    res,
+    (games) => onProgress?.({ fetched: games, target }),
+    opts.onGamePgn,
+  );
   if (text.trim().length === 0) return [];
 
   const pgns = splitPgnGames(text);
@@ -319,12 +326,15 @@ export async function fetchLichessGames(
 export async function readStreamWithProgress(
   res: Response,
   onGames: (completeGames: number) => void,
+  /** Each complete game's text as soon as the next one starts. */
+  onGameText?: (pgn: string) => void,
 ): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return res.text();
   const decoder = new TextDecoder();
   let text = '';
   let starts = 0;
+  let prevStart = -1;
   let scanFrom = 0;
   let lastReported = -1;
   let lastAt = 0;
@@ -338,9 +348,15 @@ export async function readStreamWithProgress(
     const re = /(?:^|\n)\[Event /g;
     re.lastIndex = scanFrom;
     let matchEnd = 0;
-    while (re.exec(text) !== null) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
       starts++;
       matchEnd = re.lastIndex;
+      if (onGameText) {
+        const start = m.index + (m[0].startsWith('\n') ? 1 : 0);
+        if (prevStart >= 0) onGameText(text.slice(prevStart, start));
+        prevStart = start;
+      }
     }
     scanFrom = Math.max(matchEnd, text.length - 7, 0);
     const complete = Math.max(0, starts - 1);

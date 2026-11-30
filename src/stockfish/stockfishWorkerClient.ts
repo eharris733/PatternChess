@@ -361,6 +361,26 @@ export class StockfishWorkerClient {
   }
 
   /**
+   * `go depth N searchmoves …`: the best of the given moves only (the review's
+   * second-best search passes every legal move but the engine's best). No
+   * `setoption`, so it is safe on the shared UI engine.
+   */
+  async evaluateSearchMoves(fen: string, depth: number, moves: string[], pvMoves = 5): Promise<PositionEval> {
+    const out = await this.send(
+      [`position fen ${fen}`, `go depth ${depth} searchmoves ${moves.join(' ')}`],
+      (line) => line.startsWith('bestmove'),
+      45_000,
+      { search: true },
+    );
+    return {
+      scoreCp: parseEvalCp(out),
+      bestMove: parseBestMove(out),
+      principalVariation: parsePrincipalVariation(out, pvMoves),
+      depth: parseDepth(out),
+    };
+  }
+
+  /**
    * Mirror of StockfishService.analyzeGame: evaluate every position once,
    * then walk pairs and emit BlunderCandidate when chances-lost ≥ 15%.
    * Stores `evalSwing` as the rounded chances-lost percent (matches Dart).

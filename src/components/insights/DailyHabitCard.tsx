@@ -11,8 +11,6 @@ import { TrophyIcon } from '../icons/TrophyIcon';
 import { EndgameIcon } from '../icons/EndgameIcon';
 import { TrainIcon } from '../icons/TrainIcon';
 import { OpeningIcon } from '../icons/OpeningIcon';
-import { KingIcon } from '../icons/KingIcon';
-import { PlatformLogo } from '../icons/PlatformLogos';
 import { PlayLinks } from '../PlayLinks';
 import type { PlayTarget } from '../../hooks/useDailyPlan';
 import { LockIcon } from '../icons/LockIcon';
@@ -28,6 +26,11 @@ import { useLabel, useT } from '../../i18n/useT';
 import { useQuotaGuard } from '../../hooks/useDailyQuota';
 import { usePlanStepStart } from '../../hooks/usePlanStepStart';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
+import { BishopmanIcon } from '../icons/BishopmanIcon';
+import { useBotProgress } from '../../hooks/useBotProgress';
+import { nextBot } from '../../bots/roster';
+import { useQuery } from '@tanstack/react-query';
+import { getReviewCandidate } from '../../services/db/reviews';
 
 function PlanStep({
   icon,
@@ -212,6 +215,9 @@ export function DailyHabitCard() {
   const notice = useStreakNoticeStore((s) => s.notice);
   const clearNotice = useStreakNoticeStore((s) => s.clear);
   const path = usePathProgress();
+  const botProgress = useBotProgress();
+  const reviewCandidate = useQuery({ queryKey: ['reviews', 'candidate', profile?.id], queryFn: getReviewCandidate, enabled: !!profile, staleTime: 60_000 });
+  const nextVillain = nextBot(new Set(botProgress.data?.beaten ?? []));
   const pathOn = useFeature('path');
   const {
     goals,
@@ -430,21 +436,16 @@ export function DailyHabitCard() {
         {showPlay && profile && (
           <PlanStep
             testId="plan-step-play"
-            icon={
-              play.length === 1 ? (
-                <PlatformLogo platform={play[0].platform} className="h-5 w-5" />
-              ) : (
-                <KingIcon color="white" className="h-5 w-5" />
-              )
-            }
+            icon={<BishopmanIcon className="h-5 w-5" />}
             title={t('plan.play.title', { count: goals.gamesPerDay })}
             detail={
               playLocked ? (
                 t('plan.play.locked')
               ) : (
                 <>
-                  {syncing && t('plan.play.checking')}
-                  {!syncing && (
+                  {nextVillain && <span data-testid="play-next-villain">{t('plan.play.vs', { name: nextVillain.name })} </span>}
+                  {play.length > 0 && syncing && t('plan.play.checking')}
+                  {play.length > 0 && !syncing && (
                     <button
                       type="button"
                       className="underline underline-offset-2 hover:text-gold-dark"
@@ -462,11 +463,44 @@ export function DailyHabitCard() {
             loading={gamesTodayPending}
             locked={playLocked}
             action={t('common.play')}
-            href={play[0].href}
-            links={play}
+            onAction={() => startStep('play')}
           />
         )}
       </ul>
+
+      {/* Bonus, never counted toward "Plan done": review a game from the last two days. */}
+      {reviewCandidate.data && (
+        <div className="flex items-center justify-between gap-3 border-2 border-dashed border-text-primary/30 px-3 py-2" data-testid="plan-review">
+          <span className="flex min-w-0 flex-col">
+            <span className="label">{t('plan.review.title')}</span>
+            <span className="truncate text-sm text-text-primary">{t('plan.review.vs', { name: reviewCandidate.data.opponent })}</span>
+          </span>
+          <button
+            type="button"
+            className="btn-outline h-9 shrink-0 px-4 text-xs"
+            onClick={() => navigate(`/review/${reviewCandidate.data!.game_id}`)}
+          >
+            {t('vault.games.review')}
+          </button>
+        </div>
+      )}
+
+      {!allDone && !restPending && plan.nextStep && plan.nextStep !== 'play' && (
+        <button
+          type="button"
+          className="btn-primary w-full"
+          data-testid="plan-start"
+          onClick={() => {
+            const step = plan.nextStep;
+            if (!step) return;
+            const kind = step === 'train' ? 'positions' : step === 'openings' ? 'openings' : step === 'endgames' ? 'endgames' : null;
+            if (kind && !guard(kind)) return;
+            startStep(step);
+          }}
+        >
+          {stepsDone === 0 ? t('planRun.start') : t('planRun.continue')}
+        </button>
+      )}
 
       {allDone && (
         <div className="flex items-center justify-between gap-3" data-testid="plan-done">

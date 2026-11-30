@@ -371,6 +371,52 @@ test('show the answer: a slip opens on the move that holds', async ({ page }) =>
   await expect(page.getByText('Holds the draw', { exact: true })).toBeVisible();
 });
 
+// The owner's report: from the plan, the play-out opened with the king in
+// check and the board would not move (no hint, clock stopped). The plan run
+// starts the play-out from an effect; StrictMode's unmount cleanup reset the
+// shared store right after, and the run never started twice.
+// White: Kb1 (checked by Ra1), Rc6, Rh8, pawns b3 d4 e5 f4 g3. Black: Ra8,
+// Ra1, Nf8, Kf7, pawns d5 e6 f5. White to move.
+const IN_CHECK = 'r4n1R/5k2/2R1p3/3pPp2/3P1P2/1P4P1/8/rK6 w - - 0 40';
+
+test('a plan run from the dashboard opens a live play-out, even in check', async ({ page }) => {
+  await stubApp(page, {
+    profile: { ...PROFILE, commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
+    games: [{ ...GAME, opponent: 'mdimnn' }],
+    endgameScenarios: [{ ...SCENARIO, start_fen: IN_CHECK, deserved_result: 'draw', next_drill_at: PAST }],
+  });
+  await page.goto('/dashboard');
+  // From the dashboard the scenarios are already cached, so the run starts on
+  // the first effect pass (the case that left the board dead).
+  await page.getByTestId('plan-step-endgames').getByRole('button').first().click();
+  await expect(page).toHaveURL(/\/endgames$/);
+
+  await expect(page.getByText('Hold this draw.')).toBeVisible();
+  await expect(page.getByText('You play White — your move')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Hint/i })).toBeVisible();
+
+  // Kb2 gets out of check, and the play-out takes the move.
+  await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 2 });
+  await expect(
+    page.getByText(/Judging your move|Double-checking|Opponent thinking|1 move played/).first(),
+  ).toBeVisible({ timeout: 30_000 });
+});
+
+test('a scenario the user cannot move in says so instead of a dead board', async ({ page }) => {
+  // Black to move, but the scenario says the user plays White.
+  const wrongSide = IN_CHECK.replace(' w ', ' b ');
+  await stubEndgameAuth(page, {
+    blunders: [],
+    scenarios: [{ ...SCENARIO, start_fen: wrongSide, deserved_result: 'draw' }],
+  });
+  await page.goto('/endgames');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+
+  await expect(page.getByTestId('playout-unplayable')).toHaveText("This position can't be played out.");
+  await page.getByRole('button', { name: 'Return to list' }).click();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
 test("the plan's Endgames step starts its play-out and hands off to the next step", async ({ page }) => {
   await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO], profile: { daily_games_goal: 1 } });
   await page.addInitScript(() => {
@@ -386,9 +432,10 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
   await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
 
-  // Play is the last step: a link to the chess site, never an automatic jump.
+  // Play is the last step: the bot ladder, on a tap, never an automatic jump.
   const next = page.getByTestId('complete-next');
   await expect(next).toContainText('Play 1 game');
-  await expect(next.getByRole('link', { name: 'Play' })).toHaveAttribute('href', 'https://lichess.org/');
   await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
+  await next.getByTestId('plan-run-go').click();
+  await expect(page).toHaveURL(/\/play$/);
 });

@@ -44,12 +44,12 @@ describe('dailyGoalsFromJson', () => {
 
 describe('planSummary', () => {
   it('describes the whole day in plan order', () => {
-    expect(planSummary(COMMITMENT_PRESETS.regular)).toBe('10 positions, 3 opening reviews, 2 endgames, 1 game');
-    expect(planSummary(COMMITMENT_PRESETS.obsessed)).toBe('30 positions, 3 opening reviews, 2 endgames, 3 games');
+    expect(planSummary(COMMITMENT_PRESETS.regular)).toBe('10 blunders, 3 opening reviews, 2 endgames, 1 game');
+    expect(planSummary(COMMITMENT_PRESETS.obsessed)).toBe('30 blunders, 3 opening reviews, 2 endgames, 3 games');
   });
 
   it('leaves out the game when the plan has none, and pluralizes one position', () => {
-    expect(planSummary({ positionsPerDay: 1, gamesPerDay: 0 })).toBe('1 position, 3 opening reviews, 2 endgames');
+    expect(planSummary({ positionsPerDay: 1, gamesPerDay: 0 })).toBe('1 blunder, 3 opening reviews, 2 endgames');
   });
 });
 

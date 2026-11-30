@@ -321,6 +321,44 @@ test.describe('courses', () => {
     await expect(page.getByRole('link', { name: 'Courses', exact: true })).toBeVisible();
   });
 
+  test('every course card has its first video as a thumbnail, with what you will do on it', async ({ page }) => {
+    // YouTube's stills are served with CORP cross-origin + CORS, which COEP
+    // require-corp needs; the stub answers the same way (no network). One
+    // video has no `sddefault` still, so its card falls back to `hqdefault`.
+    const still = readFileSync('public/social-card-og.png');
+    await page.route('https://i.ytimg.com/**', (route) => {
+      const url = route.request().url();
+      const headers = { 'cross-origin-resource-policy': 'cross-origin', 'access-control-allow-origin': '*' };
+      if (url.includes('/FGx28GrVrY8/sddefault')) return route.fulfill({ status: 404, headers, body: '' });
+      return route.fulfill({ status: 200, contentType: 'image/png', headers, body: still });
+    });
+    await stub(page);
+    await page.goto('/courses');
+    expect(await page.evaluate(() => self.crossOriginIsolated)).toBe(true);
+
+    const cards = page.locator('section:has(h2:text("Tactics")) [data-testid=course-card]');
+    const forks = cards.and(page.locator('[data-slug=avoid-knight-forks]'));
+    const thumb = forks.getByTestId('course-thumb');
+    await thumb.scrollIntoViewIfNeeded();
+    await expect(thumb).toContainText('Tactics');
+    await expect(thumb).toContainText('3 lessons');
+    await expect(thumb.getByRole('heading', { name: 'Avoid Knight Forks' })).toBeVisible();
+    await expect(thumb).toContainText('Remote Chess Academy');
+    const img = thumb.locator('img');
+    await expect(img).toHaveAttribute('src', 'https://i.ytimg.com/vi/FGx28GrVrY8/hqdefault.jpg');
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+
+    const caro = page.locator('section:has(h2:text("Openings")) [data-slug=caro-kann-foundations] [data-testid=course-thumb]');
+    await caro.scrollIntoViewIfNeeded();
+    await expect(caro).toContainText('Opening · Black');
+    await expect(caro.locator('img')).toHaveAttribute('src', 'https://i.ytimg.com/vi/Jiz7KLKjLas/sddefault.jpg');
+
+    // Every card in the catalog gets one.
+    const all = page.locator('[data-testid=course-card]');
+    await expect(all.first()).toBeVisible();
+    expect(await page.locator('[data-testid=course-card] [data-testid=course-thumb] img').count()).toBe(await all.count());
+  });
+
   test('a watch-only day: clip with credit, then your games, and the next lesson opens at once', async ({ page }) => {
     const state = await stub(page);
     await page.goto('/courses/avoid-knight-forks');

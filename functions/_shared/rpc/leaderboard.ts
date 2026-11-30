@@ -12,6 +12,7 @@
  */
 import { badRequest, publicRpc, userRpc, type RpcRegistry } from './core';
 import { all, chunk, first, nowIso, placeholders, run } from '../db';
+import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
 
@@ -169,6 +170,7 @@ export async function supporterBadges(db: D1Database, userIds: readonly string[]
     for (const r of rows) out.set(r.user_id, supporterBadge(r));
   }
   for (const id of await usersWithActiveGrant(db, unique)) out.set(id, 'supporter');
+  for (const id of await usersWithAppleSubscription(db, unique)) if (!out.get(id)) out.set(id, 'supporter');
   return out;
 }
 

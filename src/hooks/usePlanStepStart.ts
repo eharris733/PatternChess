@@ -2,6 +2,9 @@ import { useNavigate } from 'react-router-dom';
 import type { DailyPlan, PlanStepId } from './useDailyPlan';
 import type { TrainingFocus } from '../routes/training/trainingFocus';
 
+/** Where the plan's Play step goes: the bot ladder (games there count like synced ones). */
+export const PLAN_PLAY_PATH = '/play';
+
 /** Location state /endgames reads to start a plan run (its due play-outs, then the next step). */
 export interface EndgamesPlanRunState {
   planRun: true;
@@ -41,8 +44,8 @@ export function stepAfter(plan: DailyPlan, current: PlanStepId | null, currentDo
  * `start(step)`: open a plan step as part of a plan run. Train and Openings
  * start a /training focus (through `startTraining` when already on /training,
  * so the session restarts in place), Endgames opens /endgames on its due
- * play-outs, the lesson opens the course day. Play is an external link, so
- * callers render it as one.
+ * play-outs, the lesson opens the course day, Play opens the bot ladder
+ * (/play, the next villain highlighted).
  */
 export function usePlanStepStart(
   plan: DailyPlan,
@@ -61,6 +64,8 @@ export function usePlanStepStart(
       navigate('/endgames', { state });
     } else if (step === 'lesson' && plan.lessonTarget) {
       navigate(plan.lessonTarget);
+    } else if (step === 'play') {
+      navigate(PLAN_PLAY_PATH);
     }
   };
 }

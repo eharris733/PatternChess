@@ -1,0 +1,175 @@
+{
+  "hero": {
+    "id": "bishopman",
+    "name": "Bishopman",
+    "tagline": "The diagonal knight of Checkham City.",
+    "quotes": {
+      "win": ["Another one off the board.", "The diagonals are safe tonight.", "Checkham can sleep."],
+      "loss": ["I'll be back. Bishops always come back on the long diagonal.", "Regroup. Fianchetto. Return."],
+      "draw": ["A truce. For now."]
+    }
+  },
+  "city": "Checkham City",
+  "bots": [
+    {
+      "id": "pawnguin",
+      "name": "Pawnguin",
+      "elo": 600,
+      "net": 1100,
+      "color": "#2B4C7E",
+      "tagline": "Runs the pawn rackets down at the docks.",
+      "style": { "sharpness": 0.55, "blunderRate": 0.15, "piece": { "p": 1.6 } },
+      "intro": "The docks smell of fish and doubled pawns. Somewhere under an umbrella, Pawnguin is counting his little men. \"Every pawn wants to be a queen, Bishopman. I just make sure they pay me first.\"",
+      "defeat": "Pawnguin waddles off into the fog, monocle cracked. Before he goes, he drops a seed packet. It smells like trouble, and like a garden.",
+      "quotes": {
+        "greet": ["Wak wak. Welcome to my docks.", "Pawns, pawns, everywhere. All of them mine.", "Mind the umbrella. It's loaded. With pawns."],
+        "check": ["Check! Hold my umbrella.", "Your king looks cold. Like me, always."],
+        "botCapture": ["Mine now. Into the vault it goes.", "Thank you for your donation.", "That one had my name on it."],
+        "yourCapture": ["Hey! I was saving that.", "That's a business loss.", "Put that back."],
+        "win": ["The docks belong to Pawnguin!", "Wak wak wak! Another one for the collection."],
+        "loss": ["My pawns... my beautiful pawns.", "You'll be hearing from my lawyer. He's a pawn."],
+        "draw": ["Fine. We split the catch."]
+      }
+    },
+    {
+      "id": "poisoned-pawn",
+      "name": "Poisoned Pawn",
+      "elo": 800,
+      "net": 1100,
+      "color": "#2F7A3A",
+      "tagline": "Grows traps in the greenhouse. Every free pawn has thorns.",
+      "style": { "sharpness": 0.7, "blunderRate": 0.08, "piece": { "p": 1.3 }, "check": 1.2 },
+      "intro": "The greenhouse is warm and something on the b-file is blooming. A pawn sits there, unguarded, practically begging. \"Go on, Bishopman. Take it. It's free.\"",
+      "defeat": "The vines wilt and Poisoned Pawn hisses her way out through the skylight. On the floor: muddy paw prints, and a single stolen diamond.",
+      "quotes": {
+        "greet": ["Have a pawn. No strings attached. Just roots.", "Welcome to my garden. Watch the b-file.", "Everything here is free. Almost."],
+        "check": ["Feel that sting?", "Your king is in my flower bed."],
+        "botCapture": ["Pruned.", "That piece was overgrown anyway.", "Weeds come out by the root."],
+        "yourCapture": ["Oh, you took it. Lovely. Let it grow on you.", "Careful. Some things bite back."],
+        "win": ["Nature always wins in the end.", "Composted."],
+        "loss": ["You walked through my garden and didn't touch a thing.", "Thorns everywhere and you still got through."],
+        "draw": ["A stalemate. Like a cutting in water."]
+      }
+    },
+    {
+      "id": "en-purrsant",
+      "name": "En Purrsant",
+      "elo": 1000,
+      "net": 1100,
+      "color": "#5B3A7A",
+      "tagline": "A cat burglar who steals anything you leave loose.",
+      "style": { "sharpness": 0.85, "blunderRate": 0.03, "capture": 1.6 },
+      "intro": "A shadow slips across the museum skylight. The display case that held the Queen's Gambit diamond is empty. \"Finders keepers, Bishopman. And I find everything you leave unguarded.\"",
+      "defeat": "En Purrsant lands on her feet, as always, and returns the diamond with a bow. \"You're no fun.\" She leaves a riddle scratched into the glass.",
+      "quotes": {
+        "greet": ["Purr. Leave a piece hanging. I dare you.", "I only take what isn't nailed down.", "Nine lives. You get one."],
+        "check": ["Pounce.", "Here, kitty kitty. Oh wait, you're the mouse."],
+        "botCapture": ["Mine. You weren't using it.", "Swiped.", "Loose pieces sink ships. Then I steal the ship."],
+        "yourCapture": ["Hiss.", "Rude. That was my favourite."],
+        "win": ["Another heist, another perfect getaway.", "The cat always gets the cream."],
+        "loss": ["Curiosity. It got me.", "Fine. Keep your diamond."],
+        "draw": ["We both walk away with nothing. How dull."]
+      }
+    },
+    {
+      "id": "rookler",
+      "name": "The Rookler",
+      "elo": 1200,
+      "net": 1200,
+      "color": "#3E7D3A",
+      "tagline": "Asks riddles. Answers them with rooks on open files.",
+      "style": { "sharpness": 1, "piece": { "r": 1.6 } },
+      "intro": "The riddle on the glass leads to a clock tower. Every rook in the city has been lifted to the seventh rank. \"A riddle for you, Bishopman: what moves in straight lines and never forgives?\"",
+      "defeat": "The Rookler's tower crumbles one crenellation at a time. Among the rubble, a coin with two different faces spins and refuses to land.",
+      "quotes": {
+        "greet": ["Here's one: what's open, long, and about to be mine? The file.", "What has four corners and eats kings for breakfast?", "Answer me quickly. The clock is ticking."],
+        "check": ["What's in check? Your king. Too easy.", "Straight lines, straight to your king."],
+        "botCapture": ["The answer was always the rook.", "Solved. You lose a piece.", "Elementary."],
+        "yourCapture": ["That wasn't in the riddle.", "A wrong answer that happened to work."],
+        "win": ["Final riddle: who just lost? You.", "The seventh rank is the answer to everything."],
+        "loss": ["Impossible! You solved it?", "My riddles... they were airtight."],
+        "draw": ["A riddle with no answer. Infuriating."]
+      }
+    },
+    {
+      "id": "two-knights",
+      "name": "Two Knights",
+      "elo": 1400,
+      "net": 1400,
+      "color": "#555555",
+      "tagline": "Half white knight, half black knight. Flips a coin every move.",
+      "style": { "sharpness": 1.3, "wildSharpness": 0.6, "piece": { "n": 1.4 } },
+      "intro": "The coin finally lands, on its edge. Two Knights steps out of the shadows, one half shining white, the other half black as a closed file. \"Heads, I play it safe. Tails, I play it wild. Either way, you lose.\"",
+      "defeat": "Two Knights' coin splits in half. One side reads \"defend\", the other \"attack\". Below the docks, eight long shadows reach toward the city.",
+      "quotes": {
+        "greet": ["Heads or tails? It doesn't matter. Both sides of me want your king.", "Let's flip for it.", "Two halves. One plan. Yours fails."],
+        "check": ["Heads: check.", "Fork in the road. Forks on the board."],
+        "botCapture": ["The coin said take it.", "Fair is fair. The coin decided.", "Half of me is sorry. The other half isn't."],
+        "yourCapture": ["The coin didn't see that coming.", "Tails. Unlucky for me."],
+        "win": ["Heads I win, tails you lose.", "Both halves agree. Victory."],
+        "loss": ["The coin lied.", "Even chance, and I still lost."],
+        "draw": ["The coin landed on its edge again."]
+      }
+    },
+    {
+      "id": "queen-octopus",
+      "name": "Queen Octopus",
+      "elo": 1600,
+      "net": 1600,
+      "color": "#6B2D5C",
+      "tagline": "Eight arms, one queen, attacks from every direction.",
+      "style": { "sharpness": 1, "piece": { "q": 1.7 } },
+      "intro": "The tentacles came up through the harbour. Queen Octopus rises on eight mechanical arms, every one of them holding a queen. \"One queen is power, Bishopman. Eight is a promise.\"",
+      "defeat": "Queen Octopus's arms tangle in her own attack and she sinks back beneath the harbour. A business card floats to the surface: \"Smothered Mate. Discreet solutions.\"",
+      "quotes": {
+        "greet": ["Eight arms. Count them while you still can.", "My queen goes everywhere. So do I.", "Welcome to the deep end."],
+        "check": ["One arm on your king. Seven to go.", "Tentacle check."],
+        "botCapture": ["Grabbed.", "Into the ink it goes.", "I have arms to spare. You don't have pieces to spare."],
+        "yourCapture": ["You cut off an arm. I have seven more.", "That stung."],
+        "win": ["Squeezed.", "The tide always comes in."],
+        "loss": ["All eight arms, and you slipped through every one.", "Back to the depths."],
+        "draw": ["We drift apart. For now."]
+      }
+    },
+    {
+      "id": "smothered-mate",
+      "name": "Smothered Mate",
+      "elo": 1800,
+      "net": 1700,
+      "color": "#2A2A2A",
+      "tagline": "The crime boss of Checkham. Squeezes your king until it can't breathe.",
+      "style": { "sharpness": 1.3, "check": 1.6, "piece": { "n": 1.25 } },
+      "intro": "The penthouse is silent except for a cane tapping marble. Smothered Mate doesn't rise from his chair. \"Everyone in this city works for me, Bishopman. Your own pieces will box your king in, and my knight will do the rest.\"",
+      "defeat": "Smothered Mate's empire falls in one move. As the cuffs click, he laughs. \"You think I was the top? Listen. Do you hear the bells?\" Somewhere a jester's cap jingles.",
+      "quotes": {
+        "greet": ["Sit down. We're going to talk about your king's future. It's short.", "Everyone pays Smothered Mate.", "Don't worry. Your pieces will keep your king nice and cosy."],
+        "check": ["My knight sends his regards.", "Feeling cramped?", "Nowhere to run."],
+        "botCapture": ["That's the tax.", "Business is business.", "I'll be keeping that."],
+        "yourCapture": ["You'll regret that.", "Nobody takes from me."],
+        "win": ["Smothered. As promised.", "The city is mine."],
+        "loss": ["Nobody has ever... nobody.", "Get my lawyer. Get my knight."],
+        "draw": ["We'll call it a ceasefire. For now."]
+      }
+    },
+    {
+      "id": "clown-with-the-crown",
+      "name": "The Clown with the Crown",
+      "elo": 2000,
+      "net": 1900,
+      "color": "#A3242B",
+      "tagline": "The final boss. Sacrifices everything just to watch the board burn.",
+      "style": { "sharpness": 1.6, "capture": 1.2, "check": 1.3 },
+      "intro": "Every screen in Checkham City flickers to the same grin. The Clown with the Crown, bells jingling, sits on a throne made of captured pieces. \"Smile, Bishopman! It's only your whole position. Let's play a game where I give you everything... and you still lose.\"",
+      "defeat": "The bells go quiet. The crown rolls off the board and comes to rest at your feet. Checkham City is safe, at least until the next rating update.",
+      "quotes": {
+        "greet": ["Let's make this interesting. I'll sacrifice something. Maybe everything.", "Ha! A bishop! I love bishops. They go so well with chaos.", "The final level! Did you bring snacks?"],
+        "check": ["Check! Ha ha! Did that tickle?", "Knock knock. Who's there? Check.", "Your king is the punchline."],
+        "botCapture": ["Mine! Wasn't that fun?", "Oops, did I take that? Yes. Yes I did.", "A gift for the crown."],
+        "yourCapture": ["Take it! Take everything! Ha!", "A sacrifice! Oh wait, you just took it. Even better.", "Delightful. Now look what's coming."],
+        "win": ["And that's the joke! You're the punchline!", "The crown stays on!"],
+        "loss": ["Ha... ha. You actually did it.", "Fine. Keep the crown. It never fit anyway."],
+        "draw": ["A draw? How boring. Again!"]
+      }
+    }
+  ]
+}

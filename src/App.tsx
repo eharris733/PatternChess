@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { GuestShell } from './components/GuestShell';
+import { useAuth } from './auth/useAuth';
 import { RequireAuth } from './auth/RequireAuth';
 // Public routes are eager: they are prerendered to static HTML, so React should
 // render over that markup immediately without a Suspense fallback flash.
@@ -54,6 +56,9 @@ const CourseDayRoute = lazy(() =>
 const LeaderboardsRoute = lazy(() =>
   import('./routes/LeaderboardsRoute').then((m) => ({ default: m.LeaderboardsRoute })),
 );
+const GameReviewRoute = lazy(() => import('./routes/GameReviewRoute').then((m) => ({ default: m.GameReviewRoute })));
+const PlayRoute = lazy(() => import('./routes/PlayRoute').then((m) => ({ default: m.PlayRoute })));
+const BotGameRoute = lazy(() => import('./routes/BotGameRoute').then((m) => ({ default: m.BotGameRoute })));
 const EndgamesRoute = lazy(() =>
   import('./routes/EndgamesRoute').then((m) => ({ default: m.EndgamesRoute })),
 );
@@ -95,6 +100,27 @@ function RouteFallback() {
   );
 }
 
+/** App pages a signed-out visitor may open: the bot ladder and its games. */
+const GUEST_PATHS = /^\/play(\/|$)/;
+
+/**
+ * The signed-in app frame (sidebar + RequireAuth's gates). A signed-out
+ * visitor on a guest path gets the public frame instead of the login
+ * redirect; signed-in players always get the app frame, gates included.
+ */
+function AppLayout() {
+  const { session, loading } = useAuth();
+  const { pathname } = useLocation();
+  if (!loading && !session && GUEST_PATHS.test(pathname)) return <GuestShell fallback={<RouteFallback />} />;
+  return (
+    <AppShell>
+      <Suspense fallback={<RouteFallback />}>
+        <RequireAuth />
+      </Suspense>
+    </AppShell>
+  );
+}
+
 export default function App() {
   return (
     <Routes>
@@ -126,19 +152,14 @@ export default function App() {
           </Suspense>
         }
       />
-      <Route
-        element={
-          <AppShell>
-            <Suspense fallback={<RouteFallback />}>
-              <RequireAuth />
-            </Suspense>
-          </AppShell>
-        }
-      >
+      <Route element={<AppLayout />}>
         <Route path="/dashboard" element={<DashboardRoute />} />
         <Route path="/training" element={<TrainingRoute />} />
         <Route path="/vault" element={<VaultRoute />} />
         <Route path="/endgames" element={<EndgamesRoute />} />
+        <Route path="/play" element={<PlayRoute />} />
+        <Route path="/play/:botId" element={<BotGameRoute />} />
+        <Route path="/review/:gameId" element={<GameReviewRoute />} />
         <Route path="/openings" element={<OpeningsRoute />} />
         {/* The game-replay review was removed (2026-10-03); old links land on /openings. */}
         <Route path="/openings/review/*" element={<Navigate to="/openings" replace />} />

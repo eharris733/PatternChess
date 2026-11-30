@@ -77,7 +77,7 @@ async function stubRichAuth(
 test('dashboard renders the renamed + new cards for an established user', async ({ page }) => {
   await stubRichAuth(page);
   await page.goto('/dashboard');
-  await expect(page.getByText("Today's plan")).toBeVisible();
+  await expect(page.getByTestId('daily-plan')).toBeVisible();
   await expect(page.getByText('Training timeline')).toBeVisible();
   // Stat strip leads for returning users; the explainer is gone once they've drilled.
   await expect(page.getByText('Positions solved')).toBeVisible();
@@ -86,7 +86,7 @@ test('dashboard renders the renamed + new cards for an established user', async 
   await expect(page.getByText('Points rescued')).toHaveCount(0);
   await expect(page.getByText('How training works')).toHaveCount(0);
   // The plan is a checklist with its own buttons — no single "Keep training" CTA.
-  await expect(page.getByText('Train 10 positions')).toBeVisible();
+  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Train', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Keep training/i })).toHaveCount(0);
   // The streak appears in the sidebar badge only, never in the strip or plan.

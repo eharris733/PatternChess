@@ -8,6 +8,7 @@ import {
 } from './chessApiService';
 import { supabaseService } from './supabaseService';
 import { analyzeGames } from './analysisService';
+import { scanFeed } from '../state/scanFeedStore';
 import { classifyGameRowsForInsert } from './openingClassificationService';
 import type { GameRecord } from '../models/gameRecord';
 
@@ -94,8 +95,8 @@ export async function syncProvider(
   try {
     fetched =
       platform === 'lichess'
-        ? await fetchLichessGames(username, { since, ratedOnly, timeControls, onProgress: onFetchProgress })
-        : await fetchChessComGames(username, { since, ratedOnly, timeControls, onProgress: onFetchProgress });
+        ? await fetchLichessGames(username, { since, ratedOnly, timeControls, onProgress: onFetchProgress, onGamePgn: scanFeed.fetchedGame })
+        : await fetchChessComGames(username, { since, ratedOnly, timeControls, onProgress: onFetchProgress, onGamePgn: scanFeed.fetchedGame });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Fetch failed';
     onProgress({

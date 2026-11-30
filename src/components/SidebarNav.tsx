@@ -13,6 +13,7 @@ import { TrophyIcon } from './icons/TrophyIcon';
 import { EndgameIcon } from './icons/EndgameIcon';
 import { OpeningIcon } from './icons/OpeningIcon';
 import { PathIcon } from './icons/PathIcon';
+import { BishopmanIcon } from './icons/BishopmanIcon';
 import { featureVisible, type Feature } from '../lib/features';
 import { CourseIcon } from './icons/CourseIcon';
 import { AVAILABLE_COURSES } from '../lib/courses';
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { to: '/training', labelKey: 'nav.train' as MessageKey, Icon: TrainIcon },
   { to: '/openings', labelKey: 'nav.openings' as MessageKey, Icon: OpeningIcon },
   { to: '/endgames', labelKey: 'nav.endgames' as MessageKey, Icon: EndgameIcon },
+  { to: '/play', labelKey: 'nav.play' as MessageKey, Icon: BishopmanIcon },
   { to: '/path', labelKey: 'nav.path' as MessageKey, Icon: PathIcon, feature: 'path' as Feature },
   // Only once a course is live in this build (production: creator permission granted).
   ...(AVAILABLE_COURSES.length > 0 ? [{ to: '/courses', labelKey: 'nav.courses' as MessageKey, Icon: CourseIcon }] : []),

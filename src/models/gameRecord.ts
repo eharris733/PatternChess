@@ -24,6 +24,8 @@ export interface GameRecord {
   clockPerPly: number[] | null;
   totalPlies: number | null;
   parsedMetadataAt: Date | null;
+  /** The site's game id (`games.get` only; list queries omit it). Bot games are `bot:<uuid>`. */
+  externalGameId?: string | null;
 }
 
 export function parseColor(v: unknown): 'white' | 'black' | null {
@@ -79,7 +81,13 @@ export function gameRecordFromJson(json: any): GameRecord {
     clockPerPly: parseClockPerPly(json.clock_per_ply),
     totalPlies: (json.total_plies as number | null) ?? null,
     parsedMetadataAt: json.parsed_metadata_at ? new Date(json.parsed_metadata_at as string) : null,
+    externalGameId: (json.external_game_id as string | null | undefined) ?? null,
   };
+}
+
+/** A game against one of the PatternChess bots (functions/_shared/rpc/bots.ts). */
+export function isBotGame(game: Pick<GameRecord, 'externalGameId'>): boolean {
+  return !!game.externalGameId?.startsWith('bot:');
 }
 
 export type GameOutcome = 'win' | 'loss' | 'draw';

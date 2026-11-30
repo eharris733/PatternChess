@@ -139,9 +139,13 @@ export interface DispatchDeps {
   isAdmin: (user: SessionUser) => boolean;
 }
 
-/** Cookie names better-auth uses for the session (plain + __Secure- prefixed). */
-function hasSessionCookie(request: Request): boolean {
-  return (request.headers.get('cookie') ?? '').includes('better-auth.session_token');
+/**
+ * A session cookie (plain + __Secure- prefixed) or the iOS app's
+ * `Authorization: Bearer` token (better-auth's bearer plugin reads it).
+ */
+export function hasSessionCredential(request: Request): boolean {
+  if ((request.headers.get('cookie') ?? '').includes('better-auth.session_token')) return true;
+  return /^bearer\s+\S/i.test(request.headers.get('authorization') ?? '');
 }
 
 /**
@@ -192,7 +196,7 @@ export async function dispatchRpc(
   }
 
   let user: SessionUser | null = null;
-  if (def.auth !== 'public' || hasSessionCookie(request)) {
+  if (def.auth !== 'public' || hasSessionCredential(request)) {
     user = await deps.getUser(request, env);
   }
   if (def.auth !== 'public' && !user) return errorResponse(401, 'unauthorized', 'Sign in required');

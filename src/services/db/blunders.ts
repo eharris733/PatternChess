@@ -22,6 +22,8 @@ const INSERT_CHUNK = 500;
 
 export async function insertBlunders(
   blunders: Omit<TablesInsert<'blunders'>, 'user_id'>[],
+  /** A player saving positions by hand (game review): retired rows come back, due now. */
+  { revive = false }: { revive?: boolean } = {},
 ): Promise<void> {
   if (blunders.length === 0) return;
   // Analysis callers predate `kind` and omit it — they are always tactics.
@@ -38,7 +40,7 @@ export async function insertBlunders(
     deduped.push(row);
   }
   for (let i = 0; i < deduped.length; i += INSERT_CHUNK) {
-    await rpc('blunders.insert', { blunders: deduped.slice(i, i + INSERT_CHUNK) });
+    await rpc('blunders.insert', { blunders: deduped.slice(i, i + INSERT_CHUNK), ...(revive ? { revive: true } : {}) });
   }
 }
 

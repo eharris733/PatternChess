@@ -1,0 +1,195 @@
+import Foundation
+import Observation
+
+/// App-wide signed-in state: profile, supporter perks, today's counts and the
+/// daily plan computed from them (`DailyPlanner.compute`, the port of
+/// useDailyPlan). Screens read it from the environment and call `refresh()`
+/// after anything that changes today's numbers.
+@MainActor
+@Observable
+final class AppModel {
+    private(set) var profile: ProfileRow?
+    private(set) var supporter: SupporterStatus?
+    private(set) var supporterLoaded = false
+    private(set) var counts: TodayCounts?
+    private(set) var totals: TrainingTotals?
+    private(set) var gameCount: Int?
+    /// Villains beaten on the bot ladder (the plan's Play step names the next one).
+    private(set) var botsBeaten: Set<String> = []
+    private(set) var loadError: String?
+    private(set) var loading = false
+    /// Stale reads never undo a local profile change (ProfileFreshness).
+    private var freshness = ProfileFreshness()
+    /// Guest mode (signed out): nothing is loaded or written, every RPC is
+    /// skipped; screens that need an account show `AccountWallView`.
+    let isGuest: Bool
+
+    init(guest: Bool = false) {
+        isGuest = guest
+    }
+
+    var isSupporter: Bool { supporter?.isActive() ?? false }
+    var tz: String { profile?.tz ?? LocalDate.detectTimezone() }
+    var hasLinkedAccount: Bool {
+        !(profile?.lichessUsername ?? "").isEmpty || !(profile?.chesscomUsername ?? "").isEmpty
+    }
+
+    var storedGoals: DailyGoals {
+        DailyGoal.dailyGoalsFromJson(
+            commitmentLevel: profile?.commitmentLevel,
+            dailyPositionsGoal: profile?.dailyPositionsGoal,
+            dailyGamesGoal: profile?.dailyGamesGoal
+        )
+    }
+
+    var plan: DailyPlan {
+        var input = DailyPlanInput(today: counts?.localDate ?? LocalDate.localDate(tz: tz))
+        input.storedGoals = storedGoals
+        input.isSupporter = isSupporter
+        input.supporterPending = !supporterLoaded
+        input.hasPlayTarget = hasLinkedAccount
+        input.nextVillain = BotRoster.shared.next(beaten: botsBeaten)?.name
+        if let c = counts {
+            input.drillsToday = c.positionsToday
+            input.dueCount = c.dueTrain
+            input.upcomingCount = c.upcomingTrain ?? 0
+            input.openingDrillCount = c.openingDrillCount
+            input.openingsToday = c.openingReviewsToday
+            input.openingsDue = c.dueOpenings
+            input.scenarioCount = c.endgameScenarioCount
+            input.playoutsToday = c.endgamePlayoutsToday
+            input.playoutsDue = c.dueEndgames
+            input.gamesToday = c.gamesPlayedToday
+        } else {
+            input.drillsPending = true
+            input.duePending = true
+            input.upcomingPending = true
+            input.openingsPending = true
+            input.scenariosPending = true
+            input.gamesTodayPending = true
+        }
+        return DailyPlanner.compute(input)
+    }
+
+    var quota: DailyQuota { plan.quota }
+
+    var streakInputs: StreakInputs {
+        StreakInputs(
+            currentStreakDays: profile?.currentStreakDays ?? 0,
+            longestStreakDays: profile?.longestStreakDays ?? 0,
+            lastDrillLocalDate: profile?.lastDrillLocalDate,
+            timezone: profile?.timezone ?? tz,
+            streakFreezes: profile?.streakFreezes
+        )
+    }
+
+    var streakStatus: StreakStatus { Streak.streakStatus(streakInputs) }
+
+    func load() async {
+        guard !isGuest else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let p = try await API.getOrCreateProfile()
+            profile = p
+            loadError = nil
+        } catch {
+            loadError = (error as? APIError)?.message ?? error.localizedDescription
+            return
+        }
+        // Stamp the device timezone once, like the web's AuthProvider.
+        if profile?.timezone == nil {
+            _ = try? await API.updateProfile([.timezone: .string(LocalDate.detectTimezone())])
+        }
+        async let supporterTask = try? API.mySupporterStatus()
+        async let totalsTask = try? API.trainingTotals()
+        async let gamesTask = try? API.totalGameCount()
+        supporter = await supporterTask ?? nil
+        supporterLoaded = true
+        totals = await totalsTask
+        gameCount = await gamesTask
+        await refreshCounts()
+    }
+
+    func refreshCounts() async {
+        guard !isGuest else { return }
+        if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
+        do {
+            counts = try await API.todayCounts(tz: tz)
+        } catch {
+            if counts == nil { loadError = (error as? APIError)?.message ?? error.localizedDescription }
+        }
+    }
+
+    func refresh() async {
+        guard !isGuest else { return }
+        await reloadProfile()
+        async let totalsTask = try? API.trainingTotals()
+        await refreshCounts()
+        totals = await totalsTask
+    }
+
+    func reloadSupporter() async {
+        guard !isGuest else { return }
+        supporter = (try? await API.mySupporterStatus()) ?? nil
+        supporterLoaded = true
+    }
+
+    func apply(profile: ProfileRow) { self.profile = profile }
+
+    /// Re-reads the profile, unless a local change happened while it was in flight.
+    func reloadProfile() async {
+        guard !isGuest else { return }
+        let token = freshness.beginRead()
+        if let p = try? await API.getProfile(), freshness.canApply(token) { profile = p }
+    }
+
+    /// Writes settings: the local copy changes at once (so a plan pick is what
+    /// the next screen runs), then takes the server's row; a failed write
+    /// reverts the local change.
+    func update(_ patch: [ProfileField: RPCValue?]) async {
+        guard !isGuest else { return }
+        let before = profile
+        profile = profile?.applying(patch)
+        freshness.beginWrite()
+        defer { freshness.endWrite() }
+        do {
+            if let p = try await API.updateProfile(patch) { profile = p }
+        } catch {
+            profile = before
+        }
+    }
+
+    // MARK: Streak (recordStreakActivity, src/services/streakUpdate.ts)
+
+    private(set) var streakNotice: String?
+
+    func recordStreakActivity() async {
+        guard !isGuest else { return }
+        let next = Streak.computeNextStreak(streakInputs)
+        guard next.changed else { return }
+        let update = StreakUpdate(
+            currentStreakDays: next.currentStreakDays,
+            longestStreakDays: next.longestStreakDays,
+            lastDrillLocalDate: next.lastDrillLocalDate,
+            timezone: next.timezone,
+            streakFreezes: next.streakFreezes,
+            freezesUsed: next.freezesUsed
+        )
+        do {
+            try await API.updateStreak(update)
+            await reloadProfile()
+            if next.freezeEarned {
+                streakNotice = "Day \(next.currentStreakDays). You earned a streak freeze."
+            } else if next.freezesUsed > 0 {
+                streakNotice = "A streak freeze kept your \(next.currentStreakDays)-day streak alive."
+            }
+        } catch {
+            #if DEBUG
+            print("[streak] update failed", error)
+            #endif
+        }
+    }
+
+    func clearStreakNotice() { streakNotice = nil }
+}

@@ -1,0 +1,92 @@
+{
+  "identifier" : "8C3D4C35-3B6F-4D0A-9E7B-5C0000000001",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21500001",
+      "localizations" : [
+        {
+          "description" : "Unlimited training and every cosmetic.",
+          "displayName" : "PatternChess Supporter",
+          "locale" : "en_US"
+        }
+      ],
+      "name" : "PatternChess Supporter",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "60.00",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6755000001",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlimited training, all themes and pieces. Billed yearly.",
+              "displayName" : "Supporter (yearly)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "patternchess_supporter_annual",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Supporter Annual",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "12.00",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "6755000002",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Unlimited training, all themes and pieces. Billed monthly.",
+              "displayName" : "Supporter (monthly)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "patternchess_supporter_monthly_12",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Supporter Monthly",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

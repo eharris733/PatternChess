@@ -82,6 +82,29 @@ export function terminalState(
   return null;
 }
 
+/**
+ * Why a play-out can't start from `fen` with the user playing `userColor`:
+ * the FEN doesn't parse, the game is already over (no legal moves or a draw
+ * by rule), or it is the opponent's move. A start position must have the user
+ * to move with at least one legal move, otherwise the board would sit dead.
+ */
+export type PlayoutStartProblem = 'invalid-fen' | 'game-over' | 'wrong-side';
+
+export function playoutStartProblem(
+  fen: string,
+  userColor: 'white' | 'black',
+): PlayoutStartProblem | null {
+  let chess: Chess;
+  try {
+    chess = new Chess(fen);
+  } catch {
+    return 'invalid-fen';
+  }
+  if (chess.isGameOver()) return 'game-over';
+  if ((chess.turn() === 'w' ? 'white' : 'black') !== userColor) return 'wrong-side';
+  return null;
+}
+
 /** Whether a terminal position achieves the target result for the user. */
 export function judgeTerminal(
   terminal: TerminalKind,

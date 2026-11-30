@@ -262,6 +262,24 @@ describe('blunders', () => {
     await expect(call(alice, 'blunders.insert', { blunders: [blunder('f3', { kind: 'weird' })] })).rejects.toThrow();
   });
 
+  it('revive (save from a review) brings a retired row back and makes it due; plain inserts leave it retired', async () => {
+    const past = '2026-01-01T00:00:00.000Z';
+    const future = '2999-01-01T00:00:00.000Z';
+    await call(alice, 'blunders.insert', {
+      blunders: [blunder('r1', { retired_at: past, next_drill_at: future }), blunder('live', { next_drill_at: future })],
+    });
+    await call(bob, 'blunders.insert', { blunders: [blunder('r1', { retired_at: past, next_drill_at: future })] });
+    // Sync's plain insert: still retired.
+    await call(alice, 'blunders.insert', { blunders: [blunder('r1')] });
+    expect(await call(alice, 'blunders.dueCount')).toBe(0);
+    // A review save revives it (and only alice's row, only the retired one).
+    await call(alice, 'blunders.insert', { blunders: [blunder('r1'), blunder('live')], revive: true });
+    const due = await call<{ fen: string; deepened_at: string | null }[]>(alice, 'blunders.due');
+    expect(due.map((b) => b.fen)).toEqual(['r1']);
+    expect(due[0].deepened_at).not.toBeNull();
+    expect(await call(bob, 'blunders.dueCount')).toBe(0);
+  });
+
   it('due queue, counts and live-id lookups respect retired/next_drill_at/kind', async () => {
     const past = '2026-01-01T00:00:00.000Z';
     const future = '2999-01-01T00:00:00.000Z';

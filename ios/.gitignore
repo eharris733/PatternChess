@@ -1,0 +1,9 @@
+PatternChess.xcodeproj/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+PatternChess/Engine/*.nnue
+PatternChess/Engine/*.part
+PatternChess/Bots/Weights/*
+build-*/

@@ -305,6 +305,12 @@ export interface TrainingStateShape {
    */
   markExternalAttempt: () => void;
   advance: () => void;
+  /**
+   * Move past the current item without an attempt or an SR write — for an
+   * external drill whose position can't be played (endgame play-out start
+   * with no move for the user).
+   */
+  skipCurrent: () => void;
   retry: () => void;
   requeueAndAdvance: () => void;
   deleteCurrent: () => Promise<DeleteResult>;
@@ -329,6 +335,7 @@ type InitialShape = Omit<TrainingStateShape,
   | 'completeExternalDrill'
   | 'markExternalAttempt'
   | 'advance'
+  | 'skipCurrent'
   | 'retry'
   | 'requeueAndAdvance'
   | 'deleteCurrent'
@@ -1482,6 +1489,17 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
 
   advance: () => {
     if (get().phase !== 'correct') return;
+    set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
+    const { currentIndex, blunders } = get();
+    if (currentIndex >= blunders.length) {
+      set({ phase: 'complete' });
+      return;
+    }
+    void get().loadCurrentBlunder();
+  },
+
+  skipCurrent: () => {
+    if (get().phase !== 'solving') return;
     set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
     const { currentIndex, blunders } = get();
     if (currentIndex >= blunders.length) {

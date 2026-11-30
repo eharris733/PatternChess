@@ -1,6 +1,6 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../../auth/useAuth';
 import { useGames } from '../../hooks/useGames';
@@ -457,6 +457,9 @@ const GameRow = memo(function GameRow({
             <span className="text-xs text-text-primary">{blunderLabel}</span>
           )}
           <ResultBadge outcome={outcome} />
+          <Link to={`/review/${g.id}`} className="btn-outline h-8 px-3 text-xs" data-testid="vault-game-review">
+            {t('vault.games.review')}
+          </Link>
           {externalUrl ? (
             <a
               href={externalUrl}

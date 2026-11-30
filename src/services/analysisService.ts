@@ -12,6 +12,7 @@ import {
   type ParsedPosition,
 } from './pgnParserService';
 import { supabaseService } from './supabaseService';
+import { scanFeed } from '../state/scanFeedStore';
 
 /**
  * Depth of the fast first-pass sync analysis. Deliberately shallow — it sits
@@ -56,6 +57,8 @@ export async function analyzePgn(
      * both sides' blunders.
      */
     playerSideFallback?: 'white' | 'black' | null;
+    /** The position being evaluated, with the move that led to it (UCI). */
+    onPosition?: (fen: string, lastMove: string | null) => void;
   } = {},
 ): Promise<PgnAnalysisResult> {
   const headers = extractHeaders(pgn);
@@ -71,10 +74,18 @@ export async function analyzePgn(
       : lower && headers.Black?.toLowerCase() === lower
         ? 'black'
         : null) ?? opts.playerSideFallback ?? null;
+  const onPosition = opts.onPosition;
   const blunders = await sf.analyzeGame(positions, {
     depth: INITIAL_ANALYSIS_DEPTH,
     playerSide,
-    onProgress: opts.onProgress,
+    onProgress:
+      opts.onProgress || onPosition
+        ? (cur, total) => {
+            opts.onProgress?.(cur, total);
+            const p = positions[cur];
+            if (onPosition && p) onPosition(p.fen, positions[cur - 1]?.uciMove ?? null);
+          }
+        : undefined,
   });
   return { blunders, positions, headers, playerSide };
 }
@@ -98,6 +109,7 @@ export async function analyzeGames(
         // The stored color is authoritative when name matching fails — it carries
         // the upload-time override (and a header match set it at insert anyway).
         playerSideFallback: game.userColor,
+        onPosition: scanFeed.position,
         onProgress: (cur, total) =>
           onProgress?.({
             gameIndex: i,
@@ -141,6 +153,17 @@ export async function analyzeGames(
         })),
       );
       blundersFound += blunders.length;
+      scanFeed.addBlunders(
+        blunders.map((b) => ({
+          key: `${b.fen}|${b.playedMove}`,
+          fen: b.fen,
+          playedMove: b.playedMove,
+          bestMove: b.correctMoves[0]?.move ?? null,
+          moveNumber: b.moveNumber,
+          swing: b.evalSwing,
+          side: b.sideToMove === 'black' ? 'black' : 'white',
+        })),
+      );
     }
 
     // Stamp PGN-derived metadata if we haven't already (cheap, runs once per game).

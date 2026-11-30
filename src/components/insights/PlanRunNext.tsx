@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DailyPlan, PlanStepId } from '../../hooks/useDailyPlan';
 import { useT, type Translator } from '../../i18n/useT';
-import { PlayLinks } from '../PlayLinks';
 
 /** Seconds a plan run waits on the "Next in today's plan" card before moving on. */
 export const PLAN_RUN_AUTO_SECONDS = 3;
@@ -29,9 +28,9 @@ export function nextStepCopy(step: PlanStepId, plan: DailyPlan, t: Translator): 
 }
 
 /**
- * "Next in today's plan" with its button. With `auto` (a plan run), an in-app
- * step starts by itself after a short countdown, which "Stay here" cancels.
- * Play opens the chess site, so it never starts by itself.
+ * "Next in today's plan" with its button. With `auto` (a plan run), a step
+ * starts by itself after a short countdown, which "Stay here" cancels.
+ * Play (the bot ladder) waits for the tap.
  */
 export function PlanRunNext({
   plan,
@@ -46,8 +45,8 @@ export function PlanRunNext({
 }) {
   const t = useT();
   const copy = nextStepCopy(step, plan, t);
-  const external = step === 'play';
-  const counting = auto && !external;
+  // Play opens a game against a villain: never started by itself.
+  const counting = auto && step !== 'play';
   const [left, setLeft] = useState(PLAN_RUN_AUTO_SECONDS);
   const [stopped, setStopped] = useState(false);
   const onGoRef = useRef(onGo);
@@ -90,27 +89,14 @@ export function PlanRunNext({
           </span>
         )}
       </span>
-      {external && plan.play.length > 1 ? (
-        <PlayLinks targets={plan.play} />
-      ) : external && plan.play.length === 1 ? (
-        <a
-          href={plan.play[0].href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-outline h-9 px-4 text-xs shrink-0 whitespace-nowrap"
-        >
-          {copy.action}
-        </a>
-      ) : (
-        <button
-          type="button"
-          className={`${counting && !stopped ? 'btn-primary' : 'btn-outline'} h-9 px-4 text-xs shrink-0 whitespace-nowrap`}
-          onClick={() => onGo(step)}
-          data-testid="plan-run-go"
-        >
-          {copy.action}
-        </button>
-      )}
+      <button
+        type="button"
+        className={`${counting && !stopped ? 'btn-primary' : 'btn-outline'} h-9 px-4 text-xs shrink-0 whitespace-nowrap`}
+        onClick={() => onGo(step)}
+        data-testid="plan-run-go"
+      >
+        {copy.action}
+      </button>
     </div>
   );
 }

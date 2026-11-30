@@ -1,0 +1,245 @@
+import ChessKit
+import SwiftUI
+
+/// Step through one game move by move (Chessigma's review layout): board,
+/// a note card for the current move, a move strip where your mistakes are
+/// marked, and prev/next. At a mistake the board shows what you played (red)
+/// and the stronger move (green).
+struct GameReviewView: View {
+    let game: GameRow
+    @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+    @State private var plies: [ChessLogic.Applied] = []
+    @State private var startFen = Position.standard.fen
+    @State private var cursor = 0 // 0 = start position, n = after ply n
+    @State private var mistakes: [Int: BlunderRow] = [:] // ply index (1-based, the mistake move) → row
+    @State private var loading = true
+    @State private var quiz = false
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 10) {
+            PCTopBar(title: "vs \(game.opponent ?? "Opponent")", leading: .back) { dismiss() }
+            if loading {
+                Spacer(); PCLoader(); Spacer()
+            } else {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        header
+                        ChessBoardView(
+                            fen: displayedFen,
+                            orientation: game.userColor == "black" ? .black : .white,
+                            lastMove: arrowsAtMistake.isEmpty ? (cursor > 0 ? plies[cursor - 1].move : nil) : nil,
+                            arrows: arrowsAtMistake
+                        )
+                        noteCard
+                        Button("Review this game") { quiz = true }
+                            .buttonStyle(.pcSecondary)
+                            .accessibilityIdentifier("game-quiz")
+                        if !mistakes.isEmpty {
+                            Button("Drill this game's \(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s")") {
+                                router.startDrill(.positions(mistakes.values.map(\.id)), app: app)
+                            }
+                            .buttonStyle(.pcPrimary)
+                            .accessibilityIdentifier("drill-game")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                moveStrip
+                controls
+            }
+        }
+        .pcScreen()
+        .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(isPresented: $quiz) {
+            GameQuizView(gameId: game.id)
+                .environment(app)
+                .environment(router)
+        }
+        .task { await load() }
+    }
+
+    // MARK: Data
+
+    private func load() async {
+        let full = (try? await API.game(id: game.id)) ?? game
+        let pgn = full.pgn ?? ""
+        let (fen, sans) = PGNMoves.parse(pgn)
+        startFen = fen
+        var out: [ChessLogic.Applied] = []
+        var current = fen
+        for san in sans {
+            guard let uci = ChessLogic.uci(fromSAN: san, in: current), let a = ChessLogic.apply(uci, to: current) else { break }
+            out.append(a)
+            current = a.fen
+        }
+        plies = out
+        if let rows = try? await API.blundersForGames([game.id]) {
+            var map: [Int: BlunderRow] = [:]
+            for b in rows where b.drillKind != .opening {
+                // The mistake is the move played from `fen`: find that position in the game.
+                let epd = ChessLogic.epd(b.fen)
+                let positions = [fen] + out.map(\.fen)
+                if let idx = positions.firstIndex(where: { ChessLogic.epd($0) == epd }) { map[idx + 1] = b }
+            }
+            mistakes = map
+        }
+        loading = false
+    }
+
+    // MARK: Display
+
+    /// At a mistake ply, show the position *before* it with both moves drawn.
+    private var mistakeHere: BlunderRow? { mistakes[cursor] }
+
+    private var displayedFen: String {
+        if mistakeHere != nil { return cursor >= 2 ? plies[cursor - 2].fen : startFen }
+        return cursor == 0 ? startFen : plies[cursor - 1].fen
+    }
+
+    private var arrowsAtMistake: [BoardArrow] {
+        guard let b = mistakeHere, let played = UCIMove(DrillLine.normalize(b.playedMove)) else { return [] }
+        var arrows = [BoardArrow(from: played.from, to: played.to, color: PC.incorrect.opacity(0.8))]
+        if let best = b.correctMoves?.first.flatMap({ UCIMove(DrillLine.normalize($0.move)) }) {
+            arrows.append(BoardArrow(from: best.from, to: best.to, color: PC.correct.opacity(0.85)))
+        }
+        return arrows
+    }
+
+    private var header: some View {
+        HStack {
+            if let o = game.openingFamily ?? game.openingName { Text(o).font(PCFont.label).lineLimit(1) }
+            Spacer()
+            if let r = game.result { Text(r).font(PCFont.mono(13, .semibold)) }
+        }
+        .foregroundStyle(PC.ink)
+    }
+
+    private var noteCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            BrandMark(size: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                if let b = mistakeHere {
+                    Text("\(ChessLogic.san(b.playedMove, in: b.fen)) was a mistake").font(PCFont.headingMD).foregroundStyle(PC.incorrect)
+                    if let best = b.correctMoves?.first {
+                        Text("\(ChessLogic.san(best.move, in: b.fen)) was stronger.").font(PCFont.body)
+                    }
+                    if let motifs = b.motifs, !motifs.isEmpty {
+                        FlowRow(spacing: 6) { ForEach(motifs, id: \.self) { Pill(text: Labels.motif[$0] ?? $0) } }
+                    }
+                } else if cursor == 0 {
+                    Text("Start position").font(PCFont.headingMD)
+                    Text(mistakes.isEmpty ? "No trainable mistakes in this game." : "\(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s") marked in red below.")
+                        .font(PCFont.body)
+                } else {
+                    let a = plies[cursor - 1]
+                    Text(moveLabel(cursor)).font(PCFont.headingMD)
+                    Text(a.isMate ? "Checkmate." : a.isCheck ? "Check." : a.isCapture ? "A capture." : " ").font(PCFont.body)
+                }
+            }
+            .foregroundStyle(PC.ink)
+            Spacer(minLength: 0)
+        }
+        .pcCard(padding: 14)
+    }
+
+    private func moveLabel(_ ply: Int) -> String {
+        let startNumber = ChessLogic.moveNumber(startFen)
+        let whiteFirst = ChessLogic.sideToMove(startFen) == .white
+        let index = ply - 1 + (whiteFirst ? 0 : 1)
+        let number = startNumber + index / 2
+        return index % 2 == 0 ? "\(number). \(plies[ply - 1].san)" : "\(number)... \(plies[ply - 1].san)"
+    }
+
+    private var moveStrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(Array(plies.enumerated()), id: \.offset) { i, a in
+                        let ply = i + 1
+                        let active = ply == cursor
+                        Button { cursor = ply } label: {
+                            Text(moveLabel(ply).replacingOccurrences(of: "... ", with: "…"))
+                                .font(PCFont.mono(13, active ? .semibold : .regular))
+                                .foregroundStyle(mistakes[ply] != nil ? (active ? .white : PC.incorrect) : PC.ink)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .background(active ? (mistakes[ply] != nil ? PC.incorrect : PC.surface) : .clear)
+                                .overlay(Rectangle().strokeBorder(active ? PC.ink : .clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                        .id(ply)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .onChange(of: cursor) { _, c in withAnimation { proxy.scrollTo(c, anchor: .center) } }
+        }
+        .frame(height: 40)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            Button { cursor = 0 } label: { Image(systemName: "backward.end.fill") }
+                .buttonStyle(.pc(.secondary)).accessibilityLabel("Start")
+            Button { cursor = max(0, cursor - 1) } label: { Image(systemName: "chevron.left") }
+                .buttonStyle(.pc(.secondary)).accessibilityLabel("Previous move")
+            Button { cursor = min(plies.count, cursor + 1) } label: { Image(systemName: "chevron.right") }
+                .buttonStyle(.pcPrimary).accessibilityLabel("Next move")
+            Button {
+                cursor = mistakes.keys.sorted().first(where: { $0 > cursor }) ?? cursor
+            } label: { Image(systemName: "exclamationmark.triangle") }
+                .buttonStyle(.pc(.secondary)).accessibilityLabel("Next mistake")
+                .disabled(mistakes.keys.allSatisfy { $0 <= cursor })
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+}
+
+/// Movetext → SAN list (headers, comments, variations, NAGs and results
+/// stripped). Honours a `[FEN]` header for games from a set-up position.
+enum PGNMoves {
+    static func parse(_ pgn: String) -> (fen: String, sans: [String]) {
+        var fen = Position.standard.fen
+        var movetext: [String] = []
+        for line in pgn.split(separator: "\n", omittingEmptySubsequences: false) {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[") {
+                if t.hasPrefix("[FEN \""), let end = t.dropFirst(6).firstIndex(of: "\"") {
+                    fen = String(t.dropFirst(6)[..<end])
+                }
+            } else {
+                movetext.append(String(line))
+            }
+        }
+        var text = movetext.joined(separator: " ")
+        text = strip(text, open: "{", close: "}")
+        text = strip(text, open: "(", close: ")")
+        text = text.replacingOccurrences(of: ";[^\n]*", with: "", options: .regularExpression)
+        let tokens = text.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" || $0 == "\r" })
+        var sans: [String] = []
+        for raw in tokens {
+            var tok = String(raw)
+            if tok.hasPrefix("$") || ["1-0", "0-1", "1/2-1/2", "*"].contains(tok) { continue }
+            if let r = tok.range(of: #"^\d+\.+"#, options: .regularExpression) { tok.removeSubrange(r) }
+            tok = tok.trimmingCharacters(in: CharacterSet(charactersIn: "!?"))
+            if tok.isEmpty { continue }
+            sans.append(tok)
+        }
+        return (fen, sans)
+    }
+
+    private static func strip(_ s: String, open: Character, close: Character) -> String {
+        var out = ""
+        var depth = 0
+        for ch in s {
+            if ch == open { depth += 1; continue }
+            if ch == close { depth = max(0, depth - 1); continue }
+            if depth == 0 { out.append(ch) }
+        }
+        return out
+    }
+}
