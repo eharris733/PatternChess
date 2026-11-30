@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { useAuth } from '../../auth/useAuth';
 import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
@@ -11,6 +11,7 @@ import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
 import { FIXED_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
+import { posthog, posthogEnabled } from '../../lib/posthog';
 
 // The first session that finishes the whole plan says so; later ones say "Session done".
 const PLAN_DONE_KEY = 'pc:plan-done-shown';
@@ -126,6 +127,20 @@ export function TrainingCompleteScreen({
   const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : FIXED_DAILY_LIMIT.openings;
 
   const pct = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
+  const capturedCompletion = useRef(false);
+  useEffect(() => {
+    if (capturedCompletion.current || totalAttempted === 0 || !posthogEnabled) return;
+    capturedCompletion.current = true;
+    posthog.capture('training_session_completed', {
+      attempted_position_count: totalAttempted,
+      correct_position_count: totalCorrect,
+      accuracy_percent: pct,
+      session_focused: sessionFocused,
+      plan_run: planRun,
+      capped_out: cappedOut,
+    });
+  }, [cappedOut, pct, planRun, sessionFocused, totalAttempted, totalCorrect]);
+
   return (
     <div className="max-w-md mx-auto card text-center flex flex-col gap-4" data-testid="training-complete">
       <TrophyIcon className="h-14 w-14 self-center text-gold-dark" />

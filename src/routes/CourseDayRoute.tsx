@@ -37,6 +37,7 @@ import {
 import { useSupporter } from '../hooks/useSupporter';
 import { ApiError } from '../lib/api';
 import type { TrainingFocus } from './training/trainingFocus';
+import { posthog, posthogEnabled } from '../lib/posthog';
 
 const SIDE = { white: 'White', black: 'Black' } as const;
 
@@ -261,6 +262,13 @@ export function CourseDayRoute() {
       { slug: course.slug, day, localDate: today },
       {
         onSuccess: () => {
+          if (posthogEnabled) {
+            posthog.capture('course_day_completed', {
+              course_slug: course.slug,
+              course_day: day,
+              is_supporter_day: supporterDay,
+            });
+          }
           // Finishing a lesson means you're following the course: its next lesson joins the daily plan.
           if (!progress.data?.focus) setFocus.mutate(course.slug);
           requestAnimationFrame(() =>

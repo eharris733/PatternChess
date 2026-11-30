@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { authClient, isPlaceholderEmail } from '../lib/authClient';
+import { posthog, posthogEnabled } from '../lib/posthog';
 import { ApiError, onUnauthorized } from '../lib/api';
 import { runSessionEndHooks } from '../lib/sessionEnd';
 import { queryClient } from '../lib/queryClient';
@@ -171,6 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // the user id changing, not on the emission.
   const loadedUserId = useRef<string | null>(null);
   const prevUserId = useRef<string | null | undefined>(undefined);
+  const identifiedPosthogUserId = useRef<string | null>(null);
 
   const rawUser = (data?.user ?? null) as RawUser | null;
   const rawSession = (data?.session ?? null) as { id: string; expiresAt?: Date | string | null } | null;
@@ -251,8 +253,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [userId, refetch]);
 
-  // Session changes: cache the id, clear state on sign-out / account switch,
-  // and load (or create) the profile for a newly signed-in user.
+  // Session changes: cache the id, identify known users once, reset on sign-out
+  // or account switch, and load (or create) a profile for a newly signed-in user.
   useEffect(() => {
     if (loading) return;
     setCachedUserId(userId);
@@ -263,9 +265,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const user = session?.user ?? null;
     if (!user) {
+      if (posthogEnabled && identifiedPosthogUserId.current) posthog.reset();
+      identifiedPosthogUserId.current = null;
       loadedUserId.current = null;
       setProfile(null);
       return;
+    }
+
+    if (posthogEnabled && identifiedPosthogUserId.current !== user.id) {
+      if (identifiedPosthogUserId.current) posthog.reset();
+      posthog.identify(user.id, {
+        provider: user.provider,
+        ...(user.email ? { email: user.email } : {}),
+        ...(user.name ? { name: user.name } : {}),
+      });
+      identifiedPosthogUserId.current = user.id;
     }
     if (user.id === loadedUserId.current) return;
     loadedUserId.current = user.id;
