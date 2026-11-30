@@ -10,15 +10,27 @@ import {
 const NOW = new Date('2026-11-30T12:00:00Z');
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
 
-function fakeClient() {
+/** A posthog-js stand-in that keeps the persisted identity like the real one. */
+function fakeClient(persisted: { distinctId: string; identified: boolean } = { distinctId: 'anon-1', identified: false }) {
   const calls: string[] = [];
+  const state = { ...persisted };
   const client: AnalyticsClient = {
     capture: vi.fn((e: string) => void calls.push(`capture:${e}`)),
-    identify: vi.fn((id: string) => void calls.push(`identify:${id}`)),
+    identify: vi.fn((id: string) => {
+      calls.push(`identify:${id}`);
+      state.distinctId = id;
+      state.identified = true;
+    }),
+    get_distinct_id: () => state.distinctId,
+    get_property: (key: string) => (key === '$user_state' ? (state.identified ? 'identified' : 'anonymous') : undefined),
     setPersonProperties: vi.fn(() => void calls.push('person')),
     startSessionRecording: vi.fn(() => void calls.push('record:on')),
     stopSessionRecording: vi.fn(() => void calls.push('record:off')),
-    reset: vi.fn(() => void calls.push('reset')),
+    reset: vi.fn(() => {
+      calls.push('reset');
+      state.distinctId = 'anon-2';
+      state.identified = false;
+    }),
   };
   return { client, calls };
 }
@@ -90,6 +102,37 @@ describe('createAnalytics', () => {
     expect(client.identify).toHaveBeenLastCalledWith('admin', expect.objectContaining({ is_admin: true }));
   });
 
+  it('starts a fresh person when a previous page left another account identified', async () => {
+    // Sign-out reloads before the in-page reset runs; the SDK still says "admin".
+    const { client, calls } = fakeClient({ distinctId: 'admin', identified: true });
+    const a = createAnalytics({ enabled: true, loader: async () => client, now: () => NOW });
+    await a.load();
+    a.identify(user({ id: 'new-player' }));
+    expect(calls).toEqual(['reset', 'identify:new-player', 'record:on']);
+  });
+
+  it('keeps the same account identified across reloads without a reset', async () => {
+    const { client, calls } = fakeClient({ distinctId: 'u1', identified: true });
+    const a = createAnalytics({ enabled: true, loader: async () => client, now: () => NOW });
+    await a.load();
+    a.identify(user({ id: 'u1' }));
+    expect(calls).toEqual(['identify:u1', 'record:on']);
+  });
+
+  it('drops a leftover identity once the page is known to be signed out', async () => {
+    const left = fakeClient({ distinctId: 'admin', identified: true });
+    const a = createAnalytics({ enabled: true, loader: async () => left.client, now: () => NOW });
+    a.signedOut();
+    await a.load();
+    expect(left.calls).toEqual(['reset']);
+
+    const anon = fakeClient();
+    const b = createAnalytics({ enabled: true, loader: async () => anon.client, now: () => NOW });
+    await b.load();
+    b.signedOut();
+    expect(anon.calls).toEqual([]);
+  });
+
   it('is a no-op when disabled, and after a failed load', async () => {
     const off = createAnalytics({ enabled: false, loader: vi.fn() });
     off.capture('app_opened');
@@ -110,6 +153,8 @@ const ph = vi.hoisted(() => ({
   init: vi.fn(),
   identify: vi.fn(),
   capture: vi.fn(),
+  get_distinct_id: vi.fn(() => 'anon'),
+  get_property: vi.fn(() => 'anonymous'),
   setPersonProperties: vi.fn(),
   startSessionRecording: vi.fn(),
   stopSessionRecording: vi.fn(),
