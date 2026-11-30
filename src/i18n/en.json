@@ -906,6 +906,7 @@
   "eg.youPlayWhiteOpp": "You play White — opponent to move",
   "eg.youPlayBlackOpp": "You play Black — opponent to move",
   "eg.settingUp": "Setting up the position…",
+  "eg.unplayable": "This position can't be played out.",
   "eg.hintShown": "Hint shown.",
   "eg.nextDueLeft": "Next due ({count} left)",
   "eg.skipNext": "Skip to the next due ({count} left)",

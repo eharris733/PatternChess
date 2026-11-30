@@ -4,6 +4,7 @@ import { useCourseRecommendations, useSetCourseFocus } from '../../hooks/useCour
 import { CloseIcon } from '../icons/CloseIcon';
 import { CourseIcon } from '../icons/CourseIcon';
 import { Skeleton } from '../Skeleton';
+import { CourseThumbnailSmall } from '../courses/CourseThumbnail';
 
 /** The dashboard's course ask (src/lib/asks.ts: open 3+, courses available, no course followed yet). */
 export function CourseAskCard({ onClose }: { onClose: () => void }) {
@@ -49,6 +50,7 @@ export function CourseAskCard({ onClose }: { onClose: () => void }) {
             <ul className="flex flex-col divide-y-2 divide-text-primary/10 border-y-2 border-text-primary/10">
               {recommendations.map((r) => (
                 <li key={r.course.slug} className="flex items-center gap-3 py-2.5" data-testid="course-ask-pick">
+                  <CourseThumbnailSmall course={r.course} className="hidden w-24 sm:block" />
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-semibold text-text-primary">
                       {r.course.title} <span className="font-normal">with {r.course.creator.name}</span>

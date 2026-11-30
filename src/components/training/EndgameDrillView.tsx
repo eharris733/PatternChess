@@ -268,6 +268,16 @@ export function EndgameDrillView({
         {playout.engineError && (
           <FeedbackBadge tone="warning">{t('egDrill.hiccup')}</FeedbackBadge>
         )}
+        {playout.phase === 'unplayable' && training.phase === 'solving' && (
+          <>
+            <FeedbackBadge tone="warning">
+              <span data-testid="playout-unplayable">{t('eg.unplayable')}</span>
+            </FeedbackBadge>
+            <button className="btn-primary" onClick={() => training.skipCurrent()}>
+              {t('common.next')}
+            </button>
+          </>
+        )}
         {hint.level === 1 && playing && (
           <p className="text-text-primary text-xs">{t('train.panel.hint1')}</p>
         )}
