@@ -453,6 +453,7 @@ struct LicencesView: View {
     private let entries: [(String, String)] = [
         ("Stockfish", "Stockfish 17 by the Stockfish developers, GNU General Public License v3, with its NNUE networks. Source: github.com/official-stockfish/Stockfish. PatternChess's own source: github.com/eharris733/PatternChess."),
         ("ChessKitEngine", "chesskit-engine by the chesskit-app authors, MIT licence. Runs Stockfish on the device."),
+        ("Maia", "The bots' Maia chess nets by the CSSLab (McIlroy-Young, Sen, Kleinberg and Anderson), GNU General Public License v3, converted to Core ML for this app. Source: github.com/CSSLab/maia-chess."),
         ("ChessKit", "chesskit-swift by the chesskit-app authors, MIT licence. Chess rules, FEN and SAN."),
         ("Chess pieces", "Classic: cburnett by Colin M.L. Burnett, via chessground (GPLv2+ / CC BY-SA 3.0 / BSD). Chessnut: Alexis Luengas, Apache 2.0. Vector: RhosGFX, CC0 1.0. Fantasy, Celtic and Spatial: Maurizio Monge, MIT. Sticker: drawn for PatternChess."),
         ("Inter", "Inter by Rasmus Andersson, SIL Open Font License 1.1."),
