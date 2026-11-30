@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
+import { AccountDeletedNotice } from '../components/landing/AccountDeletedNotice';
 import { LandingHero } from '../components/landing/LandingHero';
 import { LandingFooter } from '../components/landing/LandingFooter';
 import { UsernameInput } from '../components/landing/UsernameInput';
@@ -75,6 +76,7 @@ export function LandingRoute() {
   return (
     <div className="min-h-screen bg-bg text-text-primary font-sans">
       <LandingTopBar />
+      <AccountDeletedNotice />
       <main id="main" className="scroll-mt-20">
         <LandingHero>
           <div className="flex flex-col gap-8 max-w-3xl">

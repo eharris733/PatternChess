@@ -48,6 +48,7 @@ export default defineConfig(function () {
                 '/api/auth': { target: apiTarget },
                 '/api/rpc': { target: apiTarget },
                 '/api/stripe': { target: apiTarget },
+                '/api/account': { target: apiTarget },
                 '/api/articles': { target: apiTarget },
                 // PostHog (src/lib/analytics.ts): prod uses functions/ingest; this mirrors it.
                 '/ingest/static': {

@@ -24,6 +24,7 @@ import { AvatarBuilder } from '../components/avatar/AvatarBuilder';
 import { MyAvatar } from '../components/avatar/PixelAvatar';
 import { SettingToggleCard } from '../components/settings/SettingToggleCard';
 import { EventsStateSetting } from '../components/settings/EventsStateSetting';
+import { DeleteAccountSetting } from '../components/settings/DeleteAccountSetting';
 import {
   AutoplayPreview,
   HideInfoPreview,
@@ -519,6 +520,8 @@ export function ProfileRoute() {
           {t('profile.signOut')}
         </button>
       </section>
+
+      <DeleteAccountSetting />
     </div>
   );
 }
