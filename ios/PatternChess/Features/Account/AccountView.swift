@@ -40,7 +40,7 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     section("Supporter") { supporter }
-                    section("Daily plan") { CommitmentPicker() }
+                    section("Daily plan", card: false) { CommitmentPicker() }
                     section("Look") { lookPicker }
                     section("Training") {
                         PCToggleRow(title: "Autoplay the lines after a miss", isOn: binding(\.autoplayRefutation, .autoplayRefutation, default: true))
@@ -86,6 +86,7 @@ struct AccountView: View {
                 }
                 .padding(16)
             }
+            .accessibilityIdentifier("account-scroll")
         }
         .pcScreen()
         .sheet(isPresented: $showLicences) { LicencesView() }
@@ -108,7 +109,6 @@ struct AccountView: View {
                  ? "Your App Store subscription keeps renewing until you cancel it in Settings → Apple ID → Subscriptions."
                  : "Thanks for training with PatternChess.")
         }
-        .preferredColorScheme(look.forcedScheme ?? appearance.scheme)
     }
 
     private var versionLine: String {
@@ -169,7 +169,7 @@ struct AccountView: View {
         let currentPieces = app.profile?.pieceSet
         return VStack(alignment: .leading, spacing: 14) {
             Text("Theme").font(PCFont.label).foregroundStyle(PC.ink)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
                 ForEach(PCTheme.allCases) { t in
                     let open = Appearance.unlocked(t, positions: positions, supporter: app.isSupporter, current: current)
                     ThemeSwatch(theme: t, selected: Appearance.theme == t, locked: !open) {
@@ -210,11 +210,15 @@ struct AccountView: View {
         router.paywall = .item(item)
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, card: Bool = true, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(PCFont.mono(12, .semibold)).textCase(.uppercase).foregroundStyle(PC.ink)
-            VStack(alignment: .leading, spacing: 14) { content() }
-                .pcCard(shadow: false)
+            Text(title).font(PCFont.label).foregroundStyle(PC.ink)
+            if card {
+                VStack(alignment: .leading, spacing: 14) { content() }
+                    .pcCard(shadow: false)
+            } else {
+                content()
+            }
         }
     }
 
@@ -322,48 +326,69 @@ struct PCSegmented<T: Hashable>: View {
     }
 }
 
-/// One theme: its page colour with a mini board corner.
+/// One theme, like the web's ThemePicker tile: on the theme's surface, a
+/// 4x4 mini board in its squares beside strips of its page, accent and ink,
+/// and the name in its own ink. Default shows the palette it has right now
+/// (paper in light mode, ink in dark).
 private struct ThemeSwatch: View {
     let theme: PCTheme
     let selected: Bool
     let locked: Bool
     let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let p = theme.palette
+        let p = theme == .default && scheme == .dark ? PCTheme.inverse.palette : theme.palette
+        let ink = Color(p.ink.ui)
         return Button(action: action) {
-            VStack(spacing: 4) {
-                ZStack(alignment: .bottomTrailing) {
-                    Rectangle().fill(Color(p.bg.ui))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
                     VStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            Rectangle().fill(Color(p.boardLight.ui))
-                            Rectangle().fill(Color(p.boardDark.ui))
-                        }
-                        HStack(spacing: 0) {
-                            Rectangle().fill(Color(p.boardDark.ui))
-                            Rectangle().fill(Color(p.boardLight.ui))
+                        ForEach(0..<4, id: \.self) { row in
+                            HStack(spacing: 0) {
+                                ForEach(0..<4, id: \.self) { col in
+                                    Rectangle().fill(Color(((row + col) % 2 == 0 ? p.boardLight : p.boardDark).ui))
+                                }
+                            }
                         }
                     }
-                    .frame(width: 26, height: 26)
-                    if locked {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Color(p.ink.ui))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay(Rectangle().strokeBorder(ink, lineWidth: 1))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Rectangle().fill(Color(p.bg.ui)).frame(height: 7)
+                            .overlay(Rectangle().strokeBorder(ink.opacity(0.25), lineWidth: 1))
+                        Rectangle().fill(Color(p.accentLight.ui)).frame(height: 7).frame(maxWidth: .infinity, alignment: .leading)
+                            .scaleEffect(x: 0.75, anchor: .leading)
+                        Rectangle().fill(ink).frame(height: 7)
+                            .scaleEffect(x: 0.5, anchor: .leading)
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                .aspectRatio(1, contentMode: .fit)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 3 : 1))
-                .opacity(locked ? 0.55 : 1)
-                Text(theme.label)
-                    .font(PCFont.mono(9, .medium))
-                    .foregroundStyle(PC.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                .frame(height: 48)
+                .opacity(locked ? 0.5 : 1)
+                HStack(spacing: 3) {
+                    if locked { Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold)) }
+                    Text(theme.label)
+                        .font(PCFont.mono(10, .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(ink)
+            }
+            .padding(7)
+            .background(Color(p.surface.ui))
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 3 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .heavy))
+                        .foregroundStyle(PC.paper)
+                        .frame(width: 15, height: 15)
+                        .background(PC.ink)
+                }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PCRowButtonStyle())
         .accessibilityLabel("\(theme.label) theme\(locked ? ", locked" : "")\(selected ? ", selected" : "")")
         .accessibilityIdentifier("theme-\(theme.rawValue)")
     }
@@ -403,50 +428,80 @@ private struct PieceSetSwatch: View {
 }
 
 /// Casual 5+1 / Regular 10+1 / Serious 20+2 / Obsessed 30+3 (Obsessed is a
-/// supporter plan): COMMITMENT_PRESETS.
+/// supporter plan): COMMITMENT_PRESETS. Each preset is a bordered tile with
+/// full-ink text (selected = accent box and a thicker border); a lock leads
+/// to checkout, never a dimmed row.
 struct CommitmentPicker: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         let current = app.storedGoals.level
-        ForEach(DailyGoal.commitmentPresetOrder, id: \.self) { level in
-            let goals = DailyGoal.goalsFor(level)
-            let locked = DailyGoal.needsSupporter(goals) && !app.isSupporter
-            Button {
-                if locked {
-                    router.showAccount = false
-                    router.paywall = .item("The \(level.label) plan")
-                    return
-                }
-                Haptics.select()
-                Task {
-                    await app.update([
-                        .commitmentLevel: .string(level.rawValue),
-                        .dailyPositionsGoal: .int(goals.positionsPerDay),
-                        .dailyGamesGoal: .int(goals.gamesPerDay),
-                    ])
-                    await app.refreshCounts()
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    Rectangle()
-                        .fill(level == current ? PC.accent : Color.clear)
-                        .frame(width: 14, height: 14)
-                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(level.label).font(PCFont.headingMD)
-                        Text(DailyGoal.planSummary(goals)).font(PCFont.small).multilineTextAlignment(.leading)
+        VStack(spacing: 8) {
+            ForEach(DailyGoal.commitmentPresetOrder, id: \.self) { level in
+                let goals = DailyGoal.goalsFor(level)
+                let locked = DailyGoal.needsSupporter(goals) && !app.isSupporter
+                let selected = level == current
+                Button {
+                    if locked {
+                        router.showAccount = false
+                        router.paywall = .item("The \(level.label) plan")
+                        return
                     }
-                    Spacer()
-                    if locked { LockBadge(text: "Supporter") }
+                    Haptics.select()
+                    Task {
+                        await app.update([
+                            .commitmentLevel: .string(level.rawValue),
+                            .dailyPositionsGoal: .int(goals.positionsPerDay),
+                            .dailyGamesGoal: .int(goals.gamesPerDay),
+                        ])
+                        await app.refreshCounts()
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Rectangle()
+                            .fill(selected ? PC.accent : PC.surface)
+                            .frame(width: 18, height: 18)
+                            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                            .overlay {
+                                if selected {
+                                    Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(PC.paper)
+                                }
+                            }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(level.label)
+                                .font(PCFont.headingMD)
+                                .foregroundStyle(PC.ink)
+                            Text(DailyGoal.planSummary(goals))
+                                .font(PCFont.small)
+                                .foregroundStyle(PC.ink)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        if locked { LockBadge(text: "Supporter") }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(selected ? PC.surface3 : PC.surface)
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 2.5 : 1))
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(PC.ink)
-                .contentShape(Rectangle())
+                .buttonStyle(PCRowButtonStyle())
+                .accessibilityIdentifier("commitment-\(level.rawValue)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("commitment-\(level.rawValue)")
         }
+    }
+}
+
+/// A tappable row that nudges on press and never fades (`.plain` dims its
+/// label while pressed or disabled, which read as washed-out text).
+struct PCRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .offset(x: configuration.isPressed ? 1 : 0, y: configuration.isPressed ? 1 : 0)
     }
 }
 

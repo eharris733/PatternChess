@@ -196,10 +196,11 @@ struct BotGameView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(PC.surface3)
-                .overlay(Rectangle().strokeBorder(PC.goldDark, lineWidth: 2))
+                .overlay(Rectangle().strokeBorder(PC.accent, lineWidth: 2))
                 .onAppear { Haptics.unlock() }
             }
             if let err = s.recordError { Text(err).font(PCFont.small).foregroundStyle(PC.incorrect) }
+            if s.isGuest { GuestSaveNudge() }
             if let gameId = s.recorded?.gameId {
                 Button("Review this game") { reviewGameId = gameId }
                     .buttonStyle(.pcPrimary)
@@ -231,4 +232,27 @@ struct BotGameView: View {
 
 private struct ReviewTarget: Identifiable {
     let id: String
+}
+
+/// Guest mode, after a game: sign up to keep it (closes the game, opens sign-in).
+private struct GuestSaveNudge: View {
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sign up free to save this game, find its blunders and unlock the next villain.")
+                .font(PCFont.small)
+                .foregroundStyle(PC.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Sign up free") {
+                router.botGame = nil
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    router.askToSignIn("Sign up free to save your games against the villains.")
+                }
+            }
+            .buttonStyle(.pcPrimary)
+            .accessibilityIdentifier("bot-guest-sign-up")
+        }
+    }
 }

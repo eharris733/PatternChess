@@ -4,6 +4,10 @@ import SwiftUI
 /// First screen for signed-out players: the hero line, then Apple / Google /
 /// Lichess (Chessigma's "How do you want to sign in?" sheet, in our look).
 struct SignInView: View {
+    /// Why the sheet opened (an account wall's line), shown above the hero.
+    var reason: String? = nil
+    /// The sheet skips the hero board so the sign-in buttons show at once.
+    var showsHero = true
     @Environment(AuthStore.self) private var auth
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
@@ -12,7 +16,19 @@ struct SignInView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 BrandLockup(size: 24)
-                    .padding(.top, 24)
+                    .padding(.top, reason == nil ? 24 : 4)
+
+                if let reason {
+                    Text(reason)
+                        .font(PCFont.label)
+                        .foregroundStyle(PC.ink)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(PC.surface3)
+                        .overlay(Rectangle().strokeBorder(PC.accent, lineWidth: PC.border))
+                        .accessibilityIdentifier("sign-in-reason")
+                }
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Stop procrastinating your improvement")
@@ -24,7 +40,7 @@ struct SignInView: View {
                         .foregroundStyle(PC.ink)
                 }
 
-                HeroBoard()
+                if showsHero { HeroBoard() }
 
                 VStack(spacing: 12) {
                     SignInWithAppleButton(.continue) { request in

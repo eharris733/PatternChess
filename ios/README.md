@@ -34,6 +34,26 @@ SIMCTL_CHILD_PC_DEV_EMAIL=you@example.test SIMCTL_CHILD_PC_DEV_PASSWORD=… \
 xcrun simctl launch booted com.patternchess.app
 ```
 
+Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`):
+`PC_RESET_SESSION=1` forgets the saved session (start signed out),
+`PC_DEBUG_THEME=<theme id>` shows a theme without writing the profile,
+`PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
+`PC_DEBUG_SHEET=account|drill|signin` opens a screen (`DebugLaunch` in
+`App/PatternChessApp.swift`; Release builds ignore them).
+
+## Guest mode
+
+Signed out, the app opens on the tab shell (`App/GuestRoot.swift`) instead of
+a sign-in screen. Play works: the first two villains (`FREE_BOTS`) run on the
+phone through Maia and nothing is recorded (no `bots.progress` /
+`bots.recordGame`, no review, no unlocks; a "Sign up free" nudge instead).
+Today, Train, Insights and Games show `AccountWallView` ("Your daily plan is
+built from your own games"), whose buttons open `SignInSheet`. Signing in
+swaps the root to `SignedInRoot` but keeps the shared `AppRouter`, so you
+land on the tab you were on. No RPC fires while signed out: `AppModel(guest:)`
+no-ops its loaders and `RPCClient.call` refuses any non-public RPC without a
+session token (`signed_out`, never sent).
+
 ## Tests
 
 - `PatternChessTests` (XCTest): the Swift ports of the SR ladder, daily plan,
@@ -43,7 +63,10 @@ xcrun simctl launch booted com.patternchess.app
   without a development team, see below).
 - `PatternChessUITests`: `WalkthroughUITests` signs in against a local
   backend, solves and misses a drill, and visits every tab, saving a
-  screenshot per screen:
+  screenshot per screen; `GuestModeUITests` starts signed out, plays a bot
+  move, hits the Today wall and signs in from the Insights wall (landing on
+  Insights); `AccountScreenUITests` checks the account sheet's top bar and
+  daily-plan presets:
 
 ```bash
 TEST_RUNNER_PC_API_BASE_URL=http://localhost:8788 \
@@ -106,7 +129,10 @@ achievement (Rose, Slate, Vector pieces) can only be picked on the web.
 
 `Design/Theme.swift` (tokens, cards, buttons), `Design/Themes.swift` (the
 web's 10 themes and 7 piece sets, applied from the profile through
-`LookModel`), `Design/Components.swift` (`PCTopBar` in place of the system
+`LookModel`; light or dark is set on the window by `WindowStyleSetter` in
+`RootView`, never `.preferredColorScheme`, which left an open sheet dark after
+switching back to Default; brand gold stays constant only for the mark,
+loader and confetti, UI highlights use the theme's `accent`/`accentLight`), `Design/Components.swift` (`PCTopBar` in place of the system
 nav bar, `PCLoader`, `PCEmptyState`, `BurstView`, `ConfettiView`, `CountUp`,
 `.shake`, `Halftone`, `SpeechBubble`) and `Design/Sounds.swift` (the web's
 synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs`

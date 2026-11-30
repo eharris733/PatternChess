@@ -1,0 +1,128 @@
+import XCTest
+
+/// Signed out is guest mode: the tab shell opens without an account, a bot
+/// game plays on the phone (Maia), and Today shows the account wall that
+/// opens sign-in. `PC_RESET_SESSION=1` forgets any saved session first.
+///
+///   TEST_RUNNER_PC_API_BASE_URL=http://localhost:8790 \
+///   xcodebuild test -scheme PatternChess -only-testing:PatternChessUITests/GuestModeUITests …
+final class GuestModeUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var shotDir: String? { ProcessInfo.processInfo.environment["PC_SHOT_DIR"] }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        if let base = ProcessInfo.processInfo.environment["PC_API_BASE_URL"] { app.launchEnvironment["PC_API_BASE_URL"] = base }
+        app.launchEnvironment["PC_RESET_SESSION"] = "1"
+        app.launch()
+    }
+
+    private func shot(_ name: String) {
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = shotDir {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private func wait(_ element: XCUIElement, _ timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "missing \(element)", file: file, line: line)
+    }
+
+    /// Every tab stays mounted (hidden ones at opacity 0), so pick the visible match.
+    private func hittable(_ id: String) -> XCUIElement? {
+        app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+    }
+
+    private func tapSquare(_ square: String, on board: XCUIElement) {
+        let chars = Array(square)
+        let file = Int(chars[0].asciiValue! - Character("a").asciiValue!)
+        let rank = Int(String(chars[1]))!
+        board.coordinate(withNormalizedOffset: CGVector(dx: (Double(file) + 0.5) / 8, dy: (Double(8 - rank) + 0.5) / 8)).tap()
+    }
+
+    func testGuestPlaysABotThenHitsTheTodayWall() throws {
+        // Opens on Today's wall, not a sign-in screen.
+        let wall = app.descendants(matching: .any)["account-wall-today"].firstMatch
+        wait(wall, 30)
+        sleep(1)
+        shot("60-guest-today-wall")
+
+        // Play works with no account: the first villain is open.
+        app.buttons["tab-play"].tap()
+        let pawnguin = app.buttons["bot-pawnguin"]
+        wait(pawnguin, 20)
+        XCTAssertEqual(pawnguin.value as? String, "open")
+        wait(app.descendants(matching: .any)["play-guest-note"].firstMatch)
+        sleep(1)
+        shot("61-guest-play")
+        pawnguin.tap()
+        let start = app.buttons["bot-start"]
+        wait(start)
+        start.tap()
+        let board = app.otherElements["bot-board"].firstMatch
+        wait(board, 20)
+        tapSquare("e2", on: board)
+        tapSquare("e4", on: board)
+        let replied = NSPredicate { _, _ in ((board.value as? String) ?? "").split(separator: " ").dropFirst().first == "w" }
+        expectation(for: replied, evaluatedWith: nil)
+        waitForExpectations(timeout: 30)
+        sleep(1)
+        shot("62-guest-bot-game")
+        app.buttons["bot-resign"].tap()
+        wait(app.staticTexts["bot-result"], 10)
+        // Nothing is recorded: no review, a sign-up nudge instead.
+        wait(app.buttons["bot-guest-sign-up"], 10)
+        XCTAssertFalse(app.buttons["bot-review"].exists)
+        shot("63-guest-bot-result")
+        app.buttons["top-close"].firstMatch.tap()
+
+        // Back on Today: the wall opens the sign-in sheet.
+        wait(app.buttons["tab-today"])
+        app.buttons["tab-today"].tap()
+        wait(wall)
+        guard let signUp = hittable("wall-sign-up") else { return XCTFail("no sign-up button on the wall") }
+        signUp.tap()
+        wait(app.buttons["Continue with Google"], 10)
+        wait(app.staticTexts["sign-in-reason"])
+        sleep(1)
+        shot("64-guest-sign-in-sheet")
+        app.buttons["top-close"].firstMatch.tap()
+        wait(wall)
+    }
+
+    /// Signing in from a wall lands on the tab you were on (Insights here).
+    func testSignInFromAWallKeepsTheTab() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let email = env["PC_DEV_EMAIL"], let password = env["PC_DEV_PASSWORD"] else {
+            throw XCTSkip("set PC_DEV_EMAIL / PC_DEV_PASSWORD")
+        }
+        let tab = app.buttons["tab-insights"]
+        wait(tab, 30)
+        tab.tap()
+        let wall = app.descendants(matching: .any)["account-wall-insights"].firstMatch
+        wait(wall)
+        guard let signUp = hittable("wall-sign-up") else { return XCTFail("no sign-up button on the wall") }
+        signUp.tap()
+        let field = app.textFields["dev-email"]
+        wait(field, 10)
+        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        field.tap()
+        field.typeText(email)
+        let secure = app.secureTextFields["dev-password"]
+        secure.tap()
+        secure.typeText(password)
+        app.buttons["dev-submit"].tap()
+        // The signed-in shell replaces the wall, still on Insights.
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: wall)
+        waitForExpectations(timeout: 30)
+        wait(app.buttons["tab-insights"], 30)
+        XCTAssertTrue(app.buttons["tab-insights"].isSelected)
+        XCTAssertNotNil(hittable("account-button"))
+    }
+}

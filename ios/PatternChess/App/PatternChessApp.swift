@@ -18,6 +18,9 @@ struct RootView: View {
     @Environment(AuthStore.self) private var auth
     @AppStorage("pc:appearance") private var appearance: AppearanceSetting = .system
     @State private var look = LookModel.shared
+    /// Shared by guest mode and the signed-in shell, so signing in from an
+    /// account wall lands on the same tab.
+    @State private var router = AppRouter()
 
     var body: some View {
         Group {
@@ -25,14 +28,90 @@ struct RootView: View {
             case .loading:
                 SplashView()
             case .signedOut:
-                SignInView()
+                // Signed out is guest mode: the tab shell, with account walls
+                // on everything that needs your games.
+                GuestRoot()
             case .signedIn:
                 SignedInRoot()
             }
         }
+        .environment(router)
         .animation(.easeInOut(duration: 0.2), value: auth.phase)
+        .onChange(of: auth.phase) { _, phase in
+            switch phase {
+            case .signedIn:
+                // Keep the tab; drop guest-only sheets and games.
+                router.showSignIn = false
+                router.signInReason = nil
+                router.botGame = nil
+            case .signedOut:
+                router = AppRouter()
+                // Guests get the default look (a signed-in theme came from the profile).
+                LookModel.shared.apply(theme: DebugLaunch.theme, pieceSet: nil)
+            case .loading:
+                break
+            }
+        }
         // A themed page (anything but Default) sets its own light or dark.
-        .preferredColorScheme(look.forcedScheme ?? appearance.scheme)
+        // Set on the window, so sheets and covers follow and "System" really
+        // goes back to the system (`.preferredColorScheme(nil)` doesn't undo
+        // an earlier dark in an open sheet).
+        .background(WindowStyleSetter(scheme: look.forcedScheme ?? appearance.scheme))
+    }
+}
+
+/// Sets the hosting window's `overrideUserInterfaceStyle` (nil = follow the system).
+struct WindowStyleSetter: UIViewRepresentable {
+    var scheme: ColorScheme?
+
+    func makeUIView(context: Context) -> StyleView { StyleView() }
+
+    func updateUIView(_ view: StyleView, context: Context) {
+        view.style = scheme.map { $0 == .dark ? .dark : .light } ?? .unspecified
+    }
+
+    final class StyleView: UIView {
+        var style: UIUserInterfaceStyle = .unspecified { didSet { apply() } }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
+            guard let window, window.overrideUserInterfaceStyle != style else { return }
+            window.overrideUserInterfaceStyle = style
+        }
+    }
+}
+
+/// Debug-only launch hooks for simulator screenshots and UI tests (launch
+/// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
+/// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin` opens a screen, and
+/// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
+/// Release builds ignore all of it.
+enum DebugLaunch {
+    #if DEBUG
+    private static var env: [String: String] { ProcessInfo.processInfo.environment }
+    static var theme: String? { env["PC_DEBUG_THEME"] }
+    static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
+    #else
+    static let theme: String? = nil
+    static let resetSession = false
+    #endif
+
+    @MainActor
+    static func openScreens(_ router: AppRouter) {
+        #if DEBUG
+        if let tab = env["PC_DEBUG_TAB"].flatMap(AppTab.init(rawValue:)) { router.tab = tab }
+        switch env["PC_DEBUG_SHEET"] {
+        case "account": router.showAccount = true
+        case "drill": router.drill = AppRouter.DrillRequest(focus: .practiceAhead)
+        case "signin": router.askToSignIn()
+        default: break
+        }
+        #endif
     }
 }
 

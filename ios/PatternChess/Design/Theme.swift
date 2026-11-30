@@ -128,7 +128,9 @@ struct PCButtonStyle: ButtonStyle {
         let fill: Color
         let fg: Color
         switch kind {
-        case .primary: fill = PC.accent; fg = Color.white
+        // `.btn-primary`: gold-dark (= the theme's accent) with page-colour
+        // text, so a dark theme's light gold gets dark text, not white.
+        case .primary: fill = PC.accent; fg = PC.paper
         case .secondary: fill = PC.surface; fg = PC.ink
         case .ink: fill = PC.ink; fg = PC.paper
         case .plain: fill = .clear; fg = PC.ink

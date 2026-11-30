@@ -20,6 +20,13 @@ final class AppModel {
     private(set) var loading = false
     /// Stale reads never undo a local profile change (ProfileFreshness).
     private var freshness = ProfileFreshness()
+    /// Guest mode (signed out): nothing is loaded or written, every RPC is
+    /// skipped; screens that need an account show `AccountWallView`.
+    let isGuest: Bool
+
+    init(guest: Bool = false) {
+        isGuest = guest
+    }
 
     var isSupporter: Bool { supporter?.isActive() ?? false }
     var tz: String { profile?.tz ?? LocalDate.detectTimezone() }
@@ -79,6 +86,7 @@ final class AppModel {
     var streakStatus: StreakStatus { Streak.streakStatus(streakInputs) }
 
     func load() async {
+        guard !isGuest else { return }
         loading = true
         defer { loading = false }
         do {
@@ -104,6 +112,7 @@ final class AppModel {
     }
 
     func refreshCounts() async {
+        guard !isGuest else { return }
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
             counts = try await API.todayCounts(tz: tz)
@@ -113,6 +122,7 @@ final class AppModel {
     }
 
     func refresh() async {
+        guard !isGuest else { return }
         await reloadProfile()
         async let totalsTask = try? API.trainingTotals()
         await refreshCounts()
@@ -120,6 +130,7 @@ final class AppModel {
     }
 
     func reloadSupporter() async {
+        guard !isGuest else { return }
         supporter = (try? await API.mySupporterStatus()) ?? nil
         supporterLoaded = true
     }
@@ -128,6 +139,7 @@ final class AppModel {
 
     /// Re-reads the profile, unless a local change happened while it was in flight.
     func reloadProfile() async {
+        guard !isGuest else { return }
         let token = freshness.beginRead()
         if let p = try? await API.getProfile(), freshness.canApply(token) { profile = p }
     }
@@ -136,6 +148,7 @@ final class AppModel {
     /// the next screen runs), then takes the server's row; a failed write
     /// reverts the local change.
     func update(_ patch: [ProfileField: RPCValue?]) async {
+        guard !isGuest else { return }
         let before = profile
         profile = profile?.applying(patch)
         freshness.beginWrite()
@@ -152,6 +165,7 @@ final class AppModel {
     private(set) var streakNotice: String?
 
     func recordStreakActivity() async {
+        guard !isGuest else { return }
         let next = Streak.computeNextStreak(streakInputs)
         guard next.changed else { return }
         let update = StreakUpdate(

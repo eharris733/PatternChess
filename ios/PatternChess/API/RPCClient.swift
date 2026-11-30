@@ -92,6 +92,8 @@ final class RPCClient: @unchecked Sendable {
     var onUnauthorized: (@Sendable (String) -> Void)?
     /// Supplies the current session token (Keychain-backed in AuthStore).
     var tokenProvider: (@Sendable () -> String?)?
+    /// Handlers wrapped in `publicRpc` on the server: the only ones sent without a session.
+    static let publicRPCs: Set<String> = ["landing.stats", "leaderboard.public", "funnel.track", "health"]
 
     let session: URLSession
     let decoder: JSONDecoder
@@ -121,12 +123,21 @@ final class RPCClient: @unchecked Sendable {
     /// Call an RPC and decode `data` as `T`. Use `T = Empty` (or an optional)
     /// for handlers that return null.
     func call<T: Decodable>(_ name: String, _ args: RPCArgs = [:], as type: T.Type = T.self) async throws -> T {
+        let token = tokenProvider?()
+        // Guest mode: user-scoped RPCs would only 401, so they never leave the
+        // phone without a session (the public handlers are the exception).
+        guard token != nil || Self.publicRPCs.contains(name) else {
+            #if DEBUG
+            print("[rpc] \(name) skipped: signed out")
+            #endif
+            throw APIError(status: 401, code: "signed_out", message: "Sign in first")
+        }
         let url = APIConfig.baseURL.appendingPathComponent("api/rpc").appendingPathComponent(name)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let token = tokenProvider?() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.httpBody = try encoder.encode(args)
 
         let (data, response) = try await perform(request)
