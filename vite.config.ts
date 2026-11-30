@@ -52,16 +52,18 @@ export default defineConfig((): UserConfig => {
         '/api/rpc': { target: apiTarget },
         '/api/stripe': { target: apiTarget },
         '/api/articles': { target: apiTarget },
-        // PostHog (src/lib/analytics.ts): prod uses functions/ingest; this mirrors it.
-        '/ingest/static': {
+        '/api/account': { target: apiTarget },
+        // PostHog (src/lib/analytics.ts): prod uses functions/pcs (renames + config
+        // rewrite for ad blockers, functions/_shared/posthogProxy.ts); dev only strips the prefix.
+        '/pcs/static': {
           target: 'https://us-assets.i.posthog.com',
           changeOrigin: true,
-          rewrite: (p: string) => p.replace(/^\/ingest/, ''),
+          rewrite: (p: string) => p.replace(/^\/pcs/, ''),
         },
-        '/ingest': {
+        '/pcs': {
           target: 'https://us.i.posthog.com',
           changeOrigin: true,
-          rewrite: (p: string) => p.replace(/^\/ingest/, ''),
+          rewrite: (p: string) => p.replace(/^\/pcs/, ''),
         },
       },
     },

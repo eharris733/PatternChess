@@ -16,7 +16,7 @@ import { updateCosmetics } from '../services/db/cosmetics';
 import { setCachedUserId } from '../services/db/currentUser';
 import { ProfileFreshness } from './profileFreshness';
 import { isAdminEmail } from './admin';
-import { identifyUser, setPersonProps } from '../lib/analytics';
+import { analyticsSignedOut, identifyUser, setPersonProps } from '../lib/analytics';
 
 export type AuthProviderId = 'google' | 'lichess' | 'email';
 
@@ -267,6 +267,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) {
       loadedUserId.current = null;
       setProfile(null);
+      analyticsSignedOut();
       return;
     }
     identifyUser({ id: user.id, provider: user.provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });

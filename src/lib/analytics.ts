@@ -9,11 +9,13 @@
  * adds them) and never under automation (`navigator.webdriver`: Playwright
  * e2e, the prerender step), so tests and builds send nothing.
  *
- * `VITE_POSTHOG_HOST` is where events go: `/ingest` (production) is the
- * same-origin proxy (`functions/ingest/[[path]].ts`, Vite dev proxy too), so ad
- * blockers don't drop events; `https://us.i.posthog.com` also works directly
- * (posthog-js loads its scripts `crossorigin="anonymous"` and the asset host
- * answers `ACAO: *`, so COEP `require-corp` holds either way).
+ * `VITE_POSTHOG_HOST` is where events go: `/pcs` (production) is the
+ * same-origin proxy (`functions/_shared/posthogProxy.ts`; Vite dev proxy too),
+ * which also renames the paths EasyPrivacy blocks on every site (`/i/v0/e/`,
+ * `/posthog-recorder.js`, `/ingest/…`) by rewriting PostHog's remote config, so
+ * ad blockers don't drop events. `https://us.i.posthog.com` works directly too
+ * (COEP `require-corp` holds: scripts load `crossorigin="anonymous"` from a host
+ * with `ACAO: *`), but blockers drop it.
  *
  * Identity is the better-auth user id only (never email or name). Session
  * replay masks every input and records signed-out visitors and accounts
@@ -46,6 +48,8 @@ const MAX_QUEUE = 200;
 export interface AnalyticsClient {
   capture(event: string, props?: Props): void;
   identify(id: string, props?: Props): void;
+  get_distinct_id(): string;
+  get_property(key: string): unknown;
   setPersonProperties(props: Props): void;
   startSessionRecording(): void;
   stopSessionRecording(): void;
@@ -77,6 +81,11 @@ export function daysSince(createdAt: string | null, now: Date = new Date()): num
 }
 
 type Call = (c: AnalyticsClient) => void;
+
+/** posthog-js persists `$user_state` ('anonymous' | 'identified') with the distinct id. */
+function identifiedElsewhere(c: AnalyticsClient): boolean {
+  return c.get_property('$user_state') === 'identified';
+}
 
 /**
  * The analytics state machine, separate from the SDK so it can be tested with
@@ -135,6 +144,10 @@ export function createAnalytics(opts: {
       identifiedId = u.id;
       const replay = !u.isAdmin && shouldRecordReplay(u.createdAt, now());
       run((c) => {
+        // posthog-js keeps the identity across reloads and silently re-labels
+        // a still-identified browser with the next id (no $identify, no merge):
+        // start a fresh person first when another account was left signed in.
+        if (identifiedElsewhere(c) && c.get_distinct_id() !== u.id) c.reset();
         c.identify(u.id, { auth_provider: u.provider, is_admin: u.isAdmin, created_at: u.createdAt });
         if (replay) c.startSessionRecording();
         else c.stopSessionRecording();
@@ -151,6 +164,17 @@ export function createAnalytics(opts: {
       if (!identifiedId) return;
       identifiedId = null;
       run((c) => c.reset());
+    },
+    /**
+     * The session loaded and nobody is signed in: drop an identity a previous
+     * page left behind (sign-out reloads before the in-page reset can run), so
+     * signed-out pages never count as the last account.
+     */
+    signedOut() {
+      identifiedId = null;
+      run((c) => {
+        if (identifiedElsewhere(c)) c.reset();
+      });
     },
     /** For tests. */
     get queued() {
@@ -189,6 +213,11 @@ export function initAnalytics(): void {
 
 export function identifyUser(user: AnalyticsUser): void {
   analytics.identify(user);
+}
+
+/** The session loaded with nobody signed in (AuthProvider). */
+export function analyticsSignedOut(): void {
+  analytics.signedOut();
 }
 
 export function setPersonProps(props: Props): void {
