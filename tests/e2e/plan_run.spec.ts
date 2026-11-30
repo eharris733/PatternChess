@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 // "Start today's plan" runs the whole plan: Train stops at the day's goal,
-// a short interstitial moves on to Openings by itself, and "Stop here" ends
-// the run on the usual summary.
+// the "Next in today's plan" card counts down to Openings by itself, and
+// "Stay here" ends the run on the usual summary.
 
 const PAST = new Date(Date.now() - 86_400_000).toISOString();
 const FREE_QUEEN = '4k3/8/8/7q/6P1/8/8/4K3 w - - 0 1';
@@ -170,10 +170,9 @@ test('Start today\'s plan stops Train at the goal and moves on to openings by it
   await solveFreeQueen(page);
   await solveFreeQueen(page);
 
-  const gap = page.getByTestId('plan-interstitial');
-  await expect(gap.getByRole('heading', { name: '2 blunders fixed' })).toBeVisible();
-  await expect(gap.getByTestId('plan-interstitial-next')).toHaveText('Review 1 opening');
-  await expect(gap.getByTestId('plan-countdown')).toBeVisible();
+  const next = page.getByTestId('complete-next');
+  await expect(next).toContainText('Review 1 opening');
+  await expect(next.getByTestId('plan-run-countdown')).toBeVisible();
 
   // No click: the countdown starts the openings step.
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews', { timeout: 6_000 });
@@ -186,19 +185,19 @@ test('Start today\'s plan stops Train at the goal and moves on to openings by it
   // Endgames are idle and Play is off: the plan is done.
   const done = page.getByTestId('training-complete');
   await expect(done.getByRole('heading', { name: "Today's plan: done" })).toBeVisible();
-  await expect(page.getByTestId('plan-interstitial')).toHaveCount(0);
+  await expect(page.getByTestId('plan-run-countdown')).toHaveCount(0);
 });
 
-test('Stop here ends the run on the usual summary', async ({ page }) => {
+test('Stay here ends the run on the usual summary', async ({ page }) => {
   await stub(page);
   await page.goto('/dashboard');
   await page.getByTestId('plan-start').click();
   await solveFreeQueen(page);
   await solveFreeQueen(page);
-  await page.getByTestId('plan-stop').click();
+  await page.getByTestId('plan-run-stay').click();
 
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: 'Session done' })).toBeVisible();
+  await expect(done.getByRole('heading', { name: "Today's blunders: done" })).toBeVisible();
   // A supporter's plan cap isn't a limit: no upsell.
   await expect(done.getByTestId('training-capped')).toHaveCount(0);
   await expect(done.getByRole('button', { name: 'Keep training' })).toBeVisible();

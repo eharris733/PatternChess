@@ -14,7 +14,7 @@ const BASE_PROFILE = {
   display_name: 'E2E User',
   avatar_url: null,
   lichess_username: 'tester',
-  chesscom_username: null,
+  chesscom_username: null as string | null,
   preferred_rated_only: false,
   preferred_time_controls: [],
   last_synced_lichess_at: null,
@@ -114,6 +114,20 @@ test('Play unlocks once the rest of the plan is done', async ({ page }) => {
   await expect(page.getByTestId('check-new-games')).toBeVisible();
   await expect(page.getByTestId('plan-done')).toHaveCount(0);
   await playStep.getByRole('button', { name: 'Play' }).click();
+  await expect(page).toHaveURL(/\/play$/);
+});
+
+test('with Lichess and Chess.com both linked, Play goes to the bot ladder and checks both', async ({ page }) => {
+  await stub(page, { drillsToday: 10, profile: { chesscom_username: 'tester_cc' } });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester|tester_cc|0|', at: Date.now() }));
+  });
+  await page.goto('/dashboard');
+  const playStep = page.getByTestId('plan-step-play');
+  await expect(playStep).toHaveAttribute('data-state', 'open');
+  // Games on either site count; Play itself opens the in-app villains.
+  await expect(playStep.getByRole('button', { name: 'Check for new games' })).toBeVisible();
+  await playStep.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page).toHaveURL(/\/play$/);
 });
 

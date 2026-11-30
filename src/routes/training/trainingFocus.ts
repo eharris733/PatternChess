@@ -38,13 +38,14 @@ export interface TrainingFocus {
   focusLabel?: string;
   /** Drill what's due next instead of what's due now ("Practice ahead"). */
   practiceAhead?: boolean;
-  /** Where "Back to …" goes when the focus runs out. */
-  returnTo?: ReturnPath;
   /**
-   * Part of a plan run ("Start today's plan"): the session stops at what its
-   * step still needs today, then moves on to the next step (planRun.ts).
+   * Started from today's plan: the session drills what the step still needs
+   * (for supporters too), then moves on to the next unfinished step by itself.
+   * The Train step leaves opening drills to the Openings step.
    */
   planRun?: boolean;
+  /** Where "Back to …" goes when the focus runs out. */
+  returnTo?: ReturnPath;
 }
 
 function isReturnPath(v: unknown): v is ReturnPath {

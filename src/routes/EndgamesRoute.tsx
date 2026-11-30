@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useDailyPlan } from '../hooks/useDailyPlan';
-import { goToPlanStep, nextStepAfter, nextStepCopy, stepDoneLine } from '../components/plan/planRun';
-import { PlanInterstitial } from '../components/plan/PlanInterstitial';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useGames } from '../hooks/useGames';
@@ -24,7 +21,7 @@ import { useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
 import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
 import { playSound } from '../lib/sounds';
 import { useAuth } from '../auth/useAuth';
-import { useDailyQuota, useQuotaGuard } from '../hooks/useDailyQuota';
+import { useDailyQuota } from '../hooks/useDailyQuota';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { DailyLimitBanner } from '../components/supporter/DailyLimitBanner';
 import { LockIcon } from '../components/icons/LockIcon';
@@ -55,6 +52,9 @@ import {
 import { Skeleton } from '../components/Skeleton';
 import { GameRecord } from '../models/gameRecord';
 import { useT, type Translator } from '../i18n/useT';
+import { useDailyPlan } from '../hooks/useDailyPlan';
+import { isEndgamesPlanRunState, stepAfter, usePlanStepStart } from '../hooks/usePlanStepStart';
+import { nextStepCopy, PlanRunNext } from '../components/insights/PlanRunNext';
 
 type ListFilter = 'all' | 'due' | SrBucket;
 
@@ -175,6 +175,19 @@ export function EndgamesRoute() {
   // retries from the slip (or a restart) are practice.
   const playedThisVisit = useRef(new Set<string>());
 
+  // A plan run (the plan card's Endgames step): play what today's step still
+  // needs, then move on to the next unfinished step. `target` play-outs,
+  // `finished` counts first finishes during the run.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const plan = useDailyPlan();
+  const startStep = usePlanStepStart(plan);
+  const [planRun, setPlanRun] = useState<{ target: number; finished: number } | null>(null);
+  const planRunActive = useRef(false);
+  planRunActive.current = planRun != null;
+  const runDone = planRun != null && planRun.finished >= planRun.target;
+  const runNext = runDone ? stepAfter(plan, 'endgames', true) : null;
+
   // Free players finish PLAYOUTS_PER_DAY play-outs a day (dailyLimit.ts).
   // Counted from the scenarios played today plus this visit's, so the limit
   // holds before the list refetches. Retrying the current play-out is free.
@@ -250,6 +263,9 @@ export function EndgamesRoute() {
       onFinish: (r) => {
         const isFirstAttempt = !playedThisVisit.current.has(scenario.id);
         playedThisVisit.current.add(scenario.id);
+        if (isFirstAttempt && planRunActive.current) {
+          setPlanRun((run) => (run ? { ...run, finished: run.finished + 1 } : run));
+        }
         // A finished play-out is training: it keeps the daily streak alive.
         if (profile) {
           void recordStreakActivity({
@@ -292,7 +308,33 @@ export function EndgamesRoute() {
     setSelected(null);
     setPreview(null);
     setReviewQueue(null);
+    setPlanRun(null);
   };
+
+  // Start the plan run once the scenarios and today's count are in: due
+  // play-outs first, then the ones due soonest, as many as the step needs.
+  const planRunRequested = isEndgamesPlanRunState(location.state);
+  useEffect(() => {
+    if (!planRunRequested || !scenarios || plan.scenariosPending) return;
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    const need = Math.max(0, plan.endgamesGoal - plan.playoutsToday);
+    // Replaying one already played today wouldn't move today's count.
+    const today = localDate(tz);
+    // A start the user can't move from never opens a plan run.
+    const ordered = scenarios
+      .filter((sc) => !(sc.lastPlayedAt && localDate(tz, sc.lastPlayedAt) === today))
+      .filter((sc) => !playoutStartProblem(sc.startFen, sc.userColor))
+      .sort(
+      (a, z) => Number(isScenarioDue(z)) - Number(isScenarioDue(a)) || byReviewPriority(a, z),
+    );
+    const [first, ...rest] = ordered.slice(0, need);
+    if (!first) return;
+    setPlanRun({ target: need, finished: 0 });
+    planRunActive.current = true;
+    setReviewQueue(rest.map((sc) => sc.id));
+    begin(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planRunRequested, scenarios, plan.scenariosPending]);
 
   const startReview = () => {
     const [first, ...rest] = dueScenarios;
@@ -307,10 +349,6 @@ export function EndgamesRoute() {
 
   // Next scenario of the review run (skipping any that left the list meanwhile).
   const nextDue = () => {
-    if (planGoalMet && !planStopped) {
-      setPlanHandoff(true);
-      return;
-    }
     if (isEndgamesLocked()) {
       backToList();
       showEndgameLimit();
@@ -331,52 +369,6 @@ export function EndgamesRoute() {
   };
   const hasNextDue = (reviewQueue?.length ?? 0) > 0;
 
-  // ---- Plan run (/endgames?plan=1): play what today's step still needs, then move on.
-  const planRun = searchParams.get('plan') === '1';
-  const plan = useDailyPlan();
-  const navigate = useNavigate();
-  const { guard } = useQuotaGuard();
-  const playedTodayCount = () => {
-    const today = localDate(tz);
-    const ids = new Set(
-      (scenarios ?? []).filter((s) => s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today).map((s) => s.id),
-    );
-    for (const id of playedThisVisit.current) ids.add(id);
-    return ids.size;
-  };
-  const planGoalMet = planRun && !plan.scenariosPending && playedTodayCount() >= plan.endgamesGoal;
-  const [planHandoff, setPlanHandoff] = useState(false);
-  const [planStopped, setPlanStopped] = useState(false);
-  const planStarted = useRef(false);
-  useEffect(() => {
-    if (!planRun || planStarted.current || selected || !scenarios || plan.scenariosPending) return;
-    planStarted.current = true;
-    if (playedTodayCount() >= plan.endgamesGoal) {
-      setPlanHandoff(true);
-      return;
-    }
-    // Due first, then the least recently played (never-played first) as replays.
-    const today = localDate(tz);
-    // A start the user can't move from never opens a plan run.
-    const playable = scenarios.filter((s) => !playoutStartProblem(s.startFen, s.userColor));
-    const due = playable.filter((s) => isScenarioDue(s)).sort(byReviewPriority);
-    const replays = playable
-      .filter((s) => !isScenarioDue(s) && !(s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today))
-      .sort((a, z) => (a.lastPlayedAt?.getTime() ?? 0) - (z.lastPlayedAt?.getTime() ?? 0));
-    const [first, ...rest] = [...due, ...replays];
-    if (!first) return;
-    setReviewQueue(rest.map((s) => s.id));
-    begin(first);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planRun, scenarios, selected, plan.scenariosPending]);
-  // A passed play-out that completes the step hands off after a beat (the
-  // result stays readable); a failed one waits for "Next" so the slip can be reviewed.
-  useEffect(() => {
-    if (!planGoalMet || planStopped || playout.phase !== 'passed') return;
-    const id = window.setTimeout(() => setPlanHandoff(true), 1500);
-    return () => window.clearTimeout(id);
-  }, [planGoalMet, planStopped, playout.phase]);
-
   // Space advances the finished play-out, same as the training shell: retry
   // from the mistake after a fail, back to the list after a pass.
   // preventDefault on keydown also stops a still-focused button from
@@ -394,52 +386,14 @@ export function EndgamesRoute() {
       } else if (phase === 'passed') {
         e.preventDefault();
         if (hasNextDue) nextDue();
+        else if (runNext && runNext !== 'play') startStep(runNext);
         else backToList();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, hasNextDue]);
-
-  // ---- Plan run hand-off: endgames done, on to the next step ----
-  if (planHandoff && !planStopped) {
-    const stopPlan = () => {
-      setPlanStopped(true);
-      setPlanHandoff(false);
-      playout.reset();
-      setSelected(null);
-      setPreview(null);
-      setReviewQueue(null);
-    };
-    const next = nextStepAfter(plan, 'endgames');
-    if (!next) {
-      return (
-        <div className="max-w-md mx-auto card text-center flex flex-col gap-4" data-testid="plan-run-done">
-          <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
-          <button className="btn-primary" onClick={() => navigate('/dashboard')}>
-            {t('train.complete.backToDashboard')}
-          </button>
-          <button className="btn-outline" onClick={stopPlan}>
-            {t('eg.returnToList')}
-          </button>
-        </div>
-      );
-    }
-    const copy = nextStepCopy(next, plan, t);
-    return (
-      <PlanInterstitial
-        doneLine={stepDoneLine('endgames', plan, t)}
-        nextTitle={copy.title}
-        action={copy.action}
-        auto={next !== 'lesson'}
-        onGo={() => {
-          if (!goToPlanStep(next, plan, { navigate, guard })) stopPlan();
-        }}
-        onStop={stopPlan}
-      />
-    );
-  }
+  }, [selected, hasNextDue, runNext]);
 
   // ---- Play-out view ----
   if (selected) {
@@ -497,7 +451,9 @@ export function EndgamesRoute() {
                   message={playout.phase === 'passed' ? passedMessage : failedMessage}
                   actionLabel={
                     playout.phase === 'passed'
-                      ? hasNextDue
+                      ? runNext && runNext !== 'play'
+                        ? nextStepCopy(runNext, plan, t).action
+                        : hasNextDue
                         ? t('eg.nextDue')
                         : t('eg.returnToList')
                       : playout.slip
@@ -506,7 +462,8 @@ export function EndgamesRoute() {
                   }
                   onAction={() => {
                     if (playout.phase === 'passed') {
-                      if (hasNextDue) nextDue();
+                      if (runNext && runNext !== 'play') startStep(runNext);
+                      else if (hasNextDue) nextDue();
                       else backToList();
                     } else retry(playout.slip ? 'slip' : 'start');
                   }}
@@ -625,9 +582,6 @@ export function EndgamesRoute() {
           {playout.phase === 'thinking' && (
             <FeedbackBadge tone="info">{t('egDrill.opponentThinking')}</FeedbackBadge>
           )}
-          {playout.engineError && (
-            <FeedbackBadge tone="warning">{t('egDrill.hiccup')}</FeedbackBadge>
-          )}
           {playout.phase === 'unplayable' && (
             <>
               <FeedbackBadge tone="warning">
@@ -644,6 +598,9 @@ export function EndgamesRoute() {
               )}
             </>
           )}
+          {playout.engineError && (
+            <FeedbackBadge tone="warning">{t('egDrill.hiccup')}</FeedbackBadge>
+          )}
           {hint.level > 0 && playing && (
             <p className="text-text-primary text-xs">{t('eg.hintShown')}</p>
           )}
@@ -651,7 +608,14 @@ export function EndgamesRoute() {
           {playout.phase === 'passed' && (
             <>
               <FeedbackBadge tone="success">{passedMessage}</FeedbackBadge>
-              {hasNextDue ? (
+              {runDone && !runNext && plan.allDone && (
+                <p className="text-sm font-semibold text-text-primary" data-testid="plan-run-done">
+                  {t('train.complete.planDone')}
+                </p>
+              )}
+              {runNext ? (
+                <PlanRunNext plan={plan} step={runNext} onGo={startStep} auto />
+              ) : hasNextDue ? (
                 <button className="btn-primary" onClick={nextDue} data-testid="next-due">
                   {t('eg.nextDueLeft', { count: reviewQueue?.length ?? 0 })}
                   <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
@@ -690,6 +654,7 @@ export function EndgamesRoute() {
                   {t('eg.skipNext', { count: reviewQueue?.length ?? 0 })}
                 </button>
               )}
+              {runNext && <PlanRunNext plan={plan} step={runNext} onGo={startStep} />}
             </>
           )}
         </aside>

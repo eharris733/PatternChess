@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useIsFetching, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useIsFetching } from '@tanstack/react-query';
 import { useAuth } from '../../auth/useAuth';
-import { useDailyPlan } from '../../hooks/useDailyPlan';
+import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
+import { stepAfter, usePlanStepStart } from '../../hooks/usePlanStepStart';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
+import { refreshPlanCounts } from '../../state/trainingStore';
 import { TrophyIcon } from '../icons/TrophyIcon';
+import { PlanRunNext } from '../insights/PlanRunNext';
 import { useT } from '../../i18n/useT';
-import { goToPlanStep, nextStepCopy, quotaKindForStep, stepDoneLine } from '../plan/planRun';
-import { PlanInterstitial } from '../plan/PlanInterstitial';
-import { useDailyQuota } from '../../hooks/useDailyQuota';
-import { flushTrainingWrites } from '../../state/trainingStore';
-import { Skeleton } from '../Skeleton';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
 import { FIXED_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
@@ -35,6 +32,9 @@ function claimPlanDone(today: string): boolean {
  * The headline reads "Today's plan: done" only when every plan step is done
  * (the same `useDailyPlan` verdict as the dashboard checklist); otherwise it
  * says "Session done" and points at the next unfinished step.
+ *
+ * A plan run (`planRun`, started from the plan card) headlines the finished
+ * step and moves on to the next unfinished one by itself (`PlanRunNext`).
  */
 export function TrainingCompleteScreen({
   totalCorrect,
@@ -50,7 +50,8 @@ export function TrainingCompleteScreen({
   cappedKind = null,
   limitResetsAt = null,
   planRun = false,
-  planStep = 'train',
+  runStep = null,
+  unlimited = false,
 }: {
   totalCorrect: number;
   totalAttempted: number;
@@ -74,95 +75,49 @@ export function TrainingCompleteScreen({
   cappedKind?: 'positions' | 'openings' | null;
   /** When the limits reset (useDailyQuota().resetsAt), for the countdown. */
   limitResetsAt?: number | null;
-  /** The session was part of a plan run: move on to the next step after a short beat. */
+  /** The session was a step of today's plan run: move on to the next step. */
   planRun?: boolean;
-  /** Which plan step this session ran. */
-  planStep?: 'train' | 'openings';
+  /** Which plan step the session drilled (Train or Openings). */
+  runStep?: Extract<PlanStepId, 'train' | 'openings'> | null;
+  /** A supporter: a capped plan-run step is just the plan, never a limit. */
+  unlimited?: boolean;
 }) {
   const { profile } = useAuth();
   const t = useT();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const plan = useDailyPlan();
   const today = plan.today;
 
-  // The session row is written after every drill; refetch so the counts include it.
+  // Every drill write lands first, then the plan's counts refetch, so the
+  // verdict (and the next session's caps) include this session.
+  const [refreshed, setRefreshed] = useState(false);
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: ['training', 'drillsToday'] });
-    void queryClient.invalidateQueries({ queryKey: ['training', 'totals'] });
-  }, [queryClient]);
+    let live = true;
+    void refreshPlanCounts().finally(() => {
+      if (live) setRefreshed(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   // Judge the plan only once its counts have caught up with this session.
   const fetchingTraining = useIsFetching({ queryKey: ['training'] });
   const fetchingBlunders = useIsFetching({ queryKey: ['blunders'] });
-  const settled = !plan.pending && fetchingTraining === 0 && fetchingBlunders === 0;
+  const settled = refreshed && !plan.pending && fetchingTraining === 0 && fetchingBlunders === 0;
   const [planDone, setPlanDone] = useState(false);
   useEffect(() => {
     if (settled && plan.allDone && claimPlanDone(today)) setPlanDone(true);
   }, [settled, plan.allDone, today]);
 
+  // Whether the run's step is done, from the refreshed counts (a capped
+  // session isn't proof: the counts are what the plan card shows).
+  const stepFinished =
+    settled && planRun && runStep != null && (runStep === 'train' ? plan.trainDone : plan.openingsDone);
   // The next unfinished step, unless "Keep training" already is it (or the
-  // Train step is capped for today).
-  const nextStep = settled && !plan.allDone ? plan.nextStep : null;
-  const nudge = nextStep && !(nextStep === 'train' && (!sessionFocused || cappedOut)) ? nextStep : null;
-  const nudgeCopy = nudge ? nextStepCopy(nudge, plan, t) : null;
-  const goNext = () => {
-    if (nudge === 'lesson' && plan.lessonTarget) navigate(plan.lessonTarget);
-    else if (nudge === 'train') onStartFocus(plan.practiceNext ? { practiceAhead: true } : {});
-    else if (nudge === 'openings')
-      onStartFocus({ kindFilter: 'opening', returnTo: '/openings', ...(plan.openingsDue > 0 ? {} : { practiceAhead: true }) });
-    else if (nudge === 'endgames') navigate('/endgames');
-  };
-
-  // Plan run: the next unfinished step follows after a short interstitial,
-  // unless the player stops here (then this screen shows as usual).
-  // The drill lists behind the Openings count only refresh once this session's
-  // writes are flushed, so judge the next step after that.
-  const quota = useDailyQuota();
-  const [stopped, setStopped] = useState(false);
-  const [flushed, setFlushed] = useState(!planRun);
-  useEffect(() => {
-    if (!planRun) return;
-    let live = true;
-    void flushTrainingWrites().finally(() => live && setFlushed(true));
-    return () => {
-      live = false;
-    };
-  }, [planRun]);
-  const runNext = planRun && !stopped && flushed && settled && !plan.allDone ? plan.nextStep : null;
-  if (runNext) {
-    const copy = nextStepCopy(runNext, plan, t);
-    const kind = quotaKindForStep(runNext);
-    const locked = kind != null && quota[kind].locked;
-    return (
-      <PlanInterstitial
-        doneLine={stepDoneLine(planStep, plan, t)}
-        nextTitle={copy.title}
-        action={copy.action}
-        locked={locked}
-        // A lesson opens a video page: wait for the tap.
-        auto={runNext !== 'lesson'}
-        onGo={() => {
-          if (kind != null && quota[kind].locked) {
-            openDailyLimit({ kind, limit: quota[kind].limit, resetsAt: quota.resetsAt });
-            setStopped(true);
-            return;
-          }
-          if (!goToPlanStep(runNext, plan, { navigate, guard: () => true, startFocus: onStartFocus })) setStopped(true);
-        }}
-        onStop={() => setStopped(true)}
-      />
-    );
-  }
-  // Still working out the next step: a placeholder, not a flash of the summary.
-  if (planRun && !stopped && (!flushed || !settled)) {
-    return (
-      <div className="max-w-md mx-auto card flex flex-col items-center gap-4" aria-busy="true" data-testid="plan-run-pending">
-        <Skeleton className="h-12 w-12" />
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    );
-  }
+  // Train step is capped for today). A plan run always moves on.
+  const nextStep = settled && !plan.allDone ? stepAfter(plan, planRun ? runStep : null, stepFinished) : null;
+  const nudge =
+    nextStep && (planRun || !(nextStep === 'train' && (!sessionFocused || cappedOut))) ? nextStep : null;
+  const startStep = usePlanStepStart(plan, onStartFocus);
 
   const streak = profile?.currentStreakDays ?? 0;
   const streakToday = streak > 0 && profile?.lastDrillLocalDate === today;
@@ -177,8 +132,8 @@ export function TrainingCompleteScreen({
       <h1 className="heading-lg">
         {planDone
           ? t('train.complete.planDone')
-          : cappedOut
-            ? t(limitKind === 'positions' ? 'limit.title.positions' : 'limit.title.openings')
+          : (planRun ? stepFinished : cappedOut)
+            ? t((runStep ?? limitKind) === 'openings' ? 'limit.title.openings' : 'limit.title.positions')
             : t('train.complete.sessionDone')}
       </h1>
       {totalAttempted > 0 && (
@@ -186,7 +141,7 @@ export function TrainingCompleteScreen({
           {t('train.complete.recall', { pct, correct: totalCorrect, total: totalAttempted })}
         </p>
       )}
-      {cappedOut && (
+      {cappedOut && !planRun && !unlimited && (
         <div className="flex flex-col items-center gap-2" data-testid="training-capped">
           <p className="text-text-primary">
             {t(limitKind === 'positions' ? 'limit.body.positions' : 'limit.body.openings', { count: limitCount })}
@@ -205,34 +160,10 @@ export function TrainingCompleteScreen({
           {t('plan.allDone')}
         </p>
       )}
-      {nudge && nudgeCopy && (
-        <div
-          className="flex items-center justify-between gap-3 border-2 border-text-primary/15 px-3 py-2 text-left"
-          data-testid="complete-next"
-        >
-          <span className="flex min-w-0 flex-col">
-            <span className="label">{t('train.complete.next')}</span>
-            <span className="text-sm text-text-primary">{nudgeCopy.title}</span>
-          </span>
-          {nudge === 'play' && plan.playHref ? (
-            <a
-              href={plan.playHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-outline h-9 px-4 text-xs shrink-0 whitespace-nowrap"
-            >
-              {nudgeCopy.action}
-            </a>
-          ) : (
-            <button type="button" className="btn-outline h-9 px-4 text-xs shrink-0 whitespace-nowrap" onClick={goNext}>
-              {nudgeCopy.action}
-            </button>
-          )}
-        </div>
-      )}
-      {cappedOut ? (
+      {nudge && <PlanRunNext plan={plan} step={nudge} onGo={startStep} auto={planRun} />}
+      {cappedOut && !unlimited ? (
         <button
-          className="btn-primary"
+          className={planRun && nudge ? 'btn-outline' : 'btn-primary'}
           data-testid="training-capped-upsell"
           onClick={() =>
             openDailyLimit({ kind: limitKind, limit: limitCount, resetsAt: limitResetsAt ?? Date.now() })
@@ -241,7 +172,7 @@ export function TrainingCompleteScreen({
           {t('limit.cta')}
         </button>
       ) : (
-        <button className="btn-primary" onClick={onKeepTraining}>
+        <button className={planRun && nudge ? 'btn-outline' : 'btn-primary'} onClick={onKeepTraining}>
           {t('train.complete.keepTraining')}
         </button>
       )}

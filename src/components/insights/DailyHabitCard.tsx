@@ -5,12 +5,14 @@ import { useDailyPlan } from '../../hooks/useDailyPlan';
 import { COMMITMENT_LABEL } from '../../lib/dailyGoal';
 import { useSyncStore } from '../../state/syncStore';
 import { streakNoticeText, useStreakNoticeStore } from '../../state/streakNoticeStore';
-import { nearestAchievement } from '../../lib/achievements';
+import { achievementProgressLabel, nearestAchievement } from '../../lib/achievements';
 import { CheckIcon } from '../icons/CheckIcon';
 import { TrophyIcon } from '../icons/TrophyIcon';
 import { EndgameIcon } from '../icons/EndgameIcon';
 import { TrainIcon } from '../icons/TrainIcon';
 import { OpeningIcon } from '../icons/OpeningIcon';
+import { PlayLinks } from '../PlayLinks';
+import type { PlayTarget } from '../../hooks/useDailyPlan';
 import { LockIcon } from '../icons/LockIcon';
 import { SnowflakeIcon } from '../icons/SnowflakeIcon';
 import { CloseIcon } from '../icons/CloseIcon';
@@ -22,8 +24,8 @@ import { CourseIcon } from '../icons/CourseIcon';
 import { useAuth } from '../../auth/useAuth';
 import { useLabel, useT } from '../../i18n/useT';
 import { useQuotaGuard } from '../../hooks/useDailyQuota';
+import { usePlanStepStart } from '../../hooks/usePlanStepStart';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
-import { goToPlanStep, PLAN_ENDGAMES_PATH, PLAN_PLAY_PATH } from '../plan/planRun';
 import { BishopmanIcon } from '../icons/BishopmanIcon';
 import { useBotProgress } from '../../hooks/useBotProgress';
 import { nextBot } from '../../bots/roster';
@@ -40,6 +42,7 @@ function PlanStep({
   actionShort,
   onAction,
   href,
+  links,
   loading,
   idle,
   locked,
@@ -57,6 +60,8 @@ function PlanStep({
   onAction?: () => void;
   /** External link (opens a new tab) instead of `onAction`. */
   href?: string;
+  /** Several external links (Play on each linked site); takes over from `href`. */
+  links?: PlayTarget[];
   loading?: boolean;
   /** Nothing to do here yet (no material): no count, never blocks the plan. */
   idle?: boolean;
@@ -141,6 +146,8 @@ function PlanStep({
           <LockIcon className="h-3.5 w-3.5" />
           {label}
         </button>
+      ) : links && links.length > 1 ? (
+        <PlayLinks targets={links} primary={!complete && !idle} testId={testId ? `${testId}-links` : undefined} />
       ) : href ? (
         <a
           href={href}
@@ -215,7 +222,6 @@ export function DailyHabitCard() {
   const {
     goals,
     play,
-    playHref,
     showPlay,
     drillsToday,
     dueCount,
@@ -223,6 +229,9 @@ export function DailyHabitCard() {
     trainPending,
     trainIdle,
     practiceNext,
+    trainDone,
+    openingsDone,
+    endgamesDone,
     openingsPending,
     openingsToday,
     openingsDue,
@@ -248,6 +257,9 @@ export function DailyHabitCard() {
     stepsTotal,
     allDone,
   } = plan;
+  // An unfinished step starts a plan run: it drills what the step needs, then
+  // moves on to the next unfinished step by itself. A finished one is extra practice.
+  const startStep = usePlanStepStart(plan);
 
   if (plan.drillsPending) {
     return (
@@ -353,8 +365,10 @@ export function DailyHabitCard() {
           limitResetsAt={lockedUntil('positions')}
           action={practiceNext ? t('plan.practiceAhead') : t('common.train')}
           actionShort={practiceNext ? t('plan.practice') : undefined}
-          // A finished step means "train more", not a plan run capped at zero.
-          onAction={() => guard('positions') && train({ ...(plan.trainDone ? {} : { planRun: true }), ...(practiceNext ? { practiceAhead: true } : {}) })}
+          onAction={() =>
+            guard('positions') &&
+            (trainDone ? train(practiceNext ? { practiceAhead: true } : undefined) : startStep('train'))
+          }
         />
         {openingsPending ? (
           <PlanStepSkeleton />
@@ -382,12 +396,13 @@ export function DailyHabitCard() {
             action={openingsDue > 0 ? t('common.review') : t('plan.practice')}
             onAction={() =>
               guard('openings') &&
-              train({
-                ...(plan.openingsDone ? {} : { planRun: true }),
-                kindFilter: 'opening',
-                returnTo: '/openings',
-                ...(openingsDue > 0 ? {} : { practiceAhead: true }),
-              })
+              (openingsDone
+                ? train({
+                    kindFilter: 'opening',
+                    returnTo: '/openings',
+                    ...(openingsDue > 0 ? {} : { practiceAhead: true }),
+                  })
+                : startStep('openings'))
             }
           />
         )}
@@ -415,7 +430,7 @@ export function DailyHabitCard() {
             goal={endgamesGoal}
             limitResetsAt={lockedUntil('endgames')}
             action={t('common.play')}
-            onAction={() => guard('endgames') && navigate(plan.endgamesDone ? '/endgames' : PLAN_ENDGAMES_PATH)}
+            onAction={() => guard('endgames') && (endgamesDone ? navigate('/endgames') : startStep('endgames'))}
           />
         )}
         {showPlay && profile && (
@@ -429,8 +444,8 @@ export function DailyHabitCard() {
               ) : (
                 <>
                   {nextVillain && <span data-testid="play-next-villain">{t('plan.play.vs', { name: nextVillain.name })} </span>}
-                  {playHref && syncing && t('plan.play.checking')}
-                  {playHref && !syncing && (
+                  {play.length > 0 && syncing && t('plan.play.checking')}
+                  {play.length > 0 && !syncing && (
                     <button
                       type="button"
                       className="underline underline-offset-2 hover:text-gold-dark"
@@ -448,7 +463,7 @@ export function DailyHabitCard() {
             loading={gamesTodayPending}
             locked={playLocked}
             action={t('common.play')}
-            onAction={() => navigate(PLAN_PLAY_PATH)}
+            onAction={() => startStep('play')}
           />
         )}
       </ul>
@@ -475,7 +490,13 @@ export function DailyHabitCard() {
           type="button"
           className="btn-primary w-full"
           data-testid="plan-start"
-          onClick={() => plan.nextStep && goToPlanStep(plan.nextStep, plan, { navigate, guard })}
+          onClick={() => {
+            const step = plan.nextStep;
+            if (!step) return;
+            const kind = step === 'train' ? 'positions' : step === 'openings' ? 'openings' : step === 'endgames' ? 'endgames' : null;
+            if (kind && !guard(kind)) return;
+            startStep(step);
+          }}
         >
           {stepsDone === 0 ? t('planRun.start') : t('planRun.continue')}
         </button>
@@ -520,7 +541,7 @@ export function DailyHabitCard() {
           <div className="flex items-baseline justify-between">
             <span className="label">{t('plan.nextAchievement')}</span>
             <span className="font-mono text-text-primary text-xs tabular-nums">
-              {Math.min(next.value, next.threshold).toLocaleString()}/{next.threshold.toLocaleString()}
+              {achievementProgressLabel(next, t)}
             </span>
           </div>
           <div className="flex items-center gap-2">

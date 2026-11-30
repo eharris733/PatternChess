@@ -389,7 +389,7 @@ test('a plan run from the dashboard opens a live play-out, even in check', async
   // From the dashboard the scenarios are already cached, so the run starts on
   // the first effect pass (the case that left the board dead).
   await page.getByTestId('plan-step-endgames').getByRole('button').first().click();
-  await expect(page).toHaveURL(/\/endgames\?plan=1/);
+  await expect(page).toHaveURL(/\/endgames$/);
 
   await expect(page.getByText('Hold this draw.')).toBeVisible();
   await expect(page.getByText('You play White — your move')).toBeVisible();
@@ -415,4 +415,27 @@ test('a scenario the user cannot move in says so instead of a dead board', async
   await expect(page.getByTestId('playout-unplayable')).toHaveText("This position can't be played out.");
   await page.getByRole('button', { name: 'Return to list' }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test("the plan's Endgames step starts its play-out and hands off to the next step", async ({ page }) => {
+  await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO], profile: { daily_games_goal: 1 } });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester||0|', at: Date.now() }));
+  });
+  await page.goto('/dashboard');
+  await page.getByTestId('plan-step-endgames').getByRole('button', { name: 'Play' }).click();
+
+  // No list in between: the step's play-out is already on the board.
+  await expect(page).toHaveURL(/\/endgames$/);
+  await expect(page.getByText('Convert this win.')).toBeVisible({ timeout: 30_000 });
+  await waitForSolving(page);
+  await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
+  await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
+
+  // Play is the last step: the bot ladder, on a tap, never an automatic jump.
+  const next = page.getByTestId('complete-next');
+  await expect(next).toContainText('Play 1 game');
+  await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
+  await next.getByTestId('plan-run-go').click();
+  await expect(page).toHaveURL(/\/play$/);
 });

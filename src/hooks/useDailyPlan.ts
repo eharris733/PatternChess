@@ -18,14 +18,20 @@ import type { PlatformId } from '../components/icons/PlatformLogos';
 /** The plan's steps, in the order they show (and the order "Next" walks). */
 export type PlanStepId = 'lesson' | 'train' | 'openings' | 'endgames' | 'play';
 
-/** Where the Play step sends you: the platform you sync from (Lichess first). */
-export function playTarget(
-  lichess: string | null,
-  chesscom: string | null,
-): { platform: PlatformId; href: string } | null {
-  if (lichess) return { platform: 'lichess', href: 'https://lichess.org/' };
-  if (chesscom) return { platform: 'chesscom', href: 'https://www.chess.com/play/online' };
-  return null;
+export interface PlayTarget {
+  platform: PlatformId;
+  href: string;
+}
+
+/**
+ * Where the Play step sends you: every platform you sync from (Lichess, then
+ * Chess.com). A player with both linked gets both, since either one counts.
+ */
+export function playTargets(lichess: string | null, chesscom: string | null): PlayTarget[] {
+  const targets: PlayTarget[] = [];
+  if (lichess) targets.push({ platform: 'lichess', href: 'https://lichess.org/' });
+  if (chesscom) targets.push({ platform: 'chesscom', href: 'https://www.chess.com/play/online' });
+  return targets;
 }
 
 /**
@@ -58,8 +64,7 @@ export function useDailyPlan() {
   // A lapsed supporter's Obsessed/custom plan reads as its free cap (dailyGoal.ts).
   const storedGoals = profile?.dailyGoals ?? DEFAULT_DAILY_GOALS;
   const goals = supporter.isPending ? storedGoals : effectiveGoals(storedGoals, supporter.isSupporter);
-  const play = playTarget(profile?.lichessUsername ?? null, profile?.chesscomUsername ?? null);
-  const playHref = play?.href ?? null;
+  const play = playTargets(profile?.lichessUsername ?? null, profile?.chesscomUsername ?? null);
   // Play happens in the app too (the bot ladder, /play), so the step shows
   // for everyone with a games goal; bot games count like synced ones.
   const showPlay = goals.gamesPerDay > 0;
@@ -69,6 +74,8 @@ export function useDailyPlan() {
 
   // --- Train ---------------------------------------------------------------
   const drillsPending = drillsQuery.isPending;
+  /** Today's count actually loaded (not pending, not failed). */
+  const drillsLoaded = drillsQuery.isSuccess;
   const drillsToday = drillsQuery.data ?? 0;
   const upcomingCount = upcomingQuery.data?.length ?? 0;
   const trainPending = dueQuery.isPending || (dueCount === 0 && upcomingQuery.isPending);
@@ -83,6 +90,7 @@ export function useDailyPlan() {
   // Opening drills done today vs the daily ask (capped by the drills you
   // have). Practice ahead keeps the step doable when nothing is due.
   const openingsPending = openingDrillsQuery.isPending;
+  const openingsLoaded = openingDrillsQuery.isSuccess;
   const openingDrills = [...(openingDrillsQuery.data?.values() ?? [])].filter((b) => b.kind === 'opening');
   const openingsToday = openingDrills.filter(
     (b) => b.lastDrilledAt && localDate(tz, b.lastDrilledAt) === today,
@@ -147,16 +155,18 @@ export function useDailyPlan() {
   const allDone = !pending && stepsDone === stepsTotal;
   /** The first unfinished step in plan order (null while loading or when all are done). */
   const nextStep: PlanStepId | null = pending ? null : (counted.find((s) => !s.done)?.id ?? null);
+  /** Every unfinished counted step, in plan order (a plan run skips one it just finished). */
+  const unfinished: PlanStepId[] = counted.filter((s) => !s.done).map((s) => s.id);
 
   return {
     goals,
     today,
     tz,
     play,
-    playHref,
     showPlay,
     // Train
     drillsPending,
+    drillsLoaded,
     drillsToday,
     dueCount,
     upcomingCount,
@@ -166,6 +176,7 @@ export function useDailyPlan() {
     practiceNext,
     // Openings
     openingsPending,
+    openingsLoaded,
     openingsToday,
     openingsDue,
     openingsGoal,
@@ -197,6 +208,7 @@ export function useDailyPlan() {
     pending,
     allDone,
     nextStep,
+    unfinished,
   };
 }
 
