@@ -1,6 +1,6 @@
 {
-  "since": "2026-11-23T21:06:38.893Z",
-  "computedAt": "2026-11-30T21:06:38.893Z",
+  "since": "2026-11-23T20:01:57.830Z",
+  "computedAt": "2026-11-30T20:01:57.830Z",
   "rows": [
     {
       "rank": 1,
@@ -26,7 +26,7 @@
       "platform": "lichess",
       "rating": 1336,
       "ratingCategory": "bullet",
-      "value": 52,
+      "value": 39,
       "flair": null
     },
     {
