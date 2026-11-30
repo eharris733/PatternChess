@@ -21,6 +21,7 @@ import { useLabel, useT, type Translator } from '../i18n/useT';
 import { useSupporter } from '../hooks/useSupporter';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { LockIcon } from './icons/LockIcon';
+import { posthog, posthogEnabled } from '../lib/posthog';
 
 function summary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'>, t: Translator): string {
   return planSummaryParts(goals)
@@ -62,6 +63,15 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
     // The new plan reaches the whole app at once (the plan card, /training's
     // caps), so "Start today's plan" right after a pick runs the picked plan.
     void updateProfileOptimistic({ dailyGoals: next }, () => supabaseService.updateDailyGoals(next))
+      .then(() => {
+        if (posthogEnabled) {
+          posthog.capture('daily_goal_updated', {
+            commitment_level: next.level,
+            positions_per_day: next.positionsPerDay,
+            games_per_day: next.gamesPerDay,
+          });
+        }
+      })
       .catch((err) => {
         console.warn('[commitment] save failed', err);
         setGoals(prev);

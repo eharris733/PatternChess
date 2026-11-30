@@ -15,6 +15,7 @@ import {
   uploadPgns,
 } from '../services/pgnUploadService';
 import { ProgressBar } from './ProgressBar';
+import { posthog, posthogEnabled, posthogLogger } from '../lib/posthog';
 
 type Stage = 'pick' | 'running' | 'done' | 'error';
 
@@ -131,6 +132,22 @@ export function PgnUploadModal() {
       });
       setResult(res);
       setStage('done');
+      if (posthogEnabled) {
+        posthog.capture('pgn_import_completed', {
+          import_source: studyUrl.trim() ? 'lichess_study' : fileLabel ? 'file' : 'pasted_text',
+          imported_game_count: res.inserted,
+          duplicate_game_count: res.duplicates,
+          unmatched_game_count: res.unmatched,
+          blunders_found_count: res.blundersFound,
+        });
+        posthogLogger.info('pgn_import_succeeded', {
+          import_source: studyUrl.trim() ? 'lichess_study' : fileLabel ? 'file' : 'pasted_text',
+          imported_game_count: res.inserted,
+          duplicate_game_count: res.duplicates,
+          unmatched_game_count: res.unmatched,
+          blunders_found_count: res.blundersFound,
+        });
+      }
       // Invalidate + force refetch so /vault and the homework card show the
       // new rows immediately, even if no component is currently subscribed.
       await Promise.all([
