@@ -14,6 +14,7 @@ struct DrillCompleteView: View {
     @Environment(AppRouter.self) private var router
     @State private var showPaywall = false
     @State private var planStopped = false
+    @State private var confetti = 0
     /// Today's counts have caught up with this run (judging the next step needs them).
     @State private var countsFresh = false
 
@@ -22,7 +23,7 @@ struct DrillCompleteView: View {
         Group {
             if planRun && !planStopped {
                 if !countsFresh {
-                    VStack { Spacer(); ProgressView(); Spacer() }.frame(maxWidth: .infinity)
+                    PCLoadingFill()
                 } else if !plan.allDone, let next = plan.nextStep {
                     interstitial(next: next, plan: plan)
                 } else {
@@ -73,7 +74,12 @@ struct DrillCompleteView: View {
                         .accessibilityIdentifier("complete-title")
                     if session.totalAttempted > 0 {
                         let pct = Int((Double(session.totalCorrect) / Double(session.totalAttempted) * 100).rounded())
-                        Text("\(pct)% recall · \(session.totalCorrect)/\(session.totalAttempted) correct")
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            CountUp(value: pct, font: PCFont.mono(40, .semibold), suffix: "%")
+                            Text("recall").font(PCFont.label)
+                        }
+                        .foregroundStyle(PC.ink)
+                        Text("\(session.totalCorrect)/\(session.totalAttempted) correct")
                             .font(PCFont.mono(15, .medium))
                             .foregroundStyle(PC.ink)
                     } else {
@@ -136,6 +142,13 @@ struct DrillCompleteView: View {
                     .accessibilityIdentifier("complete-done")
             }
             .padding(16)
+        }
+        .overlay { ConfettiView(trigger: confetti) }
+        .onAppear {
+            guard plan.allDone else { return }
+            confetti += 1
+            Haptics.unlock()
+            Sounds.play(.achievement)
         }
         .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.positions)) }
         .onDisappear { app.clearStreakNotice() }

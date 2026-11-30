@@ -22,7 +22,7 @@ struct GamesView: View {
                 }
                 .pickerStyle(.segmented)
                 if !loaded {
-                    if let error { Text(error).font(PCFont.body).pcCard(shadow: false) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 160) }
+                    if let error { Text(error).font(PCFont.body).pcCard(shadow: false) } else { PCLoader().frame(maxWidth: .infinity, minHeight: 160) }
                 } else if filtered.isEmpty {
                     Text(games.isEmpty ? "No games yet. They sync from your linked accounts." : "No games match.")
                         .font(PCFont.body).foregroundStyle(PC.ink).pcCard(shadow: false)

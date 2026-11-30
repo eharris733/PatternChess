@@ -95,10 +95,21 @@ accepts Xcode's local test signatures.
 
 ## Not on iOS yet
 
-Endgame play-outs (they link to the web), courses and lessons, achievements,
-leaderboards, the path, share images, translations, push notifications,
-themes and other piece sets, motif tagging for iOS-analyzed games (the web's
-background deepening fills it), and the opening-deviation scan.
+Courses and lessons, achievements, the path, share images, translations,
+push notifications, avatars, motif tagging for iOS-analyzed games (the web's
+background deepening fills it), and the opening-deviation scan. Themes and
+piece sets follow the profile; reward themes that unlock through an
+achievement (Rose, Slate, Vector pieces) can only be picked on the web.
+
+## Look and feel
+
+`Design/Theme.swift` (tokens, cards, buttons), `Design/Themes.swift` (the
+web's 10 themes and 7 piece sets, applied from the profile through
+`LookModel`), `Design/Components.swift` (`PCTopBar` in place of the system
+nav bar, `PCLoader`, `PCEmptyState`, `BurstView`, `ConfettiView`, `CountUp`,
+`.shake`, `Halftone`, `SpeechBubble`) and `Design/Sounds.swift` (the web's
+synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs`
+(light, dark and tinted).
 
 ## Before TestFlight
 

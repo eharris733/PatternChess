@@ -124,7 +124,7 @@ private struct LoadingOrError: View {
         if let e = data.error {
             EmptyChapter(text: e)
         } else {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+            PCLoader().frame(maxWidth: .infinity, minHeight: 160)
         }
     }
 }

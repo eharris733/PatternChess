@@ -57,6 +57,8 @@ struct ChessBoardView: View {
     var arrows: [BoardArrow] = []
     var marks: [BoardMark] = []
     var showCoordinates = true
+    /// Move / capture / check sounds when `fen` changes with a `lastMove` (static boards pass false).
+    var sounds = true
     /// Return true to keep the move on the board (the caller then updates `fen`).
     var onMove: ((UCIMove) -> Void)? = nil
 
@@ -101,13 +103,23 @@ struct ChessBoardView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-        .onChange(of: fen) { _, _ in
+        .onChange(of: fen) { old, new in
             selected = nil
             pendingPromotion = nil
+            // Like the web's BoardPanel: a fen change that comes with a last
+            // move is a move; resets (no last move) stay silent.
+            guard sounds, lastMove != nil, let next = Position(fen: new) else { return }
+            let capture = Self.pieceCount(new) < Self.pieceCount(old)
+            Sounds.playMove(capture: capture, check: kingInCheckSquare(next) != nil)
+            if capture { Haptics.capture() }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chess board")
         .accessibilityValue(fen)
+    }
+
+    private static func pieceCount(_ fen: String) -> Int {
+        (fen.split(separator: " ").first ?? "").filter { $0.isLetter }.count
     }
 
     // MARK: Geometry
@@ -235,7 +247,7 @@ struct ChessBoardView: View {
                         commit(UCIMove(from: p.from, to: p.to, promotion: k.0))
                     }
                 } label: {
-                    Image("piece-\(color == .white ? "w" : "b")\(k.1)")
+                    Image(Appearance.pieceSet.imageName("\(color == .white ? "w" : "b")\(k.1)"))
                         .resizable()
                         .frame(width: sq, height: sq)
                         .background(PC.surface)
@@ -334,7 +346,7 @@ final class PieceTracker {
         let id: Int
         let code: String // "wN"
         let square: String
-        var imageName: String { "piece-\(code)" }
+        var imageName: String { Appearance.pieceSet.imageName(code) }
     }
 
     private var current: [Placed] = []

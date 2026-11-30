@@ -318,7 +318,7 @@ final class DrillSession {
             feedback = Feedback(message: item.drillKind == .opening ? "Great! \(applied.san) is the move." : "Correct", tone: .success)
             solvedMove = (uci: move.uci, san: applied.san)
             arrows = [BoardArrow(from: move.from, to: move.to)]
-            Haptics.success()
+            Haptics.success(); Sounds.play(.correct)
             let line = ChessLogic.playLine(plies, from: item.fen)
             if line.count > 1 { solutionText = ChessLogic.numbered(line.map(\.san), from: item.fen) }
         } else {
@@ -338,7 +338,7 @@ final class DrillSession {
             }
             feedback = Feedback(message: message, tone: .danger)
             marks = [BoardMark(square: move.to, color: PC.incorrect.opacity(0.45))]
-            Haptics.error()
+            Haptics.error(); Sounds.play(.incorrect)
             if showAnswerOnMiss { revealSolution() }
         }
 

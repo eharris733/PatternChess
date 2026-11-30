@@ -37,7 +37,8 @@ struct PaywallView: View {
     ]
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            PCTopBar(title: "Supporter", systemImage: "heart", leading: .close) { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
@@ -49,7 +50,7 @@ struct PaywallView: View {
                             guard let product = store.products.first(where: { $0.id == selected }), let uid = auth.user?.id else { return }
                             Task { await store.purchase(product, userId: uid) }
                         } label: {
-                            if store.purchasing { ProgressView().tint(.white) } else { Text("Continue") }
+                            if store.purchasing { PCLoader(size: 18) } else { Text("Continue") }
                         }
                         .buttonStyle(.pcPrimary)
                         .disabled(store.products.isEmpty || store.purchasing)
@@ -68,15 +69,9 @@ struct PaywallView: View {
                 }
                 .padding(16)
             }
-            .pcScreen()
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Image(systemName: "xmark").foregroundStyle(PC.ink) }
-                        .accessibilityLabel("Close")
-                }
-            }
-            .task { await store.loadProducts() }
         }
+        .pcScreen()
+        .task { await store.loadProducts() }
     }
 
     private var header: some View {
@@ -99,7 +94,7 @@ struct PaywallView: View {
     private var plans: some View {
         VStack(spacing: 12) {
             if store.loadingProducts && store.products.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                PCLoader().frame(maxWidth: .infinity, minHeight: 120)
             }
             ForEach(store.products, id: \.id) { product in
                 planCard(product)

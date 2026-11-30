@@ -54,7 +54,7 @@ struct LeaderboardChapter: View {
             } else if let error {
                 Text(error).font(PCFont.body).pcCard(shadow: false)
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+                PCLoader().frame(maxWidth: .infinity, minHeight: 160)
             }
         }
         .task(id: "\(metric.rawValue)-\(window.rawValue)") { await load() }

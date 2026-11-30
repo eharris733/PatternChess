@@ -133,7 +133,7 @@ struct TrainHubView: View {
                 }
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            PCLoader().frame(maxWidth: .infinity, minHeight: 120)
         }
     }
 }

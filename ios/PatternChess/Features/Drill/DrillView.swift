@@ -56,10 +56,10 @@ struct DrillView: View {
                     DrillBody(session: session)
                 }
             } else if let loadError {
-                ContentUnavailableView("Couldn't load positions", systemImage: "wifi.exclamationmark", description: Text(loadError))
+                PCEmptyState(title: "Couldn't load positions", message: loadError, systemImage: "wifi.exclamationmark")
             } else {
                 Spacer()
-                ProgressView()
+                PCLoader()
                 Spacer()
             }
         }
@@ -218,6 +218,8 @@ struct DrillView: View {
 /// Board + message card + action bar for the current position.
 private struct DrillBody: View {
     @Bindable var session: DrillSession
+    @State private var bursts = 0
+    @State private var misses = 0
 
     var body: some View {
         ScrollView {
@@ -232,6 +234,9 @@ private struct DrillBody: View {
                     marks: session.marks,
                     onMove: { session.play($0) }
                 )
+                .overlay { BurstView(trigger: bursts) }
+                .overlay(alignment: .top) { PlusOne(trigger: bursts) }
+                .shake(misses)
                 .accessibilityIdentifier("drill-board")
                 #if DEBUG
                 Text(session.debugAnswer)
@@ -241,6 +246,10 @@ private struct DrillBody: View {
                     .accessibilityIdentifier("debug-answer")
                 #endif
                 MessageCard(session: session)
+                    .onChange(of: session.phase) { _, phase in
+                        if phase == .correct { bursts += 1 }
+                        if phase == .incorrect { misses += 1 }
+                    }
                 if let item = session.current, session.phase == .correct || session.phase == .incorrect {
                     PositionInfoCard(item: item, practiceNote: session.practiceNote)
                     if item.drillKind == .opening, session.phase == .correct, let solved = session.solvedMove {
@@ -441,5 +450,30 @@ struct FlowRow: Layout {
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
+    }
+}
+
+/// "+1" floating up off the board on a solve.
+private struct PlusOne: View {
+    var trigger: Int
+    @State private var rise: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Text("+1")
+            .font(PCFont.mono(26, .semibold))
+            .foregroundStyle(PC.paper)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(PC.correct)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+            .offset(y: 120 - rise * 90)
+            .opacity(rise >= 1 ? 0 : 1)
+            .allowsHitTesting(false)
+            .onChange(of: trigger) {
+                guard !reduceMotion else { return }
+                rise = 0
+                withAnimation(.easeOut(duration: 0.9)) { rise = 1 }
+            }
     }
 }

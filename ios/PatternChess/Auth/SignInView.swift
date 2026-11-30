@@ -61,7 +61,7 @@ struct SignInView: View {
                 .disabled(auth.busy)
 
                 if auth.busy {
-                    ProgressView().frame(maxWidth: .infinity)
+                    PCLoader().frame(maxWidth: .infinity)
                 }
                 if let error = auth.errorMessage {
                     Text(error)

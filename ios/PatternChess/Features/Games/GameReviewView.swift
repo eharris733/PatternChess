@@ -15,10 +15,13 @@ struct GameReviewView: View {
     @State private var mistakes: [Int: BlunderRow] = [:] // ply index (1-based, the mistake move) → row
     @State private var loading = true
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         VStack(spacing: 10) {
+            PCTopBar(title: "vs \(game.opponent ?? "Opponent")", leading: .back) { dismiss() }
             if loading {
-                Spacer(); ProgressView(); Spacer()
+                Spacer(); PCLoader(); Spacer()
             } else {
                 ScrollView {
                     VStack(spacing: 12) {
@@ -45,8 +48,7 @@ struct GameReviewView: View {
             }
         }
         .pcScreen()
-        .navigationTitle("vs \(game.opponent ?? "Opponent")")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .task { await load() }
     }
 

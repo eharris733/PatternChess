@@ -120,8 +120,14 @@ struct SignedInRoot: View {
                     case .games: AnyView(NavigationStack { GamesView() })
                     }
                 }
+                // A new theme or piece set redraws every tab.
+                .id(LookModel.shared.key)
             }
         }
+        .onChange(of: "\(app.profile?.theme ?? "")|\(app.profile?.pieceSet ?? "")", initial: true) {
+            LookModel.shared.apply(theme: app.profile?.theme, pieceSet: app.profile?.pieceSet)
+        }
+        .onChange(of: app.profile?.soundsEnabled ?? true, initial: true) { _, on in Sounds.enabled = on }
         .environment(app)
         .environment(router)
         .environment(store)
@@ -157,18 +163,11 @@ struct SignedInRoot: View {
                 .environment(auth)
         }
         .fullScreenCover(isPresented: $router.showEndgames) {
-            NavigationStack {
+            VStack(spacing: 0) {
+                PCTopBar(title: "", leading: .close) { router.showEndgames = false }
                 EndgamesView(planRun: router.endgamesPlanRun)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { router.showEndgames = false } label: {
-                                Image(systemName: "xmark").foregroundStyle(PC.ink)
-                            }
-                            .accessibilityLabel("Close")
-                            .accessibilityIdentifier("endgames-close")
-                        }
-                    }
             }
+            .pcScreen()
             .environment(app)
             .environment(router)
             .environment(store)

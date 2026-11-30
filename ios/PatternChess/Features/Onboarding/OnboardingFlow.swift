@@ -153,7 +153,7 @@ struct ConnectView: View {
                 Button {
                     Task { await save() }
                 } label: {
-                    if saving { ProgressView().tint(.white) } else { Text("Build my plan") }
+                    if saving { PCLoader(size: 18) } else { Text("Build my plan") }
                 }
                 .buttonStyle(.pcPrimary)
                 .disabled(lookup == nil || saving)
@@ -174,7 +174,7 @@ struct ConnectView: View {
 
     @ViewBuilder private var lookupCard: some View {
         if looking {
-            HStack { ProgressView(); Text("Looking up \(username)…").font(PCFont.small) }
+            HStack { PCLoader(size: 16); Text("Looking up \(username)…").font(PCFont.small) }
                 .pcCard(shadow: false)
         } else if let lookup {
             HStack(spacing: 12) {

@@ -13,16 +13,18 @@ enum PC {
         Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
 
-    static let bg = dynamic(rgb(244, 244, 240), rgb(26, 26, 26))
-    static let surface = dynamic(rgb(255, 255, 255), rgb(38, 38, 36))
-    static let surface3 = dynamic(rgb(238, 238, 232), rgb(50, 50, 48))
+    // Theme tokens (Themes.swift): the profile's theme, the default one
+    // following light/dark.
+    static var bg: Color { Appearance.color(\.bg) }
+    static var surface: Color { Appearance.color(\.surface) }
+    static var surface3: Color { Appearance.color(\.surface3) }
     /// `--text-primary`: all copy, borders and the hard card shadow.
-    static let ink = dynamic(rgb(26, 26, 26), rgb(244, 244, 240))
+    static var ink: Color { Appearance.color(\.ink) }
     /// Inverted ink (text on an ink fill).
-    static let paper = dynamic(rgb(244, 244, 240), rgb(26, 26, 26))
-    static let textSecondary = dynamic(rgb(90, 90, 90), rgb(170, 170, 162))
-    static let accent = dynamic(rgb(139, 105, 20), rgb(196, 155, 42))
-    static let accentLight = dynamic(rgb(196, 155, 42), rgb(228, 184, 66))
+    static var paper: Color { Appearance.color(\.bg) }
+    static var textSecondary: Color { Appearance.color(\.textSecondary) }
+    static var accent: Color { Appearance.color(\.accent) }
+    static var accentLight: Color { Appearance.color(\.accentLight) }
     /// Brand gold never changes (BrandMark).
     static let goldLight = Color(rgb(196, 155, 42))
     static let goldDark = Color(rgb(139, 105, 20))
@@ -32,12 +34,14 @@ enum PC {
     static let mistake = Color(rgb(181, 131, 0))
     static let inaccuracy = Color(rgb(26, 107, 184))
 
-    // Board: the classic Lichess brown (the default theme's board).
-    static let boardLight = Color(rgb(240, 217, 181))
-    static let boardDark = Color(rgb(192, 173, 144))
-    static let boardLastMove = Color(rgb(139, 105, 20, 0.45))
-    static let boardSelected = Color(rgb(139, 105, 20, 0.55))
-    static let boardMoveDest = Color(rgb(26, 26, 26, 0.35))
+    // Board: the theme's squares (the default theme keeps the classic
+    // Lichess brown in both appearances, like the web).
+    static var boardLight: Color { Color(board.boardLight.ui) }
+    static var boardDark: Color { Color(board.boardDark.ui) }
+    static var boardLastMove: Color { Color(board.lastMove.ui) }
+    static var boardSelected: Color { Color(board.selected.ui) }
+    static var boardMoveDest: Color { Color(board.moveDest.ui) }
+    private static var board: PCPalette { Appearance.theme.palette }
     static let boardCheck = Color(rgb(196, 40, 32, 0.6))
 
     static let border: CGFloat = 1.5

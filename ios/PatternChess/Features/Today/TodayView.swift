@@ -76,13 +76,21 @@ struct AccountGlyph: View {
 
 struct StreakBadge: View {
     @Environment(AppModel.self) private var app
+    @State private var flicker = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let status = app.streakStatus
         let days = status.alive ? (app.profile?.currentStreakDays ?? 0) : 0
         HStack(spacing: 4) {
             Image(systemName: "flame.fill")
-                .foregroundStyle(status.trainedToday ? PC.accent : PC.ink.opacity(0.35))
+                .foregroundStyle(status.trainedToday ? PC.incorrect : PC.ink.opacity(0.35))
+                .symbolEffect(.bounce, value: days)
+                .scaleEffect(status.trainedToday && flicker ? 1.12 : 1, anchor: .bottom)
+                .onAppear {
+                    guard status.trainedToday, !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { flicker = true }
+                }
             Text("\(days)")
                 .font(PCFont.mono(15, .semibold))
                 .foregroundStyle(PC.ink)
@@ -110,7 +118,7 @@ private struct SyncPill: View {
         if sync.running || (sync.phase == .done && sync.newGames > 0) || sync.phase == .failed {
             HStack(spacing: 8) {
                 if sync.running {
-                    ProgressView().scaleEffect(0.7)
+                    PCLoader(size: 16)
                 } else {
                     Image(systemName: sync.phase == .failed ? "exclamationmark.triangle" : "checkmark.circle.fill")
                         .foregroundStyle(sync.phase == .failed ? PC.incorrect : PC.correct)
@@ -168,6 +176,7 @@ private struct PlanCard: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(\.openURL) private var openURL
+    @State private var confetti = 0
 
     var body: some View {
         let plan = app.plan
@@ -180,10 +189,17 @@ private struct PlanCard: View {
             }
             .foregroundStyle(PC.ink)
             PCProgressBar(value: plan.stepsTotal > 0 ? Double(plan.stepsDone) / Double(plan.stepsTotal) : 0)
+                .animation(.spring(duration: 0.5), value: plan.stepsDone)
 
-            VStack(spacing: 10) {
-                ForEach(plan.rows, id: \.id) { row in
-                    PlanStepView(row: row) { act(on: row, plan: plan) }
+            VStack(spacing: 0) {
+                ForEach(Array(plan.rows.enumerated()), id: \.element.id) { i, row in
+                    PlanStepView(
+                        row: row,
+                        isCurrent: row.id == plan.nextStep,
+                        isFirst: i == 0,
+                        isLast: i == plan.rows.count - 1,
+                        nextDone: i + 1 < plan.rows.count && plan.rows[i + 1].state == .done
+                    ) { act(on: row, plan: plan) }
                 }
             }
 
@@ -204,6 +220,14 @@ private struct PlanCard: View {
             }
         }
         .pcCard()
+        .overlay { ConfettiView(trigger: confetti) }
+        .onChange(of: plan.allDone) { was, done in
+            if done && !was {
+                confetti += 1
+                Haptics.unlock()
+                Sounds.play(.achievement)
+            }
+        }
         .accessibilityIdentifier("plan-card")
     }
 
@@ -227,20 +251,46 @@ private struct PlanCard: View {
     }
 }
 
+/// One stop on the plan path: a node (done = green check, current = gold and
+/// pulsing) joined to the next by a line that fills once both are done.
 private struct PlanStepView: View {
     let row: PlanStepRow
+    var isCurrent = false
+    var isFirst = false
+    var isLast = false
+    var nextDone = false
     let action: () -> Void
+    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var done: Bool { row.state == .done }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             ZStack {
-                Rectangle().fill(row.state == .done ? PC.correct : PC.surface3)
-                Image(systemName: row.state == .done ? "checkmark" : icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(row.state == .done ? .white : PC.ink)
+                Rectangle().fill(done ? PC.correct : isCurrent ? PC.goldLight : PC.surface3)
+                Image(systemName: done ? "checkmark" : icon)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(done ? Color.white : PC.ink)
             }
-            .frame(width: 38, height: 38)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            .frame(width: 42, height: 42)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+            .background(Rectangle().fill(PC.ink).offset(x: isCurrent ? 2 : 0, y: isCurrent ? 2 : 0))
+            .scaleEffect(isCurrent && pulse ? 1.06 : 1)
+            .padding(.vertical, 8)
+            .background(alignment: .center) {
+                // The path: a segment above (from the previous node) and below (to the next).
+                VStack(spacing: 0) {
+                    Rectangle().fill(isFirst ? Color.clear : (done ? PC.correct : PC.ink.opacity(0.25)))
+                    Color.clear.frame(height: 42)
+                    Rectangle().fill(isLast ? Color.clear : (done && nextDone ? PC.correct : PC.ink.opacity(0.25)))
+                }
+                .frame(width: 4)
+            }
+            .onAppear {
+                guard isCurrent, !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+            }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title)
@@ -300,16 +350,16 @@ private struct StatsStrip: View {
     var body: some View {
         if let totals = app.totals, totals.positions > 0 {
             HStack(spacing: 10) {
-                stat("\(totals.positions)", "positions trained")
-                stat("\(totals.activeDays)", "active days")
-                stat("\(app.profile?.longestStreakDays ?? 0)", "best streak")
+                stat(totals.positions, "positions trained")
+                stat(totals.activeDays, "active days")
+                stat(app.profile?.longestStreakDays ?? 0, "best streak")
             }
         }
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
+    private func stat(_ value: Int, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(PCFont.mono(20, .semibold))
+            CountUp(value: value, font: PCFont.mono(20, .semibold))
             Text(label).font(PCFont.small)
         }
         .foregroundStyle(PC.ink)

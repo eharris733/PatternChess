@@ -470,6 +470,7 @@ final class EndgamePlayoutSession {
 
     private func finish(_ result: Result) {
         phase = result.success ? .passed : .failed
+        if result.success { Haptics.success(); Sounds.play(.correct) } else { Haptics.error(); Sounds.play(.incorrect) }
         slip = result.slip
         terminal = result.terminal
         ending = result.ending

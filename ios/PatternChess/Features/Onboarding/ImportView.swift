@@ -119,7 +119,7 @@ private struct StepRow: View {
             ZStack {
                 switch state {
                 case .done: Image(systemName: "checkmark").foregroundStyle(.white)
-                case .active: ProgressView().scaleEffect(0.7)
+                case .active: PCLoader(size: 16)
                 case .failed: Image(systemName: "exclamationmark").foregroundStyle(.white)
                 case .waiting: EmptyView()
                 }

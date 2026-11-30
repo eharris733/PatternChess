@@ -95,12 +95,12 @@ struct EndgamesView: View {
                 list(rows)
             } else if let loadError {
                 VStack(spacing: 12) {
-                    ContentUnavailableView("Couldn't load endgames", systemImage: "wifi.exclamationmark", description: Text(loadError))
+                    PCEmptyState(title: "Couldn't load endgames", message: loadError, systemImage: "wifi.exclamationmark")
                     Button("Try again") { Task { await load() } }
                         .buttonStyle(.pc(.secondary, fullWidth: false))
                 }
             } else {
-                VStack { Spacer(); ProgressView(); Spacer() }.frame(maxWidth: .infinity)
+                PCLoadingFill()
             }
         }
         .pcScreen()
@@ -446,7 +446,7 @@ struct EndgamePlayoutView: View {
                 .frame(maxWidth: .infinity)
             } else {
                 Spacer()
-                ProgressView()
+                PCLoader()
                 Spacer()
             }
         }
