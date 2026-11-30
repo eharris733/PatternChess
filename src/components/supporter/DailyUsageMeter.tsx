@@ -13,7 +13,7 @@ import { useT } from '../../i18n/useT';
 
 /**
  * The sidebar's place for Supporter (replaced the "Support" link, 2026-11-23):
- * free players see today's positions against their limit ("Positions today
+ * free players see today's positions against their limit ("Blunders today
  * 7/10" + a bar), which turns into the countdown and "Go unlimited" once the
  * limit is used up. Clicking it trains while there's room and opens the
  * daily-limit sheet once locked. Supporters never see it (no limit), and it

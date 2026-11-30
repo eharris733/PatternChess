@@ -6,7 +6,7 @@ import type { QuotaKind } from '../lib/dailyLimit';
  * AppShell). Anything locked behind Supporter — a theme, piece set, avatar
  * item, flair, the Obsessed plan — opens it with `openSupporterUnlock({ item })`
  * instead of a dead disabled button. A free player's daily limit opens the
- * same sheet as "Today's positions: done" with a countdown (`openDailyLimit`).
+ * same sheet as "Today's blunders: done" with a countdown (`openDailyLimit`).
  */
 export interface SupporterUnlockRequest {
   /** What the player tried to use, e.g. "Walnut theme" or "Obsessed plan". */

@@ -66,7 +66,7 @@ final class PlanRunTests: XCTestCase {
     }
 
     func testCopy() {
-        XCTAssertEqual(PlanRun.doneLine(.train, plan: plan()), "10 positions done")
+        XCTAssertEqual(PlanRun.doneLine(.train, plan: plan()), "10 blunders fixed")
         XCTAssertEqual(PlanRun.copy(.openings, plan: plan()).title, "Review 3 openings")
         XCTAssertEqual(PlanRun.copy(.openings, plan: plan { $0.openingsDue = 0 }).action, "Practice")
     }

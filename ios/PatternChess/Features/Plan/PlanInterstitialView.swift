@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Between two steps of a plan run: "10 positions done. Next: Review 3
+/// Between two steps of a plan run: "10 blunders fixed. Next: Review 3
 /// openings", a 3-second countdown ring, "Go now" and "Stop here". Ports
 /// src/components/plan/PlanInterstitial.tsx. With `auto` off (a step that
 /// links out, or one the daily limit locks) it waits for the button.

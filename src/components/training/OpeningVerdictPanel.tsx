@@ -8,7 +8,7 @@ import { CheckIcon } from '../icons/CheckIcon';
 import { TheoryMovesLine } from '../openings/TheoryMovesLine';
 import { useT, type Translator } from '../../i18n/useT';
 
-function headline(v: OpeningVerdict, t: Translator): string {
+export function openingVerdictHeadline(v: OpeningVerdict, t: Translator): string {
   switch (v.kind) {
     case 'repertoire':
       return t('verdict.repertoire', { san: v.san });
@@ -43,7 +43,7 @@ export function OpeningVerdictPanel({ blunder, verdict }: { blunder: Blunder; ve
           verdict.kind === 'sound' ? 'text-text-primary' : 'text-correct',
         )}
       >
-        {headline(verdict, t)}
+        {openingVerdictHeadline(verdict, t)}
       </p>
       {/* Who plays it: the chart (book moves) — the headline stays short. */}
       {data && data.theoryMoves.length > 0 ? (

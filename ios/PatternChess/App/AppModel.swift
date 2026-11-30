@@ -18,6 +18,8 @@ final class AppModel {
     private(set) var botsBeaten: Set<String> = []
     private(set) var loadError: String?
     private(set) var loading = false
+    /// Stale reads never undo a local profile change (ProfileFreshness).
+    private var freshness = ProfileFreshness()
 
     var isSupporter: Bool { supporter?.isActive() ?? false }
     var tz: String { profile?.tz ?? LocalDate.detectTimezone() }
@@ -111,7 +113,7 @@ final class AppModel {
     }
 
     func refresh() async {
-        if let p = try? await API.getProfile() { profile = p }
+        await reloadProfile()
         async let totalsTask = try? API.trainingTotals()
         await refreshCounts()
         totals = await totalsTask
@@ -124,9 +126,25 @@ final class AppModel {
 
     func apply(profile: ProfileRow) { self.profile = profile }
 
-    /// Writes one setting and keeps the local copy in step.
+    /// Re-reads the profile, unless a local change happened while it was in flight.
+    func reloadProfile() async {
+        let token = freshness.beginRead()
+        if let p = try? await API.getProfile(), freshness.canApply(token) { profile = p }
+    }
+
+    /// Writes settings: the local copy changes at once (so a plan pick is what
+    /// the next screen runs), then takes the server's row; a failed write
+    /// reverts the local change.
     func update(_ patch: [ProfileField: RPCValue?]) async {
-        if let p = try? await API.updateProfile(patch) { profile = p }
+        let before = profile
+        profile = profile?.applying(patch)
+        freshness.beginWrite()
+        defer { freshness.endWrite() }
+        do {
+            if let p = try await API.updateProfile(patch) { profile = p }
+        } catch {
+            profile = before
+        }
     }
 
     // MARK: Streak (recordStreakActivity, src/services/streakUpdate.ts)
@@ -146,7 +164,7 @@ final class AppModel {
         )
         do {
             try await API.updateStreak(update)
-            if let p = try? await API.getProfile() { profile = p }
+            await reloadProfile()
             if next.freezeEarned {
                 streakNotice = "Day \(next.currentStreakDays). You earned a streak freeze."
             } else if next.freezesUsed > 0 {

@@ -171,7 +171,7 @@ test('Start today\'s plan stops Train at the goal and moves on to openings by it
   await solveFreeQueen(page);
 
   const gap = page.getByTestId('plan-interstitial');
-  await expect(gap.getByRole('heading', { name: '2 positions done' })).toBeVisible();
+  await expect(gap.getByRole('heading', { name: '2 blunders fixed' })).toBeVisible();
   await expect(gap.getByTestId('plan-interstitial-next')).toHaveText('Review 1 opening');
   await expect(gap.getByTestId('plan-countdown')).toBeVisible();
 

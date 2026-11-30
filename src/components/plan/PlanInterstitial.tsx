@@ -7,7 +7,7 @@ import { useT } from '../../i18n/useT';
 export const PLAN_AUTO_ADVANCE_S = 3;
 
 /**
- * Between two steps of a plan run: "10 positions done. Next: Review 3
+ * Between two steps of a plan run: "10 blunders fixed. Next: Review 3
  * openings", a 3-second countdown, "Go now" and "Stop here". `auto` off (a
  * step that links out, or one the daily limit locks) waits for the button.
  */

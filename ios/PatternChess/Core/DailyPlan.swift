@@ -266,7 +266,7 @@ enum PlanCopy {
     static func progress(done: Int, total: Int) -> String { "\(done)/\(total) done" }
     static func lockedSuffix(_ action: String) -> String { "\(action) (locked)" }
     static func trainTitle(_ count: Int) -> String {
-        plural(count, one: "Train {count} position", other: "Train {count} positions")
+        plural(count, one: "Fix {count} blunder", other: "Fix {count} blunders")
     }
     static func openingsTitle(_ count: Int) -> String {
         plural(count, one: "Review {count} opening", other: "Review {count} openings")

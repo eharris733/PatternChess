@@ -140,7 +140,10 @@ struct DrillView: View {
             let items = try await loadItems()
             let recorder = LiveDrillRecorder(app: app)
             let s = DrillSession(items: items, recorder: recorder)
+            // Drill feedback prefs, same defaults as the web (useDrillFeedbackPrefs).
             s.showAnswerOnMiss = app.profile?.showAnswerOnMiss ?? false
+            s.autoplayRefutation = app.profile?.autoplayRefutation ?? true
+            s.revealBeforeSolve = app.profile?.revealBeforeSolve ?? false
             let repertoire = (try? await API.repertoire()) ?? []
             s.repertoire = { side, fen in
                 let epd = ChessLogic.epd(fen)
@@ -212,52 +215,55 @@ struct DrillView: View {
     }
 }
 
-/// Board + message card + action bar for the current position.
+/// Board + feedback panel + action bar for the current position. Nothing
+/// scrolls: the panel (the result popup after an attempt) takes the height it
+/// needs first and the board shrinks to what is left, so Correct / the
+/// mistake, the line and the buttons are on screen on every iPhone, SE included.
 private struct DrillBody: View {
     @Bindable var session: DrillSession
     @State private var bursts = 0
     @State private var misses = 0
 
+    /// Room kept for the panel even while solving, so the board barely moves
+    /// when the result appears.
+    private static let panelReserve: CGFloat = 128
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                sideRow
-                ChessBoardView(
-                    fen: session.fen,
-                    orientation: session.playerSide,
-                    lastMove: session.lastMove,
-                    movable: session.phase == .solving ? session.playerSide : nil,
-                    arrows: session.arrows,
-                    marks: session.marks,
-                    onMove: { session.play($0) }
-                )
-                .overlay { BurstView(trigger: bursts) }
-                .overlay(alignment: .top) { PlusOne(trigger: bursts) }
-                .shake(misses)
-                .accessibilityIdentifier("drill-board")
-                #if DEBUG
-                Text(session.debugAnswer)
-                    .font(.system(size: 2))
-                    .foregroundStyle(.clear)
-                    .frame(height: 2)
-                    .accessibilityIdentifier("debug-answer")
-                #endif
-                MessageCard(session: session)
-                    .onChange(of: session.phase) { _, phase in
-                        if phase == .correct { bursts += 1 }
-                        if phase == .incorrect { misses += 1 }
-                    }
-                if let item = session.current, session.phase == .correct || session.phase == .incorrect {
-                    PositionInfoCard(item: item, practiceNote: session.practiceNote)
-                    if item.drillKind == .opening, session.phase == .correct, let solved = session.solvedMove {
-                        AddToRepertoireButton(item: item, side: session.playerSide, uci: solved.uci, san: solved.san)
-                            .id(item.id)
-                    }
+        VStack(alignment: .leading, spacing: 10) {
+            sideRow
+            ChessBoardView(
+                fen: session.fen,
+                orientation: session.playerSide,
+                lastMove: session.lastMove,
+                movable: session.phase == .solving ? session.playerSide : nil,
+                arrows: session.arrows,
+                marks: session.marks,
+                onMove: { session.play($0) }
+            )
+            .overlay { BurstView(trigger: bursts) }
+            .overlay(alignment: .top) { PlusOne(trigger: bursts) }
+            .shake(misses)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("drill-board")
+            #if DEBUG
+            Text(session.debugAnswer)
+                .font(.system(size: 2))
+                .foregroundStyle(.clear)
+                .frame(height: 2)
+                .accessibilityIdentifier("debug-answer")
+            #endif
+            MessageCard(session: session)
+                .frame(minHeight: Self.panelReserve, alignment: .top)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+                .onChange(of: session.phase) { _, phase in
+                    if phase == .correct { bursts += 1 }
+                    if phase == .incorrect { misses += 1 }
                 }
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 16)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 2)
         .safeAreaInset(edge: .bottom) { actionBar }
     }
 
@@ -273,8 +279,9 @@ private struct DrillBody: View {
             Spacer()
             if let item = session.current {
                 // Tactic/endgame items hide their kind until the first move
-                // (you don't know what kind of position you're in during a game).
-                if item.drillKind == .opening || session.phase != .solving {
+                // (you don't know what kind of position you're in during a
+                // game), unless the player shows the extra info while solving.
+                if item.drillKind == .opening || session.phase != .solving || session.revealBeforeSolve {
                     Pill(text: item.drillKind.label)
                 }
                 MasteryDots(filled: min(item.cycle, SpacedRepetition.ladderLength), failed: item.failedLast)
@@ -302,9 +309,14 @@ private struct DrillBody: View {
                 Button("Try again") { session.retry() }
                     .buttonStyle(.pc(.secondary))
                     .accessibilityIdentifier("drill-retry")
-                if session.solutionText == nil {
+                if session.autoplaying {
+                    Button("Skip") { session.skipAutoplay() }
+                        .buttonStyle(.pc(.secondary))
+                        .accessibilityIdentifier("drill-skip-autoplay")
+                } else if session.solutionText == nil {
                     Button("Solution") { session.revealSolution() }
                         .buttonStyle(.pc(.secondary))
+                        .accessibilityIdentifier("drill-solution")
                 }
                 Button(session.isLast ? "Finish" : "Next") { session.next() }
                     .buttonStyle(.pcPrimary)
@@ -325,35 +337,76 @@ private struct DrillBody: View {
     }
 }
 
-/// The speech card under the board (Chessigma's coach bubble, with our mark).
+/// The coach bubble under the board while solving; after an attempt it turns
+/// into the result popup (verdict, the line, where the position came from,
+/// Add to repertoire), always compact enough to show without scrolling.
 private struct MessageCard: View {
     let session: DrillSession
 
+    private var isResult: Bool { session.phase == .correct || session.phase == .incorrect }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            BrandMark(size: 30)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(headline)
-                    .font(PCFont.headingMD)
-                    .foregroundStyle(color)
-                    .accessibilityIdentifier("drill-feedback")
-                if let detail {
-                    Text(detail)
-                        .font(PCFont.body)
-                        .foregroundStyle(PC.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                badge
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(headline)
+                        .font(PCFont.headingMD)
+                        .foregroundStyle(color)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("drill-feedback")
+                    if let detail {
+                        Text(detail)
+                            .font(PCFont.small)
+                            .foregroundStyle(PC.ink)
+                            .lineLimit(2)
+                    }
+                    if let line = session.solutionText {
+                        Text(line)
+                            .font(PCFont.mono(13, .medium))
+                            .foregroundStyle(PC.ink)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                            .accessibilityIdentifier("drill-solution-line")
+                    }
                 }
-                if let line = session.solutionText {
-                    Text(line)
-                        .font(PCFont.mono(14, .medium))
-                        .foregroundStyle(PC.ink)
-                        .padding(.top, 2)
-                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            if let item = session.current, isResult || (session.revealBeforeSolve && session.phase == .solving && item.drillKind != .opening) {
+                GameLine(item: item)
+            }
+            if let item = session.current, item.drillKind == .opening, session.phase == .correct, let solved = session.solvedMove {
+                AddToRepertoireButton(item: item, side: session.playerSide, uci: solved.uci, san: solved.san)
+                    .id(item.id)
+            }
         }
-        .pcCard(padding: 14)
-        .animation(.easeOut(duration: 0.15), value: session.phase)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PC.surface)
+        .overlay(alignment: .top) {
+            if isResult { Rectangle().fill(color).frame(height: 4) }
+        }
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: isResult ? 2 : PC.border))
+        .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
+        .padding(.trailing, PC.shadowOffset)
+        .padding(.bottom, PC.shadowOffset)
+        .scaleEffect(isResult ? 1 : 0.995)
+        .animation(.spring(duration: 0.25), value: isResult)
+        .accessibilityIdentifier(isResult ? "drill-result" : "drill-message")
+    }
+
+    @ViewBuilder private var badge: some View {
+        if isResult {
+            let ok = session.phase == .correct || session.feedback?.tone == .success
+            Image(systemName: ok ? "checkmark" : "xmark")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 28, height: 28)
+                .background(color)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        } else {
+            BrandMark(size: 28)
+        }
     }
 
     private var headline: String {
@@ -373,6 +426,7 @@ private struct MessageCard: View {
             if session.ply > 0 { return "Your opponent replied. Find the follow-up." }
             return session.hintLevel == 1 ? "The highlighted piece makes the move." : nil
         case .incorrect:
+            if session.autoplaying { return "Watch why it fails." }
             return session.feedback?.tone == .success ? "Try again from the same position." : "Try again, or see the solution."
         case .correct:
             if let note = session.practiceNote, let due = note.practiceDueAt {
@@ -393,31 +447,33 @@ private struct MessageCard: View {
     }
 }
 
-/// After an attempt: where the position came from and what it trains.
-private struct PositionInfoCard: View {
+/// One line on where the position came from: the move played in the game,
+/// then the phase and motifs (whatever fits).
+private struct GameLine: View {
     let item: BlunderRow
-    let practiceNote: DrillRecordNote?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("In your game you played \(ChessLogic.san(item.playedMove, in: item.fen))")
-                    .font(PCFont.label)
-                    .foregroundStyle(PC.ink)
-                Spacer()
-            }
-            let motifs = item.motifs ?? []
-            if !motifs.isEmpty || item.phase != nil {
-                FlowRow(spacing: 6) {
-                    if let phase = item.phase { Pill(text: (Labels.phase[phase] ?? phase)) }
-                    ForEach(motifs, id: \.self) { Pill(text: (Labels.motif[$0] ?? $0), fill: PC.surface) }
-                }
-            }
-            if let family = item.drillData?.openingName ?? item.drillData?.openingFamily {
-                Text(family).font(PCFont.small).foregroundStyle(PC.ink)
-            }
+        let played = ChessLogic.san(item.playedMove, in: item.fen)
+        let pills: [String] = item.drillKind == .opening
+            ? [item.drillData?.openingName ?? item.drillData?.openingFamily].compactMap { $0 }
+            : [item.phase.map { Labels.phase[$0] ?? $0 }].compactMap { $0 } + (item.motifs ?? []).map { Labels.motif[$0] ?? $0 }
+        ViewThatFits(in: .horizontal) {
+            row(played: played, pills: pills)
+            row(played: played, pills: Array(pills.prefix(1)))
+            row(played: played, pills: [])
         }
-        .pcCard(padding: 14, shadow: false)
+        .accessibilityIdentifier("drill-game-line")
+    }
+
+    private func row(played: String, pills: [String]) -> some View {
+        HStack(spacing: 6) {
+            Text("In your game: \(played)")
+                .font(PCFont.label)
+                .foregroundStyle(PC.ink)
+                .lineLimit(1)
+                .fixedSize()
+            ForEach(pills, id: \.self) { Pill(text: $0).fixedSize() }
+        }
     }
 }
 

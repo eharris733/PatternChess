@@ -370,12 +370,12 @@ test('a free player at the day\'s goal sees the lock and its countdown, and a cl
   });
   await page.goto('/training');
   const banner = page.getByTestId('limit-banner-positions');
-  await expect(banner).toContainText("Today's positions: done");
+  await expect(banner).toContainText("Today's blunders: done");
   await expect(banner.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
   await page.getByRole('button', { name: 'Review 1 position' }).click();
 
   const sheet = page.getByTestId('daily-limit');
-  await expect(sheet).toContainText('You trained your 1 position for today.');
+  await expect(sheet).toContainText('You fixed your 1 blunder for today.');
   await expect(sheet.getByTestId('daily-limit-timer')).toHaveText(/^(\d+h \d\dm|\d+m \d\ds|\d+s)$/);
   // Annual is preselected: $5/month, billed annually; monthly is $12.
   await expect(sheet.getByTestId('supporter-plan-annual')).toHaveAttribute('aria-checked', 'true');
@@ -399,7 +399,7 @@ test('the plan card locks a finished step with a countdown; supporters are never
   const step = page.getByTestId('plan-step-train');
   await expect(step.getByTestId('plan-step-train-unlocks')).toContainText('Unlocks in');
   await step.locator('[data-locked="daily-limit"]').click();
-  await expect(page.getByTestId('daily-limit')).toContainText("Today's positions: done");
+  await expect(page.getByTestId('daily-limit')).toContainText("Today's blunders: done");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
@@ -440,7 +440,7 @@ test('a used-up meter shows the countdown and Go unlimited; supporters see a hea
   await expect(meter.getByTestId('usage-meter-cta')).toHaveText('Go unlimited');
   await expect(page.locator('aside').getByTestId('nav-supporter-mark')).toHaveCount(0);
   await meter.click();
-  await expect(page.getByTestId('daily-limit')).toContainText("Today's positions: done");
+  await expect(page.getByTestId('daily-limit')).toContainText("Today's blunders: done");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
