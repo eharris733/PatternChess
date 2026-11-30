@@ -9,11 +9,13 @@
  * adds them) and never under automation (`navigator.webdriver`: Playwright
  * e2e, the prerender step), so tests and builds send nothing.
  *
- * `VITE_POSTHOG_HOST` is where events go: `/ingest` (production) is the
- * same-origin proxy (`functions/ingest/[[path]].ts`, Vite dev proxy too), so ad
- * blockers don't drop events; `https://us.i.posthog.com` also works directly
- * (posthog-js loads its scripts `crossorigin="anonymous"` and the asset host
- * answers `ACAO: *`, so COEP `require-corp` holds either way).
+ * `VITE_POSTHOG_HOST` is where events go: `/pcs` (production) is the
+ * same-origin proxy (`functions/_shared/posthogProxy.ts`; Vite dev proxy too),
+ * which also renames the paths EasyPrivacy blocks on every site (`/i/v0/e/`,
+ * `/posthog-recorder.js`, `/ingest/…`) by rewriting PostHog's remote config, so
+ * ad blockers don't drop events. `https://us.i.posthog.com` works directly too
+ * (COEP `require-corp` holds: scripts load `crossorigin="anonymous"` from a host
+ * with `ACAO: *`), but blockers drop it.
  *
  * Identity is the better-auth user id only (never email or name). Session
  * replay masks every input and records signed-out visitors and accounts
