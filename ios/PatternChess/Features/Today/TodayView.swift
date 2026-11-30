@@ -139,7 +139,7 @@ private struct SyncPill: View {
     }
 }
 
-/// Free players: "Positions today N/M", then "Today's positions: done" with a
+/// Free players: "Blunders today N/M", then "Today's blunders: done" with a
 /// countdown and "Go unlimited" (the sidebar DailyUsageMeter).
 private struct UsageMeter: View {
     @Environment(AppModel.self) private var app
@@ -150,7 +150,7 @@ private struct UsageMeter: View {
         HStack(spacing: 12) {
             if q.locked {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Today's positions: done").font(PCFont.label)
+                    Text("Today's blunders: done").font(PCFont.label)
                     if let resets = app.counts?.resetsAt {
                         Text("Unlocks in \(DailyLimit.formatCountdown(until: resets))").font(PCFont.mono(12))
                     }
@@ -159,7 +159,7 @@ private struct UsageMeter: View {
                 Button("Go unlimited") { router.paywall = .dailyLimit(.positions) }
                     .buttonStyle(.pc(.ink, fullWidth: false))
             } else {
-                Text("Positions today").font(PCFont.label)
+                Text("Blunders today").font(PCFont.label)
                 Spacer()
                 Text("\(q.used)/\(q.limit)").font(PCFont.mono(14, .semibold))
             }

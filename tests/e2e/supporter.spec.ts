@@ -159,6 +159,6 @@ test('the dashboard asks for support from the 4th open after a finished session'
 test('supporters are never asked for support', async ({ page }) => {
   await stub(page, { opens: 6, supporter: ACTIVE });
   await page.goto('/dashboard');
-  await expect(page.getByText('Train 10 positions')).toBeVisible();
+  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
   await expect(page.getByTestId('supporter-ask')).toHaveCount(0);
 });

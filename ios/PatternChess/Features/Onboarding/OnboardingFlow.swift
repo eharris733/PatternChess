@@ -33,6 +33,8 @@ struct PlayerLookup: Equatable {
     var avatar: URL?
     var ratings: [(label: String, rating: Int)]
     var games: Int?
+    /// Every category's rating with its game count (FeedbackDefaults.rating(fromPerfs:)).
+    var perfs: [FeedbackDefaults.RatedPerf] = []
 
     static func == (a: PlayerLookup, b: PlayerLookup) -> Bool { a.username == b.username && a.games == b.games }
 
@@ -47,21 +49,31 @@ struct PlayerLookup: Equatable {
             guard let p: Player = await getJSON("https://api.chess.com/pub/player/\(name.lowercased())") else { return nil }
             let s: Stats? = await getJSON("https://api.chess.com/pub/player/\(name.lowercased())/stats")
             var ratings: [(String, Int)] = []
+            var perfs: [FeedbackDefaults.RatedPerf] = []
             var games = 0
             for (label, stat) in [("Rapid", s?.chess_rapid), ("Blitz", s?.chess_blitz), ("Bullet", s?.chess_bullet), ("Daily", s?.chess_daily)] {
-                if let r = stat?.last?.rating { ratings.append((label, r)) }
-                games += (stat?.record?.win ?? 0) + (stat?.record?.loss ?? 0) + (stat?.record?.draw ?? 0)
+                let played = (stat?.record?.win ?? 0) + (stat?.record?.loss ?? 0) + (stat?.record?.draw ?? 0)
+                if let r = stat?.last?.rating {
+                    ratings.append((label, r))
+                    perfs.append(.init(rating: r, games: played))
+                }
+                games += played
             }
-            return PlayerLookup(username: p.username ?? name, avatar: p.avatar.flatMap(URL.init(string:)), ratings: Array(ratings.prefix(3)), games: games)
+            return PlayerLookup(username: p.username ?? name, avatar: p.avatar.flatMap(URL.init(string:)), ratings: Array(ratings.prefix(3)), games: games, perfs: perfs)
         case .lichess:
             struct Perf: Decodable { let rating: Int?; let games: Int? }
             struct User: Decodable { let username: String?; let perfs: [String: Perf]?; let count: Count?; struct Count: Decodable { let all: Int? } }
             guard let u: User = await getJSON("https://lichess.org/api/user/\(name)") else { return nil }
-            let ratings = ["rapid", "blitz", "bullet", "classical"].compactMap { key -> (String, Int)? in
+            let keys = ["rapid", "blitz", "bullet", "classical"]
+            let ratings = keys.compactMap { key -> (String, Int)? in
                 guard let p = u.perfs?[key], let r = p.rating, (p.games ?? 0) > 0 else { return nil }
                 return (key.capitalized, r)
             }
-            return PlayerLookup(username: u.username ?? name, avatar: nil, ratings: Array(ratings.prefix(3)), games: u.count?.all)
+            let perfs = keys.compactMap { key -> FeedbackDefaults.RatedPerf? in
+                guard let p = u.perfs?[key], let r = p.rating, let g = p.games, g > 0 else { return nil }
+                return .init(rating: r, games: g)
+            }
+            return PlayerLookup(username: u.username ?? name, avatar: nil, ratings: Array(ratings.prefix(3)), games: u.count?.all, perfs: perfs)
         }
     }
 
@@ -232,8 +244,16 @@ struct ConnectView: View {
         defer { saving = false }
         error = nil
         let field: ProfileField = platform == .chesscom ? .chesscomUsername : .lichessUsername
+        var patch: [ProfileField: RPCValue?] = [field: .string(lookup.username), .preferredRatedOnly: .bool(ratedOnly)]
+        // Drill feedback defaults by rating, once per account (FeedbackDefaults).
+        let appliedKey = app.profile.map { FeedbackDefaults.appliedKey($0.id) }
+        let rating = FeedbackDefaults.rating(fromPerfs: lookup.perfs)
+        if let appliedKey, let rating, !UserDefaults.standard.bool(forKey: appliedKey) {
+            patch.merge(FeedbackDefaults.forRating(rating).patch) { _, new in new }
+        }
         do {
-            let updated = try await API.updateProfile([field: .string(lookup.username), .preferredRatedOnly: .bool(ratedOnly)])
+            let updated = try await API.updateProfile(patch)
+            if let appliedKey, rating != nil { UserDefaults.standard.set(true, forKey: appliedKey) }
             if let updated { app.apply(profile: updated) } else { await app.refresh() }
         } catch {
             self.error = "We couldn't save your account. Please try again."

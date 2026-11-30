@@ -73,3 +73,8 @@ export function getGameStatRows(userId: string): Promise<GameStatRow[]> {
     queryFn: () => fetchAllStatRows<GameStatRow>('stats.gameRows'),
   });
 }
+
+/** Every game stat row straight from the server, past the cache (onboarding reads it right after the import). */
+export function fetchGameStatRowsFresh(): Promise<GameStatRow[]> {
+  return fetchAllStatRows<GameStatRow>('stats.gameRows');
+}

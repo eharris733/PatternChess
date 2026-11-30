@@ -68,12 +68,14 @@ export function planSummaryParts(
 
 /**
  * The whole day in one line, in plan order (Train → Openings → Endgames →
- * Play): "10 positions, 3 opening reviews, 2 endgames, 1 game". The picker
- * and the plan card use it so a level always says what it asks for.
+ * Play): "10 blunders, 3 opening reviews, 2 endgames, 1 game". The picker
+ * and the plan card use it so a level always says what it asks for. The Train
+ * goal is named "blunders" in copy ("Fix 10 blunders"); identifiers keep
+ * "positions".
  */
 export function planSummary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'>): string {
   const parts = [
-    plural(goals.positionsPerDay, 'position', 'positions'),
+    plural(goals.positionsPerDay, 'blunder', 'blunders'),
     plural(OPENINGS_PER_DAY, 'opening review', 'opening reviews'),
     plural(PLAYOUTS_PER_DAY, 'endgame', 'endgames'),
   ];

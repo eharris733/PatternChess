@@ -43,7 +43,7 @@ enum PlanRun {
         switch step {
         case .train:
             let n = plan.goals.positionsPerDay
-            return n == 1 ? "1 position done" : "\(n) positions done"
+            return n == 1 ? "1 blunder fixed" : "\(n) blunders fixed"
         case .openings: return "Openings done"
         case .endgames: return "Endgames done"
         default: return "Session done"

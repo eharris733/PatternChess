@@ -111,7 +111,7 @@ export function nextStepCopy(step: PlanStepId, plan: DailyPlan, t: Translator): 
   }
 }
 
-/** The headline for a finished step ("10 positions done"). */
+/** The headline for a finished step ("10 blunders fixed"). */
 export function stepDoneLine(step: PlanStepId, plan: DailyPlan, t: Translator): string {
   switch (step) {
     case 'train':

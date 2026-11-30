@@ -9,7 +9,7 @@ enum PaywallReason: Equatable {
     var title: String {
         switch self {
         case .general: "Become a supporter"
-        case .dailyLimit(.positions): "Today's positions: done"
+        case .dailyLimit(.positions): "Today's blunders: done"
         case .dailyLimit(.openings): "Today's opening reviews: done"
         case .dailyLimit(.endgames): "Today's endgames: done"
         case .item(let name): "\(name) is a supporter perk"
@@ -29,7 +29,7 @@ struct PaywallView: View {
     @State private var selected = SupporterStore.annualId
 
     private static let perks: [(String, String)] = [
-        ("Unlimited training", "No daily limit on positions, opening reviews or endgames, and the Obsessed plan or a custom goal past 20."),
+        ("Unlimited training", "No daily limit on blunders, opening reviews or endgames, and the Obsessed plan or a custom goal past 20."),
         ("Every look", "All board themes, piece sets and avatar items, without waiting for path milestones."),
         ("Courses + articles", "Every course lesson and the article at each path milestone."),
         ("Flair", "A badge next to your name on your profile and on the leaderboards."),

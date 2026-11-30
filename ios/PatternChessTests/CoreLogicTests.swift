@@ -299,9 +299,9 @@ final class CoreLogicTests: XCTestCase {
     }
 
     func testPlanSummary() {
-        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 10, gamesPerDay: 1), "10 positions, 3 opening reviews, 2 endgames, 1 game")
-        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 30, gamesPerDay: 3), "30 positions, 3 opening reviews, 2 endgames, 3 games")
-        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 1, gamesPerDay: 0), "1 position, 3 opening reviews, 2 endgames")
+        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 10, gamesPerDay: 1), "10 blunders, 3 opening reviews, 2 endgames, 1 game")
+        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 30, gamesPerDay: 3), "30 blunders, 3 opening reviews, 2 endgames, 3 games")
+        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 1, gamesPerDay: 0), "1 blunder, 3 opening reviews, 2 endgames")
         XCTAssertEqual(DailyGoal.planSummaryParts(positionsPerDay: 5, gamesPerDay: 0).map(\.unit), [.positions, .openings, .endgames])
     }
 
@@ -470,7 +470,7 @@ final class CoreLogicTests: XCTestCase {
     func testPlanOrderAndCopy() {
         let plan = DailyPlanner.compute(planInput())
         XCTAssertEqual(plan.rows.map(\.id), [.train, .openings, .endgames, .play])
-        XCTAssertEqual(plan.rows[0].title, "Train 10 positions")
+        XCTAssertEqual(plan.rows[0].title, "Fix 10 blunders")
         XCTAssertEqual(plan.rows[0].detail, "4 in queue")
         XCTAssertEqual(plan.rows[0].count, "0/10")
         XCTAssertEqual(plan.rows[0].action, "Train")
@@ -578,8 +578,8 @@ final class CoreLogicTests: XCTestCase {
     }
 
     func testPlanCopyPlurals() {
-        XCTAssertEqual(PlanCopy.trainTitle(1), "Train 1 position")
-        XCTAssertEqual(PlanCopy.trainTitle(0), "Train 0 positions")
+        XCTAssertEqual(PlanCopy.trainTitle(1), "Fix 1 blunder")
+        XCTAssertEqual(PlanCopy.trainTitle(0), "Fix 0 blunders")
         XCTAssertEqual(PlanCopy.nextUnlock(3), "Next unlock in 3 positions")
         XCTAssertEqual(DailyPlanner.playTarget(lichess: nil, chesscom: "x")?.platform, "chesscom")
     }

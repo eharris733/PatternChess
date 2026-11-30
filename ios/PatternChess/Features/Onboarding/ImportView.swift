@@ -51,6 +51,8 @@ struct ImportView: View {
                 .foregroundStyle(PC.ink)
                 .pcCard(shadow: false)
 
+                FeedbackHelpCard(gamesImported: sync.phase == .analyzing || sync.phase == .done)
+
                 if sync.phase == .failed {
                     Text(sync.statusLine).font(PCFont.small).foregroundStyle(PC.incorrect)
                     Button("Try again") { sync.start(app: app) }.buttonStyle(.pcSecondary)
@@ -134,5 +136,65 @@ private struct StepRow: View {
             .foregroundStyle(PC.ink)
             .opacity(state == .waiting ? 0.6 : 1)
         }
+    }
+}
+
+/// Onboarding: the drill feedback defaults by rating (FeedbackDefaults, ports
+/// src/components/OnboardingFeedbackHelp.tsx). The connect step sets them from
+/// the account lookup; without a rating there, the imported games decide once
+/// they're in. One switch for all three prefs, with a line saying what it does.
+struct FeedbackHelpCard: View {
+    var gamesImported: Bool
+    @Environment(AppModel.self) private var app
+    @State private var rating: Int?
+
+    var body: some View {
+        let on = helpOn
+        VStack(alignment: .leading, spacing: 8) {
+            PCToggleRow(title: "Help after a miss", isOn: Binding(get: { on }, set: { write(FeedbackDefaults.forHelp($0)) }))
+                .accessibilityIdentifier("feedback-help")
+            Text(line(on: on)).font(PCFont.small).foregroundStyle(PC.ink)
+        }
+        .pcCard(shadow: false)
+        .task(id: gamesImported) { await applyFromGames() }
+    }
+
+    private var helpOn: Bool {
+        FeedbackDefaults.Prefs(
+            autoplayRefutation: app.profile?.autoplayRefutation ?? true,
+            showAnswerOnMiss: app.profile?.showAnswerOnMiss ?? false,
+            revealBeforeSolve: app.profile?.revealBeforeSolve ?? false
+        ).helpOn
+    }
+
+    private func line(on: Bool) -> String {
+        let t = FeedbackDefaults.helpRatingThreshold
+        if let rating, on == (rating < t) {
+            return on
+                ? "Under \(t): after a miss we replay the refutation and show the answer. Change it any time in settings."
+                : "\(t) and up: after a miss you try again on your own, with no replay or answer. Change it any time in settings."
+        }
+        return on
+            ? "After a miss we replay the refutation and show the answer. Change it any time in settings."
+            : "After a miss you try again on your own, with no replay or answer. Change it any time in settings."
+    }
+
+    private var appliedKey: String? { app.profile.map { FeedbackDefaults.appliedKey($0.id) } }
+
+    private func write(_ prefs: FeedbackDefaults.Prefs) {
+        if let appliedKey { UserDefaults.standard.set(true, forKey: appliedKey) }
+        Haptics.select()
+        Task { await app.update(prefs.patch) }
+    }
+
+    /// Once per account, after the import: the games' rating decides unless
+    /// the connect step (or the player) already did.
+    private func applyFromGames() async {
+        guard gamesImported, let appliedKey else { return }
+        let rows = (try? await API.allGameStatRows()) ?? []
+        rating = FeedbackDefaults.rating(fromGames: rows.map { ($0.timeControl, $0.userRating, $0.rated) })
+        guard let rating, !UserDefaults.standard.bool(forKey: appliedKey) else { return }
+        UserDefaults.standard.set(true, forKey: appliedKey)
+        await app.update(FeedbackDefaults.forRating(rating).patch)
     }
 }

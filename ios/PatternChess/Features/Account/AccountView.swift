@@ -43,7 +43,9 @@ struct AccountView: View {
                     section("Daily plan") { CommitmentPicker() }
                     section("Look") { lookPicker }
                     section("Training") {
+                        PCToggleRow(title: "Autoplay the lines after a miss", isOn: binding(\.autoplayRefutation, .autoplayRefutation, default: true))
                         PCToggleRow(title: "Show the answer after a miss", isOn: binding(\.showAnswerOnMiss, .showAnswerOnMiss, default: false))
+                        PCToggleRow(title: "Hide extra info when solving", isOn: Binding(get: { !(app.profile?.revealBeforeSolve ?? false) }, set: { v in Task { await app.update([.revealBeforeSolve: .bool(!v)]) } }))
                         PCToggleRow(title: "Play sounds", isOn: binding(\.soundsEnabled, .soundsEnabled, default: true))
                         PCToggleRow(title: "Rated games only", isOn: binding(\.preferredRatedOnly, .preferredRatedOnly, default: true))
                     }

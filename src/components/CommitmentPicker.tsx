@@ -34,7 +34,7 @@ function summary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'>, t: 
  * in /profile. All labels come from src/lib/dailyGoal.ts.
  */
 export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
-  const { profile, refreshProfile } = useAuth();
+  const { profile, updateProfileOptimistic } = useAuth();
   const t = useT();
   const label = useLabel();
   const { isSupporter, isPending: supporterPending } = useSupporter();
@@ -59,9 +59,9 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
     const prev = goals;
     setGoals(next);
     setError(null);
-    void supabaseService
-      .updateDailyGoals(next)
-      .then(() => refreshProfile())
+    // The new plan reaches the whole app at once (the plan card, /training's
+    // caps), so "Start today's plan" right after a pick runs the picked plan.
+    void updateProfileOptimistic({ dailyGoals: next }, () => supabaseService.updateDailyGoals(next))
       .catch((err) => {
         console.warn('[commitment] save failed', err);
         setGoals(prev);

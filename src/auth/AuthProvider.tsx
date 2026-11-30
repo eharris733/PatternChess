@@ -14,6 +14,7 @@ import { hasStoredTheme, useThemeStore } from '../state/themeStore';
 import { hasStoredPieceSet, usePieceSetStore } from '../state/pieceSetStore';
 import { updateCosmetics } from '../services/db/cosmetics';
 import { setCachedUserId } from '../services/db/currentUser';
+import { ProfileFreshness } from './profileFreshness';
 
 export type AuthProviderId = 'google' | 'lichess' | 'email';
 
@@ -54,6 +55,12 @@ export interface AuthContextValue {
   profile: UserProfile | null;
   loading: boolean;
   refreshProfile: () => Promise<void>;
+  /**
+   * Optimistic profile change: shows `patch` at once, runs `persist` (the
+   * server write), then re-reads the row. A re-read that started before the
+   * change can't undo it; a failed write reverts the patch and rethrows.
+   */
+  updateProfileOptimistic: (patch: Partial<UserProfile>, persist: () => Promise<void>) => Promise<void>;
   /** Re-read the session from the server (e.g. after a profile/email change). */
   refreshSession: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -65,6 +72,7 @@ export const AuthContext = createContext<AuthContextValue>({
   profile: null,
   loading: true,
   refreshProfile: async () => {},
+  updateProfileOptimistic: async (_patch, persist) => persist(),
   refreshSession: async () => {},
   signOut: async () => {},
 });
@@ -153,6 +161,11 @@ async function endOrphanSession(orphanId: string): Promise<void> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data, isPending, refetch } = authClient.useSession();
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const profileRef = useRef<UserProfile | null>(null);
+  profileRef.current = profile;
+  // A read that left before a local change must not put the old row back
+  // (the Casual → Regular bug, profileFreshness.ts).
+  const freshness = useRef(new ProfileFreshness());
   // The user whose profile is loaded (or loading). The session atom re-emits
   // on every refetch (window focus etc.), so profile/referral work is keyed on
   // the user id changing, not on the emission.
@@ -180,13 +193,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loading = isPending && !data;
 
   const refreshProfile = useCallback(async () => {
+    const token = freshness.current.beginRead();
     try {
       const p = await authService.getProfile();
-      setProfile(p);
-    } catch {
-      setProfile(null);
+      if (freshness.current.canApply(token)) setProfile(p);
+    } catch (err) {
+      // Keep the profile we have: dropping it made every reader fall back to
+      // the defaults (a Casual plan read as Regular until the next load).
+      console.warn('[auth] refreshProfile failed', err);
     }
   }, []);
+
+  const updateProfileOptimistic = useCallback(
+    async (patch: Partial<UserProfile>, persist: () => Promise<void>) => {
+      const current = profileRef.current;
+      const before: Partial<UserProfile> = {};
+      if (current) {
+        for (const key of Object.keys(patch) as (keyof UserProfile)[]) {
+          (before as Record<string, unknown>)[key] = current[key];
+        }
+      }
+      setProfile((p) => (p ? { ...p, ...patch } : p));
+      const end = freshness.current.beginWrite();
+      try {
+        await persist();
+      } catch (err) {
+        end();
+        setProfile((p) => (p ? { ...p, ...before } : p));
+        throw err;
+      }
+      end();
+      await refreshProfile();
+    },
+    [refreshProfile],
+  );
 
   const refreshSession = useCallback(async () => {
     await refetch();
@@ -323,10 +363,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       loading,
       refreshProfile,
+      updateProfileOptimistic,
       refreshSession,
       signOut,
     }),
-    [session, profile, loading, refreshProfile, refreshSession, signOut],
+    [session, profile, loading, refreshProfile, updateProfileOptimistic, refreshSession, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
