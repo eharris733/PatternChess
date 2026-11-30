@@ -98,6 +98,7 @@ final class AuthStore {
         // Simulator automation: `SIMCTL_CHILD_PC_DEV_EMAIL=… SIMCTL_CHILD_PC_DEV_PASSWORD=…`
         // signs in with the local test account (AUTH_TEST_MODE backends only).
         let env = ProcessInfo.processInfo.environment
+        if DebugLaunch.resetSession { TokenVault.delete() }
         if TokenVault.read() == nil, let email = env["PC_DEV_EMAIL"], let password = env["PC_DEV_PASSWORD"] {
             await signInWithEmail(email: email, password: password, createAccount: false)
             if phase == .signedIn { return }

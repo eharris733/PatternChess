@@ -42,7 +42,14 @@ struct PCTopBar<Trailing: View>: View {
             trailing().frame(minWidth: 36, alignment: .trailing)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        // Its own page-coloured band (up under the status bar) with an ink
+        // rule, so content scrolling beneath it reads as passing under a bar
+        // instead of being cut off below the title.
+        .background(PC.bg.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: PC.border) }
+        .zIndex(1)
     }
 }
 

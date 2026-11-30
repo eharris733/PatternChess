@@ -49,12 +49,19 @@ struct TopBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer()
-            StreakBadge()
-            Button { router.showAccount = true } label: {
-                AccountGlyph(name: app.profile?.displayName)
+            if app.isGuest {
+                // Guest mode: the account button is the way to sign in.
+                Button("Sign in") { router.askToSignIn() }
+                    .buttonStyle(.pc(.ink, fullWidth: false))
+                    .accessibilityIdentifier("guest-sign-in")
+            } else {
+                StreakBadge()
+                Button { router.showAccount = true } label: {
+                    AccountGlyph(name: app.profile?.displayName)
+                }
+                .accessibilityLabel("Account")
+                .accessibilityIdentifier("account-button")
             }
-            .accessibilityLabel("Account")
-            .accessibilityIdentifier("account-button")
         }
         .padding(.top, 8)
     }
@@ -275,7 +282,7 @@ private struct PlanStepView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             ZStack {
-                Rectangle().fill(done ? PC.correct : isCurrent ? PC.goldLight : PC.surface3)
+                Rectangle().fill(done ? PC.correct : isCurrent ? PC.accentLight : PC.surface3)
                 Image(systemName: done ? "checkmark" : icon)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(done ? Color.white : PC.ink)
@@ -356,11 +363,13 @@ private struct StatsStrip: View {
 
     var body: some View {
         if let totals = app.totals, totals.positions > 0 {
-            HStack(spacing: 10) {
+            // Equal-height tiles, top-aligned, when one label wraps.
+            HStack(alignment: .top, spacing: 10) {
                 stat(totals.positions, "positions trained")
                 stat(totals.activeDays, "active days")
                 stat(app.profile?.longestStreakDays ?? 0, "best streak")
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -370,7 +379,7 @@ private struct StatsStrip: View {
             Text(label).font(PCFont.small)
         }
         .foregroundStyle(PC.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .pcCard(padding: 12, shadow: false)
     }
 }

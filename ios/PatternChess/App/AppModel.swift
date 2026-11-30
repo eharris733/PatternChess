@@ -18,6 +18,13 @@ final class AppModel {
     private(set) var botsBeaten: Set<String> = []
     private(set) var loadError: String?
     private(set) var loading = false
+    /// Guest mode (signed out): nothing is loaded or written, every RPC is
+    /// skipped; screens that need an account show `AccountWallView`.
+    let isGuest: Bool
+
+    init(guest: Bool = false) {
+        isGuest = guest
+    }
 
     var isSupporter: Bool { supporter?.isActive() ?? false }
     var tz: String { profile?.tz ?? LocalDate.detectTimezone() }
@@ -77,6 +84,7 @@ final class AppModel {
     var streakStatus: StreakStatus { Streak.streakStatus(streakInputs) }
 
     func load() async {
+        guard !isGuest else { return }
         loading = true
         defer { loading = false }
         do {
@@ -102,6 +110,7 @@ final class AppModel {
     }
 
     func refreshCounts() async {
+        guard !isGuest else { return }
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
             counts = try await API.todayCounts(tz: tz)
@@ -111,6 +120,7 @@ final class AppModel {
     }
 
     func refresh() async {
+        guard !isGuest else { return }
         if let p = try? await API.getProfile() { profile = p }
         async let totalsTask = try? API.trainingTotals()
         await refreshCounts()
@@ -118,6 +128,7 @@ final class AppModel {
     }
 
     func reloadSupporter() async {
+        guard !isGuest else { return }
         supporter = (try? await API.mySupporterStatus()) ?? nil
         supporterLoaded = true
     }
@@ -126,6 +137,7 @@ final class AppModel {
 
     /// Writes one setting and keeps the local copy in step.
     func update(_ patch: [ProfileField: RPCValue?]) async {
+        guard !isGuest else { return }
         if let p = try? await API.updateProfile(patch) { profile = p }
     }
 
@@ -134,6 +146,7 @@ final class AppModel {
     private(set) var streakNotice: String?
 
     func recordStreakActivity() async {
+        guard !isGuest else { return }
         let next = Streak.computeNextStreak(streakInputs)
         guard next.changed else { return }
         let update = StreakUpdate(

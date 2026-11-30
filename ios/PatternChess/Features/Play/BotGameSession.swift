@@ -190,6 +190,9 @@ final class BotGameSession {
 
     func attach(app: AppModel) { self.app = app }
 
+    /// Guest mode: the game is played but never saved.
+    var isGuest: Bool { app?.isGuest ?? true }
+
     private func finish(_ r: Result) {
         turnToken += 1
         result = r
@@ -206,6 +209,8 @@ final class BotGameSession {
         case .draw:
             say(.draw, .neutral)
         }
+        // Guests: nothing is recorded (bots.recordGame needs an account).
+        if app?.isGuest ?? true { return }
         let movetext = ChessLogic.numbered(sans, from: Position.standard.fen)
         let name = app?.profile?.lichessUsername ?? app?.profile?.chesscomUsername ?? app?.profile?.displayName
         Task {
