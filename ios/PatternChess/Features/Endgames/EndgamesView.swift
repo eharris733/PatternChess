@@ -539,16 +539,9 @@ struct EndgamePlayoutView: View {
                 doneLine: PlanRun.doneLine(.endgames, plan: plan),
                 nextTitle: copy.title,
                 action: copy.action,
-                auto: step != .play && step != .lesson,
+                auto: step != .lesson,
                 onGo: {
                     switch step {
-                    case .play:
-                        if let target = DailyPlanner.playTarget(
-                            lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername
-                        ), let url = URL(string: target.href) {
-                            openURL(url)
-                        }
-                        close()
                     case .lesson:
                         openURL(APIConfig.siteURL.appendingPathComponent("courses"))
                         close()

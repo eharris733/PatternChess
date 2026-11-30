@@ -5,6 +5,11 @@ import SwiftUI
 @MainActor
 @Observable
 final class AppRouter {
+    struct BotGameRequest: Identifiable {
+        let id = UUID()
+        let botId: String
+    }
+
     struct DrillRequest: Identifiable {
         let id = UUID()
         let focus: DrillFocus
@@ -14,6 +19,7 @@ final class AppRouter {
 
     var tab: AppTab = .today
     var drill: DrillRequest?
+    var botGame: BotGameRequest?
     var paywall: PaywallReason?
     var showAccount = false
     var showEndgames = false
@@ -59,7 +65,13 @@ final class AppRouter {
         case .endgames:
             openEndgames(planRun: true)
             return true
-        case .play, .lesson:
+        case .play:
+            // In the app: the bot ladder (the next villain is highlighted).
+            drill = nil
+            showEndgames = false
+            tab = .play
+            return true
+        case .lesson:
             return false
         }
     }
@@ -116,6 +128,7 @@ struct SignedInRoot: View {
                     switch tab {
                     case .today: AnyView(NavigationStack { TodayView() })
                     case .train: AnyView(NavigationStack { TrainHubView() })
+                    case .play: AnyView(NavigationStack { BotLadderView() })
                     case .insights: AnyView(NavigationStack { InsightsView() })
                     case .games: AnyView(NavigationStack { GamesView() })
                     }
@@ -148,6 +161,16 @@ struct SignedInRoot: View {
                 .environment(router)
                 .environment(store)
                 .environment(auth)
+        }
+        .fullScreenCover(item: $router.botGame) { request in
+            if let bot = BotRoster.shared.bot(request.botId) {
+                BotGameView(bot: bot)
+                    .environment(app)
+                    .environment(router)
+                    .environment(store)
+                    .environment(auth)
+                    .environment(sync)
+            }
         }
         .sheet(item: $router.paywall) { reason in
             PaywallView(reason: reason)

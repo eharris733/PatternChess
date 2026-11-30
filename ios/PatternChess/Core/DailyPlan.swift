@@ -102,6 +102,8 @@ struct DailyPlanInput: Equatable, Sendable {
     var gamesTodayPending: Bool = false
     /// A sync is running (the Play detail reads "Checking for new games…").
     var syncing: Bool = false
+    /// The next villain on the bot ladder ("Next: Pawnguin.").
+    var nextVillain: String? = nil
 }
 
 /// A free player's daily limit for one kind. Ports `QuotaState` (src/hooks/useDailyQuota.ts).
@@ -278,6 +280,7 @@ enum PlanCopy {
     static func nextUnlock(_ count: Int) -> String {
         plural(count, one: "Next unlock in {count} position", other: "Next unlock in {count} positions")
     }
+    static func playVs(_ name: String) -> String { "Next: \(name)." }
     static func lessonDone(course: String) -> String { "\(course): done for today" }
     static func lessonNext(course: String, day: Int, lesson: String) -> String { "\(course) · Day \(day): \(lesson)" }
 }
@@ -298,7 +301,9 @@ enum DailyPlanner {
         let goals = input.supporterPending
             ? input.storedGoals
             : DailyGoal.effectiveGoals(input.storedGoals, isSupporter: input.isSupporter)
-        let showPlay = goals.gamesPerDay > 0 && input.hasPlayTarget
+        // Play happens in the app too (the bot ladder), so the step shows for
+        // everyone with a games goal; bot games count like synced ones.
+        let showPlay = goals.gamesPerDay > 0
 
         // Train
         let dueCount = input.dueCount
@@ -432,11 +437,10 @@ enum DailyPlanner {
         if showPlay {
             var play = row(
                 .play, title: PlanCopy.playTitle(goals.gamesPerDay),
-                detail: playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : PlanCopy.playCheck,
+                detail: playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : (input.nextVillain.map(PlanCopy.playVs) ?? PlanCopy.playCheck),
                 done: input.gamesToday, goal: goals.gamesPerDay,
                 locked: playLocked, action: PlanCopy.play
             )
-            play.isExternalLink = true
             if input.gamesTodayPending { play.count = nil }
             rows.append(play)
         }

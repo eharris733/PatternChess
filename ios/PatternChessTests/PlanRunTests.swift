@@ -56,11 +56,11 @@ final class PlanRunTests: XCTestCase {
         XCTAssertNil(PlanRun.nextStep(after: .endgames, plan: done))
     }
 
-    func testNextStepDropsPlayWithNowhereToPlay() {
+    func testNextStepDropsPlayWithNoGamesGoal() {
         let p = plan {
             $0.drillsToday = 10
             $0.openingsToday = 3
-            $0.hasPlayTarget = false
+            $0.storedGoals = DailyGoals(level: .custom, positionsPerDay: 10, gamesPerDay: 0)
         }
         XCTAssertNil(PlanRun.nextStep(after: .endgames, plan: p))
     }

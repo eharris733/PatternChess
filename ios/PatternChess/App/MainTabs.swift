@@ -1,13 +1,14 @@
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case today, train, insights, games
+    case today, train, play, insights, games
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .today: "Today"
         case .train: "Train"
+        case .play: "Play"
         case .insights: "Insights"
         case .games: "Games"
         }
@@ -17,6 +18,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .today: "calendar"
         case .train: "target"
+        case .play: "crown.fill"
         case .insights: "chart.bar.xaxis"
         case .games: "square.stack.3d.up"
         }

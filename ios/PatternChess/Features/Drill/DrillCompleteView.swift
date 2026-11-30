@@ -48,8 +48,8 @@ struct DrillCompleteView: View {
             doneLine: PlanRun.doneLine(focus == .openings ? .openings : .train, plan: plan),
             nextTitle: copy.title,
             action: copy.action,
-            // Play and lessons leave the app: wait for the tap.
-            auto: next != .play && next != .lesson,
+            // Lessons leave the app: wait for the tap.
+            auto: next != .lesson,
             locked: locked,
             onGo: {
                 if let kind, app.quota[kind].locked {
@@ -58,7 +58,7 @@ struct DrillCompleteView: View {
                     return
                 }
                 onPlanStep(next)
-                if next == .play || next == .lesson { planStopped = true }
+                if next == .lesson { planStopped = true }
             },
             onStop: { planStopped = true }
         )

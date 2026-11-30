@@ -111,10 +111,7 @@ struct DrillView: View {
             Task { await recorder?.finish() }
             router.handOffToEndgames()
         case .play:
-            if let target = DailyPlanner.playTarget(lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername),
-               let url = URL(string: target.href) {
-                openURL(url)
-            }
+            router.openPlanStep(.play, app: app)
         case .lesson:
             openURL(APIConfig.siteURL.appendingPathComponent("courses"))
         }

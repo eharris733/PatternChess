@@ -83,6 +83,35 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["drill-close"].tap()
     }
 
+    /// The Play tab: the ladder, a real Maia reply through lc0, resigning records the game.
+    func testBotGame() throws {
+        let tab = app.buttons["tab-play"]
+        wait(tab, 40)
+        tab.tap()
+        let pawnguin = app.buttons["bot-pawnguin"]
+        wait(pawnguin, 30)
+        sleep(1)
+        shot("50-play-ladder")
+        pawnguin.tap()
+        let start = app.buttons["bot-start"]
+        wait(start)
+        shot("51-bot-intro")
+        start.tap()
+        let board = app.otherElements["bot-board"].firstMatch
+        wait(board, 20)
+        play("e2e4", on: board)
+        // Maia answers: Black to move no more.
+        let replied = NSPredicate { _, _ in ((board.value as? String) ?? "").split(separator: " ").dropFirst().first == "w" }
+        expectation(for: replied, evaluatedWith: nil)
+        waitForExpectations(timeout: 30)
+        sleep(1)
+        shot("52-bot-game")
+        app.buttons["bot-resign"].tap()
+        wait(app.staticTexts["bot-result"], 10)
+        wait(app.buttons["bot-review"], 20)
+        shot("53-bot-result")
+    }
+
     func testEndgames() throws {
         let start = app.buttons["plan-action-endgames"]
         wait(start, 40)

@@ -14,6 +14,8 @@ final class AppModel {
     private(set) var counts: TodayCounts?
     private(set) var totals: TrainingTotals?
     private(set) var gameCount: Int?
+    /// Villains beaten on the bot ladder (the plan's Play step names the next one).
+    private(set) var botsBeaten: Set<String> = []
     private(set) var loadError: String?
     private(set) var loading = false
 
@@ -37,6 +39,7 @@ final class AppModel {
         input.isSupporter = isSupporter
         input.supporterPending = !supporterLoaded
         input.hasPlayTarget = hasLinkedAccount
+        input.nextVillain = BotRoster.shared.next(beaten: botsBeaten)?.name
         if let c = counts {
             input.drillsToday = c.positionsToday
             input.dueCount = c.dueTrain
@@ -99,6 +102,7 @@ final class AppModel {
     }
 
     func refreshCounts() async {
+        if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
             counts = try await API.todayCounts(tz: tz)
         } catch {

@@ -32,6 +32,9 @@ targets:
       # The web's opening book (EPD → "eco|name"), shared rather than copied.
       - path: ../src/generated/openingBook.json
         buildPhase: resources
+      # The bot ladder (villains, styles, quotes), shared with the web and server.
+      - path: ../src/bots/roster.json
+        buildPhase: resources
     dependencies:
       - package: ChessKit
       - package: ChessKitEngine
@@ -64,6 +67,10 @@ targets:
         buildPhase: resources
       # Shared with cargo test (book builder) and Vitest: EPDs must match chess.js.
       - path: ../tests/fixtures/epd-parity.json
+        buildPhase: resources
+      - path: ../tests/fixtures/maia-parity.json
+        buildPhase: resources
+      - path: ../src/bots/roster.json
         buildPhase: resources
     dependencies:
       - target: PatternChess

@@ -203,7 +203,7 @@ private struct PlanCard: View {
                 }
             }
 
-            if !plan.allDone, !plan.restPending, let next = plan.nextStep, next != .play, next != .lesson {
+            if !plan.allDone, !plan.restPending, let next = plan.nextStep, next != .lesson {
                 Button(plan.stepsDone == 0 ? "Start today's plan" : "Continue today's plan") {
                     router.openPlanStep(next, app: app)
                 }
@@ -241,10 +241,7 @@ private struct PlanCard: View {
         case .train, .openings, .endgames:
             router.openPlanStep(row.id, app: app)
         case .play:
-            if let target = DailyPlanner.playTarget(lichess: app.profile?.lichessUsername, chesscom: app.profile?.chesscomUsername),
-               let url = URL(string: target.href) {
-                openURL(url)
-            }
+            router.tab = .play
         case .lesson:
             openURL(APIConfig.siteURL.appendingPathComponent("courses"))
         }
