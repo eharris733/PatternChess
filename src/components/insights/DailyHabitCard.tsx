@@ -27,6 +27,8 @@ import { goToPlanStep, PLAN_ENDGAMES_PATH, PLAN_PLAY_PATH } from '../plan/planRu
 import { BishopmanIcon } from '../icons/BishopmanIcon';
 import { useBotProgress } from '../../hooks/useBotProgress';
 import { nextBot } from '../../bots/roster';
+import { useQuery } from '@tanstack/react-query';
+import { getReviewCandidate } from '../../services/db/reviews';
 
 function PlanStep({
   icon,
@@ -207,6 +209,7 @@ export function DailyHabitCard() {
   const clearNotice = useStreakNoticeStore((s) => s.clear);
   const path = usePathProgress();
   const botProgress = useBotProgress();
+  const reviewCandidate = useQuery({ queryKey: ['reviews', 'candidate', profile?.id], queryFn: getReviewCandidate, enabled: !!profile, staleTime: 60_000 });
   const nextVillain = nextBot(new Set(botProgress.data?.beaten ?? []));
   const pathOn = useFeature('path');
   const {
@@ -448,6 +451,23 @@ export function DailyHabitCard() {
           />
         )}
       </ul>
+
+      {/* Bonus, never counted toward "Plan done": review a game from the last two days. */}
+      {reviewCandidate.data && (
+        <div className="flex items-center justify-between gap-3 border-2 border-dashed border-text-primary/30 px-3 py-2" data-testid="plan-review">
+          <span className="flex min-w-0 flex-col">
+            <span className="label">{t('plan.review.title')}</span>
+            <span className="truncate text-sm text-text-primary">{t('plan.review.vs', { name: reviewCandidate.data.opponent })}</span>
+          </span>
+          <button
+            type="button"
+            className="btn-outline h-9 shrink-0 px-4 text-xs"
+            onClick={() => navigate(`/review/${reviewCandidate.data!.game_id}`)}
+          >
+            {t('vault.games.review')}
+          </button>
+        </div>
+      )}
 
       {!allDone && !restPending && plan.nextStep && plan.nextStep !== 'play' && (
         <button

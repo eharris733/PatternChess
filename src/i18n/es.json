@@ -1097,5 +1097,8 @@
   "onboarding.scan.scanning": "Analizando tus partidas",
   "onboarding.scan.found": "Error grave encontrado · jugada {move} · −{pct}%",
   "nav.play": "Jugar",
-  "plan.play.vs": "Siguiente: {name}."
+  "plan.play.vs": "Siguiente: {name}.",
+  "vault.games.review": "Repasar",
+  "plan.review.title": "Extra: repasa una partida",
+  "plan.review.vs": "Tu partida contra {name}"
 }

@@ -1022,5 +1022,8 @@
   "onboarding.scan.scanning": "Scanning your games",
   "onboarding.scan.found": "Blunder found · move {move} · −{pct}%",
   "nav.play": "Play",
-  "plan.play.vs": "Next: {name}."
+  "plan.play.vs": "Next: {name}.",
+  "vault.games.review": "Review",
+  "plan.review.title": "Bonus: review a game",
+  "plan.review.vs": "Your game vs {name}"
 }
