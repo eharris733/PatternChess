@@ -280,6 +280,62 @@ describe('blunders', () => {
     expect(await call(bob, 'blunders.dueCount')).toBe(0);
   });
 
+  it('showcase returns the caller\'s biggest unattempted live tactics, due or not', async () => {
+    const past = '2026-01-01T00:00:00.000Z';
+    const future = '2999-01-01T00:00:00.000Z';
+    await call(alice, 'blunders.insert', {
+      blunders: [
+        blunder('small', { eval_swing: 18 }),
+        blunder('big', { eval_swing: 62, next_drill_at: future }),
+        blunder('mid', { eval_swing: 40 }),
+        blunder('tried', { eval_swing: 90, times_attempted: 1 }),
+        blunder('retired', { eval_swing: 80, retired_at: past }),
+        blunder('endgame', { eval_swing: 70, kind: 'endgame' }),
+      ],
+    });
+    await call(bob, 'blunders.insert', { blunders: [blunder('bob', { eval_swing: 99 })] });
+    const rows = await call<{ fen: string }[]>(alice, 'blunders.showcase');
+    expect(rows.map((b) => b.fen)).toEqual(['big', 'mid', 'small']);
+    expect(await call<unknown[]>(alice, 'blunders.showcase', { limit: 2 })).toHaveLength(2);
+    expect(await call<unknown[]>(alice, 'blunders.showcase', { limit: 500 })).toHaveLength(3);
+  });
+
+  it('latest returns the most recently played analyzed game, or null', async () => {
+    expect(await call(alice, 'games.latest')).toBeNull();
+    const rows = await call<{ id: string }[]>(alice, 'games.insert', {
+      games: [
+        game('old', { played_at: '2026-11-01T10:00:00.000Z' }),
+        game('new', { played_at: '2026-11-20T10:00:00.000Z' }),
+        game('newest-unanalyzed', { played_at: '2026-11-29T10:00:00.000Z' }),
+      ],
+    });
+    for (const r of rows.slice(0, 2)) await call(alice, 'games.markAnalyzed', { gameId: r.id });
+    expect((await call<{ id: string }>(alice, 'games.latest')).id).toBe(rows[1].id);
+    expect(await call(bob, 'games.latest')).toBeNull();
+  });
+
+  it('causeCounts counts live tactic rows once per onboarding cause', async () => {
+    const past = '2026-01-01T00:00:00.000Z';
+    await call(alice, 'blunders.insert', {
+      blunders: [
+        blunder('both-hanging', { motifs: ['leftPieceHanging', 'hangingPiece'], phase: 'middlegame' }),
+        blunder('fork', { motifs: ['allowedFork', 'defensiveMistake'], phase: 'opening' }),
+        blunder('mate', { motifs: ['missedMate'], phase: 'endgame' }),
+        blunder('plain', { phase: 'opening' }),
+        blunder('retired', { motifs: ['leftPieceHanging'], retired_at: past }),
+        blunder('endgame-kind', { kind: 'endgame', phase: 'endgame' }),
+      ],
+    });
+    expect(await call(alice, 'blunders.causeCounts')).toEqual({
+      total: 4,
+      byCause: { hangingPieces: 1, missedTactics: 2, walkedIntoTactics: 1, openings: 2, endgames: 1 },
+    });
+    expect(await call(bob, 'blunders.causeCounts')).toEqual({
+      total: 0,
+      byCause: { hangingPieces: 0, missedTactics: 0, walkedIntoTactics: 0, openings: 0, endgames: 0 },
+    });
+  });
+
   it('due queue, counts and live-id lookups respect retired/next_drill_at/kind', async () => {
     const past = '2026-01-01T00:00:00.000Z';
     const future = '2999-01-01T00:00:00.000Z';

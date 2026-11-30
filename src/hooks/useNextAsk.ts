@@ -6,6 +6,7 @@ import { supabaseService } from '../services/supabaseService';
 import { emailAskVariant, nextAsk, type AskKind, type EmailAskVariant } from '../lib/asks';
 import { AVAILABLE_COURSES } from '../lib/courses';
 import { useCourseProgress } from './useCourseProgress';
+import { daysSince, track } from '../lib/analytics';
 
 // One open per tab session: reloads and route changes don't count.
 const COUNTED_KEY = 'pc:open-counted';
@@ -44,6 +45,7 @@ export function useAppOpens(): number | null {
       if (readSession(COUNTED_KEY) === user!.id) return loaded;
       const n = await supabaseService.bumpAppOpen();
       writeSession(COUNTED_KEY, user!.id);
+      track('app_opened', { opens: n ?? loaded + 1, days_since_signup: daysSince(user!.createdAt) });
       return n ?? loaded + 1;
     },
   });

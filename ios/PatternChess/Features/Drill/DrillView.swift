@@ -177,6 +177,11 @@ struct DrillView: View {
             // The Train step leaves opening drills to Openings; endgame play-outs
             // aren't on iOS yet, so those stay for the web.
             items = try await API.dueBlunders().filter { $0.drillKind == .tactic }
+            // A new player's first positions lead with their biggest swings
+            // (src/lib/showcase.ts): only until 30 first-attempt positions.
+            if Showcase.inShowcase(positionsTrained: app.totals?.positions) {
+                items = Showcase.order(items)
+            }
         case .openings:
             items = try await API.drillsOfKind(.opening).filter { $0.isDue() }
             if items.isEmpty {

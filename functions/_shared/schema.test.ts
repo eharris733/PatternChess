@@ -55,6 +55,13 @@ describe('decodeRow', () => {
     expect(p.email_opt_in).toBe(true);
   });
 
+  it('decodes onboarding answers as JSON', () => {
+    const p = decodeRow<{ onboarding_answers: unknown }>('profiles', {
+      onboarding_answers: '{"lossCause":"openings","v":1}',
+    });
+    expect(p.onboarding_answers).toEqual({ lossCause: 'openings', v: 1 });
+  });
+
   it('decodeRows maps every row', () => {
     expect(decodeRows('supporters', [{ cancel_at_period_end: 0 }, { cancel_at_period_end: 1 }])).toEqual([
       { cancel_at_period_end: false },

@@ -10,6 +10,8 @@ import { HeartIcon } from '../icons/HeartIcon';
 import { LockIcon } from '../icons/LockIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { useT } from '../../i18n/useT';
+import { KeepPlayingFree } from './KeepPlayingFree';
+import { track } from '../../lib/analytics';
 import type { MessageKey, TKey } from '../../i18n/i18n';
 
 const LIMIT_TITLE: Record<DailyLimitInfo['kind'], MessageKey> = {
@@ -58,6 +60,10 @@ export function SupporterUnlockHost() {
   const { checkout, pending, error } = useSupporterCheckout();
   const [plan, setPlan] = useState<SupporterPlan>(DEFAULT_SUPPORTER_PLAN);
   const t = useT();
+
+  useEffect(() => {
+    if (request?.limit) track('daily_cap_hit', { kind: request.limit.kind, source: 'sheet' });
+  }, [request]);
 
   useEffect(() => {
     if (!request) return;
@@ -123,6 +129,7 @@ export function SupporterUnlockHost() {
             {t('limit.notNow')}
           </button>
         )}
+        {limit && <KeepPlayingFree source="sheet" onNavigate={close} className="items-center text-center" />}
         <Link to="/supporter" className="text-xs underline self-start" onClick={close}>
           {t('supporterUnlock.more')}
         </Link>

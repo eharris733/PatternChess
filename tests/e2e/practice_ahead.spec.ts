@@ -20,7 +20,8 @@ const PROFILE = {
   preferred_time_controls: [],
   last_synced_lichess_at: null,
   last_synced_chesscom_at: null,
-  created_at: new Date().toISOString(),
+  // An existing player (not their first day, so no first-day summary).
+  created_at: '2026-01-01T00:00:00.000Z',
   current_streak_days: 0,
   longest_streak_days: 0,
   last_drill_local_date: null,
@@ -475,6 +476,9 @@ test('opening reviews stop at 3 a day for free players, mid-session too', async 
   await expect(done.getByRole('heading', { name: "Today's opening reviews: done" })).toBeVisible();
   await expect(done.getByTestId('training-capped')).toContainText('You reviewed your 3 openings for today.');
   await expect(done.getByTestId('daily-limit-countdown')).toContainText('Unlocks in');
+  // The free ways to keep going: bots (no limit).
+  await expect(done.getByTestId('keep-playing-free')).toContainText('Keep playing, free');
+  await expect(done.getByTestId('keep-playing-bot')).toBeVisible();
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(1);
   await done.getByTestId('training-capped-upsell').click();
   await expect(page.getByTestId('daily-limit')).toContainText("Today's opening reviews: done");
@@ -487,6 +491,10 @@ test('with 3 openings reviewed today, Review on /openings opens the daily-limit 
   await page.getByTestId('review-due').click();
   await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 3 openings for today.');
   await expect(page).toHaveURL(/\/openings$/);
+  // The sheet leads somewhere free: playing a bot closes it and opens the ladder.
+  await page.getByTestId('daily-limit').getByTestId('keep-playing-bot').click();
+  await expect(page.getByTestId('daily-limit')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/play$/);
 });
 
 test('a focus with no positions at all says "None yet" and leads to its page', async ({ page }) => {

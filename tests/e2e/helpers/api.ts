@@ -150,6 +150,7 @@ export const DEFAULT_PROFILE_ROW: Record<string, unknown> = {
 };
 
 const LIST_RPCS = new Set([
+  'blunders.showcase',
   'games.insert',
   'games.list',
   'games.scenarioGames',
@@ -222,6 +223,8 @@ export function defaultRpcValue(name: string, _args: Record<string, any> = {}): 
       return {};
     case 'stats.motifCounts':
       return { counts: {}, tagged: 0, untagged: 0, total: 0 };
+    case 'blunders.causeCounts':
+      return { total: 0, byCause: { hangingPieces: 0, missedTactics: 0, walkedIntoTactics: 0, openings: 0, endgames: 0 } };
     case 'profile.trainingTotals':
       return { minutes: 0, activeDays: 0 };
     case 'leaderboard.get':
@@ -375,6 +378,12 @@ export function seededHandlers(seed: SeedData): RpcHandlers {
       'blunders.due': due,
       'blunders.dueCount': (a: Row) => due().filter((b) => !a.excludeKind || kindOf(b) !== a.excludeKind).length,
       'blunders.firstDueTactic': () => due().find((b) => kindOf(b) === 'tactic') ?? null,
+      // Onboarding: unattempted live tactics, biggest swing first (the client re-ranks).
+      'blunders.showcase': (a: Row) =>
+        blunders
+          .filter((b) => live(b) && kindOf(b) === 'tactic' && !(Number(b.times_attempted) > 0))
+          .sort((x, y) => Number(y.eval_swing ?? 0) - Number(x.eval_swing ?? 0))
+          .slice(0, typeof a.limit === 'number' ? a.limit : 30),
       'blunders.allLive': () => blunders.filter(live),
       'blunders.byIds': (a: Row) => blunders.filter((b) => live(b) && inIds(a.ids, b.id)),
       // Practice ahead: live, not yet due, soonest first.

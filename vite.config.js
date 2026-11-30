@@ -49,6 +49,17 @@ export default defineConfig(function () {
                 '/api/rpc': { target: apiTarget },
                 '/api/stripe': { target: apiTarget },
                 '/api/articles': { target: apiTarget },
+                // PostHog (src/lib/analytics.ts): prod uses functions/ingest; this mirrors it.
+                '/ingest/static': {
+                    target: 'https://us-assets.i.posthog.com',
+                    changeOrigin: true,
+                    rewrite: function (p) { return p.replace(/^\/ingest/, ''); },
+                },
+                '/ingest': {
+                    target: 'https://us.i.posthog.com',
+                    changeOrigin: true,
+                    rewrite: function (p) { return p.replace(/^\/ingest/, ''); },
+                },
             },
         },
         preview: { port: 4173 },

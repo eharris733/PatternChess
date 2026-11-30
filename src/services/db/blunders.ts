@@ -10,6 +10,8 @@ import {
   sortDueQueue,
 } from '../../models/blunder';
 import { currentUserId } from './currentUser';
+import { rankShowcase } from '../../lib/showcase';
+import type { CauseCounts } from '../../lib/onboardingQuestions';
 
 // Server side: functions/_shared/rpc/training.ts (`blunders.*`). Every handler
 // is scoped to the session user (that replaced RLS), so the old optional
@@ -85,6 +87,21 @@ export async function getLiveBlunderIdsForGames(gameIds: string[]): Promise<stri
 export async function getFirstDueTactic(_userId: string): Promise<Blunder | null> {
   const row = await rpc<BlunderRow | null>('blunders.firstDueTactic');
   return row ? blunderFromJson(row) : null;
+}
+
+/**
+ * The player's best first-impression positions, best first: the biggest
+ * unattempted live tactics (server, by swing), re-ranked by `rankShowcase`.
+ * Onboarding polls it while analysis runs.
+ */
+export async function getShowcaseTactics(limit = 30): Promise<Blunder[]> {
+  const rows = await rpc<BlunderRow[]>('blunders.showcase', { limit });
+  return rankShowcase(rows.map(blunderFromJson));
+}
+
+/** Live tactic blunders per onboarding "what loses you games" cause (`blunders.causeCounts`). */
+export async function getCauseCounts(): Promise<CauseCounts> {
+  return rpc<CauseCounts>('blunders.causeCounts');
 }
 
 /**

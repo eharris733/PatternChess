@@ -3,6 +3,8 @@ import { Chess } from 'chess.js';
 import type { DrawShape } from 'chessground/draw';
 import { Blunder, CorrectMove, isCorrectMove } from '../models/blunder';
 import { applyDrillResult } from './drills/applyDrillResult';
+import { track } from '../lib/analytics';
+import { isAttackingMiss } from '../lib/showcase';
 import { GameRecord } from '../models/gameRecord';
 import { UserProfile } from '../models/userProfile';
 import { supabaseService } from '../services/supabaseService';
@@ -504,6 +506,18 @@ function notePersistFailure(label: string, err: unknown): void {
 }
 
 /** Opening drills have their own daily step; they never fill "Train N positions". */
+/** Analytics props for a drill (src/lib/analytics.ts): what kind of position it is, never the position. */
+function drillProps(b: Blunder): Record<string, unknown> {
+  return {
+    kind: b.kind,
+    phase: b.phase,
+    swing: b.evalSwing,
+    attacking: isAttackingMiss(b),
+    defensive: b.motifs.includes('defensiveMistake'),
+    is_new: b.timesAttempted === 0,
+  };
+}
+
 function countsTowardGoal(blunder: Blunder): boolean {
   return blunder.kind !== 'opening';
 }
@@ -836,6 +850,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       set({ phase: 'complete' });
       return;
     }
+    track('drill_started', { ...drillProps(blunder), index: currentIndex, retry: get().attemptedBlunderIds.has(blunder.id) });
 
     // Prefetch the next blunder's game so advancing to it is instant (the
     // network fetch is the visible gap in the 'loading' phase).
@@ -1238,6 +1253,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
 
     if (isCorrect) {
       const srOutcome = applyDrillResult(blunder, { success: true, isFirstAttempt }, { trackWrite: trackDrillWrite });
+      track('drill_completed', { ...drillProps(blunder), correct: true, first_attempt: isFirstAttempt, hint_level: state.hintLevel });
 
       const playedSequence = [...drillPlies.slice(0, drillPly), uci];
       // The swing panel describes the user's own move once solved: the live
@@ -1330,6 +1346,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       void get().ensureBlunderRefutation();
     } else {
       applyDrillResult(blunder, { success: false, isFirstAttempt }, { trackWrite: trackDrillWrite });
+      track('drill_completed', { ...drillProps(blunder), correct: false, first_attempt: isFirstAttempt, hint_level: state.hintLevel });
 
       let feedback: IncorrectFeedback;
       if (isRepeatedBlunder) {
@@ -1434,6 +1451,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       { success: opts.success, isFirstAttempt },
       { trackWrite: trackDrillWrite },
     );
+    track('drill_completed', { ...drillProps(blunder), correct: opts.success, first_attempt: isFirstAttempt });
 
     set((s) => {
       const nextAttempted = isFirstAttempt

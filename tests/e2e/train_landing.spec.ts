@@ -17,7 +17,7 @@ function makeProfile(autoplayRefutation: boolean, showAnswerOnMiss = false) {
     preferred_time_controls: [],
     last_synced_lichess_at: null,
     last_synced_chesscom_at: null,
-    created_at: new Date().toISOString(),
+    created_at: '2026-01-01T00:00:00.000Z', // an existing player, not their first day
     current_streak_days: 0,
     longest_streak_days: 0,
     last_drill_local_date: null,

@@ -1,50 +1,50 @@
 {
-  "since": "2026-11-15T01:26:33.247844+00:00",
-  "computedAt": "2026-11-22T01:26:33.247844+00:00",
+  "since": "2026-11-23T20:01:57.830Z",
+  "computedAt": "2026-11-30T20:01:57.830Z",
   "rows": [
     {
       "rank": 1,
-      "label": "TolisWorld",
+      "label": "DrGoose",
       "platform": "lichess",
-      "rating": 1293,
-      "ratingCategory": "bullet",
-      "value": 123,
-      "flair": null
+      "rating": 2056,
+      "ratingCategory": "rapid",
+      "value": 151,
+      "flair": "theorist"
     },
     {
       "rank": 2,
       "label": "QuinceyPMorris",
       "platform": "lichess",
-      "rating": 1438,
+      "rating": 1429,
       "ratingCategory": "rapid",
-      "value": 118,
+      "value": 84,
       "flair": "endgame-medic"
     },
     {
       "rank": 3,
-      "label": "DrGoose",
+      "label": "michaelmj",
       "platform": "lichess",
-      "rating": 2060,
-      "ratingCategory": "rapid",
-      "value": 106,
-      "flair": "pattern-master"
+      "rating": 1336,
+      "ratingCategory": "bullet",
+      "value": 39,
+      "flair": null
     },
     {
       "rank": 4,
-      "label": "alz59",
+      "label": "hidingkaydenn",
       "platform": "lichess",
-      "rating": 1107,
-      "ratingCategory": "rapid",
-      "value": 30,
+      "rating": 1680,
+      "ratingCategory": "bullet",
+      "value": 21,
       "flair": null
     },
     {
       "rank": 5,
-      "label": "VerityC",
-      "platform": "lichess",
-      "rating": 1500,
+      "label": "Kamishx",
+      "platform": "chesscom",
+      "rating": 567,
       "ratingCategory": "rapid",
-      "value": 11,
+      "value": 19,
       "flair": null
     }
   ]
