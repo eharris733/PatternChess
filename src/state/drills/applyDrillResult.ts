@@ -22,8 +22,8 @@ export interface SrState {
 export interface SrOutcome {
   /**
    * True when the item wasn't due yet and the drill left mastery alone: an
-   * early solve is practice (it still counts toward the day's goal, never
-   * toward the ladder or recall stats).
+   * early drill, solved or missed, is practice (it still counts toward the
+   * day's goal, never toward the ladder or recall stats).
    */
   practice: boolean;
 }
@@ -48,17 +48,18 @@ function scheduleFrom(now: Date, cycleNumber: number): Date {
  * - Due item: success bumps `cycleNumber` (capped at mastery), failure resets
  *   it to 0 and flags `lastDrillFailed`; either way `nextDrillAt` is
  *   rescheduled from now.
- * - Not due yet (practice ahead, a Vault/Openings/Course drill, a replay): a
- *   solve changes nothing but `lastDrilledAt` (so drilling a position over and
- *   over can't master it), while a first-attempt miss still resets it like any
- *   miss — forgetting is real evidence whenever it shows up.
+ * - Not due yet (practice ahead, a Vault/Openings/Course drill, a replay):
+ *   the first attempt is practice either way. A solve can't climb (drilling a
+ *   position over and over never masters it) and a miss can't reset it (one
+ *   slip while practising a long draw hold must not wipe the progress); only
+ *   `lastDrilledAt` moves.
  */
 export function advanceSr(
   item: SrState,
   opts: { success: boolean; isFirstAttempt: boolean },
   now: Date = new Date(),
 ): SrOutcome {
-  const early = opts.isFirstAttempt && opts.success && !isSrDue(item, now);
+  const early = opts.isFirstAttempt && !isSrDue(item, now);
   item.lastDrilledAt = now;
   if (early) return { practice: true };
   if (opts.success) item.timesCorrect++;

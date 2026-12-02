@@ -1,3 +1,4 @@
+import { SnoozeMenu } from './SnoozeMenu';
 import clsx from 'clsx';
 import { MoveSequencePanel } from '../MoveSequencePanel';
 import { LineTabs, type LineTab } from './LineTabs';
@@ -119,7 +120,7 @@ export function TrainingAnalysisPanel({
           showNextReview={
             state.phase === 'reviewing' || state.phase === 'solving' || state.phase === 'introducing'
           }
-          practiceDueAt={state.phase === 'correct' ? state.practiceDueAt : null}
+          practiceDueAt={state.phase === 'correct' || state.phase === 'incorrect' ? state.practiceDueAt : null}
         />
       )}
 
@@ -464,7 +465,7 @@ export function TrainingAnalysisPanel({
           label={t('train.panel.recallRate')}
         />
         {blunder && (
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <button
               type="button"
               className="btn-ghost text-xs inline-flex items-center justify-center gap-1.5 text-text-primary hover:text-text-primary"
@@ -482,6 +483,11 @@ export function TrainingAnalysisPanel({
               <TrashIcon className="h-3.5 w-3.5" />
               {t('train.panel.delete')}
             </button>
+            <SnoozeMenu
+              className="basis-full"
+              onSnooze={(days) => state.snoozeCurrent(days)}
+              disabled={state.evaluating || paused || deleting}
+            />
           </div>
         )}
       </div>

@@ -78,16 +78,15 @@ describe('advanceSr', () => {
       expect(s.cycleNumber).toBe(1);
     });
 
-    it('an early miss resets it like any miss', () => {
-      const s = fresh({ cycleNumber: 3, nextDrillAt: later });
+    it('an early miss is practice too: the ladder stays where it was', () => {
+      const s = fresh({ cycleNumber: 3, timesAttempted: 4, nextDrillAt: later });
       const out = advanceSr(s, { success: false, isFirstAttempt: true }, now);
-      expect(out.practice).toBe(false);
-      expect(s.cycleNumber).toBe(0);
-      expect(s.lastDrillFailed).toBe(true);
-      expect(s.timesAttempted).toBe(1);
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + SPACED_REPETITION_DAYS[0]);
-      expect(s.nextDrillAt).toEqual(tomorrow);
+      expect(out.practice).toBe(true);
+      expect(s.cycleNumber).toBe(3);
+      expect(s.lastDrillFailed).toBe(false);
+      expect(s.timesAttempted).toBe(4);
+      expect(s.nextDrillAt).toEqual(later);
+      expect(s.lastDrilledAt).toEqual(now);
     });
   });
 });

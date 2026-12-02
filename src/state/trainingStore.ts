@@ -138,6 +138,13 @@ export interface DeleteResult {
   error?: string;
 }
 
+export interface SnoozeResult {
+  ok: boolean;
+  /** The position's new due date. */
+  until?: Date;
+  error?: string;
+}
+
 export interface StreakSnapshot {
   currentStreakDays: number;
   longestStreakDays: number;
@@ -278,8 +285,9 @@ export interface TrainingStateShape {
   /** Opening drills: set on a correct answer. */
   openingVerdict: OpeningVerdict | null;
   /**
-   * Set on a solve of a position that wasn't due yet: mastery stayed put and
-   * the position is next due at this date (applyDrillResult's `practice`).
+   * Set on a first attempt (solve or miss) at a position that wasn't due yet:
+   * mastery stayed put and the position is next due at this date
+   * (applyDrillResult's `practice`).
    */
   practiceDueAt: Date | null;
   /** The user's repertoire (mirrored in by TrainingRoute); the saved move is the expected answer. */
@@ -326,6 +334,11 @@ export interface TrainingStateShape {
   retry: () => void;
   requeueAndAdvance: () => void;
   deleteCurrent: () => Promise<DeleteResult>;
+  /**
+   * Park the current position for a week or a month: it leaves this session
+   * and the due queue, and its mastery stays where it is.
+   */
+  snoozeCurrent: (days: 7 | 30) => Promise<SnoozeResult>;
   toggleShowWhatYouPlayed: () => void;
   showHint: () => void;
   selectRefutationIndex: (idx: number) => void;
@@ -351,6 +364,7 @@ type InitialShape = Omit<TrainingStateShape,
   | 'retry'
   | 'requeueAndAdvance'
   | 'deleteCurrent'
+  | 'snoozeCurrent'
   | 'toggleShowWhatYouPlayed'
   | 'showHint'
   | 'selectRefutationIndex'
@@ -1429,7 +1443,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       // eval so the panel the user sees first isn't delayed.
       void get().ensureBlunderRefutation();
     } else {
-      applyDrillResult(blunder, { success: false, isFirstAttempt }, { trackWrite: trackDrillWrite });
+      const missOutcome = applyDrillResult(blunder, { success: false, isFirstAttempt }, { trackWrite: trackDrillWrite });
       track('drill_completed', { ...drillProps(blunder), correct: false, first_attempt: isFirstAttempt, hint_level: state.hintLevel });
 
       let feedback: IncorrectFeedback;
@@ -1495,6 +1509,8 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           : s.attemptedBlunderIds;
         return {
           phase: 'incorrect',
+          // An early miss is practice too: mastery stays where it was.
+          practiceDueAt: missOutcome.practice ? blunder.nextDrillAt : null,
           pendingTryAgain: false,
           interactedBlunderIds: new Set(s.interactedBlunderIds).add(blunder.id),
           totalCorrect: isFirstAttempt && firstAttemptRecalled ? s.totalCorrect + 1 : s.totalCorrect,
@@ -1675,6 +1691,40 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     }
     void get().loadCurrentBlunder();
     return { ok: true };
+  },
+
+  snoozeCurrent: async (days) => {
+    const { blunders, currentIndex } = get();
+    const target = blunders[currentIndex];
+    if (!target) return { ok: false, error: currentT()('train.store.noPosition') };
+
+    let until: Date | null;
+    try {
+      until = await supabaseService.snoozeBlunder(target.id, days);
+    } catch (err) {
+      console.error('Failed to snooze blunder', err);
+      return { ok: false, error: currentT()('train.snoozeFailed') };
+    }
+    if (!until) return { ok: false, error: currentT()('train.snoozeFailed') };
+    target.nextDrillAt = until;
+    track('position_snoozed', { ...drillProps(target), days });
+
+    queryClient.removeQueries({ queryKey: ['blunders', 'due'] });
+    void queryClient.invalidateQueries({ queryKey: ['blunders'], refetchType: 'all' });
+    void queryClient.invalidateQueries({ queryKey: ['blunderCounts'], refetchType: 'all' });
+
+    // Leave the session: drop it here and any requeued copy further on. The
+    // next item shifts into `currentIndex`.
+    if (get().blunders[get().currentIndex]?.id !== target.id) return { ok: true, until };
+    const idx = get().currentIndex;
+    const q = get().blunders.filter((b, i) => i < idx || b.id !== target.id);
+    set({ blunders: q, phase: 'loading' });
+    if (idx >= q.length) {
+      set({ phase: 'complete' });
+      return { ok: true, until };
+    }
+    void get().loadCurrentBlunder();
+    return { ok: true, until };
   },
 
   toggleShowWhatYouPlayed: () => set((s) => {

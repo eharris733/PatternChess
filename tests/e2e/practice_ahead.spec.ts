@@ -137,7 +137,12 @@ const GAME = {
 async function stub(
   page: Page,
   blunders: Record<string, unknown>[],
-  opts: { profile?: Record<string, unknown>; sessions?: Record<string, unknown>[]; supporter?: boolean } = {},
+  opts: {
+    profile?: Record<string, unknown>;
+    sessions?: Record<string, unknown>[];
+    supporter?: boolean;
+    rpc?: Parameters<typeof stubApp>[1]['rpc'];
+  } = {},
 ) {
   const rec = await stubApp(page, {
     profile: { ...PROFILE, ...opts.profile },
@@ -166,6 +171,7 @@ async function stub(
         blunders_correct: 0,
         cycles_completed: 0,
       }),
+      ...opts.rpc,
     },
   });
   await page.addInitScript(() => {
@@ -598,4 +604,34 @@ test('Stay here cancels the plan run hand-off', async ({ page }) => {
   await page.waitForTimeout(4_000);
   await expect(page.getByTestId('training-complete')).toBeVisible();
   await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
+});
+
+test('snooze parks the current position for a week and moves on, mastery untouched', async ({ page }) => {
+  const later = new Date(Date.now() + 7 * 86_400_000).toISOString();
+  const blunders = [tactic(), tactic({ id: 't2', created_at: new Date(Date.now() - 2 * 86_400_000).toISOString() })];
+  const rec = await stub(page, blunders, {
+    rpc: {
+      'blunders.snooze': (a) => {
+        const row = blunders.find((b) => b.id === a.id);
+        if (row) row.next_drill_at = later;
+        return later;
+      },
+    },
+  });
+  await page.goto('/training');
+  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
+  await expect(page.getByText('White to play')).toBeVisible();
+
+  const panel = page.locator('aside').filter({ has: page.getByTestId('snooze-menu') });
+  await panel.getByTestId('snooze-open').click();
+  await panel.getByTestId('snooze-7').click();
+  await expect(panel.getByTestId('snoozed-until')).toBeVisible();
+
+  const calls = rec.callsTo('blunders.snooze');
+  expect(calls).toHaveLength(1);
+  expect(calls[0].args).toMatchObject({ days: 7 });
+  // The SR ladder wasn't written.
+  expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(0);
+  // The next position is up.
+  await expect(page.getByText('White to play')).toBeVisible();
 });

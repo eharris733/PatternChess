@@ -16,6 +16,9 @@ import {
 import { SR_BUCKET_LABEL, SR_BUCKET_ORDER, srBucket, type SrBucket } from '../models/blunder';
 import { applyScenarioResult } from '../state/drills/applyDrillResult';
 import { MasteryDots } from '../components/MasteryDots';
+import { SnoozeMenu } from '../components/training/SnoozeMenu';
+import { snoozeEndgameScenario } from '../services/supabaseService';
+import { track } from '../lib/analytics';
 import { SR_BUCKET_PILL } from '../components/training/PositionSrState';
 import { useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
 import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
@@ -80,6 +83,10 @@ function byReviewPriority(a: EndgameScenario, z: EndgameScenario): number {
     Number(z.lastDrillFailed) - Number(a.lastDrillFailed) ||
     (a.nextDrillAt?.getTime() ?? 0) - (z.nextDrillAt?.getTime() ?? 0)
   );
+}
+
+function shortDate(d: Date): string {
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 function scenarioHeadline(s: EndgameScenario, t: Translator): string {
@@ -209,6 +216,10 @@ export function EndgamesRoute() {
     openDailyLimit({ kind: 'endgames', limit: quota.endgames.limit, resetsAt: quota.resetsAt });
 
   const [selected, setSelected] = useState<EndgameScenario | null>(null);
+  // A play-out of a scenario that isn't due yet is practice: its due date when
+  // it started (null = due), and whether the finished play-out was practice.
+  const [earlyUntil, setEarlyUntil] = useState<Date | null>(null);
+  const [finishedAsPractice, setFinishedAsPractice] = useState(false);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState<SlipPreview | null>(null);
   const playout = useEndgamePlayoutStore();
@@ -250,6 +261,8 @@ export function EndgamesRoute() {
   // limit) and the restart guard below call it.
   const startPlayout = (scenario: EndgameScenario) => {
     setPaused(false);
+    setEarlyUntil(isScenarioDue(scenario) ? null : scenario.nextDrillAt);
+    setFinishedAsPractice(false);
     hint.reset();
     setPreview(null);
     void playout.start({
@@ -278,8 +291,9 @@ export function EndgamesRoute() {
             if (next?.changed) void refreshProfile();
           });
         }
-        void applyScenarioResult(scenario, { success: r.success, isFirstAttempt })
-          .write.then(() =>
+        const result = applyScenarioResult(scenario, { success: r.success, isFirstAttempt });
+        setFinishedAsPractice(result.outcome.practice);
+        void result.write.then(() =>
             queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' }),
           )
           .catch((err) => console.warn('[endgames] failed to save result', err));
@@ -301,6 +315,25 @@ export function EndgamesRoute() {
     hint.reset();
     setPreview(null);
     void playout.retry(from);
+  };
+
+  // Snooze: park the open scenario for a week or a month (mastery untouched),
+  // then carry on with the review run or go back to the list.
+  const snoozeSelected = async (days: 7 | 30) => {
+    if (!selected) return { ok: false };
+    try {
+      const until = await snoozeEndgameScenario(selected.id, days);
+      if (!until) return { ok: false, error: t('train.snoozeFailed') };
+      selected.nextDrillAt = until;
+      track('position_snoozed', { kind: 'endgame_scenario', days });
+      void queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' });
+      if (hasNextDue) nextDue();
+      else backToList();
+      return { ok: true, until };
+    } catch (err) {
+      console.warn('[endgames] snooze failed', err);
+      return { ok: false, error: t('train.snoozeFailed') };
+    }
   };
 
   const backToList = () => {
@@ -546,6 +579,14 @@ export function EndgamesRoute() {
               {t.label('srBucket', srBucket(selected), SR_BUCKET_LABEL[srBucket(selected)])}
             </span>
           </div>
+          {earlyUntil && (
+            <p className="text-xs text-text-primary -mt-2" data-testid={finishedAsPractice ? 'sr-practice' : 'sr-not-due'}>
+              {finishedAsPractice
+                ? t('sr.practiced', { date: shortDate(earlyUntil) })
+                : t('sr.notDueYet', { date: shortDate(earlyUntil) })}
+            </p>
+          )}
+          <SnoozeMenu onSnooze={snoozeSelected} />
 
           {playing && (
             <SideToPlay
@@ -821,11 +862,15 @@ export function EndgamesRoute() {
                         <button className="btn-primary" onClick={() => begin(s)}>
                           {t('common.play')}
                         </button>
-                        {isScenarioDue(s) && (
+                        {isScenarioDue(s) ? (
                           <span className="text-xs font-semibold text-gold-dark" data-testid="scenario-due">
                             {t('eg.dueBadge')}
                           </span>
-                        )}
+                        ) : s.nextDrillAt ? (
+                          <span className="text-xs font-mono text-text-primary" data-testid="scenario-due-on">
+                            {t('eg.dueOn', { date: shortDate(s.nextDrillAt) })}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   </li>

@@ -280,10 +280,10 @@ const DUE_SLACK_MS = 10 * 60_000;
  * Server half of the SR rules (advanceSr in src/state/drills/applyDrillResult.ts
  * is the client half). Never trust the client with the ladder:
  * - a write moves `cycle_number` up by at most one rung;
- * - a row that isn't due yet can't climb at all: unless the patch is a miss
- *   (cycle back to 0), the ladder and recall fields are dropped and only
- *   `last_drilled_at` (+ play-out fields) land, so re-drilling a position
- *   over and over never masters it.
+ * - a row that isn't due yet keeps its ladder: the ladder and recall fields
+ *   are dropped and only `last_drilled_at` (+ play-out fields) land, so
+ *   re-drilling a position over and over never masters it and a slip while
+ *   practising never resets it.
  * Returns the patch to write (a copy).
  */
 export function guardSrPatch(
@@ -294,13 +294,40 @@ export function guardSrPatch(
   const out = { ...patch };
   const storedCycle = Number(stored.cycle_number ?? 0);
   const due = !stored.next_drill_at || Date.parse(stored.next_drill_at) <= now.getTime() + DUE_SLACK_MS;
-  const isMiss = out.cycle_number === 0;
-  if (!due && !isMiss) {
+  if (!due) {
     for (const k of ['cycle_number', 'next_drill_at', 'times_correct', 'times_attempted', 'last_drill_failed']) delete out[k];
     return out;
   }
   if (typeof out.cycle_number === 'number' && out.cycle_number > storedCycle + 1) out.cycle_number = storedCycle + 1;
   return out;
+}
+
+/** Snooze lengths the app offers (days): a week or a month. */
+export const SNOOZE_DAYS = [7, 30] as const;
+
+/**
+ * Push one of the caller's rows out of the due queue for `days` days
+ * (`next_drill_at` = now + days, or the stored date when that's later). The
+ * ladder and recall stats stay as they are, so a snooze can never help a row
+ * climb. Returns the row's due date afterwards, or null when it isn't theirs.
+ */
+async function snoozeRow(
+  ctx: UserRpcContext,
+  table: 'blunders' | 'endgame_scenarios',
+  args: Args,
+): Promise<string | null> {
+  const days = argNumber(args, 'days');
+  if (!(SNOOZE_DAYS as readonly number[]).includes(days)) throw badRequest('bad days');
+  const until = new Date(Date.now() + days * 86_400_000).toISOString();
+  const row = await first<{ next_drill_at: string }>(
+    ctx.db,
+    `UPDATE ${table}
+        SET next_drill_at = CASE WHEN next_drill_at IS NOT NULL AND next_drill_at > ?1 THEN next_drill_at ELSE ?1 END
+      WHERE id = ?2 AND user_id = ?3
+      RETURNING next_drill_at`,
+    [until, argId(args, 'id'), ctx.user.id],
+  );
+  return row?.next_drill_at ?? null;
 }
 
 async function guardedSrUpdate(
@@ -944,6 +971,9 @@ const blunders: RpcRegistry = {
     return rows.length;
   }),
 
+  /** snoozeBlunder({ id, days: 7 | 30 }) → the new due date (null = not the caller's). */
+  'blunders.snooze': userRpc<Args>(async (ctx, args) => snoozeRow(ctx, 'blunders', args)),
+
   /** deleteBlunder → rows removed (0 = not the caller's). */
   'blunders.delete': userRpc<Args>(async (ctx, args) => {
     const rows = await all(ctx.db, 'DELETE FROM blunders WHERE id = ? AND user_id = ? RETURNING id', [
@@ -1020,6 +1050,9 @@ const endgameScenarios: RpcRegistry = {
     });
     return null;
   }),
+
+  /** snoozeEndgameScenario({ id, days: 7 | 30 }) → the new due date (null = not the caller's). */
+  'endgameScenarios.snooze': userRpc<Args>(async (ctx, args) => snoozeRow(ctx, 'endgame_scenarios', args)),
 
   /** updateEndgameScenarioSr (the client computes the SR fields + next_drill_at; guardSrPatch checks them). */
   'endgameScenarios.updateSr': userRpc<Args>(async (ctx, args) => {

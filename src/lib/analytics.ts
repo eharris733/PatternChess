@@ -35,6 +35,7 @@ export type AnalyticsEvent =
   | 'training_session_completed'
   | 'daily_cap_hit'
   | 'keep_playing_clicked'
+  | 'position_snoozed'
   | 'app_opened';
 
 export type Props = Record<string, unknown>;

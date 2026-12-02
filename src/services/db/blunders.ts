@@ -184,7 +184,7 @@ export async function appendCorrectMove(
 
 export async function updateBlunderAfterDrill(blunder: Blunder): Promise<void> {
   // advanceSr reschedules nextDrillAt only when the ladder moved; an early
-  // (practice) solve keeps the stored date.
+  // (practice) drill keeps the stored date.
   const next = blunder.nextDrillAt ?? nextDrillDate(blunder);
   await rpc('blunders.updateAfterDrill', {
     id: blunder.id,
@@ -276,6 +276,18 @@ export async function getUnenrichedBlunders(opts: { limit: number }): Promise<Bl
 // item (and its SR progress) the other games share.
 export async function deleteBlundersForGame(gameId: string): Promise<void> {
   await rpc('blunders.deleteForGame', { gameId });
+}
+
+/** Snooze lengths offered in the app (days); the server accepts only these. */
+export type SnoozeDays = 7 | 30;
+
+/**
+ * Push a position out of the due queue for `days` days; its mastery stays put.
+ * Resolves to the new due date, or null when the row wasn't the caller's.
+ */
+export async function snoozeBlunder(blunderId: string, days: SnoozeDays): Promise<Date | null> {
+  const until = await rpc<string | null>('blunders.snooze', { id: blunderId, days });
+  return until ? new Date(until) : null;
 }
 
 export async function deleteBlunder(blunderId: string): Promise<number> {
