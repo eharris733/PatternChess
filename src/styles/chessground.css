@@ -41,6 +41,19 @@ cg-board square.move-dest {
 cg-board square.premove-dest {
   background: radial-gradient(var(--board-premove-dest) 22%, transparent 24%);
 }
+/* The queued premove's from/to squares. chessground.brown.css used to paint
+   these; without it the premove was invisible. Stripes (on background-image,
+   so a last-move fill underneath survives) keep it distinct from last-move in
+   every theme, including those whose premove and last-move colors match. The
+   dark band matters where --board-premove-dest equals a square color
+   (tournament's dark squares): one of the two bands always contrasts. */
+cg-board square.current-premove {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--board-premove-dest) 0 6px,
+    rgba(0, 0, 0, 0.2) 6px 12px
+  );
+}
 cg-board square.check {
   background: radial-gradient(rgba(196, 40, 32, 0.85) 25%, rgba(196, 40, 32, 0.5) 60%, transparent 70%);
 }

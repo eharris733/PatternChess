@@ -90,6 +90,14 @@ test('a premove made while the villain thinks plays when its reply lands', async
   await expect(page.getByTestId('bot-thinking')).toBeVisible();
   await drag(3, 6, 3, 4); // d2-d4, queued while Pawnguin thinks
   await expect(page.locator('square.current-premove')).toHaveCount(2);
+  // The class alone isn't enough: the squares must actually be painted.
+  const painted = await page.locator('square.current-premove').evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el);
+      return s.backgroundImage !== 'none' || s.backgroundColor !== 'rgba(0, 0, 0, 0)';
+    }),
+  );
+  expect(painted).toEqual([true, true]);
   await expect(page.getByTestId('bot-moves')).toContainText(/2\. d4/, { timeout: 30_000 });
   await expect(page.locator('square.current-premove')).toHaveCount(0);
 });
