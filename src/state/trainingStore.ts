@@ -74,6 +74,15 @@ async function flushDrillWritesAndRefreshDue(): Promise<void> {
 export const flushTrainingWrites = flushDrillWritesAndRefreshDue;
 
 /**
+ * Run a training-screen write in the background (e.g. an endgame slip added to
+ * the queue) so the next position never waits on it, while a restart's flush
+ * still does. The promise must handle its own errors.
+ */
+export function trackTrainingWrite(p: Promise<unknown>): void {
+  trackDrillWrite(p);
+}
+
+/**
  * Wait for every in-flight drill/session write, then refetch what the daily
  * plan and the free limits count (opening drills' `last_drilled_at`, today's
  * session rows), so a finished session's summary — and the next session's
@@ -447,13 +456,15 @@ function openingVerdictFor(blunder: Blunder, uci: string, san: string, playedRep
 let nextSequenceToken = 0;
 
 // Bumped by every loadCurrentBlunder call and by anything that replaces the
-// queue or resets the store. loadCurrentBlunder awaits the game fetch before
-// it puts the position on the board, so an older load that resolves late
-// (setBlunders runs again while the first load is still fetching, e.g. when
-// today's counts or the profile settle) must not paint its position over the
-// newer queue: the board and side-to-move prompt would then come from two
-// different positions.
+// queue or resets the store. A load that waited (the game fetch for an opening
+// drill's intro) must not paint its position over a newer load: the board and
+// the side-to-move prompt would then come from two different positions.
 let loadGeneration = 0;
+
+// When the current drill was put on the board. A "Next" press that lands on
+// the new drill (a double click on Continue) must not skip it too.
+let drillShownAt = 0;
+const DOUBLE_PRESS_GUARD_MS = 600;
 
 /** Replay a UCI prefix from a base FEN; null if any ply fails to apply. */
 function replayFen(baseFen: string, plies: string[]): string | null {
@@ -586,6 +597,60 @@ async function applyStreakUpdate(snapshot: StreakSnapshot): Promise<void> {
 }
 
 const gameCache = new Map<string, GameRecord>();
+// In-flight `getGame` reads, so the prefetch and the load share one request.
+const gameFetches = new Map<string, Promise<GameRecord | null>>();
+
+/** The game behind a drill: cached, in flight, or fetched now. Never throws. */
+function fetchGame(gameId: string): Promise<GameRecord | null> {
+  const hit = gameCache.get(gameId);
+  if (hit) return Promise.resolve(hit);
+  let pending = gameFetches.get(gameId);
+  if (!pending) {
+    pending = supabaseService
+      .getGame(gameId)
+      .then((g) => {
+        gameCache.set(gameId, g);
+        return g;
+      })
+      .catch(() => null)
+      .finally(() => gameFetches.delete(gameId));
+    gameFetches.set(gameId, pending);
+  }
+  return pending;
+}
+
+/**
+ * How long a first-showing opening drill waits for its game (the intro replays
+ * it) before it starts without the intro. Every other drill never waits on the
+ * network: the board appears at once and the game's details fill in after.
+ */
+const OPENING_INTRO_GAME_WAIT_MS = 1500;
+
+/**
+ * Fill in the game (player names, clocks, share labels) once it arrives, if
+ * the same showing of the same drill is still on the board.
+ */
+async function patchGameWhenLoaded(
+  gamePromise: Promise<GameRecord | null>,
+  blunder: Blunder,
+  sequenceToken: number,
+): Promise<void> {
+  const game = await gamePromise;
+  if (!game) return;
+  const cur = useTrainingStore.getState();
+  if (cur.sequenceToken !== sequenceToken || cur.blunders[cur.currentIndex]?.id !== blunder.id) return;
+  useTrainingStore.setState({ game, currentContext: computeBlunderContext(blunder, game) });
+}
+
+function waitAtMost<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    void p.then((v) => {
+      clearTimeout(timer);
+      resolve(v);
+    });
+  });
+}
 
 function tryMoveSan(fen: string, uci: string): string | null {
   try {
@@ -838,6 +903,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
 
   loadCurrentBlunder: async () => {
     const generation = ++loadGeneration;
+    drillShownAt = Date.now();
     // Daily limits (free players): skip new positions of a kind whose limit
     // is used up (already-tried retries still play), and end the session once
     // only those are left.
@@ -865,25 +931,23 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     }
     track('drill_started', { ...drillProps(blunder), index: currentIndex, retry: get().attemptedBlunderIds.has(blunder.id) });
 
-    // Prefetch the next blunder's game so advancing to it is instant (the
-    // network fetch is the visible gap in the 'loading' phase).
-    const upcoming = blunders[currentIndex + 1];
-    const upcomingGameId = upcoming?.gameId ?? null;
-    if (upcomingGameId && !gameCache.has(upcomingGameId)) {
-      void supabaseService
-        .getGame(upcomingGameId)
-        .then((g) => gameCache.set(upcomingGameId, g))
-        .catch(() => {});
-    }
+    // Prefetch the next blunder's game so advancing to it is instant.
+    const upcomingGameId = blunders[currentIndex + 1]?.gameId ?? null;
+    if (upcomingGameId) void fetchGame(upcomingGameId);
 
-    let game: GameRecord | null = blunder.gameId ? (gameCache.get(blunder.gameId) ?? null) : null;
-    if (!game && blunder.gameId) {
-      try {
-        game = await supabaseService.getGame(blunder.gameId);
-        gameCache.set(blunder.gameId, game);
-      } catch {
-        game = null;
-      }
+    // Never hold the board on the game read: the position comes from the
+    // blunder row. A slow D1 (e.g. while sync analysis writes blunders) used
+    // to leave "Continue" on a loading board for seconds. The game only adds
+    // names, clocks and the opening intro, patched in when it lands.
+    const gameId = blunder.gameId;
+    const wantsOpeningIntro =
+      blunder.kind === 'opening' && gameId != null && !get().interactedBlunderIds.has(blunder.id);
+    let game: GameRecord | null = gameId ? (gameCache.get(gameId) ?? null) : null;
+    const gamePromise: Promise<GameRecord | null> | null = gameId && !game ? fetchGame(gameId) : null;
+    if (gamePromise && wantsOpeningIntro) {
+      game = await waitAtMost(gamePromise, OPENING_INTRO_GAME_WAIT_MS);
+      // Superseded while waiting (skip, delete, unmount): leave it to the newer load.
+      if (generation !== loadGeneration || get().phase !== 'loading') return;
     }
     // A newer load (or a queue change / reset) started while the game was
     // fetching: this position is no longer the current one.
@@ -941,6 +1005,8 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         preplay = null;
       }
     }
+
+    if (!game && gamePromise) void patchGameWhenLoaded(gamePromise, blunder, sequenceToken);
 
     if (preplay) {
       set({
@@ -1536,6 +1602,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
 
   skipCurrent: () => {
     if (get().phase !== 'solving') return;
+    if (Date.now() - drillShownAt < DOUBLE_PRESS_GUARD_MS) return;
     set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
     const { currentIndex, blunders } = get();
     if (currentIndex >= blunders.length) {

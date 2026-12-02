@@ -15,7 +15,7 @@ import {
   useSlipLineViewer,
 } from '../endgame/PlayoutPanel';
 import { PositionSrState } from './PositionSrState';
-import { useTrainingStore } from '../../state/trainingStore';
+import { trackTrainingWrite, useTrainingStore } from '../../state/trainingStore';
 import { HOLD_MOVES, HOLD_RULES } from '../../chess/adjudication';
 import {
   PlayoutResult,
@@ -311,7 +311,7 @@ export function EndgameDrillView({
                 target={target}
                 userColor={userColor}
                 logStatus={playout.slipLog}
-                onLog={() => void playout.logSlip()}
+                onLog={() => trackTrainingWrite(playout.logSlip())}
                 viewer={slipViewer}
               />
             )}
