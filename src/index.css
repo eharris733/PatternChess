@@ -108,6 +108,18 @@
   .blog-content hr {
     @apply border-text-primary/15 my-8;
   }
+  .blog-content .fn-ref {
+    @apply text-xs leading-none ml-0.5;
+  }
+  .blog-content .fn-ref a {
+    @apply no-underline font-mono;
+  }
+  .blog-content [id^='fn'] {
+    @apply scroll-mt-24;
+  }
+  .blog-content ol.footnotes li {
+    @apply text-sm sm:text-base;
+  }
 }
 
 /* Plan run countdown: the ring empties over PLAN_AUTO_ADVANCE_S. */
