@@ -11,6 +11,7 @@ import {
   type DemoResult,
 } from '../services/landingDemoService';
 import { currentT } from '../i18n/useT';
+import { track } from '../lib/analytics';
 
 export type DemoStatus = 'idle' | 'loading' | 'success' | 'no-blunders' | 'error';
 
@@ -107,6 +108,12 @@ export function useDemoAnalysis(): UseDemoAnalysisReturn {
       setAlternative(null);
       setCheckingAlternative(false);
 
+      // Outcome events (2026-12-01): the replays showed demo runs going quiet
+      // with nothing to say whether they failed, stalled or just took long.
+      const startedAt = Date.now();
+      const base = { platform: next.platform, sample };
+      track('demo_started', base);
+
       void runDemoAnalysis({
         platform: next.platform,
         username: next.username,
@@ -118,6 +125,14 @@ export function useDemoAnalysis(): UseDemoAnalysisReturn {
       })
         .then((r) => {
           if (runIdRef.current !== myId) return;
+          track('demo_result', {
+            ...base,
+            ms: Date.now() - startedAt,
+            games: r.gamesAnalyzed,
+            positions: r.positionsAnalyzed,
+            blunders: r.blundersFound,
+            partial: r.partial,
+          });
           setResult(r);
           setStatusBoth(r.blunder ? 'success' : 'no-blunders');
         })
@@ -127,8 +142,10 @@ export function useDemoAnalysis(): UseDemoAnalysisReturn {
           if (e instanceof DemoError) {
             if (e.code === 'aborted') return;
             code = e.code;
+            track('demo_failed', { ...base, code, ms: Date.now() - startedAt });
             setError({ code, message: e.message });
           } else {
+            track('demo_failed', { ...base, code: 'unexpected', ms: Date.now() - startedAt });
             setError({ code, message: e instanceof Error ? e.message : String(e) });
           }
           setStatusBoth('error');

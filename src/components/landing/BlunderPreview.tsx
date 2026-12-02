@@ -9,6 +9,7 @@ import { mateInPhrase, moveCost } from '../../chess/formatEval';
 import { getStockfish } from '../../hooks/useStockfish';
 import type { BlunderCandidate } from '../../stockfish/stockfishWorkerClient';
 import { useT } from '../../i18n/useT';
+import { track } from '../../lib/analytics';
 
 interface Props {
   blunder: BlunderCandidate;
@@ -31,7 +32,12 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
   const orientation = blunder.sideToMove === 'black' ? 'black' : 'white';
   const [phase, setPhase] = useState<Phase>('solving');
   const [tried, setTried] = useState<{ uci: string; san: string; fen: string } | null>(null);
+  // After "Show me" the visitor can play the arrowed move on the board
+  // (2026-12-01 replay: a visitor kept clicking the frozen board after the reveal).
+  const [answerFen, setAnswerFen] = useState<string | null>(null);
   const attemptRef = useRef(0);
+  const phaseRef = useRef<Phase>('solving');
+  phaseRef.current = phase;
 
   const playedSan = useMemo(
     () => uciToSan(blunder.fen, blunder.playedMove) ?? blunder.playedMove,
@@ -58,8 +64,16 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
         return;
       }
       const fen = chess.fen();
+      if (phaseRef.current === 'revealed') {
+        if (uci === bestUci) {
+          setAnswerFen(fen);
+          track('demo_puzzle_play_answer');
+        }
+        return;
+      }
       setTried({ uci, san, fen });
       if (uci === bestUci || blunder.correctMoves.some((c) => c.move === uci)) {
+        track('demo_puzzle_attempt', { correct: true, attempt: attemptRef.current + 1 });
         setPhase('correct');
         return;
       }
@@ -75,7 +89,10 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
         } catch {
           /* engine optional: an unchecked move counts as a miss */
         }
-        if (attempt === attemptRef.current) setPhase(ok ? 'correct' : 'wrong');
+        if (attempt === attemptRef.current) {
+          track('demo_puzzle_attempt', { correct: ok, attempt });
+          setPhase(ok ? 'correct' : 'wrong');
+        }
       })();
     },
     [blunder.fen, blunder.correctMoves, blunder.evalBefore, bestUci],
@@ -89,9 +106,18 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
 
   const config = useMemo(() => {
     const solving = phase === 'solving';
-    const boardFen = tried && phase !== 'revealed' ? tried.fen : blunder.fen;
-    const shownMove =
-      tried && phase !== 'revealed'
+    // On the reveal the only move the board takes is the arrowed one.
+    const playAnswer = phase === 'revealed' && !answerFen && isUciMove(bestUci);
+    const canMove = solving || playAnswer;
+    const dests: Map<Key, Key[]> = solving
+      ? (legalDests(blunder.fen) as Map<Key, Key[]>)
+      : playAnswer
+        ? new Map([[bestUci.slice(0, 2) as Key, [bestUci.slice(2, 4) as Key]]])
+        : new Map();
+    const boardFen = answerFen ?? (tried && phase !== 'revealed' ? tried.fen : blunder.fen);
+    const shownMove = answerFen
+      ? bestUci
+      : tried && phase !== 'revealed'
         ? tried.uci
         : phase === 'revealed' && isUciMove(blunder.playedMove)
           ? blunder.playedMove
@@ -105,16 +131,16 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
       animation: { enabled: true, duration: 150 },
       movable: {
         free: false,
-        color: solving ? (orientation as 'white' | 'black') : undefined,
-        dests: solving ? (legalDests(blunder.fen) as Map<Key, Key[]>) : new Map(),
+        color: canMove ? (orientation as 'white' | 'black') : undefined,
+        dests,
         showDests: true,
       },
-      draggable: { enabled: solving },
-      selectable: { enabled: solving },
+      draggable: { enabled: canMove },
+      selectable: { enabled: canMove },
       events: { move: onMove },
       drawable: {
         autoShapes:
-          phase === 'revealed' && isUciMove(bestUci)
+          playAnswer
             ? [
                 {
                   orig: bestUci.slice(0, 2) as Key,
@@ -127,10 +153,10 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
       highlight: { lastMove: true, check: true },
       lastMove: shownMove ? [shownMove.slice(0, 2) as Key, shownMove.slice(2, 4) as Key] : undefined,
     };
-  }, [blunder.fen, blunder.playedMove, bestUci, orientation, phase, tried, onMove]);
+  }, [blunder.fen, blunder.playedMove, bestUci, orientation, phase, tried, answerFen, onMove]);
 
   return (
-    <div className="border-2 border-text-primary bg-surface">
+    <div className="border-2 border-text-primary bg-surface" data-testid="demo-blunder-preview">
       <div className="grid md:grid-cols-[280px_1fr]">
         <div className="border-b-2 md:border-b-0 md:border-r-2 border-text-primary p-4 bg-bg">
           <div className="aspect-square w-full">
@@ -202,6 +228,16 @@ export function BlunderPreview({ blunder, moveLabel }: Props) {
                         })}
                 </p>
               </div>
+              {phase === 'revealed' && !answerFen && isUciMove(bestUci) && (
+                <p
+                  className="text-sm text-text-primary"
+                  data-testid="demo-play-arrow"
+                  data-move={bestUci}
+                  data-orientation={orientation}
+                >
+                  {t('puzzle.playArrow')}
+                </p>
+              )}
             </>
           )}
           <div className="mt-auto pt-4 border-t-2 border-text-primary/10">

@@ -127,6 +127,10 @@ export type SlipLineViewer = {
   /** True while the post-slip lines are autoplaying (overlays should wait). */
   autoplayActive: boolean;
   skipAutoplay: () => void;
+  /** True when the engine has a line that holds from the slip position. */
+  hasSolution: boolean;
+  /** True when the solution is already shown (the show-answer pref or `forceSolution`). */
+  solutionShown: boolean;
 };
 
 /**
@@ -147,12 +151,18 @@ export function useSlipLineViewer({
   userColor,
   active,
   onPreview,
+  forceSolution = false,
 }: {
   slip: PlayoutSlip | null;
   target: 'win' | 'draw';
   userColor: 'white' | 'black';
   active: boolean;
   onPreview: (preview: SlipPreview | null) => void;
+  /**
+   * Show and play the line that holds even with the show-answer pref off
+   * ("Watch how it's held" after repeated fails on /endgames).
+   */
+  forceSolution?: boolean;
 }): SlipLineViewer {
   const t = useT();
   const { showAnswer, autoplay } = useDrillFeedbackPrefs();
@@ -202,7 +212,7 @@ export function useSlipLineViewer({
       pvMoves: moves.slice(1),
     });
   }, [slip, target, userColor, t]);
-  const solutionLine = showAnswer ? fullSolution : null;
+  const solutionLine = showAnswer || forceSolution ? fullSolution : null;
 
   const selectMove = (key: string) => {
     if (!line) return;
@@ -274,6 +284,19 @@ export function useSlipLineViewer({
     ],
   });
 
+  // "Watch how it's held": play the solution from the slip position, once per
+  // request, whatever the autoplay pref says.
+  const watchRun = useLineAutoplay({
+    runKey: active && forceSolution && slip && fullSolution ? `watch:${slipSeq}` : null,
+    segments: [
+      {
+        length: (fullSolution?.movesPlusFirst.length ?? 0) + 1,
+        onEnter: () => autoplayRun.stop(),
+        select: (i: number) => selectSolutionIndex(i - 1),
+      },
+    ],
+  });
+
   // Show-answer without autoplay: open on the answer instead of the slip.
   useEffect(() => {
     if (!active || autoplay || !solutionLine) return;
@@ -290,6 +313,7 @@ export function useSlipLineViewer({
   const stepLine = canStep
     ? (dir: 1 | -1) => {
         autoplayRun.stop();
+        watchRun.stop();
         if (onSolution && solutionLine) {
           const next = Math.min(
             Math.max(cursor.idx + dir, -1),
@@ -327,16 +351,20 @@ export function useSlipLineViewer({
     activeSolutionKey: onSolution && cursor.idx >= 0 ? `r${cursor.idx}` : null,
     selectMove: (key) => {
       autoplayRun.stop();
+      watchRun.stop();
       selectMove(key);
     },
     selectSolutionMove: (key) => {
       autoplayRun.stop();
+      watchRun.stop();
       const idx = Number.parseInt(key.slice(1), 10);
       if (!Number.isNaN(idx)) selectSolutionIndex(idx);
     },
     stepLine,
-    autoplayActive: autoplayRun.active,
-    skipAutoplay: autoplayRun.skip,
+    autoplayActive: autoplayRun.active || watchRun.active,
+    skipAutoplay: () => (watchRun.active ? watchRun.skip() : autoplayRun.skip()),
+    hasSolution: !!fullSolution,
+    solutionShown: !!solutionLine,
   };
 }
 

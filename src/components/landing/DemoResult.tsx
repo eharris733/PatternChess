@@ -151,7 +151,7 @@ export function DemoResult({ demo, onUseAlternative }: Props) {
           </div>
         </div>
         <SignUpCta source={clean ? 'demo_clean' : 'demo_result'}>
-          {t('landing.getPlan')} <span aria-hidden="true">→</span>
+          {t('demo.startPlan')} <span aria-hidden="true">→</span>
         </SignUpCta>
       </div>
     </div>

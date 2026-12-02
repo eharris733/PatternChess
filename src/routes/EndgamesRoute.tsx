@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '../lib/analytics';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -88,6 +89,9 @@ function scenarioHeadline(s: EndgameScenario, t: Translator): string {
   }
   return t('eg.headline.holdLost');
 }
+
+/** Failed play-outs of one scenario before "Watch how it's held" is offered. */
+const WATCH_AFTER_FAILS = 3;
 
 export function EndgamesRoute() {
   const t = useT();
@@ -212,10 +216,22 @@ export function EndgamesRoute() {
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState<SlipPreview | null>(null);
   const playout = useEndgamePlayoutStore();
+  // Per-scenario counts for analytics and the "Watch how it's held" offer
+  // (2026-12-01 replays: players retried one slip 5–10 times, or pressed
+  // Hint + Show move on every move). Reset when a scenario starts.
+  const runStats = useRef({ retries: 0, hints: 0, reveals: 0, takebacks: 0, fails: 0 });
+  // A move revealed with "Show move" makes this attempt practice: no SR climb.
+  const revealedRef = useRef(false);
+  const [failsHere, setFailsHere] = useState(0);
+  const [watchSolution, setWatchSolution] = useState(false);
   const hint = usePlayoutHint({
     bestMove: playout.refEval?.bestMove,
     solving: playout.phase === 'solving',
     moveCount: playout.userMovesPlayed,
+    onRevealMove: () => {
+      revealedRef.current = true;
+      runStats.current.reveals += 1;
+    },
   });
   const slipViewer = useSlipLineViewer({
     slip: playout.slip,
@@ -223,6 +239,7 @@ export function EndgamesRoute() {
     userColor: selected?.userColor ?? 'white',
     active: playout.phase === 'failed',
     onPreview: setPreview,
+    forceSolution: watchSolution,
   });
   const overlay = useActionOverlay(`${selected?.id ?? 'none'}:${playout.phase}`);
 
@@ -242,6 +259,8 @@ export function EndgamesRoute() {
       showEndgameLimit();
       return;
     }
+    runStats.current = { retries: 0, hints: 0, reveals: 0, takebacks: 0, fails: 0 };
+    setFailsHere(0);
     setSelected(scenario);
     startPlayout(scenario);
   };
@@ -252,6 +271,8 @@ export function EndgamesRoute() {
     setPaused(false);
     hint.reset();
     setPreview(null);
+    revealedRef.current = false;
+    setWatchSolution(false);
     void playout.start({
       startFen: scenario.startFen,
       userColor: scenario.userColor,
@@ -263,6 +284,19 @@ export function EndgamesRoute() {
       onFinish: (r) => {
         const isFirstAttempt = !playedThisVisit.current.has(scenario.id);
         playedThisVisit.current.add(scenario.id);
+        const revealed = revealedRef.current;
+        if (!r.success) {
+          runStats.current.fails += 1;
+          setFailsHere((n) => n + 1);
+        }
+        track('endgame_playout_finished', {
+          success: r.success,
+          first_attempt: isFirstAttempt,
+          counted: isFirstAttempt && !revealed,
+          target: scenario.deservedResult,
+          plan_run: planRunActive.current,
+          ...runStats.current,
+        });
         if (isFirstAttempt && planRunActive.current) {
           setPlanRun((run) => (run ? { ...run, finished: run.finished + 1 } : run));
         }
@@ -278,7 +312,8 @@ export function EndgamesRoute() {
             if (next?.changed) void refreshProfile();
           });
         }
-        void applyScenarioResult(scenario, { success: r.success, isFirstAttempt })
+        // "Show move" means no credit: the attempt is practice (no climb, no reset).
+        void applyScenarioResult(scenario, { success: r.success, isFirstAttempt: isFirstAttempt && !revealed })
           .write.then(() =>
             queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' }),
           )
@@ -300,6 +335,9 @@ export function EndgamesRoute() {
   const retry = (from: 'start' | 'slip') => {
     hint.reset();
     setPreview(null);
+    revealedRef.current = false;
+    setWatchSolution(false);
+    runStats.current.retries += 1;
     void playout.retry(from);
   };
 
@@ -497,7 +535,10 @@ export function EndgamesRoute() {
             hintDisabled={
               hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'
             }
-            onHint={hint.show}
+            onHint={() => {
+              if (hint.level === 0) runStats.current.hints += 1;
+              hint.show();
+            }}
             externalUrl={externalAnalysis?.url ?? null}
             externalLabel={externalAnalysis?.label}
             onStepLine={slipViewer.stepLine}
@@ -506,6 +547,7 @@ export function EndgamesRoute() {
                 ? () => {
                     hint.reset();
                     setPreview(null);
+                    runStats.current.takebacks += 1;
                     playout.takeBack();
                   }
                 : undefined
@@ -641,6 +683,21 @@ export function EndgamesRoute() {
                   viewer={slipViewer}
                 />
               )}
+              {failsHere >= WATCH_AFTER_FAILS &&
+                playout.slip &&
+                slipViewer.hasSolution &&
+                !slipViewer.solutionShown && (
+                  <button
+                    className="btn-outline"
+                    data-testid="watch-solution"
+                    onClick={() => {
+                      track('endgame_watch_solution', { fails: failsHere, target: selected.deservedResult });
+                      setWatchSolution(true);
+                    }}
+                  >
+                    {selected.deservedResult === 'win' ? t('eg.watchWin') : t('eg.watchHold')}
+                  </button>
+                )}
               {playout.slip && (
                 <button className="btn-primary" onClick={() => retry('slip')}>
                   {t('eg.retryMistake')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>

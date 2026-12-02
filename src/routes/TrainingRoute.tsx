@@ -52,6 +52,9 @@ import { detectTimezone, localDate } from '../services/streakService';
 import type { QuotaKind } from '../lib/dailyLimit';
 import { inShowcase, leadWith, showcaseOrder } from '../lib/showcase';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
+import { useGameCount } from '../hooks/useGameCount';
+import { ImportProgressHeader, useImportProgress } from '../components/onboarding/importProgress';
+import { NoGamesFound } from '../components/onboarding/NoGamesFound';
 
 /** Opening intro pace, and the pause on the final position before the prompt. */
 const INTRO_STEP_MS = 400;
@@ -466,6 +469,10 @@ function TrainingSession({
     return busy(s.providers.lichess.phase) || busy(s.providers.chesscom.phase);
   });
   const hasAccount = !!(profile?.lichessUsername || profile?.chesscomUsername);
+  // A new account's empty queue: still importing, or the import found no
+  // games. Never "You're caught up" for either (2026-12-01 replay review).
+  const gameCount = useGameCount();
+  const importProgress = useImportProgress();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -565,6 +572,26 @@ function TrainingSession({
         {t('train.linkAccount')}
       </button>
     );
+    const unfocused = !practiceAhead && !focusFilterLabel && !canPractice && !offerPending;
+    if (unfocused && hasAccount && isSyncing && (gameCount.data ?? 0) === 0) {
+      return (
+        <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-importing">
+          <h1 className="heading-lg">{t('train.empty.importingTitle')}</h1>
+          <ImportProgressHeader progress={importProgress} />
+          <p className="text-text-primary text-sm">{t('train.empty.importingBody')}</p>
+          <button className="btn-outline self-start" onClick={() => navigate('/play')}>
+            {t('noGames.playBot')}
+          </button>
+        </div>
+      );
+    }
+    if (unfocused && hasAccount && !isSyncing && !gameCount.isFetching && gameCount.data === 0) {
+      return (
+        <div className="max-w-xl mx-auto card">
+          <NoGamesFound testId="training-no-games" />
+        </div>
+      );
+    }
     return (
       <div className="max-w-md mx-auto card text-center flex flex-col gap-4" data-testid="training-empty">
         <h1 className="heading-lg">

@@ -439,3 +439,29 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
   await next.getByTestId('plan-run-go').click();
   await expect(page).toHaveURL(/\/play$/);
 });
+
+// 2026-12-01 replays: players retried one slip 5–10 times. After three fails
+// the panel offers to play the line that holds, whatever the show-answer pref.
+test('after three fails the play-out offers "Watch how it\'s won"', async ({ page }) => {
+  test.setTimeout(180_000);
+  await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO] });
+  await page.goto('/endgames');
+  await expect(page.getByText('Queen endgames')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+
+  for (let i = 0; i < 3; i++) {
+    await waitForSolving(page);
+    // Qg6?? — stalemate, forfeits the win.
+    await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 6 });
+    await expect(page.getByText(/Stalemate — the win slipped away/)).toBeVisible({ timeout: 60_000 });
+    if (i < 2) {
+      await expect(page.getByTestId('watch-solution')).toHaveCount(0);
+      await page.getByRole('button', { name: /Retry from the mistake/ }).click();
+    }
+  }
+  const watch = page.getByTestId('watch-solution');
+  await expect(watch).toHaveText("Watch how it's won");
+  await watch.click();
+  await expect(page.getByText('What holds')).toBeVisible();
+  await expect(watch).toHaveCount(0);
+});

@@ -11,6 +11,8 @@ import { useRatingFeedbackDefaults } from '../OnboardingFeedbackHelp';
 import { ScanBoard } from './ScanBoard';
 import { SwingCard } from './SwingCard';
 import { ImportProgressHeader, useImportProgress } from './importProgress';
+import { NoGamesFound } from './NoGamesFound';
+import { useGameCount } from '../../hooks/useGameCount';
 import {
   IMPROVEMENT_GOALS,
   LOSS_CAUSES,
@@ -61,6 +63,24 @@ export function OnboardingSteps() {
   });
   const showcase = showcaseQuery.data ?? [];
   const top = showcase.slice(0, REVEAL_COUNT);
+
+  // The import is over: done, failed, or never started this tab (a reload
+  // inside the auto-sync window leaves the providers idle) once the game
+  // count has answered. With zero games, say so and offer wider filters
+  // instead of "No blunders found yet" and an empty plan.
+  const gameCount = useGameCount();
+  const importOver =
+    phase === 'done' || phase === 'error' || (phase === 'idle' && gameCount.isFetched && !gameCount.isFetching);
+  const noGames =
+    importOver && phase !== 'error' && !gameCount.isFetching && gameCount.data === 0 && showcase.length === 0;
+  const noGamesTracked = useRef(false);
+  useEffect(() => {
+    if (!noGames || noGamesTracked.current) return;
+    noGamesTracked.current = true;
+    track('onboarding_no_games', { step, rated_only: profile?.preferredRatedOnly ?? null });
+    // Once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noGames]);
 
   const countsQuery = useQuery({
     queryKey: ['blunders', 'causeCounts', profile?.id ?? null],
@@ -131,7 +151,8 @@ export function OnboardingSteps() {
       </div>
 
       <section className="w-full flex flex-col gap-4" data-testid={`onboarding-step-${step}`}>
-        {step === 'first' && (
+        {noGames && (step === 'first' || step === 'reveal') && <NoGamesFound />}
+        {!noGames && step === 'first' && (
           <FirstStep
             t={t}
             biggest={showcase[0] ?? null}
@@ -171,13 +192,13 @@ export function OnboardingSteps() {
             <StepNav t={t} onBack={() => go(prevOf(step))} onNext={() => go('reveal')} nextLabel={t('onboarding.steps.showBlunders')} />
           </>
         )}
-        {step === 'reveal' && (
+        {!noGames && step === 'reveal' && (
           <RevealStep
             t={t}
             top={top}
             verdict={verdict}
             analyzing={analyzing}
-            done={phase === 'done' || phase === 'error'}
+            done={importOver}
             onFix={() => finish(top.map((b) => b.id))}
             onStart={() => finish([])}
             onBack={() => go(prevOf(step))}

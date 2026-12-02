@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { getStockfish } from '../../hooks/useStockfish';
 import { PlatformPill } from './PlatformPill';
 import { useT } from '../../i18n/useT';
 import { sameDemoInput, type DemoInput } from '../../lib/demoFlow';
-import { trackCtaClick } from '../../services/funnelService';
 
 // Engine warm-up is deferred to submit (below). Eagerly fetching the ~7 MB
 // Stockfish WASM on field focus made every landing visitor who merely clicked
@@ -22,8 +20,8 @@ interface Props {
   initialUsername?: string;
   /**
    * The player whose plan is already on the page. While the form still names
-   * them, the button signs up ("Save my plan") and Enter only shows the plan
-   * again (`onRepeat`) instead of re-running the analysis.
+   * them, the button steps aside for the plan card's "Save my plan", and Enter
+   * only shows the plan again (`onRepeat`) instead of re-running the analysis.
    */
   planFor?: DemoInput | null;
   onRepeat?: () => void;
@@ -103,16 +101,9 @@ export function UsernameInput({
             className="flex-1 px-4 py-3 font-mono uppercase tracking-tight text-base bg-transparent text-text-primary placeholder:text-text-primary/40 outline-none rounded-none disabled:opacity-60"
           />
         </div>
-        {planReady ? (
-          <Link
-            to="/login"
-            onClick={() => trackCtaClick('demo_hero_save')}
-            data-testid="demo-hero-save"
-            className="text-center font-mono uppercase tracking-tight text-sm border-2 border-text-primary bg-gold-dark text-bg px-6 py-3 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] transition-all whitespace-nowrap"
-          >
-            {t('demo.savePlan')} <span aria-hidden="true">→</span>
-          </Link>
-        ) : (
+        {/* Once the plan is ready, its card right below carries "Save my plan":
+            no second copy here (2026-12-01). Enter still just shows the plan. */}
+        {planReady ? null : (
           <button
             type="submit"
             disabled={loading || !username.trim()}

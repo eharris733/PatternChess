@@ -141,3 +141,43 @@ test('skip to my blunders once three are ready', async ({ page }) => {
     'Your biggest leak so far: 14 of your 31 blunders left a piece hanging or missed a free one.',
   );
 });
+
+test('an import with no games says so and searches again with wider filters (2026-12-01)', async ({ page }) => {
+  await stubChessCom(page);
+  const rpc = await stubApp(page, {
+    user: USER,
+    profile: { ...PROFILE, preferred_rated_only: true },
+    gameCount: 0,
+    blunders: [],
+  });
+  await page.goto('/dashboard');
+
+  // Never "No blunders found yet" into an empty plan: name the account and offer the filters.
+  const noGames = page.getByTestId('no-games-found');
+  await expect(noGames).toBeVisible({ timeout: 15_000 });
+  await expect(noGames.getByRole('heading', { name: "We didn't find any games" })).toBeVisible();
+  await expect(noGames.getByTestId('no-games-sources')).toContainText('steps-test');
+
+  // Unticking "rated only" saves the wider filter (which re-runs the import).
+  await noGames.getByRole('checkbox', { name: /rated/i }).uncheck();
+  await noGames.getByTestId('no-games-search-again').click();
+  const saved = await rpc.waitFor('profile.update', (a) => a.patch?.preferred_rated_only === false);
+  expect(saved.args.patch.preferred_rated_only).toBe(false);
+});
+
+test('with no games, "Play a bot" leaves onboarding for the bots', async ({ page }) => {
+  await stubChessCom(page);
+  await stubApp(page, { user: USER, profile: PROFILE, gameCount: 0, blunders: [] });
+  await page.goto('/dashboard');
+  await page.getByTestId('no-games-play-bot').click({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/play$/);
+  await expect(page.getByTestId('onboarding-steps')).toHaveCount(0);
+
+  // /training says the same thing, never "You're caught up".
+  await page.evaluate(() => {
+    history.pushState({}, '', '/training');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByTestId('training-no-games')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('training-empty')).toHaveCount(0);
+});

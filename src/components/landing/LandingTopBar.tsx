@@ -22,7 +22,7 @@ export function LandingTopBar() {
       >
         {t('landing.skip')}
       </a>
-      <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div className="max-w-6xl mx-auto px-3 min-[360px]:px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
         <LandingBrand small />
         {session ? (
           <nav className="flex items-center gap-3">
@@ -36,20 +36,24 @@ export function LandingTopBar() {
             </Link>
           </nav>
         ) : (
-          <nav className="flex items-center gap-3">
+          // Phones get the short labels and tighter padding so neither button
+          // wraps onto two lines next to the wordmark (2026-12-01).
+          <nav className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Link
               to="/login"
               onClick={() => trackCtaClick('topbar_login')}
-              className="font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-transparent text-text-primary px-4 py-2 rounded-none hover:bg-text-primary hover:text-bg transition-colors"
+              className="whitespace-nowrap font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-transparent text-text-primary px-2 sm:px-4 py-1.5 sm:py-2 rounded-none hover:bg-text-primary hover:text-bg transition-colors"
             >
-              {t('landing.login')}
+              <span className="sm:hidden">{t('landing.loginShort')}</span>
+              <span className="hidden sm:inline">{t('landing.login')}</span>
             </Link>
             <Link
               to="/login"
               onClick={() => trackCtaClick('topbar_signup')}
-              className="font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-4 py-2 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
+              className="whitespace-nowrap font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-2 sm:px-4 py-1.5 sm:py-2 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
             >
-              {t('landing.signup')}
+              <span className="sm:hidden">{t('landing.signupShort')}</span>
+              <span className="hidden sm:inline">{t('landing.signup')}</span>
             </Link>
           </nav>
         )}
