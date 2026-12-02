@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { useMarkContacted, type OutreachLead, type OutreachSegment } from '../../hooks/useOutreach';
+import {
+  useMarkContacted,
+  useMarkUnreachable,
+  type OutreachLead,
+  type OutreachSegment,
+} from '../../hooks/useOutreach';
 import { outreachMessage } from '../../content/outreachTemplates';
 import { chessDmUrl } from '../../lib/chessProfileUrl';
 
@@ -21,8 +26,11 @@ export function ChessComQueue({ leads, segment }: { leads: OutreachLead[]; segme
   const [copyFailed, setCopyFailed] = useState(false);
   const [sent, setSent] = useState(0);
   const mark = useMarkContacted();
+  const markClosed = useMarkUnreachable();
 
-  const pending = leads.filter((l) => l.platform === 'chesscom' && !!l.username && !l.contactedAt);
+  const pending = leads.filter(
+    (l) => l.platform === 'chesscom' && !!l.username && !l.contactedAt && !l.unreachableAt,
+  );
 
   const messageFor = (lead: OutreachLead) =>
     drafts[lead.leadKey] ?? outreachMessage(segment, { username: lead.username, blunders: lead.blunders });
@@ -116,6 +124,16 @@ export function ChessComQueue({ leads, segment }: { leads: OutreachLead[]; segme
             </button>
             <button type="button" className={ACTION} onClick={() => advance(index)}>
               Skip
+            </button>
+            <button
+              type="button"
+              className={ACTION}
+              onClick={() => {
+                markClosed.mutate({ leadKey: lead.leadKey });
+                advance(index);
+              }}
+            >
+              Can't message, next
             </button>
             <button type="button" className={ACTION} onClick={() => copyAndOpen(lead)}>
               Copy + open again

@@ -87,6 +87,8 @@ export const TABLES: Record<string, TableSpec> = {
     ts: ['created_at', 'confirmed_at', 'unsubscribed_at', 'last_sent_at'],
   }),
   lead_outreach: spec({ ts: ['contacted_at'] }),
+  // D1-native (0017): win-back leads that can't be messaged.
+  lead_unreachable: spec({ ts: ['marked_at'] }),
   landing_stats_cache: spec({ json: ['payload'], ts: ['computed_at'] }),
   public_leaderboard_cache: spec({ json: ['payload'], ts: ['computed_at'] }),
   benchmarks: spec({}),
@@ -139,6 +141,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'bot_progress',
       'bot_games',
       'game_reviews',
+      'lead_unreachable',
     ].includes(t),
 );
 

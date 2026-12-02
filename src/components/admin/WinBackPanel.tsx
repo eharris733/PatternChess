@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import {
   OUTREACH_SEGMENTS,
   useMarkContacted,
+  useMarkUnreachable,
   useOutreachLeads,
   useSendLichessMessage,
   type OutreachLead,
@@ -11,6 +12,7 @@ import {
 import {
   OUTREACH_SEGMENT_HINT,
   OUTREACH_SEGMENT_LABEL,
+  UNREACHABLE_REASON_LABEL,
   outreachMessage,
 } from '../../content/outreachTemplates';
 import { chessDmUrl, chessProfileLink } from '../../lib/chessProfileUrl';
@@ -93,6 +95,7 @@ function shortDate(iso: string | null): string | null {
 
 function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegment }) {
   const mark = useMarkContacted();
+  const markClosed = useMarkUnreachable();
   const send = useSendLichessMessage();
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
@@ -105,8 +108,10 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
     outreachMessage(msgSegment, { username: lead.username, blunders: lead.blunders }),
   );
   const contacted = !!lead.contactedAt;
+  const closed = !!lead.unreachableAt;
   // Lichess leads are sent from here, so the message is open to read and edit first.
-  const canSend = lead.platform === 'lichess' && !!lead.username && !contacted && segment !== 'contacted';
+  const canSend =
+    lead.platform === 'lichess' && !!lead.username && !contacted && !closed && segment !== 'contacted';
   const [open, setOpen] = useState(canSend);
   const profile = lead.username ? chessProfileLink(lead.platform, lead.username) : null;
   const dm = lead.username ? chessDmUrl(lead.platform, lead.username) : null;
@@ -125,7 +130,10 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
   };
 
   return (
-    <div className={clsx('flex flex-col gap-2 py-3 first:pt-0', contacted && segment !== 'contacted' && 'opacity-50')}>
+    <div
+      data-testid={`lead-${lead.leadKey}`}
+      className={clsx('flex flex-col gap-2 py-3 first:pt-0', (closed || contacted) && segment !== 'contacted' && 'opacity-50')}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col min-w-0">
           <span className="text-text-primary text-sm truncate">
@@ -157,6 +165,7 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
               <StageBadge on={lead.trainedSinceContact} label="Trained since" />
             </>
           )}
+          {closed && <StageBadge on={false} label="Can't message" />}
           <span className="text-text-secondary text-xs tabular-nums">
             {contacted
               ? `Sent ${shortDate(lead.contactedAt)}`
@@ -167,7 +176,22 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
 
       {lead.note && <p className="text-text-secondary text-xs">Note: {lead.note}</p>}
 
-      {open && (
+      {closed && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-text-primary text-xs">
+            {lead.unreachableReason ? UNREACHABLE_REASON_LABEL[lead.unreachableReason] : "Can't message"}
+            {lead.unreachableAt && ` · ${shortDate(lead.unreachableAt)}`}
+          </span>
+          <ActionButton
+            disabled={markClosed.isPending}
+            onClick={() => markClosed.mutate({ leadKey: lead.leadKey, undo: true })}
+          >
+            Undo can't message
+          </ActionButton>
+        </div>
+      )}
+
+      {!closed && open && (
         <textarea
           aria-label="Outreach message"
           value={message}
@@ -178,12 +202,13 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
         />
       )}
 
-      {send.isError && (
+      {send.isError && !closed && (
         <p className="text-incorrect text-xs" role="alert">
           {(send.error as Error)?.message ?? "Couldn't send"}
         </p>
       )}
 
+      {!closed && (
       <div className="flex flex-wrap items-center gap-2">
         {canSend && (
           <ActionButton
@@ -231,7 +256,16 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
         >
           {contacted ? 'Undo contacted' : 'Mark contacted'}
         </ActionButton>
+        {!contacted && segment !== 'contacted' && (
+          <ActionButton
+            disabled={markClosed.isPending}
+            onClick={() => markClosed.mutate({ leadKey: lead.leadKey })}
+          >
+            Can't message
+          </ActionButton>
+        )}
       </div>
+      )}
     </div>
   );
 }

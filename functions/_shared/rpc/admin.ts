@@ -642,7 +642,12 @@ export interface OutreachInput {
   outreach: readonly { lead_key: string; segment: string; contacted_at: string; note: string | null }[];
   /** user id → session start times (only needed for the contacted segment). */
   sessionStarts: ReadonlyMap<string, readonly string[]>;
+  /** lead_unreachable rows: leads that can't be messaged (Lichess closed, or marked by hand). */
+  unreachable?: readonly { lead_key: string; reason: string; marked_at: string }[];
 }
+
+/** Why a lead can't be messaged (`lead_unreachable.reason`). */
+export type UnreachableReason = 'lichess_closed' | 'manual';
 
 export interface OutreachRow {
   leadKey: string;
@@ -657,6 +662,9 @@ export interface OutreachRow {
   note: string | null;
   signedUp: boolean;
   trainedSinceContact: boolean;
+  /** Set when the lead can't be messaged; such leads leave the counts and sort last. */
+  unreachableAt: string | null;
+  unreachableReason: UnreachableReason | null;
 }
 
 /** admin_outreach_leads(segment), in TS. */
@@ -767,11 +775,21 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
   }
 
   const contacted = new Map(input.outreach.map((o) => [o.lead_key, o]));
+  const unreachable = new Map((input.unreachable ?? []).map((u) => [u.lead_key, u]));
+  const unreachableFields = (leadKey: string) => {
+    const u = unreachable.get(leadKey);
+    return {
+      unreachableAt: u?.marked_at ?? null,
+      unreachableReason: (u?.reason as UnreachableReason | undefined) ?? null,
+    };
+  };
 
+  // Counts are what's left to do: neither contacted nor unreachable.
   const counts: Partial<Record<OutreachSegment, number>> = {};
   for (const c of candidates) {
     if (!c.seg) continue;
-    counts[c.seg] = (counts[c.seg] ?? 0) + (contacted.has(c.lead_key) ? 0 : 1);
+    const open = !contacted.has(c.lead_key) && !unreachable.has(c.lead_key);
+    counts[c.seg] = (counts[c.seg] ?? 0) + (open ? 1 : 0);
   }
   counts.contacted = input.outreach.length;
 
@@ -794,10 +812,11 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
           note: o?.note ?? null,
           signedUp: c.user_id !== null,
           trainedSinceContact: false,
+          ...unreachableFields(c.lead_key),
         };
       })
-      // Not-yet-contacted first, then most recently seen.
-      .sort((a, b) => Number(a.contactedAt !== null) - Number(b.contactedAt !== null) || cmpDesc(a.lastSeen, b.lastSeen));
+      // Still to do first, then contacted, then can't-message; most recently seen within each.
+      .sort((a, b) => rowRank(a) - rowRank(b) || cmpDesc(a.lastSeen, b.lastSeen));
   } else {
     rows = input.outreach
       .map((o) => {
@@ -818,6 +837,7 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
           note: o.note,
           signedUp: userId !== null,
           trainedSinceContact: !!userId && (input.sessionStarts.get(userId) ?? []).some((s) => s >= o.contacted_at),
+          ...unreachableFields(o.lead_key),
         };
       })
       .sort((a, b) => cmpDesc(a.contactedAt, b.contactedAt));
@@ -825,8 +845,14 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
   return { segment, counts, rows };
 }
 
+/** Sort rank in a segment tab: 0 still to do, 1 contacted, 2 can't message. */
+function rowRank(r: OutreachRow): number {
+  if (r.unreachableAt) return 2;
+  return r.contactedAt ? 1 : 0;
+}
+
 async function adminOutreachLeads(db: D1Database, segment: OutreachSegment) {
-  const [profiles, demoEvents, outreach] = await Promise.all([
+  const [profiles, demoEvents, outreach, unreachable] = await Promise.all([
     all<{
       id: string;
       created_at: string;
@@ -855,6 +881,10 @@ async function adminOutreachLeads(db: D1Database, segment: OutreachSegment) {
       db,
       `SELECT lead_key, segment, contacted_at, note FROM lead_outreach`,
     ),
+    all<{ lead_key: string; reason: string; marked_at: string }>(
+      db,
+      `SELECT lead_key, reason, marked_at FROM lead_unreachable`,
+    ),
   ]);
   const sessionStarts = new Map<string, string[]>();
   if (segment === 'contacted' && outreach.length) {
@@ -869,7 +899,17 @@ async function adminOutreachLeads(db: D1Database, segment: OutreachSegment) {
     demoEvents,
     outreach,
     sessionStarts,
+    unreachable,
   });
+}
+
+async function markUnreachable(db: D1Database, leadKey: string, reason: UnreachableReason): Promise<void> {
+  await run(
+    db,
+    `INSERT INTO lead_unreachable (lead_key, reason, marked_at) VALUES (?, ?, ?)
+     ON CONFLICT (lead_key) DO NOTHING`,
+    [leadKey, reason, nowIso()],
+  );
 }
 
 // --- funnel.track (anonymous) ----------------------------------------------------------
@@ -970,6 +1010,12 @@ export const handlers: RpcRegistry = {
       [leadKey],
     );
     if (already) throw conflict(`Already contacted on ${already.contacted_at.slice(0, 10)}`, 'already_contacted');
+    const closed = await first<{ marked_at: string }>(
+      ctx.db,
+      `SELECT marked_at FROM lead_unreachable WHERE lead_key = ?`,
+      [leadKey],
+    );
+    if (closed) throw conflict(`Marked can't message on ${closed.marked_at.slice(0, 10)}`, 'unreachable');
     const recent = await first<{ n: number }>(
       ctx.db,
       `SELECT count(*) AS n FROM lead_outreach WHERE lead_key LIKE 'lichess:%' AND contacted_at >= ?`,
@@ -979,7 +1025,13 @@ export const handlers: RpcRegistry = {
       throw tooManyRequests(`${LICHESS_DM_DAILY_CAP} Lichess messages in the last 24 hours. Try again tomorrow.`);
     }
 
-    await sendLichessDm(token, handle, text);
+    try {
+      await sendLichessDm(token, handle, text);
+    } catch (e) {
+      // The player doesn't accept new messages: remember it so the lead leaves the queue.
+      if (e instanceof RpcError && e.code === 'lichess_closed') await markUnreachable(ctx.db, leadKey, 'lichess_closed');
+      throw e;
+    }
     await run(
       ctx.db,
       `INSERT INTO lead_outreach (lead_key, segment, contacted_at, note) VALUES (?, ?, ?, ?)
@@ -991,6 +1043,17 @@ export const handlers: RpcRegistry = {
 
   'admin.unmarkContacted': adminRpc<Record<string, unknown>>(async (ctx, args) => {
     await run(ctx.db, `DELETE FROM lead_outreach WHERE lead_key = ?`, [argString(args, 'leadKey')]);
+    return null;
+  }),
+
+  /** Mark a lead as one that can't be messaged (e.g. chess.com messages closed). */
+  'admin.markUnreachable': adminRpc<Record<string, unknown>>(async (ctx, args) => {
+    await markUnreachable(ctx.db, argString(args, 'leadKey'), 'manual');
+    return null;
+  }),
+
+  'admin.unmarkUnreachable': adminRpc<Record<string, unknown>>(async (ctx, args) => {
+    await run(ctx.db, `DELETE FROM lead_unreachable WHERE lead_key = ?`, [argString(args, 'leadKey')]);
     return null;
   }),
 
