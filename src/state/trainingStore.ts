@@ -35,6 +35,7 @@ import { parseGame } from '../services/pgnParserService';
 import { introLineTo, type IntroLine } from '../chess/openingLine';
 import { repertoireMoveFor, type RepertoireMap } from '../models/repertoire';
 import { currentT } from '../i18n/useT';
+import { drillSide } from './drills/drillSide';
 
 // Per-drill SR writes are fire-and-forget, but leaving a session (e.g. to change
 // the theme) must not drop them or re-serve a stale "due" list on return. Track
@@ -445,6 +446,15 @@ function openingVerdictFor(blunder: Blunder, uci: string, san: string, playedRep
 // the state token) can never recycle a value a pending timeout still holds.
 let nextSequenceToken = 0;
 
+// Bumped by every loadCurrentBlunder call and by anything that replaces the
+// queue or resets the store. loadCurrentBlunder awaits the game fetch before
+// it puts the position on the board, so an older load that resolves late
+// (setBlunders runs again while the first load is still fetching, e.g. when
+// today's counts or the profile settle) must not paint its position over the
+// newer queue: the board and side-to-move prompt would then come from two
+// different positions.
+let loadGeneration = 0;
+
 /** Replay a UCI prefix from a base FEN; null if any ply fails to apply. */
 function replayFen(baseFen: string, plies: string[]): string | null {
   let chess: Chess;
@@ -704,6 +714,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   ...makeInitial(),
 
   reset: () => {
+    loadGeneration++;
     endActiveSession(get());
     void flushDrillWritesAndRefreshDue();
     // revealBeforeSolve and the repertoire are user data, not session state — survive resets.
@@ -724,7 +735,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     if (phase !== 'introducing') return;
     const blunder = blunders[currentIndex];
     if (!blunder) return;
-    const playerSide: 'white' | 'black' = blunder.sideToMove === 'white' ? 'white' : 'black';
+    const playerSide = drillSide(blunder);
     set({
       phase: 'solving',
       fen: blunder.fen,
@@ -754,6 +765,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   },
 
   setBlunders: (blunders) => {
+    loadGeneration++;
     if (blunders.length === 0) {
       set({
         ...makeInitial(),
@@ -825,6 +837,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   },
 
   loadCurrentBlunder: async () => {
+    const generation = ++loadGeneration;
     // Daily limits (free players): skip new positions of a kind whose limit
     // is used up (already-tried retries still play), and end the session once
     // only those are left.
@@ -872,9 +885,14 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         game = null;
       }
     }
+    // A newer load (or a queue change / reset) started while the game was
+    // fetching: this position is no longer the current one.
+    if (generation !== loadGeneration) return;
+    const cur = get();
+    if (cur.blunders[cur.currentIndex]?.id !== blunder.id) return;
 
     const blunderSan = sanFromUci(blunder.fen, blunder.playedMove);
-    const playerSide: 'white' | 'black' = blunder.sideToMove === 'white' ? 'white' : 'black';
+    const playerSide = drillSide(blunder);
     const currentContext = computeBlunderContext(blunder, game);
 
     // Multi-move sequence from the stored solution line; legacy rows (no line)
@@ -961,7 +979,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       });
 
       const refutation = await computeOriginalRefutation(blunder, blunderSan, currentContext);
-      if (refutation) {
+      if (refutation && get().sequenceToken === sequenceToken) {
         set({
           refutationMoves: refutation.movesPlusFirst,
           refutationPairs: refutation.pairs,
@@ -1018,7 +1036,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     const { blunders, currentIndex } = get();
     const blunder = blunders[currentIndex];
     if (!blunder) return;
-    const playerSide: 'white' | 'black' = blunder.sideToMove === 'white' ? 'white' : 'black';
+    const playerSide = drillSide(blunder);
     set({
       phase: 'solving',
       fen: blunder.fen,
@@ -1054,7 +1072,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     const stepFen = isStep0 ? blunder.fen : replayFen(blunder.fen, drillPlies.slice(0, drillPly));
     if (!stepFen) return;
     const isLastStep = drillPly >= drillPlies.length - 1;
-    const playerSide: 'white' | 'black' = blunder.sideToMove === 'white' ? 'white' : 'black';
+    const playerSide = drillSide(blunder);
 
     const uci = moveToUci(move);
     const isRepeatedBlunder = isStep0 && uci === blunder.playedMove;

@@ -28,6 +28,7 @@ import {
   resolvePlatform,
 } from '../../services/externalAnalysisUrlService';
 import { currentT, useT } from '../../i18n/useT';
+import { drillSide } from '../../state/drills/drillSide';
 
 function resultFeedback(r: PlayoutResult, target: 'win' | 'draw') {
   const t = currentT();
@@ -77,7 +78,7 @@ export function EndgameDrillView({
   });
   const startedForRef = useRef<string | null>(null);
 
-  const userColor: 'white' | 'black' = blunder.sideToMove === 'white' ? 'white' : 'black';
+  const userColor = drillSide(blunder);
   const target = drillData.deservedResult;
   const revealed = playout.userMovesPlayed > 0 || playout.phase === 'passed' || playout.phase === 'failed';
 

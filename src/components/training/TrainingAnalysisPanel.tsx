@@ -14,6 +14,7 @@ import { orderedPlayers } from '../../models/gameRecord';
 import { Blunder } from '../../models/blunder';
 import type { TrainingStateShape } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
+import { drillSide } from '../../state/drills/drillSide';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 interface TrainingAnalysisPanelProps {
@@ -80,6 +81,8 @@ export function TrainingAnalysisPanel({
       ? blunder.drillData
       : null;
   const isOpening = blunder?.kind === 'opening';
+  // Same source as the board's orientation and movable colour (the store).
+  const side = blunder ? drillSide(blunder) : 'white';
   return (
     <aside className="card flex flex-col gap-4 sticky top-6 self-start max-h-[calc(100vh-3rem)] overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
       <header className="flex items-center justify-between">
@@ -88,7 +91,7 @@ export function TrainingAnalysisPanel({
             ? orderedPlayers(
                 state.game.username,
                 state.game.opponent,
-                blunder.sideToMove === 'white' ? 'white' : 'black',
+                side,
               ).reduce((a, b) => t('train.panel.vs', { a, b }))
             : state.game
               ? t('train.panel.vs', { a: state.game.username, b: state.game.opponent })
@@ -145,7 +148,7 @@ export function TrainingAnalysisPanel({
             <WinningChancesDisplay
               evalBefore={live ? live.before : blunder.evalBefore}
               evalAfter={live ? live.after : blunder.evalAfter}
-              mover={blunder.sideToMove === 'white' ? 'white' : 'black'}
+              mover={side}
               label={
                 live
                   ? live.san
@@ -187,7 +190,7 @@ export function TrainingAnalysisPanel({
             </div>
           )}
           <p className="text-text-primary font-semibold">
-            {blunder.sideToMove === 'white' ? t('train.panel.findBetterWhite') : t('train.panel.findBetterBlack')}
+            {side === 'white' ? t('train.panel.findBetterWhite') : t('train.panel.findBetterBlack')}
           </p>
           <button className="btn-primary" onClick={() => state.proceedFromReview()}>
             {t('train.panel.ready')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
@@ -201,11 +204,11 @@ export function TrainingAnalysisPanel({
             <span
               className={clsx(
                 'w-3 h-3 rounded-full border-2 border-text-primary',
-                blunder.sideToMove === 'white' ? 'bg-surface' : 'bg-black',
+                side === 'white' ? 'bg-surface' : 'bg-black',
               )}
             />
             <span className="font-medium" data-testid="drill-prompt">
-              {blunder.sideToMove === 'white'
+              {side === 'white'
                 ? isOpening
                   ? t('train.panel.playMoveWhite')
                   : t('train.panel.whiteToPlay')
