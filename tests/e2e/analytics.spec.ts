@@ -433,6 +433,60 @@ test('admin edits and sends a win-back question to a Lichess lead', async ({ pag
   });
 });
 
+test('admin runs the chess.com queue: copy + open, sent, next', async ({ page }) => {
+  const ccLead = (username: string) => ({
+    ...OUTREACH.rows[0],
+    leadKey: `chesscom:${username}`,
+    platform: 'chesscom',
+    username,
+  });
+  const outreach = { ...OUTREACH, rows: [ccLead('anna'), ccLead('boris'), OUTREACH.rows[0]] };
+  // Record popups and clipboard writes instead of opening chess.com.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __opened: string[]; __copied: string[] };
+    w.__opened = [];
+    w.__copied = [];
+    window.open = ((url?: string | URL) => {
+      w.__opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (t: string) => void w.__copied.push(t) },
+    });
+  });
+  const rec = await stub(page, ADMIN_EMAIL, { kpis: KPIS, outreach });
+  await page.goto('/analytics');
+
+  const queue = page.getByTestId('chesscom-queue');
+  await queue.getByRole('button', { name: 'Message chess.com leads (2)' }).click({ timeout: 20_000 });
+  await expect(queue).toContainText('chess.com 1 of 2: anna');
+  await queue.getByRole('button', { name: 'Copy + open chess.com' }).click();
+
+  const recorded = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __opened: string[]; __copied: string[] };
+      return { opened: [...w.__opened], copied: [...w.__copied] };
+    });
+  let r = await recorded();
+  expect(r.opened).toEqual(['https://www.chess.com/messages/compose/anna']);
+  expect(r.copied[0]).toMatch(/^Hi anna! I'm Elliot, I make PatternChess\./);
+
+  await queue.getByRole('button', { name: 'Sent, next' }).click();
+  const marked = await rec.waitFor('admin.markContacted');
+  expect(marked.args).toMatchObject({ leadKey: 'chesscom:anna', segment: 'demo_only' });
+  await expect(queue).toContainText('chess.com 2 of 2: boris');
+  r = await recorded();
+  expect(r.opened).toEqual([
+    'https://www.chess.com/messages/compose/anna',
+    'https://www.chess.com/messages/compose/boris',
+  ]);
+  expect(r.copied[1]).toMatch(/^Hi boris!/);
+
+  await queue.getByRole('button', { name: 'Skip' }).click();
+  await expect(queue).toContainText('Queue done: 1 sent.');
+  expect(rec.callsTo('admin.markContacted')).toHaveLength(1);
+});
+
 test('admin sees email reach and return rates at /analytics', async ({ page }) => {
   await stub(page, ADMIN_EMAIL, { kpis: KPIS, retention: RETENTION });
   await page.goto('/analytics');

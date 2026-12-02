@@ -16,13 +16,15 @@ import {
 import { chessDmUrl, chessProfileLink } from '../../lib/chessProfileUrl';
 import { Skeleton } from '../Skeleton';
 import { StageBadge } from '../../routes/AnalyticsRoute';
+import { ChessComQueue } from './ChessComQueue';
 
 /**
  * Admin win-back queue: leads per funnel segment, each with an editable
  * pre-filled question. Lichess leads get "Send on Lichess" (one API call per
  * click through `admin.sendLichessMessage`, from the admin's own account,
- * capped server-side); chess.com leads get "Copy + open DM" (no messaging
- * API), Google signups without a handle get mailto. Never batch or schedule
+ * capped server-side); chess.com leads (no messaging API) get "Copy + open
+ * DM" per row or the `ChessComQueue` run through the segment; Google signups
+ * without a handle get mailto. Never batch or schedule
  * DMs: Lichess treats bulk or unsolicited messages as spam.
  */
 export function WinBackPanel() {
@@ -69,6 +71,9 @@ export function WinBackPanel() {
       {!data && !isError && <Skeleton className="h-40 w-full" />}
       {data && data.rows.length === 0 && (
         <p className="text-text-secondary text-sm">Nobody in this segment.</p>
+      )}
+      {data && segment !== 'contacted' && (
+        <ChessComQueue key={segment} leads={data.rows} segment={segment} />
       )}
       {data && data.rows.length > 0 && (
         <div className="flex flex-col divide-y-2 divide-text-primary/10">
