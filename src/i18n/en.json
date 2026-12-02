@@ -1114,5 +1114,21 @@
   "plan.play.vs": "Next: {name}.",
   "vault.games.review": "Review",
   "plan.review.title": "Bonus: review a game",
-  "plan.review.vs": "Your game vs {name}"
+  "plan.review.vs": "Your game vs {name}",
+  "noGames.title": "We didn't find any games",
+  "noGames.body": "Your account came back empty with these settings. Widen them and we'll search again.",
+  "noGames.searchAgain": "Search again",
+  "noGames.searching": "Searching…",
+  "noGames.checkUsername": "Check the username",
+  "noGames.playBot": "Play a bot",
+  "train.empty.importingTitle": "Your games are still coming in",
+  "train.empty.importingBody": "Your first positions show up here when the check finishes. This page updates by itself.",
+  "login.chesscomNote": "On Chess.com? It has no sign-in for other sites, so continue with Google. You'll add your Chess.com username next.",
+  "login.chesscomNoteNamed": "Chess.com has no sign-in for other sites, so continue with Google and we'll bring in {username}'s games.",
+  "eg.watchWin": "Watch how it's won",
+  "eg.watchHold": "Watch how it's held",
+  "puzzle.playArrow": "Play the green arrow on the board to see it.",
+  "landing.loginShort": "Log in",
+  "landing.signupShort": "Sign up",
+  "demo.startPlan": "Start my plan"
 }

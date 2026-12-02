@@ -1189,5 +1189,21 @@
   "plan.play.vs": "Próximo: {name}.",
   "vault.games.review": "Revisar",
   "plan.review.title": "Bônus: revise uma partida",
-  "plan.review.vs": "Sua partida contra {name}"
+  "plan.review.vs": "Sua partida contra {name}",
+  "noGames.title": "Não encontramos partidas",
+  "noGames.body": "Sua conta não trouxe partidas com estas configurações. Amplie e buscamos de novo.",
+  "noGames.searchAgain": "Buscar de novo",
+  "noGames.searching": "Buscando…",
+  "noGames.checkUsername": "Conferir o usuário",
+  "noGames.playBot": "Jogar contra um bot",
+  "train.empty.importingTitle": "Suas partidas ainda estão chegando",
+  "train.empty.importingBody": "Suas primeiras posições aparecem aqui quando a verificação terminar. Esta página se atualiza sozinha.",
+  "login.chesscomNote": "Joga no Chess.com? Ele não oferece login para outros sites, então continue com o Google. Depois você adiciona seu usuário do Chess.com.",
+  "login.chesscomNoteNamed": "O Chess.com não oferece login para outros sites, então continue com o Google e trazemos as partidas de {username}.",
+  "eg.watchWin": "Ver como se vence",
+  "eg.watchHold": "Ver como segurar o empate",
+  "puzzle.playArrow": "Jogue a seta verde no tabuleiro para ver.",
+  "landing.loginShort": "Entrar",
+  "landing.signupShort": "Cadastrar",
+  "demo.startPlan": "Começar meu plano"
 }

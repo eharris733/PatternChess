@@ -9,7 +9,8 @@ import { useHead } from '../seo/useHead';
 import { trackLeadReturn } from '../services/funnelService';
 import { readSourceParam, stripWinBackParams } from '../lib/winBack';
 import { safeNextPath } from '../lib/nextPath';
-import { LichessLogo } from '../components/icons/PlatformLogos';
+import { ChesscomLogo, LichessLogo } from '../components/icons/PlatformLogos';
+import { readDemoUser } from '../lib/demoUser';
 import { useT, type Translator } from '../i18n/useT';
 
 /** A readable line for better-auth's `?error=` callback codes. */
@@ -37,6 +38,10 @@ export function LoginRoute() {
   );
   const resumingCheckout = !!next && next.startsWith('/supporter');
   const [signingIn, setSigningIn] = useState(false);
+  // The landing demo's username, when there was one: Chess.com players get a
+  // line naming it, since there is no "Continue with Chess.com" (2026-12-01:
+  // Chess.com demo users left /login within seconds without clicking).
+  const [demoUser] = useState(readDemoUser);
   // better-auth sends a failed OAuth callback back here as `?error=<code>`.
   const [error, setError] = useState<string | null>(() => oauthErrorMessage(window.location.search, t));
   useForceDefaultTheme();
@@ -117,6 +122,17 @@ export function LoginRoute() {
             <LichessLogo className="h-5 w-5 shrink-0" />
             <span>{signingIn ? t('login.redirecting') : t('login.lichess')}</span>
           </button>
+          <p
+            className="flex items-start gap-2 text-left text-sm text-text-primary border-2 border-text-primary/20 p-3"
+            data-testid="login-chesscom-note"
+          >
+            <ChesscomLogo className="h-5 w-5 shrink-0 mt-0.5" />
+            <span>
+              {demoUser?.platform === 'chesscom'
+                ? t('login.chesscomNoteNamed', { username: demoUser.username })
+                : t('login.chesscomNote')}
+            </span>
+          </p>
         </div>
         {import.meta.env.DEV && <DevSignInForm />}
         {error && (

@@ -60,12 +60,12 @@ export function WeeklyLeaderboard() {
             {t('weekly.subtitle')}
           </span>
         </div>
-        <div className="grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 items-start">
           <div className="border-2 border-text-primary bg-surface">
             <div className="flex items-center gap-4 px-5 py-2 border-b-2 border-text-primary font-mono uppercase text-[10px] tracking-[0.12em] text-text-secondary">
               <span className="w-6 shrink-0">#</span>
               <span className="flex-1">{t('weekly.player')}</span>
-              <span>{t('weekly.reviewed')}</span>
+              <span className="text-right">{t('weekly.reviewed')}</span>
             </div>
             <ol className="m-0 p-0 list-none divide-y-2 divide-text-primary">
               {data.rows.map((r) => {
@@ -90,7 +90,7 @@ export function WeeklyLeaderboard() {
                         {detail ?? '\u00a0'}
                       </span>
                     </span>
-                    <span className="font-mono tabular-nums text-lg text-text-primary">
+                    <span className="shrink-0 font-mono tabular-nums text-lg text-text-primary">
                       {numberFormat(t.locale).format(r.value)}
                     </span>
                   </li>
@@ -110,7 +110,7 @@ export function WeeklyLeaderboard() {
             <Link
               to="/login"
               onClick={() => trackCtaClick('leaderboard')}
-              className="self-start font-mono uppercase tracking-tight text-sm border-2 border-bg bg-gold-dark text-bg px-6 py-3 rounded-none shadow-[3px_3px_0_#F4F4F0] hover:shadow-[1px_1px_0_#F4F4F0] hover:translate-x-[2px] hover:translate-y-[2px] transition-all whitespace-nowrap"
+              className="self-start font-mono uppercase tracking-tight text-sm border-2 border-bg bg-gold-dark text-bg px-6 py-3 rounded-none shadow-[3px_3px_0_#F4F4F0] hover:shadow-[1px_1px_0_#F4F4F0] hover:translate-x-[2px] hover:translate-y-[2px] transition-all max-w-full sm:whitespace-nowrap"
             >
               {t('weekly.join')}
             </Link>

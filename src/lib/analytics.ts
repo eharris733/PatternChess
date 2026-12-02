@@ -35,7 +35,17 @@ export type AnalyticsEvent =
   | 'training_session_completed'
   | 'daily_cap_hit'
   | 'keep_playing_clicked'
-  | 'app_opened';
+  | 'app_opened'
+  // 2026-12-01 replay review: new users with no games, endgame play-outs, the landing demo.
+  | 'onboarding_no_games'
+  | 'no_games_search_again'
+  | 'endgame_playout_finished'
+  | 'endgame_watch_solution'
+  | 'demo_started'
+  | 'demo_result'
+  | 'demo_failed'
+  | 'demo_puzzle_attempt'
+  | 'demo_puzzle_play_answer';
 
 export type Props = Record<string, unknown>;
 

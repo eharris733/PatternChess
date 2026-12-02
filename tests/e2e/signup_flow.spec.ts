@@ -151,8 +151,9 @@ test('signed out, the demo shows a plan: blunders, a playable position, the open
   await expect(ready).toBeInViewport();
   await expect(ready).toContainText('Your plan is ready, e2eplayer.');
   await expect(ready.getByRole('link', { name: /^Save my plan/ })).toHaveAttribute('href', '/login');
-  // The hero button now signs up, and Enter on the same name never re-runs the analysis.
-  await expect(page.getByTestId('demo-hero-save')).toHaveAttribute('href', '/login');
+  // One "Save my plan" only (the card's): the hero button steps aside, and Enter
+  // on the same name never re-runs the analysis.
+  await expect(page.getByRole('link', { name: /^Save my plan/ })).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Get my plan/i })).toHaveCount(0);
   await page.locator('#demo-username').press('Enter');
   await expect(plan).toBeVisible();
@@ -174,7 +175,7 @@ test('signed out, the demo shows a plan: blunders, a playable position, the open
 
   const cta = page.getByTestId('demo-plan-cta');
   await expect(cta).toContainText('Blunders cost you more rating than any opening');
-  await expect(cta.getByRole('link', { name: /^Get my plan/ })).toHaveAttribute('href', '/login');
+  await expect(cta.getByRole('link', { name: /^Start my plan/ })).toHaveAttribute('href', '/login');
 });
 
 test('a Lichess miss finds the name on Chess.com and switches with one click', async ({ page }) => {
@@ -240,4 +241,40 @@ test('when the site fails, "See a sample plan" shows a labelled sample', async (
   // A sample is never "your plan": the hero still runs the visitor's own name.
   await expect(page.getByTestId('demo-ready')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Get my plan/i })).toBeVisible();
+});
+
+test('after "Show me" the demo board plays the arrowed move (2026-12-01)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await stubDemo(page);
+  await page.goto('/');
+  await page.locator('#demo-username').fill('e2eplayer');
+  await page.getByRole('button', { name: /^Get my plan/i }).click();
+  const puzzle = page.getByTestId('demo-puzzle');
+  await expect(puzzle).toBeVisible({ timeout: 90_000 });
+  await puzzle.getByRole('button', { name: 'Show me' }).click();
+
+  const hint = page.getByTestId('demo-play-arrow');
+  await expect(hint).toBeVisible();
+  const move = (await hint.getAttribute('data-move')) ?? '';
+  const black = (await hint.getAttribute('data-orientation')) === 'black';
+  expect(move).toMatch(/^[a-h][1-8][a-h][1-8]/);
+
+  const board = page.getByTestId('demo-blunder-preview').locator('cg-board');
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  const sq = box.width / 8;
+  const center = (s: string) => {
+    const file = s.charCodeAt(0) - 97;
+    const rank = Number(s[1]);
+    const col = black ? 7 - file : file;
+    const row = black ? rank - 1 : 8 - rank;
+    return { x: box.x + sq * col + sq / 2, y: box.y + sq * row + sq / 2 };
+  };
+  const from = center(move.slice(0, 2));
+  const to = center(move.slice(2, 4));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(hint).toHaveCount(0);
 });

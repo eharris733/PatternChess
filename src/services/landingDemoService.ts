@@ -23,6 +23,8 @@ export interface DemoResult {
   blunder: BlunderCandidate | null;
   /** "Your plan for today" preview: openings + endgames from the same games. */
   plan: DemoPlan;
+  /** True when the time budget stopped the analysis before every fetched game was done. */
+  partial: boolean;
 }
 
 export type DemoErrorCode =
@@ -58,6 +60,16 @@ const MAX_GAMES = 5;
 const FETCH_TIMEOUT_MS = 20_000;
 /** The other-platform lookup is a hint; give up quickly. */
 const EXISTS_TIMEOUT_MS = 6000;
+/** Stockfish start-up that never answers ends the run as 'engine-failed'. */
+const ENGINE_START_TIMEOUT_MS = 20_000;
+/**
+ * The engine part of the run (2026-12-01: demo runs went silent with no way
+ * to tell why). Past the budget no further game starts, and the plan is built
+ * from the games already analyzed; one game that runs past GAME_TIMEOUT_MS is
+ * dropped the same way (or ends the run as 'engine-failed' when it was first).
+ */
+const ANALYSIS_BUDGET_MS = 45_000;
+const GAME_TIMEOUT_MS = 40_000;
 
 /**
  * A public account whose games make the "See a sample plan" fallback: CSSLab's
@@ -247,7 +259,14 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
   onProgress(t('demo.progress.engine'));
   let sf;
   try {
-    sf = await getStockfish();
+    const timedOut = Symbol('timeout');
+    const started = await withTimeout<Awaited<ReturnType<typeof getStockfish>> | typeof timedOut>(
+      getStockfish(),
+      ENGINE_START_TIMEOUT_MS,
+      timedOut,
+    );
+    if (started === timedOut) throw new Error('engine start timed out');
+    sf = started;
   } catch (e) {
     console.warn('[demo] engine failed to start', e);
     throw new DemoError('engine-failed', t('demo.err.engine'));
@@ -260,8 +279,14 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
   let openingName: string | null = null;
   let eco: string | null = null;
 
+  const analysisStart = Date.now();
+  let partial = false;
   for (let gi = 0; gi < gamesWithHeaders.length; gi++) {
     ensureLive();
+    if (gi > 0 && Date.now() - analysisStart > ANALYSIS_BUDGET_MS) {
+      partial = true;
+      break;
+    }
     const game = gamesWithHeaders[gi];
 
     if (!openingName) {
@@ -274,7 +299,7 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
       eco = game.headers.ECO?.trim() || null;
     }
 
-    const { blunders, positions } = await analyzePgn(sf, game.pgn, username, {
+    const gameRun = analyzePgn(sf, game.pgn, username, {
       maxPlies: MAX_PLIES,
       onProgress: (current, total) => {
         if (signal.aborted) return;
@@ -292,6 +317,14 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
         }
       },
     });
+    const gameResult = await withTimeout(gameRun, GAME_TIMEOUT_MS, null);
+    if (!gameResult) {
+      sf.stop();
+      if (gi === 0) throw new DemoError('engine-failed', t('demo.err.engine'));
+      partial = true;
+      break;
+    }
+    const { blunders, positions } = gameResult;
     positionsAnalyzed += positions.length;
     allBlunders.push(...blunders);
     blundersByGame.push(blunders);
@@ -302,8 +335,9 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
   onProgress(t('demo.progress.building'));
   const prep = await withTimeout(openingPrep, OPENING_PREP_TIMEOUT_MS, null);
   ensureLive();
+  const analyzedGames = gamesWithHeaders.slice(0, blundersByGame.length);
   const plan = buildDemoPlan(
-    gamesWithHeaders.map((g, i) => ({
+    analyzedGames.map((g, i) => ({
       family: prep?.[i]?.family ?? null,
       color: prep?.[i]?.color ?? demoColor(g.headers, username),
       result: g.headers.Result ?? null,
@@ -318,7 +352,7 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
   return {
     platform,
     username,
-    gamesAnalyzed: gamesWithHeaders.length,
+    gamesAnalyzed: analyzedGames.length,
     positionsAnalyzed,
     blundersFound: allBlunders.length,
     biggestSwing: top ? top.evalSwing : null,
@@ -326,6 +360,7 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
     openingName,
     blunder: top,
     plan,
+    partial,
   };
 }
 
