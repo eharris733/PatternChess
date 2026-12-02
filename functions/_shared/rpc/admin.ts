@@ -961,7 +961,8 @@ export const handlers: RpcRegistry = {
     if (!text) throw badRequest('Message is empty');
     if (text.length > LICHESS_DM_MAX_CHARS) throw badRequest(`Message is over ${LICHESS_DM_MAX_CHARS} characters`);
     const token = ctx.env.LICHESS_MSG_TOKEN;
-    if (!token) throw new RpcError(503, 'not_configured', 'LICHESS_MSG_TOKEN is not set');
+    // 424, never 5xx: Cloudflare replaces a 5xx body with its own page.
+    if (!token) throw new RpcError(424, 'not_configured', 'LICHESS_MSG_TOKEN is not set');
 
     const already = await first<{ contacted_at: string }>(
       ctx.db,

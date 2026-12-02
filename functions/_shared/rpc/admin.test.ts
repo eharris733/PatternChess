@@ -337,17 +337,25 @@ describe('admin.sendLichessMessage', () => {
     stubLichess();
     await expect(send(withToken(), { leadKey: 'chesscom:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({ status: 400 });
     await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: '   ' })).rejects.toMatchObject({ status: 400 });
-    await expect(send(ctx(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({ status: 503 });
+    await expect(send(ctx(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({ status: 424 });
     expect(calls).toHaveLength(0);
   });
 
   it('surfaces Lichess\'s refusal and leaves the lead uncontacted', async () => {
     stubLichess(400, '{"error":"You cannot send messages to this player"}');
     await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
-      status: 502,
+      status: 424,
       message: expect.stringContaining('You cannot send messages to this player'),
     });
     expect(db.sqlite.prepare(`SELECT count(*) AS n FROM lead_outreach`).get()).toEqual({ n: 0 });
+  });
+
+  it('turns an HTML error page into readable text', async () => {
+    stubLichess(404, '<html><head><style>p{}</style></head><body><h1>Page not found</h1><p>Sorry.</p></body></html>');
+    await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
+      status: 424,
+      message: 'Lichess refused the message (404): Page not found Sorry.',
+    });
   });
 
   it('lichessHandleFromLeadKey only accepts lichess handles', () => {
