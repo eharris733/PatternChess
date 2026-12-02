@@ -302,6 +302,30 @@ test('the landing has Openings and Endgames focuses that lead back to their page
   await expect(page).toHaveURL(/\/endgames$/);
 });
 
+test('a tap on a focus tile that is still loading starts it once it resolves', async ({ page }) => {
+  await stub(page, [
+    tactic(),
+    tactic({ id: 't3', fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', correct_moves: [{ move: 'h1h8', eval: 900 }], phase: 'endgame', next_drill_at: SOON }),
+  ]);
+  // Hold the practice-ahead lookup so the Endgames tile stays pending.
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route('**/api/rpc/blunders.upcoming', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto('/training');
+  const tile = page.getByTestId('focus-endgames');
+  await expect(tile).toHaveAttribute('data-offer', 'pending');
+  await expect(tile).toHaveAttribute('aria-busy', 'true');
+  await expect(tile).toContainText('Loading…');
+  await tile.click();
+  await expect(tile).toHaveAttribute('data-queued', 'true');
+  await expect(tile).toContainText('Starting…');
+  release();
+  await expect(page.getByTestId('training-focus-banner')).toContainText('Endgame · practice ahead · 1 position');
+});
+
 // Today's positions goal (1) is already met by an earlier session, so the
 // session below finishes the Train step and nothing else.
 function goalMetToday() {

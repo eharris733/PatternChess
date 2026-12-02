@@ -16,6 +16,7 @@ import type { TrainingStateShape } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
 import { drillSide } from '../../state/drills/drillSide';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { MobileResultBar, RESULT_TONE_TEXT } from './MobileResultBar';
 
 interface TrainingAnalysisPanelProps {
   state: TrainingStateShape;
@@ -486,54 +487,40 @@ export function TrainingAnalysisPanel({
       </div>
 
       {/* Phones: the board fills the screen, so the verdict and the next step
-          stay pinned to the bottom edge instead of sitting below the fold. */}
-      {!isDesktop && (state.phase === 'correct' || (state.phase === 'incorrect' && state.incorrectFeedback)) && (
-        <>
-          <div className="h-20 lg:hidden" aria-hidden />
-          <div
-            className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t-2 border-text-primary bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
-            role="status"
-            data-testid="mobile-drill-result"
-          >
-            <p
-              className={clsx(
-                'min-w-0 flex-1 font-semibold leading-tight',
-                state.phase === 'correct'
-                  ? state.openingVerdict?.kind === 'sound'
-                    ? 'text-text-primary'
-                    : 'text-correct'
-                  : RESULT_TONE_TEXT[state.incorrectFeedback?.tone ?? 'danger'],
-              )}
-            >
-              {state.phase === 'correct'
-                ? state.openingVerdict
-                  ? openingVerdictHeadline(state.openingVerdict, t)
-                  : t('train.solutionCorrect')
-                : state.incorrectFeedback?.message}
-            </p>
-            {state.phase === 'correct' ? (
-              <button type="button" className="btn-primary shrink-0" onClick={() => state.advance()}>
-                {t('common.next')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary shrink-0"
-                onClick={() => (state.incorrectRequeue && !isOpening ? state.requeueAndAdvance() : state.retry())}
-              >
-                {state.incorrectRequeue && !isOpening ? t('train.continue') : t('common.tryAgain')}
-              </button>
-            )}
-          </div>
-        </>
+          stay pinned to the bottom edge, never over the board. */}
+      {!isDesktop && (state.phase === 'correct' || state.phase === 'incorrect') && (
+        <MobileResultBar
+          message={
+            state.phase === 'correct'
+              ? state.openingVerdict
+                ? openingVerdictHeadline(state.openingVerdict, t)
+                : t('train.solutionCorrect')
+              : state.incorrectFeedback?.message ?? t('train.notBest')
+          }
+          toneClass={
+            state.phase === 'correct'
+              ? state.openingVerdict?.kind === 'sound'
+                ? 'text-text-primary'
+                : 'text-correct'
+              : RESULT_TONE_TEXT[state.incorrectFeedback?.tone ?? 'danger']
+          }
+          actionLabel={
+            state.phase === 'correct'
+              ? t('common.next')
+              : state.incorrectRequeue && !isOpening
+                ? t('train.continue')
+                : t('common.tryAgain')
+          }
+          onAction={() =>
+            state.phase === 'correct'
+              ? state.advance()
+              : state.incorrectRequeue && !isOpening
+                ? state.requeueAndAdvance()
+                : state.retry()
+          }
+        />
       )}
     </aside>
   );
 }
 
-const RESULT_TONE_TEXT: Record<string, string> = {
-  success: 'text-correct',
-  warning: 'text-mistake',
-  danger: 'text-incorrect',
-  info: 'text-inaccuracy',
-};

@@ -8,7 +8,7 @@ import { flushTrainingWrites, useTrainingStore } from '../state/trainingStore';
 import { useDueBlunders } from '../hooks/useDueBlunders';
 import { PRACTICE_AHEAD_BATCH, useUpcomingBlunders } from '../hooks/useUpcomingBlunders';
 import { BoardStage } from '../components/BoardStage';
-import { BoardActionOverlay, useActionOverlay } from '../components/BoardActionOverlay';
+import { useActionOverlay } from '../components/BoardActionOverlay';
 import { useSyncStore } from '../state/syncStore';
 import { BoardPanel } from '../components/BoardPanel';
 import { BoardActionBar } from '../components/BoardActionBar';
@@ -796,44 +796,19 @@ function TrainingSession({
         <BoardStage
           paused={paused}
           overlay={
+            // The result itself lives off the board (side panel on desktop,
+            // the pinned bar on phones) so the final position stays visible.
+            // While the refutation autoplays, a tap on the board skips it.
             overlay.enabled &&
             (state.phase === 'correct' || state.phase === 'incorrect') &&
-            (autoplayActive ? (
-              // Let the refutation play out visibly first; a tap jumps to the
-              // end and brings the result cover up right away.
+            autoplayActive && (
               <button
                 type="button"
                 aria-label={t('train.skipRefutation')}
                 onClick={skipAutoplay}
                 className="absolute inset-0 z-10 bg-transparent"
               />
-            ) : (
-              <BoardActionOverlay
-                message={
-                  state.phase === 'correct'
-                    ? state.openingVerdict
-                      ? state.openingVerdict.kind === 'sound'
-                        ? t('train.goodMove')
-                        : t('train.great')
-                      : t('train.solutionCorrect')
-                    : state.incorrectFeedback?.message ?? t('train.notBest')
-                }
-                actionLabel={
-                  state.phase === 'correct'
-                    ? t('common.next')
-                    : state.incorrectRequeue && blunder?.kind !== 'opening'
-                      ? t('train.continue')
-                      : t('common.tryAgain')
-                }
-                onAction={() => {
-                  if (state.phase === 'correct') state.advance();
-                  else if (state.incorrectRequeue && blunder?.kind !== 'opening') state.requeueAndAdvance();
-                  else state.retry();
-                }}
-                dismissLabel={t('train.reviewLines')}
-                onDismiss={overlay.dismiss}
-              />
-            ))
+            )
           }
         >
           <BoardPanel
