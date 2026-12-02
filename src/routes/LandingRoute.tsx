@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
@@ -17,6 +17,8 @@ import { useDemoAnalysis } from '../hooks/useDemoAnalysis';
 import { useLandingView } from '../hooks/useLandingView';
 import { trackDemoSubmit, trackLeadReturn } from '../services/funnelService';
 import { readWinBackParams, stripWinBackParams } from '../lib/winBack';
+import { needsScrollIntoView } from '../lib/demoFlow';
+import type { DemoPlatform } from '../services/landingDemoService';
 import { useForceDefaultTheme } from '../state/themeStore';
 import { useHead } from '../seo/useHead';
 import { SITE_DESCRIPTION } from '../seo/siteMeta';
@@ -59,13 +61,36 @@ export function LandingRoute() {
     typeof window === 'undefined' ? null : readWinBackParams(window.location.search),
   );
   const runDemo = demo.run;
+  const [platform, setPlatform] = useState<DemoPlatform>(winBack?.platform ?? 'lichess');
+
+  // The plan lands below the fold: bring it into view once it is ready, unless
+  // the visitor is already looking at it. An error only scrolls as far as it
+  // must, so the username field stays on screen to fix the name.
+  const resultRef = useRef<HTMLDivElement>(null);
+  const showResult = useCallback((force: boolean, block: ScrollLogicalPosition = 'start') => {
+    const el = resultRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    if (!force) {
+      const needed =
+        block === 'start' ? needsScrollIntoView(rect.top, window.innerHeight) : rect.bottom > window.innerHeight;
+      if (!needed) return;
+    }
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block });
+  }, []);
+  useEffect(() => {
+    if (demo.status === 'success' || demo.status === 'no-blunders') showResult(false);
+    else if (demo.status === 'error') showResult(false, 'nearest');
+  }, [demo.status, showResult]);
   useEffect(() => {
     if (!winBack || loading || session) return;
     const t = window.setTimeout(() => {
       stripWinBackParams();
       trackLeadReturn(winBack.source, winBack.platform, winBack.username);
-      trackDemoSubmit(winBack.platform, winBack.username);
-      runDemo({ platform: winBack.platform, username: winBack.username });
+      if (runDemo({ platform: winBack.platform, username: winBack.username })) {
+        trackDemoSubmit(winBack.platform, winBack.username);
+      }
     }, 0);
     return () => window.clearTimeout(t);
   }, [winBack, loading, session, runDemo]);
@@ -86,14 +111,24 @@ export function LandingRoute() {
           <div className="flex flex-col gap-8 max-w-3xl">
             <UsernameInput
               loading={demo.status === 'loading'}
-              initialPlatform={winBack?.platform}
+              platform={platform}
+              onPlatformChange={setPlatform}
               initialUsername={winBack?.username}
-              onSubmit={(platform, username) => {
-                trackDemoSubmit(platform, username);
-                demo.run({ platform, username });
+              planFor={demo.result && !demo.isSample ? demo.input : null}
+              onRepeat={() => showResult(true)}
+              onSubmit={(p, username) => {
+                if (demo.run({ platform: p, username })) trackDemoSubmit(p, username);
               }}
             />
-            <DemoResult demo={demo} />
+            <div ref={resultRef} className="scroll-mt-24 empty:hidden">
+              <DemoResult
+                demo={demo}
+                onUseAlternative={(alt) => {
+                  setPlatform(alt.platform);
+                  if (demo.run(alt)) trackDemoSubmit(alt.platform, alt.username);
+                }}
+              />
+            </div>
           </div>
         </LandingHero>
         <SocialProofBadge />
