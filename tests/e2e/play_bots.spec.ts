@@ -89,12 +89,12 @@ test('a premove made while the villain thinks plays when its reply lands', async
   await drag(4, 6, 4, 4); // e2-e4
   await expect(page.getByTestId('bot-thinking')).toBeVisible();
   await drag(3, 6, 3, 4); // d2-d4, queued while Pawnguin thinks
-  await expect(page.getByTestId('bot-premove')).toContainText('d2-d4');
+  await expect(page.locator('square.current-premove')).toHaveCount(2);
   await expect(page.getByTestId('bot-moves')).toContainText(/2\. d4/, { timeout: 30_000 });
-  await expect(page.getByTestId('bot-premove')).toHaveCount(0);
+  await expect(page.locator('square.current-premove')).toHaveCount(0);
 });
 
-test('a cancelled premove never plays', async ({ page }) => {
+for (const how of ['right-click', 'click an empty square'] as const) test(`a premove cancelled by ${how} never plays`, async ({ page }) => {
   await stub(page);
   await page.goto('/play/pawnguin');
   await page.getByTestId('bot-start').click();
@@ -110,9 +110,10 @@ test('a cancelled premove never plays', async ({ page }) => {
   };
   await drag(4, 6, 4, 4); // e2-e4
   await drag(3, 6, 3, 4); // d2-d4 premove
-  await expect(page.getByTestId('bot-premove')).toBeVisible();
-  await page.mouse.click(box.x + sq * 0.5, box.y + sq * 3.5, { button: 'right' }); // right-click cancels
-  await expect(page.getByTestId('bot-premove')).toHaveCount(0);
+  await expect(page.locator('square.current-premove')).toHaveCount(2);
+  // On the board itself, as on Lichess: right-click, or a click on an empty square.
+  await page.mouse.click(box.x + sq * 0.5, box.y + sq * 3.5, how === 'right-click' ? { button: 'right' } : {});
+  await expect(page.locator('square.current-premove')).toHaveCount(0);
   await expect(page.getByTestId('bot-moves')).toContainText(/1\. e4 \S+/, { timeout: 30_000 });
   await expect(page.locator('square.premove-dest, square.current-premove')).toHaveCount(0);
   await page.waitForTimeout(800);

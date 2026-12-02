@@ -374,21 +374,6 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
             ) : (
               <span />
             )}
-            {!over && premove && (
-              <span className="flex items-center gap-2" data-testid="bot-premove">
-                <span className="font-mono text-xs">
-                  Premove {premove.from}-{premove.to}
-                </span>
-                <button
-                  type="button"
-                  className="btn-outline h-7 px-2 text-xs"
-                  onClick={() => setPremove(null)}
-                  data-testid="bot-premove-cancel"
-                >
-                  Cancel
-                </button>
-              </span>
-            )}
           </div>
         </div>
       </div>
