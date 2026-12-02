@@ -38,6 +38,12 @@ export interface AppEnv {
    * the confirmation link.
    */
   NOTIFIER?: NotifierRpc;
+  /**
+   * Personal Lichess API token (scope `msg:write`) of the account that sends
+   * win-back messages from /analytics (`admin.sendLichessMessage`). Optional:
+   * without it the Win-back panel's "Send on Lichess" answers 503.
+   */
+  LICHESS_MSG_TOKEN?: string;
 }
 
 /** The notifier Worker's RPC surface (workers/notifier/src/index.ts). */

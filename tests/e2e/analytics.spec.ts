@@ -414,6 +414,25 @@ test('clicking a KPI tile opens a drill-down with hyperlinked handles', async ({
   expect(errors, errors.join('\n')).toHaveLength(0);
 });
 
+test('admin edits and sends a win-back question to a Lichess lead', async ({ page }) => {
+  const rec = await stub(page, ADMIN_EMAIL, { kpis: KPIS, outreach: OUTREACH });
+  await page.goto('/analytics');
+  const box = page.getByRole('textbox', { name: 'Outreach message' });
+  await expect(box).toBeVisible({ timeout: 20_000 });
+  // A question, no link, no pitch.
+  await expect(box).toHaveValue(/^Hi magnus! I'm Elliot, I make PatternChess\..*\?$/);
+  await expect(box).not.toHaveValue(/https?:/);
+
+  await box.fill('Hi magnus! Quick one: what made you close the tab?');
+  await page.getByRole('button', { name: 'Send on Lichess' }).click();
+  const call = await rec.waitFor('admin.sendLichessMessage');
+  expect(call.args).toMatchObject({
+    leadKey: 'lichess:magnus',
+    segment: 'demo_only',
+    text: 'Hi magnus! Quick one: what made you close the tab?',
+  });
+});
+
 test('admin sees email reach and return rates at /analytics', async ({ page }) => {
   await stub(page, ADMIN_EMAIL, { kpis: KPIS, retention: RETENTION });
   await page.goto('/analytics');

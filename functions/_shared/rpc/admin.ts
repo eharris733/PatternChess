@@ -14,8 +14,18 @@
  * (isPlaceholderEmail in ../auth); every email this module returns maps that
  * placeholder to null, like Supabase's empty email.
  */
-import { adminRpc, argString, badRequest, publicRpc, type RpcRegistry } from './core';
+import {
+  adminRpc,
+  argString,
+  badRequest,
+  conflict,
+  publicRpc,
+  RpcError,
+  tooManyRequests,
+  type RpcRegistry,
+} from './core';
 import { all, first, nowIso, run, uuid } from '../db';
+import { sendLichessDm } from '../lichessInbox';
 import { signupChannelsReport } from './signupChannels';
 
 /** The owner's own account stays out of the KPI funnel / retention (as in Postgres). */
@@ -582,6 +592,20 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
   };
 }
 
+// --- admin.sendLichessMessage --------------------------------------------------------
+
+/** Lichess win-back DMs per rolling 24 hours (counts every `lichess:` lead marked contacted). */
+export const LICHESS_DM_DAILY_CAP = 20;
+export const LICHESS_DM_MAX_CHARS = 1000;
+const LICHESS_HANDLE_RE = /^[a-z0-9][a-z0-9_-]{1,29}$/i;
+
+/** `lichess:<handle>` → handle; null for any other lead key or a malformed handle. */
+export function lichessHandleFromLeadKey(leadKey: string): string | null {
+  if (!leadKey.startsWith('lichess:')) return null;
+  const handle = leadKey.slice('lichess:'.length);
+  return LICHESS_HANDLE_RE.test(handle) ? handle : null;
+}
+
 // --- admin.outreachLeads -------------------------------------------------------------
 
 export const OUTREACH_SEGMENTS = [
@@ -919,6 +943,49 @@ export const handlers: RpcRegistry = {
       [leadKey, segment, nowIso(), note],
     );
     return null;
+  }),
+
+  /**
+   * Send one win-back message to a Lichess lead from the admin's own Lichess
+   * account (personal token with `msg:write`, Pages secret LICHESS_MSG_TOKEN),
+   * then mark the lead contacted. One admin click per message, each one read
+   * first: there is no batch form and no scheduled sender, by design (Lichess
+   * treats bulk or unsolicited DMs as spam).
+   */
+  'admin.sendLichessMessage': adminRpc<Record<string, unknown>>(async (ctx, args) => {
+    const leadKey = argString(args, 'leadKey');
+    const segment = argString(args, 'segment');
+    const handle = lichessHandleFromLeadKey(leadKey);
+    if (!handle) throw badRequest('Only lichess:<handle> leads can be messaged on Lichess');
+    const text = typeof args.text === 'string' ? args.text.trim() : '';
+    if (!text) throw badRequest('Message is empty');
+    if (text.length > LICHESS_DM_MAX_CHARS) throw badRequest(`Message is over ${LICHESS_DM_MAX_CHARS} characters`);
+    const token = ctx.env.LICHESS_MSG_TOKEN;
+    if (!token) throw new RpcError(503, 'not_configured', 'LICHESS_MSG_TOKEN is not set');
+
+    const already = await first<{ contacted_at: string }>(
+      ctx.db,
+      `SELECT contacted_at FROM lead_outreach WHERE lead_key = ?`,
+      [leadKey],
+    );
+    if (already) throw conflict(`Already contacted on ${already.contacted_at.slice(0, 10)}`, 'already_contacted');
+    const recent = await first<{ n: number }>(
+      ctx.db,
+      `SELECT count(*) AS n FROM lead_outreach WHERE lead_key LIKE 'lichess:%' AND contacted_at >= ?`,
+      [new Date(Date.now() - DAY_MS).toISOString()],
+    );
+    if ((recent?.n ?? 0) >= LICHESS_DM_DAILY_CAP) {
+      throw tooManyRequests(`${LICHESS_DM_DAILY_CAP} Lichess messages in the last 24 hours. Try again tomorrow.`);
+    }
+
+    await sendLichessDm(token, handle, text);
+    await run(
+      ctx.db,
+      `INSERT INTO lead_outreach (lead_key, segment, contacted_at, note) VALUES (?, ?, ?, ?)
+       ON CONFLICT (lead_key) DO NOTHING`,
+      [leadKey, segment, nowIso(), clip(args.note, 2000)],
+    );
+    return { sent: true };
   }),
 
   'admin.unmarkContacted': adminRpc<Record<string, unknown>>(async (ctx, args) => {

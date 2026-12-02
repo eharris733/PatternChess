@@ -4,6 +4,7 @@ import {
   OUTREACH_SEGMENTS,
   useMarkContacted,
   useOutreachLeads,
+  useSendLichessMessage,
   type OutreachLead,
   type OutreachSegment,
 } from '../../hooks/useOutreach';
@@ -13,15 +14,16 @@ import {
   outreachMessage,
 } from '../../content/outreachTemplates';
 import { chessDmUrl, chessProfileLink } from '../../lib/chessProfileUrl';
-import { landingWinBackUrl, loginWinBackUrl } from '../../lib/winBack';
 import { Skeleton } from '../Skeleton';
 import { StageBadge } from '../../routes/AnalyticsRoute';
 
 /**
- * Admin win-back queue: leads per funnel segment, each with a pre-filled
- * message, "Copy + open DM" (Lichess inbox / chess.com compose, or mailto for
- * Google signups without a handle) and "Mark contacted". Messages are sent by
- * hand — never automate DMs (Lichess ToS; chess.com has no messaging API).
+ * Admin win-back queue: leads per funnel segment, each with an editable
+ * pre-filled question. Lichess leads get "Send on Lichess" (one API call per
+ * click through `admin.sendLichessMessage`, from the admin's own account,
+ * capped server-side); chess.com leads get "Copy + open DM" (no messaging
+ * API), Google signups without a handle get mailto. Never batch or schedule
+ * DMs: Lichess treats bulk or unsolicited messages as spam.
  */
 export function WinBackPanel() {
   const [segment, setSegment] = useState<OutreachSegment>('demo_only');
@@ -79,13 +81,6 @@ export function WinBackPanel() {
   );
 }
 
-function leadLink(segment: OutreachSegment, lead: OutreachLead): string {
-  if (segment === 'demo_only' && (lead.platform === 'lichess' || lead.platform === 'chesscom') && lead.username) {
-    return landingWinBackUrl(lead.platform, lead.username);
-  }
-  return loginWinBackUrl();
-}
-
 function shortDate(iso: string | null): string | null {
   if (!iso) return null;
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -93,25 +88,26 @@ function shortDate(iso: string | null): string | null {
 
 function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegment }) {
   const mark = useMarkContacted();
+  const send = useSendLichessMessage();
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
-  const [open, setOpen] = useState(false);
 
   // In the Contacted tab the original segment isn't returned; the
   // "never trained" copy is the generic nudge for anyone with an account.
   const msgSegment: OutreachSegment =
     segment === 'contacted' ? (lead.signedUp ? 'synced_never_trained' : 'demo_only') : segment;
-  const message = outreachMessage(msgSegment, {
-    username: lead.username,
-    blunders: lead.blunders,
-    link: leadLink(msgSegment, lead),
-  });
+  const [message, setMessage] = useState(() =>
+    outreachMessage(msgSegment, { username: lead.username, blunders: lead.blunders }),
+  );
+  const contacted = !!lead.contactedAt;
+  // Lichess leads are sent from here, so the message is open to read and edit first.
+  const canSend = lead.platform === 'lichess' && !!lead.username && !contacted && segment !== 'contacted';
+  const [open, setOpen] = useState(canSend);
   const profile = lead.username ? chessProfileLink(lead.platform, lead.username) : null;
   const dm = lead.username ? chessDmUrl(lead.platform, lead.username) : null;
   const mailto = !dm && lead.email
-    ? `mailto:${lead.email}?subject=${encodeURIComponent('Your PatternChess account')}&body=${encodeURIComponent(message)}`
+    ? `mailto:${lead.email}?subject=${encodeURIComponent('Quick question from PatternChess')}&body=${encodeURIComponent(message)}`
     : null;
-  const contacted = !!lead.contactedAt;
 
   const copy = async () => {
     try {
@@ -168,19 +164,34 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
 
       {open && (
         <textarea
-          readOnly
           aria-label="Outreach message"
           value={message}
-          rows={5}
+          onChange={(e) => setMessage(e.target.value)}
+          rows={4}
+          maxLength={1000}
           className="w-full text-xs bg-bg border-2 border-text-primary/20 p-2 text-text-primary"
-          onFocus={(e) => e.currentTarget.select()}
         />
       )}
 
+      {send.isError && (
+        <p className="text-incorrect text-xs" role="alert">
+          {(send.error as Error)?.message ?? "Couldn't send"}
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
+        {canSend && (
+          <ActionButton
+            primary
+            disabled={send.isPending || !message.trim()}
+            onClick={() => send.mutate({ leadKey: lead.leadKey, segment, text: message, note })}
+          >
+            {send.isPending ? 'Sending…' : 'Send on Lichess'}
+          </ActionButton>
+        )}
         <ActionButton onClick={() => setOpen((o) => !o)}>{open ? 'Hide message' : 'Message'}</ActionButton>
         <ActionButton onClick={copy}>{copied ? 'Copied' : 'Copy'}</ActionButton>
-        {dm && (
+        {dm && !canSend && (
           <a
             href={dm}
             target="_blank"
@@ -208,7 +219,7 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
         )}
         <ActionButton
           disabled={mark.isPending}
-          primary={!contacted}
+          primary={!contacted && !canSend}
           onClick={() =>
             mark.mutate({ leadKey: lead.leadKey, segment, note, undo: contacted })
           }
