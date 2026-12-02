@@ -92,6 +92,26 @@ export function useMarkContacted() {
   });
 }
 
+/**
+ * Send one message to a Lichess lead through the Lichess API from the admin's
+ * own account (`admin.sendLichessMessage`); the server marks the lead
+ * contacted. One click per message, never a batch.
+ */
+export function useSendLichessMessage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { leadKey: string; segment: OutreachSegment; text: string; note?: string }) => {
+      await rpc('admin.sendLichessMessage', {
+        leadKey: input.leadKey,
+        segment: input.segment,
+        text: input.text,
+        note: input.note ?? '',
+      });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['admin', 'outreach'] }),
+  });
+}
+
 /** Landing CTA clicks + win-back returns per source (last `days`). */
 export function useLandingCtas(days = 30) {
   const { user, admin } = useIsAdmin();

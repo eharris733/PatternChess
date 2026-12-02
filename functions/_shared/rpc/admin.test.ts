@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '../auth';
 import {
   __test,
@@ -7,6 +7,8 @@ import {
   filterUserList,
   localDay,
   handlers,
+  LICHESS_DM_DAILY_CAP,
+  lichessHandleFromLeadKey,
   mondayOf,
   percentileCont,
   type FunnelUser,
@@ -282,5 +284,75 @@ describe('admin handlers (SQLite)', () => {
         beta_invited_at: null,
       },
     ]);
+  });
+});
+
+describe('admin.sendLichessMessage', () => {
+  const send = handlers['admin.sendLichessMessage'].handler;
+  const withToken = () => ({ ...ctx(), env: { LICHESS_MSG_TOKEN: 'lip_test' } }) as unknown as ReturnType<typeof ctx>;
+  let calls: { url: string; init: RequestInit }[];
+
+  function stubLichess(status = 200, body = '{"ok":true}') {
+    calls = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(body, { status });
+    });
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('posts the text to the lead\'s inbox with the token, then marks the lead contacted', async () => {
+    stubLichess();
+    const out = await send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: '  Hi zed!  ' });
+    expect(out).toEqual({ sent: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://lichess.org/api/inbox/zed');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer lip_test');
+    expect(new URLSearchParams(calls[0].init.body as string).get('text')).toBe('Hi zed!');
+    const row = db.sqlite.prepare(`SELECT segment FROM lead_outreach WHERE lead_key = 'lichess:zed'`).get();
+    expect(row).toEqual({ segment: 'demo_only' });
+  });
+
+  it('never messages the same lead twice', async () => {
+    stubLichess();
+    await send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' });
+    await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stops at the daily cap', async () => {
+    stubLichess();
+    const now = new Date().toISOString();
+    const ins = db.sqlite.prepare(`INSERT INTO lead_outreach (lead_key, segment, contacted_at) VALUES (?, 'demo_only', ?)`);
+    for (let i = 0; i < LICHESS_DM_DAILY_CAP; i++) ins.run(`lichess:p${i}`, now);
+    await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects non-Lichess leads, empty text and a missing token without calling Lichess', async () => {
+    stubLichess();
+    await expect(send(withToken(), { leadKey: 'chesscom:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({ status: 400 });
+    await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: '   ' })).rejects.toMatchObject({ status: 400 });
+    await expect(send(ctx(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({ status: 503 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('surfaces Lichess\'s refusal and leaves the lead uncontacted', async () => {
+    stubLichess(400, '{"error":"You cannot send messages to this player"}');
+    await expect(send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining('You cannot send messages to this player'),
+    });
+    expect(db.sqlite.prepare(`SELECT count(*) AS n FROM lead_outreach`).get()).toEqual({ n: 0 });
+  });
+
+  it('lichessHandleFromLeadKey only accepts lichess handles', () => {
+    expect(lichessHandleFromLeadKey('lichess:Some_Player-1')).toBe('Some_Player-1');
+    expect(lichessHandleFromLeadKey('lichess:../x')).toBeNull();
+    expect(lichessHandleFromLeadKey('user:abc')).toBeNull();
   });
 });
