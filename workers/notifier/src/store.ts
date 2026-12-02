@@ -1,206 +1,33 @@
 // Everything the notifier reads or writes in the app D1 (`patternchess-app`).
 // D1 ports of the Postgres functions the Worker used to call over PostgREST:
-//   email_candidates / email_outbox  -> emailCandidates / emailOutbox (+ rules.ts)
-//   email_report_data                -> reportData
+//   email_candidates / email_outbox  -> emailCandidates / emailOutbox
+//                                       (facts/ + rules/)
+//   email_report_data                -> reportData (facts/report.ts)
 //   email_prefs_json                 -> prefsJson
 //   email_prefs_by_token / email_update_prefs_by_token / email_unsubscribe /
 //   email_confirm                    -> prefsByToken / updatePrefsByToken /
 //                                       unsubscribeByToken / confirmEmail
-// plus the email_confirmations and email_sends writes.
+// plus the email_confirmations writes. The email_sends log lives in sendLog.ts.
 //
 // Addresses come from better-auth's `user` table (Lichess sign-ins carry the
 // placeholder `<id>@lichess.invalid`, which counts as no address).
 
-import { all, first, run, stmt } from './db';
+import { first, stmt } from './db';
+import { candidateFacts, communityElo } from './facts/core';
+import { loadContent, loadDecisionExtras } from './facts/index';
+import { reportDataMany } from './facts/report';
+import type { LoaderRow } from './facts/types';
 import type { OutboxData, OutboxRow } from './outbox';
 import type { Prefs } from './pages';
 import type { EventsLoader } from './events';
-import { decide, eventsRegionFor, realEmail, REMINDER_KINDS, REPORT_KINDS, type CandidateFacts } from './rules';
-import type { EmailKind } from './templates';
+import { decide, eventsRegionFor, realEmail } from './rules/index';
+import { isLocale, type EmailKind } from './templates/types';
+import { insertSend } from './sendLog';
+
+export { candidateFacts, communityElo } from './facts/core';
+export { reportData, reportDataMany, type ReportData } from './facts/report';
 
 const DAY = 86_400_000;
-const iso = (t: number) => new Date(t).toISOString();
-const inList = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ');
-
-const REMINDERS = inList(REMINDER_KINDS);
-const REPORTS = inList(REPORT_KINDS);
-const DUE_KINDS = "'tactic', 'endgame'";
-
-/**
- * Per-player facts for the rules engine. `userId` null = every opted-in
- * player (the hourly run); a user id = that player whatever their opt-in
- * (admin preview / samples), like email_candidates(p_now, p_user).
- */
-const FACTS_SQL = `
-WITH base AS (
-  SELECT p.id, p.created_at, p.email_reminders, p.email_reports, p.email_hour,
-         p.email_unsub_token, p.current_streak_days, p.last_drill_local_date,
-         p.contact_email, p.contact_email_verified_at,
-         coalesce(p.streak_freezes, 0) AS streak_freezes,
-         coalesce(p.daily_positions_goal, 10) AS positions_goal,
-         coalesce(p.daily_games_goal, 1) AS games_goal,
-         nullif(u.email, '') AS auth_email,
-         p.display_name, p.lichess_username, p.chesscom_username, p.timezone,
-         p.events_state, p.events_country
-  FROM profiles p
-  JOIN "user" u ON u.id = p.id
-  WHERE (?1 IS NULL AND p.email_opt_in = 1) OR p.id = ?1
-),
-sends AS (
-  SELECT s.user_id,
-         max(CASE WHEN s.kind <> 'confirm' THEN s.sent_at END) AS last_any,
-         max(CASE WHEN s.kind IN (${REMINDERS}) THEN s.sent_at END) AS last_reminder,
-         max(CASE WHEN s.kind IN (${REPORTS}) THEN s.sent_at END) AS last_report,
-         max(CASE WHEN s.kind = 'confirm' THEN s.sent_at END) AS last_confirm,
-         max(s.kind = 'ready') AS ready_sent,
-         max(s.kind = 'welcome') AS welcome_sent
-  FROM email_sends s
-  WHERE s.user_id IN (SELECT id FROM base)
-  GROUP BY s.user_id
-),
-pos AS (
-  -- Openings are left out of "due", as in the daily plan's train step.
-  SELECT b.user_id,
-         sum(CASE WHEN b.next_drill_at <= ?2 AND b.retired_at IS NULL AND b.kind IN (${DUE_KINDS}) THEN 1 ELSE 0 END) AS due_now,
-         sum(CASE WHEN b.retired_at IS NULL THEN 1 ELSE 0 END) AS live_total,
-         max(b.last_drilled_at) AS last_trained
-  FROM blunders b
-  WHERE b.user_id IN (SELECT id FROM base)
-  GROUP BY b.user_id
-)
-SELECT b.*,
-       coalesce(pos.due_now, 0) AS due_now,
-       coalesce(pos.live_total, 0) AS live_total,
-       pos.last_trained,
-       s.last_any, s.last_reminder, s.last_report, s.last_confirm,
-       coalesce(s.ready_sent, 0) AS ready_sent,
-       coalesce(s.welcome_sent, 0) AS welcome_sent,
-       (SELECT count(*) FROM email_sends e
-         WHERE e.user_id = b.id AND e.kind IN (${REMINDERS})
-           AND (pos.last_trained IS NULL OR e.sent_at > pos.last_trained)) AS unanswered,
-       (SELECT count(*) FROM blunders f
-         WHERE f.user_id = b.id AND f.retired_at IS NULL AND f.kind IN (${DUE_KINDS})
-           AND f.created_at > max(coalesce(s.last_any, ?3), ?4)) AS fresh_blunders
-FROM base b
-LEFT JOIN pos ON pos.user_id = b.id
-LEFT JOIN sends s ON s.user_id = b.id
-ORDER BY b.id`;
-
-export async function candidateFacts(db: D1Database, now: Date, userId: string | null): Promise<CandidateFacts[]> {
-  const t = now.getTime();
-  return all<CandidateFacts>(db, FACTS_SQL, [userId, iso(t), iso(t - DAY), iso(t - 7 * DAY)]);
-}
-
-/** Total Elo gained by all players (landing_stats_cache, refreshed by the landing.stats RPC). */
-export async function communityElo(db: D1Database): Promise<number> {
-  const row = await first<{ payload: string }>(db, 'SELECT payload FROM landing_stats_cache WHERE id = 1');
-  if (!row) return 0;
-  try {
-    const n = Math.round(Number((JSON.parse(row.payload) as { eloGained?: unknown }).eloGained));
-    return Number.isFinite(n) ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export type ReportData = NonNullable<OutboxData['report']> & { periodDays: number };
-
-/** The weekly report numbers for [since, now) — email_report_data(). */
-export async function reportData(db: D1Database, userId: string, since: Date, now: Date): Promise<ReportData> {
-  const s = since.toISOString();
-  const n = now.toISOString();
-  const weekAgo = iso(now.getTime() - 7 * DAY);
-
-  const [sessions, mastered, games, rated, mine, optOut, motif] = await Promise.all([
-    first<{ attempted: number; solved: number; minutes: number | null; active_days: number }>(
-      db,
-      `SELECT coalesce(sum(blunders_attempted), 0) AS attempted,
-              coalesce(sum(blunders_correct), 0) AS solved,
-              sum(CASE WHEN ended_at > started_at
-                       THEN min((julianday(ended_at) - julianday(started_at)) * 1440.0, 120) END) AS minutes,
-              count(DISTINCT CASE WHEN blunders_correct > 0 THEN local_date END) AS active_days
-       FROM training_sessions WHERE user_id = ? AND started_at >= ?`,
-      [userId, s],
-    ),
-    // cycle 4 = the ladder length (SPACED_REPETITION_DAYS).
-    first<{ n: number }>(
-      db,
-      `SELECT count(*) AS n FROM blunders
-       WHERE user_id = ? AND cycle_number = 4 AND last_drill_failed = 0 AND last_drilled_at >= ?`,
-      [userId, s],
-    ),
-    first<{ n: number }>(db, 'SELECT count(*) AS n FROM games WHERE user_id = ? AND played_at >= ? AND played_at < ?', [
-      userId,
-      s,
-      n,
-    ]),
-    all<{ user_rating: number; platform: string; time_category: string }>(
-      db,
-      `SELECT user_rating, platform, time_category FROM games
-       WHERE user_id = ? AND rated = 1 AND user_rating IS NOT NULL
-         AND played_at >= ? AND played_at < ? AND platform IN ('lichess', 'chess.com')
-         AND time_category IS NOT NULL
-       ORDER BY played_at, id`,
-      [userId, s, n],
-    ),
-    first<{ solved: number }>(
-      db,
-      'SELECT coalesce(sum(blunders_correct), 0) AS solved FROM training_sessions WHERE user_id = ? AND started_at >= ?',
-      [userId, weekAgo],
-    ),
-    first<{ leaderboard_opt_out: number }>(db, 'SELECT leaderboard_opt_out FROM profiles WHERE id = ?', [userId]),
-    first<{ mo: string }>(
-      db,
-      `SELECT j.value AS mo FROM blunders b, json_each(b.motifs) j
-       WHERE b.user_id = ? AND b.kind = 'tactic' AND b.retired_at IS NULL AND b.created_at >= ?
-       GROUP BY j.value ORDER BY count(*) DESC, j.value LIMIT 1`,
-      [userId, s],
-    ),
-  ]);
-
-  // Elo change in the most-played (platform, time category) bucket: last - first rating.
-  const buckets = new Map<string, { n: number; first: number; last: number }>();
-  for (const g of rated) {
-    const key = `${g.platform}|${g.time_category}`;
-    const b = buckets.get(key);
-    if (b) {
-      b.n++;
-      b.last = g.user_rating;
-    } else buckets.set(key, { n: 1, first: g.user_rating, last: g.user_rating });
-  }
-  let top: { n: number; first: number; last: number } | null = null;
-  for (const b of buckets.values()) if (!top || b.n > top.n) top = b;
-  const eloChange = top && top.n >= 2 ? top.last - top.first : null;
-
-  let leaderboardRank: number | null = null;
-  const mySolved = Number(mine?.solved ?? 0);
-  if (mySolved > 0 && !optOut?.leaderboard_opt_out) {
-    const ahead = await first<{ n: number }>(
-      db,
-      `SELECT count(*) AS n FROM (
-         SELECT ts.user_id, sum(ts.blunders_correct) AS solved
-         FROM training_sessions ts JOIN profiles p ON p.id = ts.user_id
-         WHERE ts.started_at >= ? AND p.leaderboard_opt_out = 0
-         GROUP BY ts.user_id
-       ) WHERE solved > ?`,
-      [weekAgo, mySolved],
-    );
-    leaderboardRank = 1 + Number(ahead?.n ?? 0);
-  }
-
-  return {
-    periodDays: Math.max(1, Math.round((now.getTime() - since.getTime()) / DAY)),
-    attempted: Number(sessions?.attempted ?? 0),
-    solved: Number(sessions?.solved ?? 0),
-    minutes: Math.round(Number(sessions?.minutes ?? 0)),
-    activeDays: Number(sessions?.active_days ?? 0),
-    newlyMastered: Number(mastered?.n ?? 0),
-    gamesPlayed: Number(games?.n ?? 0),
-    eloChange,
-    leaderboardRank,
-    topMotif: motif?.mo ?? null,
-  };
-}
 
 export interface CandidateOptions {
   /**
@@ -208,13 +35,19 @@ export interface CandidateOptions {
    * Omitted = no events lookups (tests, and anything that must stay offline).
    */
   loadEvents?: EventsLoader;
+  /**
+   * Single-user previews: the kind about to be rendered (instead of the
+   * decided one), for its last variant. Content loaders run for every kind.
+   */
+  kind?: EmailKind;
 }
 
 /**
  * One row per player considered (kind null = nothing this hour), with the
  * template data. The report is attached for weekly_report rows, and always
  * when a single user is asked for (admin preview), as in Postgres; the same
- * goes for "Events near you" when the player saved a place (eventsRegionFor).
+ * goes for "Events near you" when the player saved a place (eventsRegionFor)
+ * and for every feature's content (facts/index.ts).
  */
 export async function emailCandidates(
   db: D1Database,
@@ -223,15 +56,28 @@ export async function emailCandidates(
   opts: CandidateOptions = {},
 ): Promise<OutboxRow[]> {
   const [facts, elo] = await Promise.all([candidateFacts(db, now, userId), communityElo(db)]);
+  const extras = await loadDecisionExtras(db, facts, now);
+  const preview = userId !== null;
+  const decided = facts.map((f) => ({ f, d: decide(f, now, extras.get(f.id)) }));
+  // The week's numbers, batched for every weekly_report row (all rows in a preview).
+  const reports = await reportDataMany(
+    db,
+    decided.filter(({ d }) => preview || d.kind === 'weekly_report').map(({ f }) => f.id),
+    new Date(now.getTime() - 7 * DAY),
+    now,
+  );
   const rows: OutboxRow[] = [];
-  for (const f of facts) {
-    const d = decide(f, now);
+  const loaderRows: LoaderRow[] = [];
+  for (const { f, d } of decided) {
     const data: OutboxData = {
       firstName: d.firstName,
       streak: d.streak,
       streakFreezes: Number(f.streak_freezes),
       lastDrillLocalDate: f.last_drill_local_date,
       localToday: d.local.today,
+      localDow: d.local.isoDow,
+      locale: isLocale(f.locale) ? f.locale : 'en',
+      variantSeed: `${f.id}|${d.local.today}`,
       dueNow: Number(f.due_now),
       liveTotal: Number(f.live_total),
       positionsGoal: Number(f.positions_goal),
@@ -239,15 +85,31 @@ export async function emailCandidates(
       freshBlunders: Number(f.fresh_blunders),
       communityElo: elo,
     };
-    if (d.kind === 'weekly_report' || userId !== null) {
-      data.report = await reportData(db, f.id, new Date(now.getTime() - 7 * DAY), now);
-    }
-    const eventsRegion = eventsRegionFor(userId !== null ? 'weekly_report' : d.kind, f);
+    const report = reports.get(f.id);
+    if (report) data.report = report;
+    const eventsRegion = eventsRegionFor(preview ? 'weekly_report' : d.kind, f);
     if (eventsRegion) {
       data.eventsRegion = eventsRegion;
       data.events = opts.loadEvents ? await opts.loadEvents(eventsRegion, d.local.today).catch(() => null) : null;
     }
-    rows.push({ user_id: f.id, kind: d.kind, to_email: d.to_email, unsub_token: f.email_unsub_token, data });
+    const kind = (preview ? opts.kind : undefined) ?? d.kind;
+    // Content only for rows that will be rendered (an address, or a preview).
+    if (kind && (preview || d.to_email)) loaderRows.push({ userId: f.id, facts: f, decision: d, kind });
+    rows.push({
+      user_id: f.id,
+      kind: d.kind,
+      to_email: d.to_email,
+      unsub_token: f.email_unsub_token,
+      dedupe_key: d.dedupeKey,
+      meta: d.meta,
+      data,
+    });
+  }
+  const { content, lastVariants } = await loadContent(db, loaderRows, now, { everything: preview });
+  for (const r of rows) {
+    Object.assign(r.data, content.get(r.user_id) ?? {});
+    const last = lastVariants.get(r.user_id);
+    if (last) r.data.lastVariant = last;
   }
   return rows;
 }
@@ -312,9 +174,12 @@ export async function updatePrefsByToken(
 ): Promise<Prefs | null> {
   const row = await first<{ id: string }>(
     db,
-    `UPDATE profiles SET email_opt_in = ?, email_reminders = ?, email_reports = ?, email_hour = ?
+    // A changed hour is the player's pick (send-time learning leaves it alone);
+    // the form always posts the hour, so an unchanged one keeps its source.
+    `UPDATE profiles SET email_opt_in = ?, email_reminders = ?, email_reports = ?, email_hour = ?,
+            email_hour_source = CASE WHEN email_hour = ? THEN email_hour_source ELSE 'user' END
      WHERE email_unsub_token = ? RETURNING id`,
-    [prefs.optIn, prefs.reminders, prefs.reports, prefs.hour, tok(token)],
+    [prefs.optIn, prefs.reminders, prefs.reports, prefs.hour, prefs.hour, tok(token)],
   );
   return row ? prefsJson(db, row.id) : null;
 }
@@ -362,16 +227,11 @@ export async function newConfirmToken(db: D1Database, userId: string, email: str
   return token;
 }
 
+/** Logs a finished send in one statement (sendLog.ts insertSend with status 'sent'). */
 export async function logSend(
   db: D1Database,
   row: { user_id: string; kind: EmailKind; to_email: string; provider_id: string | null },
   now = new Date(),
 ): Promise<void> {
-  await run(db, 'INSERT INTO email_sends (user_id, kind, to_email, provider_id, sent_at) VALUES (?, ?, ?, ?, ?)', [
-    row.user_id,
-    row.kind,
-    row.to_email,
-    row.provider_id,
-    now.toISOString(),
-  ]);
+  await insertSend(db, { ...row, status: 'sent' }, now);
 }

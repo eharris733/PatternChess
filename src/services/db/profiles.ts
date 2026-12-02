@@ -74,6 +74,11 @@ export async function updateEmailHour(hour: number, timezone: string | null): Pr
   await updateOwnProfile({ email_hour: hour, ...(timezone ? { timezone } : {}) });
 }
 
+/** Email language (`profiles.locale`): the app language, written when it changes (src/i18n/profileLocale.ts). */
+export async function updateProfileLocale(locale: 'en' | 'es' | 'pt'): Promise<void> {
+  await rpc('profile.update', { patch: { locale } });
+}
+
 /**
  * A typed-in address for accounts without one (Lichess sign-ins). Turns
  * reminders on; the notifier Worker's next hourly run mails a confirmation

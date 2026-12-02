@@ -177,11 +177,13 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   daily_games_goal: int(0, 10),
   // email prefs
   email_opt_in: bool,
-  email_hour: int(0, 23),
+  email_hour: int(0, 23), // also stamps email_hour_source = 'user' (profileUpdateSql)
   email_prompted_at: timestamp,
   email_reminders: oneOf(['daily', 'few_days', 'off']),
   email_reports: oneOf(['weekly', 'monthly', 'off']),
   contact_email: contactEmail,
+  // email language (0013); NULL = English. The notifier renders es/pt copy from it.
+  locale: oneOf(['en', 'es', 'pt'], true),
   // onboarding questions (0012); src/lib/onboardingQuestions.ts
   onboarding_answers: onboardingAnswers,
   // OTB events (dashboard card + weekly email); src/lib/usStates.ts
@@ -216,6 +218,8 @@ export function profileUpdateSql(userId: string, patch: Record<string, unknown>)
   if (cols.length === 0) throw badRequest('empty patch');
   const sets = cols.map((c) => `"${c}" = ?`);
   const params: SqlParam[] = cols.map((c) => enc[c]);
+  // A player-picked send hour: send-time learning (notifier sendHour.ts) never moves it.
+  if ('email_hour' in enc) sets.push("email_hour_source = 'user'");
   if ('contact_email' in enc) {
     sets.push('contact_email_verified_at = CASE WHEN contact_email IS ? THEN contact_email_verified_at ELSE NULL END');
     params.push(enc.contact_email);
@@ -440,6 +444,10 @@ export const handlers: RpcRegistry = {
     if (used > 0) {
       sets.push('streak_freezes_used = streak_freezes_used + ?');
       params.push(used);
+      // The day they came back and how many freezes it spent (0016): the
+      // notifier's "a freeze kept your streak" email (workers/notifier facts/streak.ts).
+      sets.push('streak_freeze_spent_on = ?', 'streak_freeze_spent_days = ?');
+      params.push(enc.last_drill_local_date, used);
     }
     await run(ctx.db, `UPDATE profiles SET ${sets.join(', ')} WHERE id = ?`, [...params, ctx.user.id]);
     return null;

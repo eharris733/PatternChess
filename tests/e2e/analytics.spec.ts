@@ -103,7 +103,18 @@ const EMAIL_STATS = {
   confirmPending: 2,
   unsubscribed30d: 1,
   returnRate: { reachable: { accounts: 10, trained: 4 }, other: { accounts: 160, trained: 8 } },
-  kinds: [{ kind: 'daily_plan', sent: 20, returned: 5 }],
+  kinds: [{ kind: 'daily_plan', sent: 20, returned: 5, clicked: 6, clicks: 9, clickRate: 0.3 }],
+  variants: [
+    { kind: 'daily_plan', variant: 'daily_plan:s1.p1.o1.c1', sent: 12, returned: 4, clicked: 5, clickRate: 5 / 12, returnRate: 4 / 12 },
+    { kind: 'daily_plan', variant: 'daily_plan:s2.p1.o2.c1', sent: 8, returned: 1, clicked: 1, clickRate: 1 / 8, returnRate: 1 / 8 },
+  ],
+  holdout: [
+    { kind: 'daily_plan', treated: 20, treatedReturned: 5, treatedReturnRate: 0.25, held: 2, heldReturned: 0, heldReturnRate: 0 },
+  ],
+  links: [
+    { kind: 'daily_plan', link: 'train', clicks: 7, sends: 5 },
+    { kind: 'daily_plan', link: 'drill', clicks: 2, sends: 2 },
+  ],
 };
 
 // Signs in as `email` (the admin gate is ADMIN_EMAILS vs the session email)
@@ -523,7 +534,12 @@ test('admin sees email reach and return rates at /analytics', async ({ page }) =
   await expect(card).toContainText('10 reachable');
   await expect(card).toContainText('70 with no address');
   await expect(card).toContainText('reachable 40% (4/10) vs everyone else 5% (8/160)');
-  await expect(card.getByRole('cell', { name: 'Daily plan' })).toBeVisible();
+  await expect(card.getByTestId('email-kinds').getByRole('cell', { name: 'Daily plan' })).toBeVisible();
+  // Email v2: click rate, holdout comparison and the per-variant table.
+  await expect(card.getByTestId('email-kinds')).toContainText('30%');
+  await expect(card.getByTestId('email-kinds')).toContainText('0% of 2');
+  await expect(card.getByTestId('email-variants')).toContainText('daily_plan:s1.p1.o1.c1');
+  await expect(card.getByTestId('email-links')).toContainText('Daily plan train');
 });
 
 test('admin sees sign-ups by channel and switches the window', async ({ page }) => {

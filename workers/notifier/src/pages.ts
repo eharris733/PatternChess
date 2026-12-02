@@ -22,11 +22,12 @@ const SANS = 'Helvetica,Arial,sans-serif';
 const MONO = "Menlo,Consolas,'Courier New',monospace";
 const SERIF = "Georgia,'Times New Roman',serif";
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function page(title: string, body: string, appUrl: string, status = 200): Response {
+/** The shared page shell (also used by pause.ts). */
+export function page(title: string, body: string, appUrl: string, status = 200): Response {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)} · PatternChess</title>

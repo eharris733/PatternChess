@@ -81,7 +81,8 @@ export const TABLES: Record<string, TableSpec> = {
     ts: ['current_period_end', 'first_supported_at', 'beta_invited_at', 'created_at', 'updated_at'],
   }),
   funnel_events: spec({ ts: ['created_at'] }),
-  email_sends: spec({ ts: ['sent_at'] }),
+  // Rebuilt in 0013_email_v2.sql: + variant, meta (JSON), dedupe_key, holdout, status.
+  email_sends: spec({ bool: ['holdout'], json: ['meta'], ts: ['sent_at'] }),
   email_confirmations: spec({ ts: ['created_at'] }),
   event_digest_subscribers: spec({
     ts: ['created_at', 'confirmed_at', 'unsubscribed_at', 'last_sent_at'],
@@ -111,6 +112,10 @@ export const TABLES: Record<string, TableSpec> = {
   bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),
   bot_games: spec({ ts: ['created_at'] }),
   game_reviews: spec({ json: ['answers'], ts: ['completed_at'] }),
+  // D1-native (0013_email_v2.sql): tracked email link clicks and the weekly
+  // report's personal note (workers/notifier).
+  email_clicks: spec({ ts: ['clicked_at'] }),
+  email_notes: spec({ ts: ['created_at'] }),
   // better-auth tables (camelCase columns; better-auth's own adapter handles
   // them, these entries exist for admin queries and the importer).
   user: spec({ bool: ['emailVerified'], ts: ['createdAt', 'updatedAt'] }),
@@ -142,6 +147,8 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'bot_games',
       'game_reviews',
       'lead_unreachable',
+      'email_clicks',
+      'email_notes',
     ].includes(t),
 );
 

@@ -1,39 +1,39 @@
 // Pure pieces of the notifier: turning an outbox / candidate row (store.ts,
-// decided by rules.ts) into template data and links, and the test-mode
+// decided by rules/) into template data and links, and the test-mode
 // recipient gate. No I/O here, so it is unit-tested directly.
 
 import { EVENTS_SITE, regionEventsUrl, regionName, type NearbyEvent } from './events';
+import { boardImageUrl } from './board/url';
+import { boardSecret, trackedUrl, withParam } from './links';
 import { MOTIF_LABEL } from './motifLabels';
-import type { EmailData, EmailKind, EmailLinks } from './templates';
+import type { ReportNumbers } from './facts/report';
+import { EMAIL_KINDS, type ContentFields, type EmailData, type EmailKind, type EmailLinks, type LinkKey, type Locale } from './templates/types';
 
-export const EMAIL_KINDS: EmailKind[] = ['welcome', 'ready', 'streak_at_risk', 'daily_plan', 'weekly_report', 'confirm'];
+export { EMAIL_KINDS };
 
-export interface OutboxData {
+export interface OutboxData extends Partial<ContentFields> {
   firstName: string | null;
   streak: number;
   streakFreezes: number;
   /** YYYY-MM-DD in the player's timezone, or null if they never trained. */
   lastDrillLocalDate: string | null;
   localToday: string;
+  /** Local ISO day of week, 1 = Monday … 7 = Sunday. */
+  localDow: number;
+  /** profiles.locale, 'en' when unset. */
+  locale: Locale;
+  /** `<userId>|<localToday>` (copy/variants.ts). */
+  variantSeed: string;
+  /** email_sends.variant of this player's previous email of the kind being rendered. */
+  lastVariant?: string | null;
   dueNow: number;
   liveTotal: number;
   positionsGoal: number;
   gamesGoal: number;
   freshBlunders: number;
   communityElo: number;
-  report?: {
-    solved: number;
-    attempted: number;
-    minutes: number;
-    activeDays: number;
-    newlyMastered: number;
-    gamesPlayed: number;
-    eloChange: number | null;
-    leaderboardRank: number | null;
-    /** Motif id; mapped through MOTIF_LABEL. */
-    topMotif: string | null;
-  };
-  /** Saved region for "Events near you" (weekly_report only; rules.ts eventsRegionFor, events.ts RegionKey). */
+  report?: ReportNumbers;
+  /** Saved region for "Events near you" (weekly_report only; rules eventsRegionFor, events.ts RegionKey). */
   eventsRegion?: string | null;
   /** Its listing, fetched at send time; null = the events API was unavailable. */
   events?: NearbyEvent[] | null;
@@ -44,6 +44,10 @@ export interface OutboxRow {
   kind: EmailKind | null;
   to_email: string | null;
   unsub_token: string;
+  /** Once-only key from the rule (email_sends.dedupe_key); null = repeatable. */
+  dedupe_key: string | null;
+  /** Rule metadata, logged to email_sends.meta. */
+  meta: Record<string, unknown> | null;
   data: OutboxData;
 }
 
@@ -69,6 +73,18 @@ export function lastSevenDays(lastDrill: string | null, streak: number, today: s
   });
 }
 
+const CONTENT_KEYS: ReadonlyArray<keyof ContentFields> = [
+  'featured',
+  'plan',
+  'reportDelta',
+  'recent',
+  'streakFacts',
+  'winback',
+  'milestone',
+  'lesson',
+  'note',
+];
+
 export function toEmailData(d: OutboxData): EmailData {
   const report = d.report
     ? {
@@ -79,7 +95,7 @@ export function toEmailData(d: OutboxData): EmailData {
         topMotif: d.report.topMotif ? (MOTIF_LABEL[d.report.topMotif] ?? null) : null,
       }
     : undefined;
-  return {
+  const out: EmailData = {
     firstName: d.firstName,
     streak: d.streak,
     streakFreezes: d.streakFreezes,
@@ -98,7 +114,13 @@ export function toEmailData(d: OutboxData): EmailData {
             seeAllUrl: regionEventsUrl(EVENTS_SITE, d.eventsRegion),
           }
         : undefined,
+    locale: d.locale ?? 'en',
+    localDow: d.localDow,
+    variantSeed: d.variantSeed,
+    lastVariant: d.lastVariant ?? null,
   };
+  for (const k of CONTENT_KEYS) if (d[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = d[k];
+  return out;
 }
 
 export interface LinkBases {
@@ -106,16 +128,50 @@ export interface LinkBases {
   app: string;
   /** This Worker's public origin, e.g. https://email.patternchess.com */
   email: string;
+  /** Signs board image URLs (links.ts boardSecret); omitted = the dev secret (tests, local previews). */
+  boardSecret?: string;
 }
 
-export function buildLinks(bases: LinkBases, kind: EmailKind, unsubToken: string, confirmToken?: string): EmailLinks {
-  const utm = `utm_source=email&utm_medium=email&utm_campaign=${kind}`;
+/** Click tracking for one send (links.ts): its email_sends id and the signing secret. */
+export interface LinkTracking {
+  sendId: number;
+  secret: string;
+}
+
+/** An app path with the campaign utm params (utm_content = the link key). */
+export function utmPath(kind: EmailKind, key: LinkKey, path: string): string {
+  let p = withParam(path, 'utm_source', 'email');
+  p = withParam(p, 'utm_medium', 'email');
+  p = withParam(p, 'utm_campaign', kind);
+  return withParam(p, 'utm_content', key);
+}
+
+/**
+ * The links an email can use. With `track`, app links go through the
+ * Worker's signed /r/ redirect (links.ts); without (previews, dry runs,
+ * samples), they point straight at the app.
+ */
+export function buildLinks(
+  bases: LinkBases,
+  kind: EmailKind,
+  unsubToken: string,
+  confirmToken?: string,
+  track?: LinkTracking,
+): EmailLinks {
+  const app = (key: LinkKey, path: string): string => {
+    const p = utmPath(kind, key, path);
+    return track ? trackedUrl(bases.email, track.secret, track.sendId, key, p) : `${bases.app}${p}`;
+  };
   return {
-    train: `${bases.app}/training?${utm}`,
-    dashboard: `${bases.app}/dashboard?${utm}`,
+    train: app('train', '/training'),
+    dashboard: app('dashboard', '/dashboard'),
     settings: `${bases.email}/settings?t=${unsubToken}`,
     unsubscribe: `${bases.email}/unsubscribe?t=${unsubToken}`,
     confirm: confirmToken ? `${bases.email}/confirm?c=${confirmToken}` : undefined,
+    app,
+    email: bases.email,
+    board: (fen, opts) => boardImageUrl(bases.email, fen, opts, bases.boardSecret ?? boardSecret({})),
+    sendId: track?.sendId ?? null,
   };
 }
 

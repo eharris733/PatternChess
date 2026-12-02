@@ -10,6 +10,9 @@ const DATA: OutboxData = {
   streakFreezes: 1,
   lastDrillLocalDate: '2026-11-21',
   localToday: '2026-11-22',
+  localDow: 7,
+  locale: 'en',
+  variantSeed: 'u1|2026-11-22',
   dueNow: 12,
   liveTotal: 40,
   positionsGoal: 10,
@@ -101,10 +104,13 @@ describe('rendered emails', () => {
     }
   });
   it('lists the daily plan in the app order: train first, play last', () => {
-    const e = renderEmail('daily_plan', toEmailData(DATA), links);
+    // Subject variant s1 is the plan line (copy/daily_plan/en.ts).
+    const s1 = (d: ReturnType<typeof toEmailData>) => ({ ...d, variantOverride: 's1' });
+    const e = renderEmail('daily_plan', s1(toEmailData(DATA)), links);
     expect(e.subject).toBe("Today's plan: train 10 positions, then play 1 game");
+    expect(e.variant).toMatch(/^daily_plan:s1\.p\d\.o\d\.c\d$/);
     expect(e.text.indexOf('Positions to train')).toBeLessThan(e.text.indexOf('Games to play'));
-    const noGames = renderEmail('daily_plan', toEmailData({ ...DATA, gamesGoal: 0 }), links);
+    const noGames = renderEmail('daily_plan', s1(toEmailData({ ...DATA, gamesGoal: 0 })), links);
     expect(noGames.subject).toBe("Today's plan: train 10 positions");
     expect(noGames.html).not.toContain('Games to play');
   });

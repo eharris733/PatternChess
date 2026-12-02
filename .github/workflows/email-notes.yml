@@ -1,0 +1,80 @@
+# Weekly report notes (workers/notifier/README.md, feature 3): Claude writes
+# a short note per player from their week; scripts/email/notes.ts stores it in
+# D1 email_notes, and Sunday's weekly_report email shows it.
+#
+# Runs Saturday 18:00 UTC, before any player's local Sunday send hour for
+# nearly every timezone (notes are keyed to the player's local Monday).
+#
+# Nothing is written until the repository variable EMAIL_NOTES_MODE is
+# "write"; otherwise the run is a dry run over 3 players (Claude is called,
+# the checks run, nothing is stored). The repo is public, so the log carries
+# only counts and rejection reasons, never note text or ids.
+name: email-notes
+
+on:
+  schedule:
+    - cron: '0 18 * * 6'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'write = store the notes; dry = generate and check only'
+        type: choice
+        options: [dry, write]
+        default: dry
+      limit:
+        description: 'At most this many players (empty = all)'
+        default: ''
+
+concurrency:
+  group: email-notes
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Notes: Claude Code on the subscription (`claude setup-token`), never API credits.
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || vars.EMAIL_NOTES_MODE || 'dry' }}
+      LIMIT: ${{ inputs.limit }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Without the token, notes.ts falls back to the template notes.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.330
+
+      - name: Write the notes
+        run: |
+          if [ "$MODE" = "write" ]; then
+            node scripts/email/notes.ts --remote ${LIMIT:+--limit "$LIMIT"}
+          else
+            node scripts/email/notes.ts --remote --dry --limit "${LIMIT:-3}"
+          fi
+
+      # Alerting (workers/notifier/src/alerts.ts), as in social-daily.yml.
+      - name: Report the result to the notifier
+        if: always() && github.event_name == 'schedule'
+        env:
+          NOTIFIER_ADMIN_SECRET: ${{ secrets.NOTIFIER_ADMIN_SECRET }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$NOTIFIER_ADMIN_SECRET" ] || exit 0
+          ok=true; [ "$JOB_STATUS" = "success" ] || ok=false
+          curl -sS -m 20 -X POST https://email.patternchess.com/admin/alert \
+            -H "Authorization: Bearer $NOTIFIER_ADMIN_SECRET" -H 'Content-Type: application/json' \
+            -d "{\"check\":\"email-notes\",\"ok\":$ok,\"detail\":\"email-notes $JOB_STATUS: $RUN_URL\"}" || true

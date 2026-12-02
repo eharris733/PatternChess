@@ -17,6 +17,8 @@ import { setCachedUserId } from '../services/db/currentUser';
 import { ProfileFreshness } from './profileFreshness';
 import { isAdminEmail } from './admin';
 import { analyticsSignedOut, identifyUser, setPersonProps } from '../lib/analytics';
+import { requestedLocale } from '../i18n/localeStore';
+import { syncProfileLocaleOnSignIn } from '../i18n/profileLocale';
 
 export type AuthProviderId = 'google' | 'lichess' | 'email';
 
@@ -284,6 +286,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           has_chesscom: !!p.chesscomUsername,
           commitment_level: p.dailyGoals.level,
         });
+        // Emails speak the app language: save it once if the profile has none.
+        syncProfileLocaleOnSignIn(p.emailLocale, requestedLocale());
         const ref = takeStoredReferral();
         if (ref && ref !== p.referralCode) {
           void authService

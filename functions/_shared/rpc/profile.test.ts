@@ -177,6 +177,20 @@ describe('profile.update allowlist + email guard', () => {
     await call('profile.update', alice, { patch: { email_hour: 7 } });
     expect(sql("SELECT contact_email_verified_at v FROM profiles WHERE id = 'u-alice'")[0].v).not.toBeNull();
   });
+
+  it('a saved email hour is the player\'s pick (send-time learning leaves it alone)', async () => {
+    expect(sql("SELECT email_hour_source s FROM profiles WHERE id = 'u-alice'")[0].s).toBe('default');
+    await call('profile.update', alice, { patch: { email_opt_in: true } });
+    expect(sql("SELECT email_hour_source s FROM profiles WHERE id = 'u-alice'")[0].s).toBe('default');
+    await call('profile.update', alice, { patch: { email_hour: 7 } });
+    expect(sql("SELECT email_hour h, email_hour_source s FROM profiles WHERE id = 'u-alice'")[0]).toEqual({ h: 7, s: 'user' });
+  });
+
+  it('stores the email language', async () => {
+    await call('profile.update', alice, { patch: { locale: 'pt' } });
+    expect(sql("SELECT locale FROM profiles WHERE id = 'u-alice'")[0].locale).toBe('pt');
+    await expect(call('profile.update', alice, { patch: { locale: 'fr' } })).rejects.toThrow(/locale/);
+  });
 });
 
 describe('counters', () => {

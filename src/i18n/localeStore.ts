@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { EN_CATALOG, detectLocale, isLocale, type Catalog, type Locale } from './i18n';
+import { saveProfileLocale } from './profileLocale';
 
 /**
  * The app language. Persisted per device in localStorage (`pc:locale`); with
@@ -60,6 +61,8 @@ export const useLocaleStore = create<LocaleState>((set) => ({
     } catch {
       // per-device convenience only
     }
+    // Emails follow the app language (profiles.locale; signed-in players only).
+    void saveProfileLocale(locale);
     const catalog = await loadCatalog(locale);
     // A later pick wins over a slower load.
     if (requested !== locale) return;
@@ -67,6 +70,11 @@ export const useLocaleStore = create<LocaleState>((set) => ({
     set({ locale, catalog });
   },
 }));
+
+/** The language asked for last (the boot choice or the latest pick), even while its catalog loads. */
+export function requestedLocale(): Locale {
+  return requested;
+}
 
 /**
  * Boot: activates the stored / browser language before the first render so

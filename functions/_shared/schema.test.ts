@@ -179,7 +179,10 @@ describe('TABLES vs d1/migrations', () => {
 
   /** Column names of `CREATE TABLE name (...)` plus `ALTER TABLE name ADD COLUMN` in the migrations. */
   function columns(table: string): Set<string> {
-    const m = new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?${table} \\(([\\s\\S]*?)\\n\\);`).exec(sql);
+    // The last definition wins: a rebuild (`CREATE TABLE <name>_new (…)` then
+    // a rename, as 0013 does for email_sends) replaces the original columns.
+    const defs = [...sql.matchAll(new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?${table}(?:_new)? \\(([\\s\\S]*?)\\n\\);`, 'g'))];
+    const m = defs.at(-1);
     if (!m) throw new Error(`no CREATE TABLE ${table}`);
     const cols = new Set<string>();
     for (const line of m[1].split('\n')) {
