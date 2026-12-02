@@ -5,13 +5,22 @@ import { DemoProgressPanel } from './DemoProgressPanel';
 import { DemoStatsCard } from './DemoStatsCard';
 import { DemoPlanPreview } from './DemoPlanPreview';
 import { trackCtaClick } from '../../services/funnelService';
+import { platformLabel } from '../../services/landingDemoService';
+import { canOfferSample, canRetry, demoErrorTitleKey, type DemoInput } from '../../lib/demoFlow';
 import { useT } from '../../i18n/useT';
 
 interface Props {
   demo: UseDemoAnalysisReturn;
+  /** "Found on Chess.com": switch the form to that site and run it. */
+  onUseAlternative: (input: DemoInput) => void;
 }
 
-export function DemoResult({ demo }: Props) {
+const SECONDARY_BUTTON =
+  'font-mono uppercase tracking-tight text-xs border-2 border-text-primary bg-transparent text-text-primary px-4 py-2 rounded-none hover:bg-text-primary hover:text-bg transition-colors';
+const PRIMARY_BUTTON =
+  'font-mono uppercase tracking-tight text-xs border-2 border-text-primary bg-gold-dark text-bg px-4 py-2 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] transition-all';
+
+export function DemoResult({ demo, onUseAlternative }: Props) {
   const t = useT();
   if (demo.status === 'idle') return null;
 
@@ -26,20 +35,55 @@ export function DemoResult({ demo }: Props) {
     );
   }
 
-  if (demo.status === 'error') {
-    const notFound = demo.error?.code === 'not-found';
+  if (demo.status === 'error' && demo.error) {
+    const { code, message } = demo.error;
+    const alt = demo.alternative;
+    const input = demo.input;
     return (
-      <div className="border-2 border-text-primary bg-surface p-6">
-        <div className="font-mono uppercase text-xs tracking-tight text-gold-dark mb-2">
-          {notFound ? t('demo.notFound') : t('demo.couldNotRun')}
+      <div className="border-2 border-text-primary bg-surface p-6 flex flex-col gap-4" data-testid="demo-error" data-code={code}>
+        <div>
+          <h2 className="font-mono uppercase text-xs tracking-tight text-gold-dark mb-2">{t(demoErrorTitleKey(code))}</h2>
+          <p className="text-text-primary">{message}</p>
         </div>
-        <p className="text-text-primary mb-4">{demo.error?.message}</p>
-        <button
-          onClick={demo.reset}
-          className="font-mono uppercase tracking-tight text-xs border-2 border-text-primary bg-transparent text-text-primary px-4 py-2 rounded-none hover:bg-text-primary hover:text-bg transition-colors"
-        >
-          {notFound ? t('demo.tryDifferent') : t('common.tryAgain')}
-        </button>
+        {alt && (
+          <div
+            className="flex flex-col sm:flex-row sm:items-center gap-3 border-2 border-text-primary bg-bg p-4"
+            data-testid="demo-alternative"
+          >
+            <p className="flex-1 text-text-primary">
+              {t('demo.alt.found', { username: alt.username, platform: platformLabel(alt.platform) })}
+            </p>
+            <button type="button" className={PRIMARY_BUTTON} onClick={() => onUseAlternative(alt)}>
+              {t('demo.alt.use', { platform: platformLabel(alt.platform) })}
+            </button>
+          </div>
+        )}
+        {demo.checkingAlternative && input && (
+          <p className="text-sm text-text-primary" data-testid="demo-alternative-checking">
+            {t('demo.alt.checking', { platform: platformLabel(input.platform === 'lichess' ? 'chesscom' : 'lichess') })}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-3">
+          {canRetry(code) && input && (
+            <button
+              type="button"
+              className={SECONDARY_BUTTON}
+              onClick={() => (demo.isSample ? demo.runSample() : demo.run(input))}
+            >
+              {t('common.tryAgain')}
+            </button>
+          )}
+          {canOfferSample(code, demo.isSample) && (
+            <button type="button" className={SECONDARY_BUTTON} onClick={demo.runSample} data-testid="demo-sample">
+              {t('demo.sample.see')}
+            </button>
+          )}
+          {!canRetry(code) && (
+            <button type="button" className={SECONDARY_BUTTON} onClick={demo.reset}>
+              {t('demo.tryDifferent')}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -50,7 +94,31 @@ export function DemoResult({ demo }: Props) {
   const clean = demo.status === 'no-blunders';
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-testid="demo-result">
+      {demo.isSample ? (
+        <div className="border-2 border-text-primary bg-surface p-4" data-testid="demo-sample-note">
+          <p className="font-sans font-semibold text-text-primary">
+            {t('demo.sample.title', { username: r.username, platform: platformLabel(r.platform) })}
+          </p>
+          <p className="text-sm text-text-primary mt-1">{t('demo.sample.body')}</p>
+        </div>
+      ) : (
+        <div
+          className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between border-2 border-text-primary bg-surface p-4"
+          data-testid="demo-ready"
+        >
+          <p className="font-sans font-semibold text-text-primary">
+            {t('demo.ready', { username: r.username })}
+          </p>
+          <Link
+            to="/login"
+            onClick={() => trackCtaClick('demo_result_top')}
+            className={`${PRIMARY_BUTTON} text-center whitespace-nowrap`}
+          >
+            {t('demo.savePlan')} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      )}
       {/* The plan names the opening from the board; the stats card skips the header guess. */}
       <DemoStatsCard
         gamesAnalyzed={r.gamesAnalyzed}

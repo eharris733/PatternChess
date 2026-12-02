@@ -14,7 +14,9 @@ import { orderedPlayers } from '../../models/gameRecord';
 import { Blunder } from '../../models/blunder';
 import type { TrainingStateShape } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
+import { drillSide } from '../../state/drills/drillSide';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { MobileResultBar, RESULT_TONE_TEXT } from './MobileResultBar';
 
 interface TrainingAnalysisPanelProps {
   state: TrainingStateShape;
@@ -80,6 +82,8 @@ export function TrainingAnalysisPanel({
       ? blunder.drillData
       : null;
   const isOpening = blunder?.kind === 'opening';
+  // Same source as the board's orientation and movable colour (the store).
+  const side = blunder ? drillSide(blunder) : 'white';
   return (
     <aside className="card flex flex-col gap-4 sticky top-6 self-start max-h-[calc(100vh-3rem)] overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
       <header className="flex items-center justify-between">
@@ -88,7 +92,7 @@ export function TrainingAnalysisPanel({
             ? orderedPlayers(
                 state.game.username,
                 state.game.opponent,
-                blunder.sideToMove === 'white' ? 'white' : 'black',
+                side,
               ).reduce((a, b) => t('train.panel.vs', { a, b }))
             : state.game
               ? t('train.panel.vs', { a: state.game.username, b: state.game.opponent })
@@ -145,7 +149,7 @@ export function TrainingAnalysisPanel({
             <WinningChancesDisplay
               evalBefore={live ? live.before : blunder.evalBefore}
               evalAfter={live ? live.after : blunder.evalAfter}
-              mover={blunder.sideToMove === 'white' ? 'white' : 'black'}
+              mover={side}
               label={
                 live
                   ? live.san
@@ -187,7 +191,7 @@ export function TrainingAnalysisPanel({
             </div>
           )}
           <p className="text-text-primary font-semibold">
-            {blunder.sideToMove === 'white' ? t('train.panel.findBetterWhite') : t('train.panel.findBetterBlack')}
+            {side === 'white' ? t('train.panel.findBetterWhite') : t('train.panel.findBetterBlack')}
           </p>
           <button className="btn-primary" onClick={() => state.proceedFromReview()}>
             {t('train.panel.ready')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
@@ -201,11 +205,11 @@ export function TrainingAnalysisPanel({
             <span
               className={clsx(
                 'w-3 h-3 rounded-full border-2 border-text-primary',
-                blunder.sideToMove === 'white' ? 'bg-surface' : 'bg-black',
+                side === 'white' ? 'bg-surface' : 'bg-black',
               )}
             />
             <span className="font-medium" data-testid="drill-prompt">
-              {blunder.sideToMove === 'white'
+              {side === 'white'
                 ? isOpening
                   ? t('train.panel.playMoveWhite')
                   : t('train.panel.whiteToPlay')
@@ -483,54 +487,40 @@ export function TrainingAnalysisPanel({
       </div>
 
       {/* Phones: the board fills the screen, so the verdict and the next step
-          stay pinned to the bottom edge instead of sitting below the fold. */}
-      {!isDesktop && (state.phase === 'correct' || (state.phase === 'incorrect' && state.incorrectFeedback)) && (
-        <>
-          <div className="h-20 lg:hidden" aria-hidden />
-          <div
-            className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t-2 border-text-primary bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
-            role="status"
-            data-testid="mobile-drill-result"
-          >
-            <p
-              className={clsx(
-                'min-w-0 flex-1 font-semibold leading-tight',
-                state.phase === 'correct'
-                  ? state.openingVerdict?.kind === 'sound'
-                    ? 'text-text-primary'
-                    : 'text-correct'
-                  : RESULT_TONE_TEXT[state.incorrectFeedback?.tone ?? 'danger'],
-              )}
-            >
-              {state.phase === 'correct'
-                ? state.openingVerdict
-                  ? openingVerdictHeadline(state.openingVerdict, t)
-                  : t('train.solutionCorrect')
-                : state.incorrectFeedback?.message}
-            </p>
-            {state.phase === 'correct' ? (
-              <button type="button" className="btn-primary shrink-0" onClick={() => state.advance()}>
-                {t('common.next')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary shrink-0"
-                onClick={() => (state.incorrectRequeue && !isOpening ? state.requeueAndAdvance() : state.retry())}
-              >
-                {state.incorrectRequeue && !isOpening ? t('train.continue') : t('common.tryAgain')}
-              </button>
-            )}
-          </div>
-        </>
+          stay pinned to the bottom edge, never over the board. */}
+      {!isDesktop && (state.phase === 'correct' || state.phase === 'incorrect') && (
+        <MobileResultBar
+          message={
+            state.phase === 'correct'
+              ? state.openingVerdict
+                ? openingVerdictHeadline(state.openingVerdict, t)
+                : t('train.solutionCorrect')
+              : state.incorrectFeedback?.message ?? t('train.notBest')
+          }
+          toneClass={
+            state.phase === 'correct'
+              ? state.openingVerdict?.kind === 'sound'
+                ? 'text-text-primary'
+                : 'text-correct'
+              : RESULT_TONE_TEXT[state.incorrectFeedback?.tone ?? 'danger']
+          }
+          actionLabel={
+            state.phase === 'correct'
+              ? t('common.next')
+              : state.incorrectRequeue && !isOpening
+                ? t('train.continue')
+                : t('common.tryAgain')
+          }
+          onAction={() =>
+            state.phase === 'correct'
+              ? state.advance()
+              : state.incorrectRequeue && !isOpening
+                ? state.requeueAndAdvance()
+                : state.retry()
+          }
+        />
       )}
     </aside>
   );
 }
 
-const RESULT_TONE_TEXT: Record<string, string> = {
-  success: 'text-correct',
-  warning: 'text-mistake',
-  danger: 'text-incorrect',
-  info: 'text-inaccuracy',
-};

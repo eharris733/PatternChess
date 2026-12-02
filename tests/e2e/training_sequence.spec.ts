@@ -185,3 +185,30 @@ test('a legacy row without a solution line stays a single-move drill', async ({ 
   await dragMove(page, { file: 3, rank: 2 }, { file: 3, rank: 4 });
   await expect(page.getByText('Solution correct')).toBeVisible();
 });
+
+test('a Black-to-move drill prompts Black, on a board turned for Black', async ({ page }) => {
+  // LADDER_MATE with the colours swapped: 1...Ra2 Kg1 2...Rb1#.
+  const black = makeSequenceBlunder({
+    fen: '1r5k/r7/2Q5/8/8/8/8/7K b - - 0 1',
+    played_move: 'h8g8',
+    correct_moves: [{ move: 'a7a2', eval: 9998 }],
+    side_to_move: 'black',
+    solution_line: { pv: ['a7a2', 'h1g1', 'b8b1'], playedPv: [], v: 1 },
+  });
+  await stubTrainingAuth(page, [black]);
+  await page.goto('/training');
+  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
+
+  await expect(page.getByTestId('drill-prompt')).toHaveText('Black to play');
+  await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
+
+  // Black orientation: files run h..a left to right, rank 1 is the top row.
+  const flip = (sq: { file: number; rank: number }) => ({ file: 7 - sq.file, rank: 9 - sq.rank });
+  await dragMove(page, flip({ file: 0, rank: 7 }), flip({ file: 0, rank: 2 }));
+  await expect(page.getByText('Correct — keep going')).toBeVisible();
+  await expect(page.getByText('Move 2 of 2')).toBeVisible();
+  await expect(page.getByTestId('drill-prompt')).toHaveText('Black to play');
+
+  await dragMove(page, flip({ file: 1, rank: 8 }), flip({ file: 1, rank: 1 }));
+  await expect(page.getByText('Solution correct')).toBeVisible();
+});

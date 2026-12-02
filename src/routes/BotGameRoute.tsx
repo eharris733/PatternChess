@@ -5,6 +5,7 @@ import { Chess, type Move } from 'chess.js';
 import clsx from 'clsx';
 import { BOTS, botById, HERO, heroQuote, isBotUnlocked, quote, type Bot, type QuoteKind } from '../bots/roster';
 import { chooseBotMove, preloadNet } from '../bots/maiaEngine';
+import { applyPremove } from '../bots/premove';
 import { useBotProgress } from '../hooks/useBotProgress';
 import { useSupporter } from '../hooks/useSupporter';
 import { useAuth } from '../auth/useAuth';
@@ -30,6 +31,8 @@ const THINK_MAX_MS = 1500;
 const DRAW_MIN_PLIES = 30;
 /** The bot takes a draw when the engine calls it level within this (centipawns). */
 const DRAW_LEVEL_CP = 60;
+/** A premove waits this long after the bot's move lands, so its animation shows. */
+const PREMOVE_DELAY_MS = 150;
 
 interface Speech {
   text: string;
@@ -82,6 +85,8 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
   const [recordError, setRecordError] = useState<string | null>(null);
   const [drawPending, setDrawPending] = useState(false);
   const [showResult, setShowResult] = useState(false);
+  // Queued while the bot thinks; played (or dropped if illegal) on our turn.
+  const [premove, setPremove] = useState<BoardMove | null>(null);
   const turnToken = useRef(0);
   const movesRef = useRef<HTMLOListElement>(null);
 
@@ -101,6 +106,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
   const finish = useCallback(
     async (r: Result) => {
       turnToken.current++;
+      setPremove(null);
       setResult(r);
       setStage('over');
       setShowResult(true);
@@ -197,12 +203,15 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
     setRecorded(null);
     setRecordError(null);
     setShowResult(false);
+    setPremove(null);
     setStage('playing');
     say('greet', 'smug');
   };
 
   const onMove = (mv: BoardMove) => {
     if (!userTurn) return;
+    // A move made by hand replaces any premove still waiting to fire.
+    setPremove(null);
     let m: Move;
     try {
       m = chess.current.move({ from: mv.from, to: mv.to, promotion: mv.promotion ?? 'q' });
@@ -213,8 +222,22 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
     afterMove(m, false);
   };
 
+  // The bot's move landed: play the queued premove through the same path as
+  // a dragged move (sounds, game-over, recording), or drop it silently when
+  // the reply made it illegal.
+  useEffect(() => {
+    if (!premove || !userTurn) return;
+    const id = window.setTimeout(() => {
+      setPremove(null);
+      const m = applyPremove(chess.current, premove, userColor);
+      if (m) afterMove(m, false);
+    }, PREMOVE_DELAY_MS);
+    return () => window.clearTimeout(id);
+  }, [premove, userTurn, userColor, afterMove]);
+
   const takeBack = () => {
     const c = chess.current;
+    setPremove(null);
     if (!userTurn || c.history().length < 2) return;
     c.undo();
     c.undo();
@@ -325,14 +348,33 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
       </div>
 
       <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
-        <div className="mx-auto w-full max-w-[calc(100dvh-20rem)] lg:max-w-none">
+        <div className="mx-auto w-full max-w-[calc(100dvh-22rem)] lg:max-w-none">
           <BoardPanel
             fen={fen}
             orientation={userColor}
-            movableFor={userTurn ? userColor : null}
+            movableFor={stage === 'playing' ? userColor : null}
             lastMove={lastMove}
             onMove={onMove}
+            premovable
+            premove={premove}
+            onPremove={setPremove}
           />
+          <div className="mt-1 flex h-7 items-center justify-between gap-2 text-sm text-text-primary" data-testid="bot-status" aria-live="polite">
+            {over ? null : thinking ? (
+              <span className="flex items-center gap-2" data-testid="bot-thinking">
+                <span className="flex gap-1" aria-hidden>
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold-dark" style={{ animationDelay: `${i * 200}ms` }} />
+                  ))}
+                </span>
+                {bot.name} is thinking…
+              </span>
+            ) : userTurn ? (
+              <span>Your move</span>
+            ) : (
+              <span />
+            )}
+          </div>
         </div>
       </div>
 

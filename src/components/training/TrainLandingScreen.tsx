@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import { useOpeningInsight, type OpeningInsightRow } from '../../hooks/useInsights';
 import { OpeningRow, openingDisplayName } from '../insights/OpeningRow';
-import { InsightCardSkeleton, Skeleton } from '../Skeleton';
+import { Skeleton } from '../Skeleton';
 import { MOTIF_LABEL, ALL_MOTIFS } from '../../chess/motifs';
 import { GAME_STATE_LABEL, GAME_STATE_ORDER } from '../../chess/blunderContext';
 import { PHASE_LABEL, PHASE_ORDER, type Blunder } from '../../models/blunder';
@@ -30,6 +31,7 @@ function FocusTile({
   offer,
   onPick,
   testId,
+  queued = false,
   lockedUntil = null,
 }: {
   icon: React.ReactNode;
@@ -37,26 +39,41 @@ function FocusTile({
   offer: TileOffer;
   onPick: () => void;
   testId: string;
+  /** Tapped while still loading: the pick runs as soon as the offer resolves. */
+  queued?: boolean;
   /** The daily limit for this tile is used up (free players): countdown to the reset. */
   lockedUntil?: number | null;
 }) {
   const t = useT();
+  const pending = offer.kind === 'pending';
   return (
     <button
       type="button"
       onClick={onPick}
-      disabled={offer.kind === 'pending'}
+      aria-busy={pending || undefined}
       data-testid={testId}
       data-offer={offer.kind}
-      className="flex items-center gap-3 border-2 border-text-primary/20 px-4 py-3 text-left transition-colors hover:border-gold-dark hover:bg-gold-dark/10"
+      data-queued={queued || undefined}
+      className={clsx(
+        'flex items-center gap-3 border-2 px-4 py-3 text-left transition-colors',
+        pending
+          ? clsx('cursor-progress', queued ? 'border-gold-dark bg-gold-dark/10' : 'border-text-primary/10 opacity-60')
+          : 'border-text-primary/20 hover:border-gold-dark hover:bg-gold-dark/10',
+      )}
     >
       <span className="shrink-0 text-gold-dark">{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-semibold text-text-primary">{title}</span>
         {lockedUntil != null ? (
           <DailyLimitCountdown resetsAt={lockedUntil} className="mt-0.5" testId={`${testId}-unlocks`} />
-        ) : offer.kind === 'pending' ? (
-          <Skeleton className="mt-1 h-3 w-20" />
+        ) : pending ? (
+          <span className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-text-primary">
+            <span
+              className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-gold-dark border-t-transparent"
+              aria-hidden
+            />
+            {queued ? t('landingTrain.starting') : t('common.loading')}
+          </span>
         ) : (
           <span className="text-xs text-text-primary">
             {offer.kind === 'due'
@@ -95,6 +112,7 @@ const CONTEXT_LABEL: Record<'timeTrouble' | 'longThink', MessageKey> = {
 // A row needs at least this many games before it's trustworthy enough to
 // anchor a "weakest"/"strongest" ranking — otherwise a single loss/win swings it wildly.
 const MIN_GAMES_FOR_RANKING = 3;
+const OPENING_ROWS_SHOWN = 8;
 
 type OpeningTab = 'weakest' | 'strongest' | 'mostPlayed';
 
@@ -110,7 +128,30 @@ function sortRows(rows: OpeningInsightRow[], tab: OpeningTab): OpeningInsightRow
   if (tab === 'weakest') sorted.sort((a, b) => a.winRate - b.winRate);
   else if (tab === 'strongest') sorted.sort((a, b) => b.winRate - a.winRate);
   else sorted.sort((a, b) => b.games - a.games);
-  return sorted.slice(0, 8);
+  return sorted.slice(0, OPENING_ROWS_SHOWN);
+}
+
+/**
+ * The picker's own shape (tabs + a full list of rows) while it loads: the
+ * phase/pattern cards below it stay put when the rows arrive.
+ */
+function OpeningPickerSkeleton() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true">
+      <div className="flex gap-1.5">
+        {OPENING_TABS.map((ot) => (
+          <Skeleton key={ot.key} className="h-[26px] w-20" />
+        ))}
+      </div>
+      <ul className="flex flex-col divide-y divide-text-primary/15">
+        {Array.from({ length: OPENING_ROWS_SHOWN }).map((_, i) => (
+          <li key={i} className="py-2.5">
+            <Skeleton className="h-9 w-full" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function OpeningPicker({ onPick }: { onPick: (row: OpeningInsightRow) => void }) {
@@ -118,7 +159,7 @@ function OpeningPicker({ onPick }: { onPick: (row: OpeningInsightRow) => void })
   const [tab, setTab] = useState<OpeningTab>('weakest');
   const insight = useOpeningInsight();
 
-  if (insight.isPending) return <InsightCardSkeleton rows={3} />;
+  if (insight.isPending) return <OpeningPickerSkeleton />;
   const rows = insight.data?.rows ?? [];
   const eligible = rows.filter((r) => r.games >= MIN_GAMES_FOR_RANKING);
   if (eligible.length === 0) {
@@ -183,6 +224,26 @@ export function TrainLandingScreen({
     if (offer.kind === 'none') navigate(home);
     else onPick({ ...focus, ...(offer.kind === 'ahead' ? { practiceAhead: true } : {}) });
   };
+  // A tap on a tile that is still loading is remembered and carried out once
+  // its offer resolves, so the tap is never silently lost.
+  const [queuedTile, setQueuedTile] = useState<'openings' | 'endgames' | null>(null);
+  const runTile = (tile: 'openings' | 'endgames', offer: TileOffer) => {
+    if (tile === 'openings') pickTile(OPENINGS_FOCUS, offer, '/openings');
+    else pickTile(ENDGAMES_FOCUS, offer, '/endgames');
+  };
+  const tapTile = (tile: 'openings' | 'endgames') => {
+    const offer = tile === 'openings' ? openingsOffer : endgamesOffer;
+    if (offer.kind === 'pending') setQueuedTile(tile);
+    else runTile(tile, offer);
+  };
+  useEffect(() => {
+    if (!queuedTile) return;
+    const offer = queuedTile === 'openings' ? openingsOffer : endgamesOffer;
+    if (offer.kind === 'pending') return;
+    setQueuedTile(null);
+    runTile(queuedTile, offer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedTile, openingsOffer.kind, endgamesOffer.kind]);
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
       <div className="text-center flex flex-col gap-2">
@@ -199,7 +260,7 @@ export function TrainLandingScreen({
       )}
 
       {due == null ? (
-        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-11 w-full" />
       ) : dueCount > 0 ? (
         <button type="button" onClick={() => onPick({})} className="btn-primary w-full py-4 text-base gap-2">
           {positionsLocked && <LockIcon className="h-4 w-4" />}
@@ -223,7 +284,8 @@ export function TrainLandingScreen({
           offer={openingsOffer}
           testId="focus-openings"
           lockedUntil={quota.openings.locked ? quota.resetsAt : null}
-          onPick={() => pickTile(OPENINGS_FOCUS, openingsOffer, '/openings')}
+          queued={queuedTile === 'openings'}
+          onPick={() => tapTile('openings')}
         />
         <FocusTile
           icon={<EndgameIcon className="h-5 w-5" />}
@@ -233,7 +295,8 @@ export function TrainLandingScreen({
           offer={endgamesOffer}
           testId="focus-endgames"
           lockedUntil={positionsLocked ? quota.resetsAt : null}
-          onPick={() => pickTile(ENDGAMES_FOCUS, endgamesOffer, '/endgames')}
+          queued={queuedTile === 'endgames'}
+          onPick={() => tapTile('endgames')}
         />
       </div>
 

@@ -72,6 +72,54 @@ test('a game against Pawnguin: Maia replies, resigning records the loss', async 
   await expect(page.getByTestId('bot-review')).toHaveAttribute('href', '/review/g-bot-1');
 });
 
+test('a premove made while the villain thinks plays when its reply lands', async ({ page }) => {
+  await stub(page);
+  await page.goto('/play/pawnguin');
+  await page.getByTestId('bot-start').click();
+  const board = page.locator('cg-board');
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  const sq = box.width / 8;
+  const drag = async (fromFile: number, fromRow: number, toFile: number, toRow: number) => {
+    await page.mouse.move(box.x + sq * (fromFile + 0.5), box.y + sq * (fromRow + 0.5));
+    await page.mouse.down();
+    await page.mouse.move(box.x + sq * (toFile + 0.5), box.y + sq * (toRow + 0.5), { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(4, 6, 4, 4); // e2-e4
+  await expect(page.getByTestId('bot-thinking')).toBeVisible();
+  await drag(3, 6, 3, 4); // d2-d4, queued while Pawnguin thinks
+  await expect(page.locator('square.current-premove')).toHaveCount(2);
+  await expect(page.getByTestId('bot-moves')).toContainText(/2\. d4/, { timeout: 30_000 });
+  await expect(page.locator('square.current-premove')).toHaveCount(0);
+});
+
+for (const how of ['right-click', 'click an empty square'] as const) test(`a premove cancelled by ${how} never plays`, async ({ page }) => {
+  await stub(page);
+  await page.goto('/play/pawnguin');
+  await page.getByTestId('bot-start').click();
+  const board = page.locator('cg-board');
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  const sq = box.width / 8;
+  const drag = async (fromFile: number, fromRow: number, toFile: number, toRow: number) => {
+    await page.mouse.move(box.x + sq * (fromFile + 0.5), box.y + sq * (fromRow + 0.5));
+    await page.mouse.down();
+    await page.mouse.move(box.x + sq * (toFile + 0.5), box.y + sq * (toRow + 0.5), { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(4, 6, 4, 4); // e2-e4
+  await drag(3, 6, 3, 4); // d2-d4 premove
+  await expect(page.locator('square.current-premove')).toHaveCount(2);
+  // On the board itself, as on Lichess: right-click, or a click on an empty square.
+  await page.mouse.click(box.x + sq * 0.5, box.y + sq * 3.5, how === 'right-click' ? { button: 'right' } : {});
+  await expect(page.locator('square.current-premove')).toHaveCount(0);
+  await expect(page.getByTestId('bot-moves')).toContainText(/1\. e4 \S+/, { timeout: 30_000 });
+  await expect(page.locator('square.premove-dest, square.current-premove')).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await expect(page.getByTestId('bot-moves')).not.toContainText('2.');
+});
+
 test('the result popup closes to the final board and comes back', async ({ page }) => {
   await stub(page);
   await page.goto('/play/pawnguin');

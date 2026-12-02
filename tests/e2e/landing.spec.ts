@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { stubRpc, stubSession } from './helpers/api';
+import { rpcError, stubRpc, stubSession } from './helpers/api';
 
 // Signed out, with no API server: get-session answers null and RPCs get the
 // empty defaults.
@@ -62,5 +63,58 @@ test.describe('landing page', () => {
     await chesscom.click();
     await expect(chesscom).toHaveAttribute('aria-pressed', 'true');
     await expect(lichess).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+test.describe('landing social proof', () => {
+  const stats = JSON.parse(readFileSync('src/generated/landingStats.json', 'utf8')) as {
+    positionsReviewed: number;
+    eloGained: number;
+  };
+  const board = JSON.parse(readFileSync('src/generated/landingLeaderboard.json', 'utf8')) as {
+    rows: { label: string }[];
+  };
+  const fmt = (n: number) => new Intl.NumberFormat('en-US').format(n);
+
+  test('RPC errors keep the build-time snapshot (no empty card, no missing board)', async ({ page }) => {
+    await stubRpc(page, {
+      'landing.stats': () => rpcError(500),
+      'leaderboard.public': () => rpcError(500),
+    });
+    const answered = page.waitForResponse((r) => r.url().includes('/api/rpc/landing.stats'));
+    await page.goto('/');
+    // The real number at once, not a 0 counting up.
+    await expect(page.getByTestId('social-reviewed')).toHaveText(fmt(stats.positionsReviewed));
+    await expect(page.getByTestId('social-elo')).toHaveText(`+${fmt(stats.eloGained)}`);
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId('social-reviewed')).toHaveText(fmt(stats.positionsReviewed));
+    if (board.rows.length >= 3) {
+      await expect(page.getByText(board.rows[0].label, { exact: true })).toBeVisible();
+    }
+  });
+
+  test('a lower live total never replaces the snapshot; a higher one does', async ({ page }) => {
+    let reviewed = Math.floor(stats.positionsReviewed / 2);
+    await stubRpc(page, {
+      'landing.stats': () => ({ positionsReviewed: reviewed, eloGained: stats.eloGained + 10, computedAt: 'now' }),
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('social-elo')).toHaveText(`+${fmt(stats.eloGained + 10)}`);
+    await expect(page.getByTestId('social-reviewed')).toHaveText(fmt(stats.positionsReviewed));
+
+    reviewed = stats.positionsReviewed + 25;
+    await page.reload();
+    await expect(page.getByTestId('social-reviewed')).toHaveText(fmt(stats.positionsReviewed + 25));
+  });
+
+  test('a short live leaderboard keeps the snapshot board', async ({ page }) => {
+    test.skip(board.rows.length < 3, 'snapshot board is hidden');
+    // The default stub answers leaderboard.public with no rows.
+    const answered = page.waitForResponse((r) => r.url().includes('/api/rpc/leaderboard.public'));
+    await page.goto('/');
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(page.getByText(board.rows[0].label, { exact: true })).toBeVisible();
   });
 });

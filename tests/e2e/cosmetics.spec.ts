@@ -47,12 +47,15 @@ function sessions(solved: number) {
   ];
 }
 
-async function stub(page: Page, opts: { solved?: number; profile?: Record<string, unknown>; rpc?: Record<string, (a: any) => unknown> } = {}) {
+async function stub(
+  page: Page,
+  opts: { solved?: number; gameCount?: number; profile?: Record<string, unknown>; rpc?: Record<string, (a: any) => unknown> } = {},
+) {
   const rec = await stubApp(page, {
     profile: { lichess_username: 'tester', ...opts.profile },
     blunders: blunders(opts.solved ?? 0),
     sessions: sessions(opts.solved ?? 0),
-    gameCount: 3,
+    gameCount: opts.gameCount ?? 3,
     rpc: opts.rpc,
   });
   await page.addInitScript(() => {
@@ -163,6 +166,18 @@ test('reaching a rung reveals its reward once, and "Use it now" puts it on', asy
   // Seen: a reload doesn't show it again.
   await page.reload();
   await expect(page.getByRole('heading', { name: '12 positions trained' })).toBeVisible();
+  await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
+});
+
+test('a reward never opens over the onboarding screen', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('pc:rewards-seen:e2e-user', JSON.stringify({ ids: [], ach: true }));
+  });
+  // Linked account, no games yet: the onboarding gate owns the visit.
+  await stub(page, { solved: 12, gameCount: 0 });
+  await page.goto('/path');
+  await expect(page.getByTestId('onboarding-steps')).toBeVisible();
+  await page.waitForTimeout(1000);
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });
 

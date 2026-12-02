@@ -76,7 +76,9 @@ export function DashboardRoute() {
   const isFirstRun = !gamesLoading && !hasAccount && gamesCount === 0;
   // The explainer earns its place only until the first drill; after that it
   // collapses to a one-line disclosure (the card handles the dismissed state).
-  const showExplainer = !isFirstRun && (statsQuery.data?.attempted ?? 1) === 0;
+  // Only once games are in: before that the onboarding gate (connect step)
+  // comes first, and the explainer must never sit in front of it.
+  const showExplainer = !gamesLoading && gamesCount > 0 && (statsQuery.data?.attempted ?? 1) === 0;
   const firstName =
     (profile?.displayName ??
       (user?.user_metadata?.full_name as string | undefined) ??

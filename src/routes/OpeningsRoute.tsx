@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
 import { DailyLimitCountdown } from '../components/supporter/DailyLimitCountdown';
 import { LockIcon } from '../components/icons/LockIcon';
@@ -98,10 +98,13 @@ function repertoireNote(leak: DeviationLeak, color: 'white' | 'black', rep: Repe
 function OpeningsHero({
   summary,
   drills,
+  drillsPending,
   onDrill,
 }: {
   summary: OpeningSummary;
   drills: Blunder[];
+  /** The drill list is still loading: hold the button's place so nothing jumps. */
+  drillsPending: boolean;
   onDrill: () => void;
 }) {
   const t = useT();
@@ -160,18 +163,54 @@ function OpeningsHero({
             </>
           )}
         </p>
-        {drills.length > 0 && (
-          <button
-            type="button"
-            className="btn-primary self-start mt-auto"
-            onClick={onDrill}
-            data-testid="hero-drill"
-          >
-            {drills.length === 1 ? t('openings.hero.drillOne') : t('openings.hero.drillMany', { count: drills.length })}
-          </button>
+        {drillsPending ? (
+          <Skeleton className="h-11 w-48 mt-auto" />
+        ) : (
+          drills.length > 0 && (
+            <button
+              type="button"
+              className="btn-primary self-start mt-auto"
+              onClick={onDrill}
+              data-testid="hero-drill"
+            >
+              {drills.length === 1 ? t('openings.hero.drillOne') : t('openings.hero.drillMany', { count: drills.length })}
+            </button>
+          )
         )}
       </div>
     </section>
+  );
+}
+
+/** The hero's shape (board + sentence + button) while the report loads, so it never pushes the list down. */
+function OpeningsHeroSkeleton() {
+  return (
+    <section className="card flex flex-col sm:flex-row gap-5" aria-busy="true" data-testid="openings-hero-skeleton">
+      <div className="w-full sm:w-56 shrink-0">
+        <Skeleton className="aspect-square w-full" />
+      </div>
+      <div className="flex flex-1 flex-col gap-3 min-w-0">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-7 w-full" />
+        <Skeleton className="h-7 w-2/3" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-11 w-48 mt-auto" />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Background-progress notes float over the page's corner instead of sitting
+ * in the flow: they come and go while the scan runs, and an in-flow line
+ * pushed the whole report down (and back up) each time.
+ */
+function StatusToast({ children }: { children: ReactNode }) {
+  return (
+    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-30 flex justify-end sm:left-auto sm:max-w-md">
+      {children}
+    </div>
   );
 }
 
@@ -367,7 +406,7 @@ function CheckingMoreBanner({
               : null;
   return (
     <p
-      className="flex items-center gap-2 text-text-primary text-sm border-2 border-text-primary/20 px-3 py-2"
+      className="flex items-center gap-2 text-text-primary text-sm border-2 border-text-primary bg-surface shadow-card px-3 py-2"
       data-testid="openings-checking"
       aria-live="polite"
     >
@@ -407,7 +446,7 @@ function ReportUpdatingBanner({
   if (!text) return null;
   return (
     <p
-      className="text-text-primary text-sm border-2 border-text-primary/20 px-3 py-2"
+      className="text-text-primary text-sm border-2 border-text-primary bg-surface shadow-card px-3 py-2"
       data-testid="openings-updating"
       aria-live="polite"
     >
@@ -484,7 +523,9 @@ export function OpeningsRoute() {
   // a slim banner covers the rest.
   const hasData = (query.data?.length ?? 0) > 0;
   const firstBuild = !ready && !complete && scan.phase !== 'stopped';
-  if (!ready && !hasData) {
+  // While the report loads, the report's own skeleton shows (below), so the
+  // page keeps its shape when the data lands instead of swapping layouts.
+  if (!ready && !hasData && !query.isPending) {
     return (
       <div className="max-w-3xl mx-auto flex flex-col gap-6">
         <header className="flex flex-col gap-1">
@@ -506,13 +547,19 @@ export function OpeningsRoute() {
         <div className="flex flex-col gap-1">
           <span className="label">{t('nav.openings')}</span>
           <h1 className="heading-xl">{t('openings.title')}</h1>
-          {allDrills.length > 0 && (
-            <p className="text-text-primary text-sm" data-testid="openings-stats">
-              {t('openings.stats', { count: allDrills.length, mastered: masteredCount })}
-            </p>
+          {drillsQuery.isPending ? (
+            <Skeleton className="h-5 w-56" />
+          ) : (
+            allDrills.length > 0 && (
+              <p className="text-text-primary text-sm" data-testid="openings-stats">
+                {t('openings.stats', { count: allDrills.length, mastered: masteredCount })}
+              </p>
+            )
           )}
         </div>
-        {dueCount > 0 && (
+        {drillsQuery.isPending ? (
+          <Skeleton className="h-11 w-40" />
+        ) : dueCount > 0 && (
           <div className="flex flex-col items-end gap-1">
             <button
               type="button"
@@ -532,13 +579,26 @@ export function OpeningsRoute() {
         )}
       </header>
 
-      {firstBuild ? (
-        <CheckingMoreBanner library={library} scan={scan} />
-      ) : (
-        <ReportUpdatingBanner library={library} scan={scan} />
-      )}
+      <StatusToast>
+        {firstBuild ? (
+          <CheckingMoreBanner library={library} scan={scan} />
+        ) : (
+          <ReportUpdatingBanner library={library} scan={scan} />
+        )}
+      </StatusToast>
 
-      {hero && <OpeningsHero summary={hero} drills={heroDrills} onDrill={() => drill(heroDrills.map((d) => d.id), familyName(hero))} />}
+      {query.isPending ? (
+        <OpeningsHeroSkeleton />
+      ) : (
+        hero && (
+          <OpeningsHero
+            summary={hero}
+            drills={heroDrills}
+            drillsPending={drillsQuery.isPending}
+            onDrill={() => drill(heroDrills.map((d) => d.id), familyName(hero))}
+          />
+        )
+      )}
 
       <div role="tablist" aria-label={t('openings.tab.aria')} className="flex gap-1.5">
         {COLOR_TABS.map(([id, label]) => (
@@ -563,7 +623,9 @@ export function OpeningsRoute() {
 
       {query.isPending ? (
         <div className="flex flex-col gap-3">
-          {Array.from({ length: 3 }).map((_, i) => (
+          {/* The first card opens expanded: its skeleton is tall to match. */}
+          <Skeleton className="h-80 w-full" />
+          {Array.from({ length: 2 }).map((_, i) => (
             <Skeleton key={i} className="h-24 w-full" />
           ))}
         </div>

@@ -136,7 +136,14 @@ export function VaultPositionsTab({ mode }: { mode: PositionsMode }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <VaultFilterBar mode={mode} facts={pool} filters={filters} onChange={setFilters} onClear={clearFilters} />
+      <VaultFilterBar
+        mode={mode}
+        facts={pool}
+        filters={filters}
+        onChange={setFilters}
+        onClear={clearFilters}
+        openingsPending={!games}
+      />
       <div className="flex items-center justify-between gap-3">
         <p className="text-text-primary text-sm" data-testid="vault-count">
           {t('vault.pos.count', { count: items.length })}

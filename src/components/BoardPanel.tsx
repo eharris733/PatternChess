@@ -3,6 +3,7 @@ import { fenPieceCount, installSoundUnlock, playSound } from '../lib/sounds';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
+import type { Api } from 'chessground/api';
 import { ChessgroundReact } from '../chess/chessgroundReact';
 import { isCheck, legalDests, turnColor } from '../chess/legalDests';
 import { toKey } from '../chess/moveUtils';
@@ -31,6 +32,17 @@ export interface BoardPanelProps {
   /** Play move/capture/check sounds when the position changes by a move (default true). */
   sounds?: boolean;
   className?: string;
+  /**
+   * Allow premoves (opt-in; bot games only): while it isn't `movableFor`'s
+   * turn the player can still drag/click their pieces, which queues a premove
+   * (chessground's premove highlight) and reports it through `onPremove`.
+   * The board never plays it: the caller does, through its own move path.
+   */
+  premovable?: boolean;
+  /** The caller's queued premove; when it goes back to null the highlight clears. */
+  premove?: BoardMove | null;
+  /** A premove was queued (or replaced), or cancelled (null; right-click cancels). */
+  onPremove?: (move: BoardMove | null) => void;
 }
 
 /** Promotion choices, nearest the promotion square first (Lichess order). */
@@ -52,7 +64,11 @@ export function BoardPanel({
   coordinates = true,
   sounds = true,
   className,
+  premovable = false,
+  premove = null,
+  onPremove,
 }: BoardPanelProps) {
+  const apiRef = useRef<Api | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
   // Bumped when a promotion is cancelled: chessground has already moved the
   // pawn on its own board, so a fresh config puts the position back.
@@ -79,6 +95,15 @@ export function BoardPanel({
     else playSound('move');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fen]);
+
+  // Premoves only make sense for one side, and never on a view-only board.
+  const premovesOn = premovable && !viewOnly && (movableFor === 'white' || movableFor === 'black');
+  // The caller dropped the premove (played, illegal, game over, rematch) or
+  // premoves were switched off: clear chessground's own copy and highlight.
+  useEffect(() => {
+    const api = apiRef.current;
+    if (premovable && (!premove || !premovesOn) && api?.state.premovable.current) api.cancelPremove();
+  }, [premovable, premove, premovesOn]);
 
   const lastMoveKey = lastMove ? lastMove.join('-') : '';
   const config = useMemo<Config>(() => {
@@ -111,6 +136,21 @@ export function BoardPanel({
           },
         },
       },
+      // Only boards that opt in touch chessground's premove settings, so
+      // every other board keeps exactly the behaviour it had.
+      ...(premovable
+        ? {
+            premovable: {
+              enabled: premovesOn,
+              showDests: true,
+              castle: true,
+              events: {
+                set: (orig: string, dest: string) => onPremove?.({ from: orig, to: dest }),
+                unset: () => onPremove?.(null),
+              },
+            },
+          }
+        : {}),
       drawable: {
         enabled: true,
         visible: true,
@@ -120,11 +160,17 @@ export function BoardPanel({
     // lastMove by value: callers often rebuild the tuple every render, and a
     // new config re-`set`s the whole board.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fen, orientation, turn, inCheck, lastMoveKey, movableFor, onMove, shapes, dests, viewOnly, coordinates, promoCancels]);
+  }, [fen, orientation, turn, inCheck, lastMoveKey, movableFor, onMove, shapes, dests, viewOnly, coordinates, promoCancels, premovable, premovesOn, onPremove]);
 
   return (
     <div className={clsx('relative aspect-square w-full max-w-[min(640px,calc(100vh-5rem))] mx-auto', className)}>
-      <ChessgroundReact config={config} className="w-full h-full" />
+      <ChessgroundReact
+        config={config}
+        className="w-full h-full"
+        onReady={(api) => {
+          apiRef.current = api;
+        }}
+      />
       {pendingPromo && (
         <PromotionChooser
           square={pendingPromo.to}

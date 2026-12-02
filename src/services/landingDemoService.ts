@@ -27,10 +27,14 @@ export interface DemoResult {
 
 export type DemoErrorCode =
   | 'not-found'
+  /** The player exists but has no recent games we can read. */
+  | 'no-games'
   | 'rate-limited'
   | 'too-short'
   | 'engine-failed'
   | 'network'
+  /** The chess site didn't answer within FETCH_TIMEOUT_MS. */
+  | 'timeout'
   | 'aborted';
 
 export class DemoError extends Error {
@@ -50,6 +54,82 @@ interface RunOpts {
 
 const MAX_PLIES = 120;
 const MAX_GAMES = 5;
+/** A hung Lichess/Chess.com request ends the run with a 'timeout' error instead of spinning forever. */
+const FETCH_TIMEOUT_MS = 20_000;
+/** The other-platform lookup is a hint; give up quickly. */
+const EXISTS_TIMEOUT_MS = 6000;
+
+/**
+ * A public account whose games make the "See a sample plan" fallback: CSSLab's
+ * Maia bot on Lichess (it plays like a ~1100 human, so its games have real
+ * blunders). Shown clearly labelled as a sample.
+ */
+export const SAMPLE_DEMO_PLAYER: { platform: DemoPlatform; username: string } = {
+  platform: 'lichess',
+  username: 'maia1',
+};
+
+export function otherPlatform(platform: DemoPlatform): DemoPlatform {
+  return platform === 'lichess' ? 'chesscom' : 'lichess';
+}
+
+export function platformLabel(platform: DemoPlatform): string {
+  return platform === 'lichess' ? 'Lichess' : 'Chess.com';
+}
+
+/** An AbortSignal that fires on the caller's abort or after `ms`; `timedOut()` tells which. */
+function timeoutSignal(outer: AbortSignal, ms: number) {
+  const controller = new AbortController();
+  let fired = false;
+  const onAbort = () => controller.abort();
+  outer.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => {
+    fired = true;
+    controller.abort();
+  }, ms);
+  return {
+    signal: controller.signal,
+    timedOut: () => fired,
+    done: () => {
+      clearTimeout(timer);
+      outer.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+/**
+ * Whether `username` has an account on `platform`: true / false, or null when
+ * the site didn't give a clear answer (error, rate limit, timeout). Used to
+ * offer "Found on Chess.com" after a Lichess miss and vice versa.
+ */
+export async function checkPlayerExists(
+  platform: DemoPlatform,
+  username: string,
+  signal: AbortSignal,
+): Promise<boolean | null> {
+  const name = encodeURIComponent(username.trim());
+  if (!name) return false;
+  const url =
+    platform === 'lichess'
+      ? `https://lichess.org/api/user/${name}`
+      : `https://api.chess.com/pub/player/${name}`;
+  const t = timeoutSignal(signal, EXISTS_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: t.signal });
+    if (res.status === 404 || res.status === 410) return false;
+    if (!res.ok) return null;
+    if (platform === 'lichess') {
+      // Closed Lichess accounts still answer 200, flagged `disabled`.
+      const body = (await res.json().catch(() => null)) as { disabled?: boolean; closed?: boolean } | null;
+      if (body?.disabled || body?.closed) return false;
+    }
+    return true;
+  } catch {
+    return null;
+  } finally {
+    t.done();
+  }
+}
 /** The opening part of the plan is a nice-to-have: never hold the demo up for it. */
 const OPENING_PREP_TIMEOUT_MS = 8000;
 
@@ -120,27 +200,30 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
 
   // Progress and error copy follow the visitor's language at run time.
   const t = currentT();
-  const platformName = platform === 'lichess' ? 'Lichess' : 'Chess.com';
+  const platformName = platformLabel(platform);
   onProgress(t('demo.progress.fetching', { platform: platformName }));
   let pgns: string[];
+  const fetchSignal = timeoutSignal(signal, FETCH_TIMEOUT_MS);
   try {
     pgns =
       platform === 'lichess'
-        ? await fetchLichessPgns(username, MAX_GAMES, signal)
-        : await fetchChessComPgns(username, MAX_GAMES, signal);
+        ? await fetchLichessPgns(username, MAX_GAMES, fetchSignal.signal)
+        : await fetchChessComPgns(username, MAX_GAMES, fetchSignal.signal);
   } catch (e) {
-    if (e instanceof DemoError) throw e;
     if (signal.aborted) throw new DemoError('aborted', 'Run aborted');
-    throw new DemoError(
-      'network',
-      e instanceof Error ? e.message : t('demo.err.network'),
-    );
+    if (fetchSignal.timedOut()) {
+      throw new DemoError('timeout', t('demo.err.timeout', { platform: platformName }));
+    }
+    if (e instanceof DemoError) throw e;
+    throw new DemoError('network', t('demo.err.network', { platform: platformName }));
+  } finally {
+    fetchSignal.done();
   }
   ensureLive();
 
   if (pgns.length === 0) {
     throw new DemoError(
-      'not-found',
+      'no-games',
       t('demo.err.noGames', { username, platform: platformName }),
     );
   }
@@ -166,10 +249,8 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
   try {
     sf = await getStockfish();
   } catch (e) {
-    throw new DemoError(
-      'engine-failed',
-      e instanceof Error ? e.message : t('demo.err.engine'),
-    );
+    console.warn('[demo] engine failed to start', e);
+    throw new DemoError('engine-failed', t('demo.err.engine'));
   }
   ensureLive();
 
@@ -276,7 +357,7 @@ async function fetchLichessPgns(
     );
   }
   if (!res.ok) {
-    throw new DemoError('network', currentT()('demo.err.status', { platform: 'Lichess', status: res.status }));
+    throw new DemoError('network', currentT()('demo.err.status', { platform: 'Lichess', status: String(res.status) }));
   }
   const text = await res.text();
   if (text.trim().length === 0) return [];
@@ -305,7 +386,7 @@ async function fetchChessComPgns(
     );
   }
   if (!archivesRes.ok) {
-    throw new DemoError('network', currentT()('demo.err.status', { platform: 'Chess.com', status: archivesRes.status }));
+    throw new DemoError('network', currentT()('demo.err.status', { platform: 'Chess.com', status: String(archivesRes.status) }));
   }
   const archivesJson = (await archivesRes.json()) as { archives?: string[] };
   const archives = [...(archivesJson.archives ?? [])].sort((a, b) => b.localeCompare(a));

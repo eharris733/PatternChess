@@ -30,6 +30,24 @@ test.describe('platform logos', () => {
     await expect(page.locator('label[for="onboarding-chesscom"]').getByTestId('logo-chesscom')).toBeVisible();
     await expect(page.getByLabel('Rated games only')).toBeChecked();
   });
+
+  test('a new account sees the connect step first, never the training explainer before it', async ({ page }) => {
+    const { preferred_rated_only: _omit, ...row } = DEFAULT_PROFILE_ROW;
+    await stubApp(page, {
+      profile: { ...row, lichess_username: null, chesscom_username: null },
+      gameCount: 0,
+      // A slow count: the dashboard renders under the gate while it loads.
+      rpc: { 'games.totalCount': () => new Promise((r) => setTimeout(() => r(0), 1500)) },
+    });
+    await page.goto('/dashboard');
+    // Sample while the count loads (toHaveCount would wait for the gate to win).
+    for (let i = 0; i < 12; i++) {
+      expect(await page.getByText('How training works').count()).toBe(0);
+      await page.waitForTimeout(100);
+    }
+    await expect(page.getByText('Lichess username')).toBeVisible();
+    await expect(page.getByText('How training works')).toHaveCount(0);
+  });
 });
 
 test('a new Lichess sign-in adds an email, and waits for its confirmation, before the import screen', async ({ page }) => {
@@ -92,12 +110,19 @@ function demoBook(): Map<string, unknown> {
   return book;
 }
 
-async function stubDemo(page: Page) {
+const CORS = { 'Access-Control-Allow-Origin': '*' };
+
+/** Stubs the backend and the book; returns how often each Lichess games URL was fetched. */
+async function stubDemo(page: Page, { lichessGames = true }: { lichessGames?: boolean } = {}) {
   await stubSession(page, null);
   await stubRpc(page);
-  await page.route('https://lichess.org/api/games/user/**', (route) =>
-    route.fulfill({ body: DEMO_PGN, contentType: 'application/x-chess-pgn', headers: { 'Access-Control-Allow-Origin': '*' } }),
-  );
+  const gameFetches: string[] = [];
+  if (lichessGames) {
+    await page.route('https://lichess.org/api/games/user/**', (route) => {
+      gameFetches.push(route.request().url());
+      return route.fulfill({ body: DEMO_PGN, contentType: 'application/x-chess-pgn', headers: CORS });
+    });
+  }
   const book = demoBook();
   await page.route('**/api/book', async (route) => {
     const { fens } = route.request().postDataJSON() as { fens: string[] };
@@ -108,18 +133,31 @@ async function stubDemo(page: Page) {
     }
     await route.fulfill({ json: { positions } });
   });
+  return gameFetches;
 }
 
 test('signed out, the demo shows a plan: blunders, a playable position, the opening exit and endgames', async ({ page }) => {
   test.setTimeout(120_000);
   expect(DEMO_MOVES.length).toBe(11);
-  await stubDemo(page);
+  const gameFetches = await stubDemo(page);
   await page.goto('/');
   await page.locator('#demo-username').fill('e2eplayer');
   await page.getByRole('button', { name: /^Get my plan/i }).click();
 
   const plan = page.getByTestId('demo-plan');
   await expect(plan).toBeVisible({ timeout: 90_000 });
+  // The finished plan scrolls into view and leads with the way to sign up.
+  const ready = page.getByTestId('demo-ready');
+  await expect(ready).toBeInViewport();
+  await expect(ready).toContainText('Your plan is ready, e2eplayer.');
+  await expect(ready.getByRole('link', { name: /^Save my plan/ })).toHaveAttribute('href', '/login');
+  // The hero button now signs up, and Enter on the same name never re-runs the analysis.
+  await expect(page.getByTestId('demo-hero-save')).toHaveAttribute('href', '/login');
+  await expect(page.getByRole('button', { name: /^Get my plan/i })).toHaveCount(0);
+  await page.locator('#demo-username').press('Enter');
+  await expect(plan).toBeVisible();
+  expect(gameFetches).toHaveLength(1);
+
   await expect(plan.getByRole('heading', { name: 'Your plan for today' })).toBeVisible();
   await expect(plan.getByTestId('demo-plan-train')).toContainText(/Fix \d+ of your blunders?/);
   const openings = plan.getByTestId('demo-plan-openings');
@@ -137,4 +175,69 @@ test('signed out, the demo shows a plan: blunders, a playable position, the open
   const cta = page.getByTestId('demo-plan-cta');
   await expect(cta).toContainText('Blunders cost you more rating than any opening');
   await expect(cta.getByRole('link', { name: /^Get my plan/ })).toHaveAttribute('href', '/login');
+});
+
+test('a Lichess miss finds the name on Chess.com and switches with one click', async ({ page }) => {
+  await stubDemo(page, { lichessGames: false });
+  await page.route('https://lichess.org/api/games/user/**', (route) => route.fulfill({ status: 404, body: '', headers: CORS }));
+  await page.route('https://api.chess.com/pub/player/chesscomfan', (route) =>
+    route.fulfill({ json: { username: 'chesscomfan' }, headers: CORS }),
+  );
+  let archivesRequested = false;
+  await page.route('https://api.chess.com/pub/player/chesscomfan/games/archives', (route) => {
+    archivesRequested = true;
+    return route.fulfill({ json: { archives: [] }, headers: CORS });
+  });
+  await page.route('https://lichess.org/api/user/**', (route) => route.fulfill({ status: 404, body: '', headers: CORS }));
+
+  await page.goto('/');
+  await page.locator('#demo-username').fill('chesscomfan');
+  await page.getByRole('button', { name: /^Get my plan/i }).click();
+
+  const error = page.getByTestId('demo-error');
+  await expect(error).toHaveAttribute('data-code', 'not-found');
+  const alt = page.getByTestId('demo-alternative');
+  await expect(alt).toContainText('Found "chesscomfan" on Chess.com.');
+  await alt.getByRole('button', { name: 'Use Chess.com' }).click();
+
+  await expect(page.getByRole('button', { name: /^Chess\.com$/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => archivesRequested).toBe(true);
+  // No games there either: a clear message and the sample, never a dead end.
+  await expect(error).toHaveAttribute('data-code', 'no-games');
+  await expect(error).toContainText('No recent games');
+  await expect(page.getByTestId('demo-sample')).toBeVisible();
+});
+
+test('when the site fails, "See a sample plan" shows a labelled sample', async ({ page }) => {
+  test.setTimeout(120_000);
+  await stubDemo(page, { lichessGames: false });
+  await page.route('https://lichess.org/api/games/user/**', (route) => {
+    if (route.request().url().includes('/maia1')) {
+      return route.fulfill({
+        body: DEMO_PGN.replace('e2eplayer', 'maia1'),
+        contentType: 'application/x-chess-pgn',
+        headers: CORS,
+      });
+    }
+    return route.abort('connectionfailed');
+  });
+
+  await page.goto('/');
+  await page.locator('#demo-username').fill('e2eplayer');
+  await page.getByRole('button', { name: /^Get my plan/i }).click();
+
+  const error = page.getByTestId('demo-error');
+  await expect(error).toHaveAttribute('data-code', 'network');
+  await expect(error).toContainText("Couldn't load your games");
+  await expect(error).toContainText("We couldn't reach Lichess.");
+  await expect(error.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await page.getByTestId('demo-sample').click();
+
+  const note = page.getByTestId('demo-sample-note');
+  await expect(note).toBeVisible({ timeout: 90_000 });
+  await expect(note).toContainText('Sample plan: maia1 on Lichess');
+  await expect(page.getByTestId('demo-plan')).toBeVisible();
+  // A sample is never "your plan": the hero still runs the visitor's own name.
+  await expect(page.getByTestId('demo-ready')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Get my plan/i })).toBeVisible();
 });

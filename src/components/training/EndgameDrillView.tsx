@@ -4,7 +4,8 @@ import { BoardPanel } from '../BoardPanel';
 import { BoardActionBar } from '../BoardActionBar';
 import { BoardStage } from '../BoardStage';
 import { SideToPlay } from '../SideToPlay';
-import { BoardActionOverlay, useActionOverlay } from '../BoardActionOverlay';
+import { useActionOverlay } from '../BoardActionOverlay';
+import { MobileResultBar } from './MobileResultBar';
 import { FeedbackBadge } from '../FeedbackBadge';
 import { ProgressBar } from '../ProgressBar';
 import {
@@ -15,7 +16,7 @@ import {
   useSlipLineViewer,
 } from '../endgame/PlayoutPanel';
 import { PositionSrState } from './PositionSrState';
-import { useTrainingStore } from '../../state/trainingStore';
+import { trackTrainingWrite, useTrainingStore } from '../../state/trainingStore';
 import { HOLD_MOVES, HOLD_RULES } from '../../chess/adjudication';
 import {
   PlayoutResult,
@@ -28,6 +29,7 @@ import {
   resolvePlatform,
 } from '../../services/externalAnalysisUrlService';
 import { currentT, useT } from '../../i18n/useT';
+import { drillSide } from '../../state/drills/drillSide';
 
 function resultFeedback(r: PlayoutResult, target: 'win' | 'draw') {
   const t = currentT();
@@ -77,7 +79,7 @@ export function EndgameDrillView({
   });
   const startedForRef = useRef<string | null>(null);
 
-  const userColor: 'white' | 'black' = blunder.sideToMove === 'white' ? 'white' : 'black';
+  const userColor = drillSide(blunder);
   const target = drillData.deservedResult;
   const revealed = playout.userMovesPlayed > 0 || playout.phase === 'passed' || playout.phase === 'failed';
 
@@ -151,35 +153,18 @@ export function EndgameDrillView({
         <BoardStage
           paused={paused}
           overlay={
+            // The result sits in the pinned bar (phones) or the panel
+            // (desktop), never over the board; a tap skips the autoplay.
             overlay.enabled &&
             (training.phase === 'correct' || training.phase === 'incorrect') &&
-              (slipViewer.autoplayActive ? (
-                // Let the lines play out visibly first; a tap jumps to the end.
-                <button
-                  type="button"
-                  aria-label={t('egDrill.skipAutoplay')}
-                  onClick={slipViewer.skipAutoplay}
-                  className="absolute inset-0 z-10 bg-transparent"
-                />
-              ) : (
-              <BoardActionOverlay
-                message={
-                  training.phase === 'correct'
-                    ? passedMessage
-                    : training.incorrectFeedback?.message ?? t('egDrill.failed')
-                }
-                actionLabel={training.phase === 'correct' ? t('common.next') : t('train.continue')}
-                onAction={() =>
-                  training.phase === 'correct'
-                    ? training.advance()
-                    : training.requeueAndAdvance()
-                }
-                dismissLabel={
-                  training.phase === 'correct' ? t('egDrill.viewBoard') : t('train.reviewLines')
-                }
-                onDismiss={overlay.dismiss}
+            slipViewer.autoplayActive && (
+              <button
+                type="button"
+                aria-label={t('egDrill.skipAutoplay')}
+                onClick={slipViewer.skipAutoplay}
+                className="absolute inset-0 z-10 bg-transparent"
               />
-            ))
+            )
           }
         >
           <BoardPanel
@@ -310,7 +295,7 @@ export function EndgameDrillView({
                 target={target}
                 userColor={userColor}
                 logStatus={playout.slipLog}
-                onLog={() => void playout.logSlip()}
+                onLog={() => trackTrainingWrite(playout.logSlip())}
                 viewer={slipViewer}
               />
             )}
@@ -335,6 +320,21 @@ export function EndgameDrillView({
           />
         </div>
       </aside>
+
+      {overlay.enabled && (training.phase === 'correct' || training.phase === 'incorrect') && (
+        <MobileResultBar
+          message={
+            training.phase === 'correct'
+              ? passedMessage
+              : training.incorrectFeedback?.message ?? t('egDrill.failed')
+          }
+          toneClass={training.phase === 'correct' ? 'text-correct' : 'text-incorrect'}
+          actionLabel={training.phase === 'correct' ? t('common.next') : t('train.continue')}
+          onAction={() =>
+            training.phase === 'correct' ? training.advance() : training.requeueAndAdvance()
+          }
+        />
+      )}
     </div>
   );
 }

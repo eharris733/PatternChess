@@ -21,7 +21,7 @@ import { BlogPost } from './routes/BlogPost';
 import { NotFoundRoute } from './routes/NotFoundRoute';
 import { useFeature } from './hooks/useFeature';
 import type { Feature } from './lib/features';
-import { useT } from './i18n/useT';
+import { RouteSkeleton } from './components/RouteSkeleton';
 
 // /p (shared puzzles) is public but not prerendered, and it is the only eager
 // route that pulls in chessground; lazy-loading it keeps the board library
@@ -91,13 +91,9 @@ function AchievementsOrLeaderboards() {
   return <AchievementsRoute />;
 }
 
+/** While a lazy page loads: the page's skeleton, never a centred "Loading…". */
 function RouteFallback() {
-  const t = useT();
-  return (
-    <div className="flex items-center justify-center min-h-[40vh]">
-      <div className="text-text-secondary text-sm">{t('common.loading')}</div>
-    </div>
-  );
+  return <RouteSkeleton />;
 }
 
 /** App pages a signed-out visitor may open: the bot ladder and its games. */

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { E2E_USER, stubApp } from './helpers/api';
+import { E2E_USER, rpcError, stubApp, type RpcHandlers } from './helpers/api';
 
 // Supporter tier ($5/month billed annually, or $12 monthly): /supporter hands off to Stripe Checkout through
 // /api/stripe/checkout, shows the thank-you state for active supporters,
@@ -36,7 +36,13 @@ const BASE_PROFILE = {
 
 async function stub(
   page: Page,
-  opts: { signedIn?: boolean; supporter?: Record<string, unknown> | null; opens?: number; profile?: Record<string, unknown> } = {},
+  opts: {
+    signedIn?: boolean;
+    supporter?: Record<string, unknown> | null;
+    opens?: number;
+    profile?: Record<string, unknown>;
+    rpc?: RpcHandlers;
+  } = {},
 ) {
   const rec = await stubApp(page, {
     user: (opts.signedIn ?? true) ? E2E_USER : null,
@@ -45,6 +51,7 @@ async function stub(
     rpc: {
       'profile.bumpAppOpen': () => opts.opens ?? 1,
       'supporters.mine': () => opts.supporter ?? null,
+      ...opts.rpc,
     },
   });
   await page.addInitScript(() => {
@@ -154,6 +161,26 @@ test('the dashboard asks for support from the 4th open after a finished session'
   await card.getByRole('button', { name: 'Maybe later' }).first().click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => rec.callsTo('profile.markAskPrompted')[0]?.args).toEqual({ ask: 'supporter' });
+});
+
+test('closing the support ask is instant and stays closed when the write hangs or fails', async ({ page }) => {
+  let release: () => void = () => {};
+  await stub(page, {
+    opens: 4,
+    profile: { course_prompted_at: new Date().toISOString(), course_prompt_count: 1 },
+    rpc: {
+      // Never answers until released, then fails.
+      'profile.markAskPrompted': () => new Promise((r) => (release = () => r(rpcError(500)))),
+    },
+  });
+  await page.goto('/dashboard');
+  const card = page.getByTestId('supporter-ask');
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Maybe later' }).last().click();
+  await expect(card).toHaveCount(0, { timeout: 500 });
+  release();
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('supporter-ask')).toHaveCount(0);
 });
 
 test('supporters are never asked for support', async ({ page }) => {
