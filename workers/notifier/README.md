@@ -308,20 +308,21 @@ still live; the reverse doesn't):
 
 ### Release checklist
 
-- [ ] 0013 + 0016 applied remotely (step 1), before any Pages deploy.
-- [ ] `LINK_SECRET` (optional Worker secret): unset, click and board URLs
+- [x] 0013 + 0016 applied remotely (step 1), before any Pages deploy
+      (2026-12-02, tested first on a production export).
+- [x] `LINK_SECRET` (optional Worker secret): set 2026-12-02. If unset, click and board URLs
       are signed with a key derived from `ADMIN_SECRET`. Set it before the
       first v2 send if you want them independent; changing it later breaks
       the board images and click tracking of emails already sent.
 - [x] `HOLDOUT_PCT` (`wrangler.jsonc` var): "0" at launch (2026-12-02); raise it to start the control group.
-- [ ] Weekly notes: repo variable `EMAIL_NOTES_MODE` (`write` to store notes,
+- [x] Weekly notes: repo variable `EMAIL_NOTES_MODE` (`write` since 2026-12-02) (`write` to store notes,
       anything else = 3-player dry run) and the workflow secrets
       `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`,
       `CLOUDFLARE_ACCOUNT_ID`, `NOTIFIER_ADMIN_SECRET`.
 - [x] `REPLY_TO` (var): elliot@patternchess.com (Google Workspace inbox).
-- [ ] `SEND_MODE` untouched.
-- [ ] After the Worker deploy, a dry run (below) and `/admin/preview` of a
-      board email to check the images load.
+- [x] `SEND_MODE` untouched (`live`).
+- [x] After the Worker deploy, a dry run (below) and `/admin/preview` of a
+      board email to check the images load (Worker 020c6564, 2026-12-02).
 
 The cutover is done: the deployed Worker has been this D1 build since
 2026-11-23 (`SUPABASE_SERVICE_ROLE_KEY` deleted). Deploy changes with the
