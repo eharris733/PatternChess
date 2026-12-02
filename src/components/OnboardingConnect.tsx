@@ -7,6 +7,7 @@ import { readDemoUser } from '../lib/demoUser';
 import { GameTypePreferences } from './GameTypePreferences';
 import { ChesscomLogo, LichessLogo } from './icons/PlatformLogos';
 import { useT } from '../i18n/useT';
+import { track } from '../lib/analytics';
 
 /**
  * First step of the new-user onboarding flow: connect a Lichess/Chess.com
@@ -63,6 +64,12 @@ export function OnboardingConnect() {
         console.warn('[onboarding] claimAnonymousData failed (non-fatal)', e);
       }
       await refreshProfile();
+      track('onboarding_connection_completed', {
+        connected_lichess: Boolean(lichess.trim()),
+        connected_chesscom: Boolean(chesscom.trim()),
+        rated_only: ratedOnly,
+        time_control_count: timeControls.length,
+      });
     } catch (e) {
       console.error('[onboarding] could not start import', e);
       setError(t('onboarding.connect.saveError'));
