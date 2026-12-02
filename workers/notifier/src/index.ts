@@ -2,8 +2,10 @@
 // Cloudflare Email Service (retention roadmap Phase 2).
 //
 // scheduled (hourly): emailOutbox(now) decides who gets what this hour
-//   (rules.ts over facts read from the app D1, store.ts); each row is rendered
-//   with templates.ts, sent with the EMAIL binding and logged to email_sends.
+//   (rules/ over facts read from the app D1, facts/ + store.ts); each row
+//   goes through send.ts: logged to email_sends first (pending), rendered
+//   with templates/ and tracked links, sent with the EMAIL binding, marked
+//   sent. Holdout players (holdout.ts) get a log row and no email.
 //
 // Data: the app D1 `patternchess-app` (binding DB), the same database the
 // Pages Functions use. Before the Supabase -> Cloudflare cutover this version
@@ -12,11 +14,14 @@
 // fetch, public (email.patternchess.com, token links from emails):
 //   GET/POST /unsubscribe?t=  one-click unsubscribe (POST = RFC 8058)
 //   GET/POST /settings?t=     no-login email settings
+//   GET/POST /pause?t=        pause training reminders (win-back step 4, pause.ts)
 //   GET      /confirm?c=      confirm a typed-in contact address
+//   GET      /r/<sendId>/<key>?to=&s=   tracked link: log the click, 302 to the app (links.ts)
+//   GET      /board/v1/<sig>/<board>.png  a position as an image, signed (feature 1, board/route.ts)
 // RPC (service binding NOTIFIER on the Pages project):
 //   sendConfirm(userId)       mail the confirmation link now (Lichess email gate)
 // fetch, admin (Authorization: Bearer ADMIN_SECRET):
-//   GET  /admin/preview?user=<uuid>&kind=<kind>[&format=text|json]
+//   GET  /admin/preview?user=<uuid>&kind=<kind>[&format=text|json][&locale=es][&variant=s2.o1]
 //   POST /admin/run?dryRun=1[&now=<ISO>]   evaluate (and with dryRun=0, send) the outbox
 //   POST /admin/send-sample?user=<uuid>&kind=<kind>&to=<addr>
 //   POST /admin/alerts/run?dryRun=1     run the health checks (alerts.ts)
@@ -36,25 +41,17 @@
 // email in memory instead of sending it, and can run the job for one account.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { first } from './db';
-import {
-  buildLinks,
-  EMAIL_KINDS,
-  isUuid,
-  mayReceive,
-  parseRecipients,
-  toEmailData,
-  unsubscribeHeaders,
-  type LinkBases,
-  type OutboxRow,
-} from './outbox';
+import { handleBoardImage } from './board/route';
+import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
+import { persistLearnedHours } from './facts/sendHour';
+import { isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
 import { EVENTS_SITE, regionEventsLoader } from './events';
+import { boardSecret, handleClick } from './links';
+import { handlePause } from './pause';
 import {
   confirmEmail,
   emailCandidates,
   emailOutbox,
-  logSend,
-  newConfirmToken,
   prefsByToken,
   unsubscribeByToken,
   updatePrefsByToken,
@@ -66,7 +63,8 @@ import {
   unsubscribeConfirmPage,
   unsubscribedPage,
 } from './pages';
-import { FROM_ADDRESS, FROM_NAME, renderEmail, type EmailKind } from './templates';
+import { bases, deliverEmail, plainLinks, renderRow, sendRow, type SendableRow, type SendEnv } from './send';
+import { EMAIL_KINDS, FROM_ADDRESS, isLocale, type EmailKind } from './templates/types';
 import { alertEmail, probeAll, recordResults, type CheckResult } from './alerts';
 import {
   capture,
@@ -78,7 +76,7 @@ import {
   userIdByEmail,
 } from './devMailbox';
 
-export interface Env {
+export interface Env extends SendEnv {
   EMAIL: SendEmail;
   /** D1 `patternchess-app` (profiles, blunders, email_sends, better-auth `user`, …). */
   DB: D1Database;
@@ -93,14 +91,31 @@ export interface Env {
   DEV_MAILBOX?: string;
   /** Where health-check alerts go (alerts.ts); unset = checks run, nothing is mailed. */
   ALERT_TO?: string;
+  /** Signs tracked links (links.ts); unset = derived from ADMIN_SECRET. */
+  LINK_SECRET?: string;
+  /** Percent of players held out of reminder kinds (holdout.ts); unset = 5, "0" = off. */
+  HOLDOUT_PCT?: string;
+  /** Reply-To for every email that allows it (feature 13); unset = none. */
+  REPLY_TO?: string;
 }
 
 /** Well under the account's daily quota; a backlog drains over the next hours. */
 const MAX_PER_RUN = 300;
 
-function bases(env: Env): LinkBases {
-  return { app: env.APP_URL.replace(/\/$/, ''), email: env.EMAIL_URL.replace(/\/$/, '') };
-}
+/**
+ * The cron invocation's D1 query budget (D1_QUERIES_PER_INVOCATION = 1,000 on
+ * Workers Paid). The outbox's decide + content stages cost about 0.2
+ * statements per opted-in player (chunks of 90: ~190 for 900 players); each
+ * send costs up to QUERIES_PER_SEND (confirm token, the pending insert, the
+ * 'sent' update; a holdout row 1); QUERIES_AFTER_OUTBOX is kept for the
+ * learned send hours and the health checks that run after it (~40 today).
+ * runOutbox counts what it issues and stops sending before a send could go
+ * over, so a large Sunday run ends early ("over the query budget" in the
+ * summary) instead of failing mid-send. At 300 sends (600–900 statements)
+ * that only happens past ~1,000 opted-in players: then split the run.
+ */
+const QUERIES_PER_SEND = 3;
+const QUERIES_AFTER_OUTBOX = 100;
 
 /** A fresh per-run events loader (one API call per region per run). */
 function eventsLoader(env: Env) {
@@ -121,33 +136,23 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function deliver(env: Env, row: OutboxRow & { kind: EmailKind; to_email: string }, to: string, confirmToken?: string) {
-  const links = buildLinks(bases(env), row.kind, row.unsub_token, confirmToken);
-  const email = renderEmail(row.kind, toEmailData(row.data), links);
-  if (devMailboxOn(env)) return { email, messageId: capture(row.kind, to, email) };
-  const result = await env.EMAIL.send({
-    from: { email: FROM_ADDRESS, name: FROM_NAME },
-    to,
-    subject: email.subject,
-    html: email.html,
-    text: email.text,
-    headers: unsubscribeHeaders(links),
-  });
-  return { email, messageId: result.messageId };
-}
-
 interface RunSummary {
   now: string;
   mode: string;
   dryRun: boolean;
   candidates: number;
-  sent: Array<{ kind: string; to: string; messageId?: string }>;
-  wouldSend: Array<{ kind: string; to: string; subject: string }>;
+  sent: Array<{ kind: string; to: string; messageId?: string; variant?: string | null }>;
+  wouldSend: Array<{ kind: string; to: string; subject: string; variant: string | null; holdout: boolean }>;
+  /** Holdout players: logged with holdout = 1, nothing sent. */
+  heldOut: Array<{ kind: string; to: string }>;
   skipped: Array<{ kind: string; reason: string }>;
   failed: Array<{ kind: string; error: string }>;
 }
 
-async function runOutbox(env: Env, now: Date, dryRun: boolean): Promise<RunSummary> {
+async function runOutbox(envIn: Env, now: Date, dryRun: boolean): Promise<RunSummary> {
+  const queries = countQueries(envIn.DB);
+  const env: Env = { ...envIn, DB: queries.db };
+  const sendBudget = D1_QUERIES_PER_INVOCATION - QUERIES_AFTER_OUTBOX;
   const rows = await emailOutbox(env.DB, now, { loadEvents: eventsLoader(env) });
   const allow = parseRecipients(env.TEST_RECIPIENTS);
   const summary: RunSummary = {
@@ -157,28 +162,30 @@ async function runOutbox(env: Env, now: Date, dryRun: boolean): Promise<RunSumma
     candidates: rows.length,
     sent: [],
     wouldSend: [],
+    heldOut: [],
     skipped: [],
     failed: [],
   };
 
-  for (const row of rows.slice(0, MAX_PER_RUN)) {
-    if (!row.kind || !row.to_email || !EMAIL_KINDS.includes(row.kind)) continue;
-    const r = row as OutboxRow & { kind: EmailKind; to_email: string };
+  const batch = rows.slice(0, MAX_PER_RUN);
+  for (const [i, r] of batch.entries()) {
+    if (!dryRun && queries.used + QUERIES_PER_SEND > sendBudget) {
+      summary.skipped.push({ kind: '*', reason: `${batch.length - i} over the query budget (${queries.used} queries used)` });
+      console.warn(JSON.stringify({ msg: 'outbox stopped at the D1 query budget', used: queries.used, left: batch.length - i }));
+      break;
+    }
+    if (!(EMAIL_KINDS as readonly string[]).includes(r.kind)) continue;
     if (!mayReceive(env.SEND_MODE, allow, r.to_email)) {
       summary.skipped.push({ kind: r.kind, reason: 'test mode' });
       continue;
     }
-    if (dryRun) {
-      const links = buildLinks(bases(env), r.kind, r.unsub_token, r.kind === 'confirm' ? 'dry-run' : undefined);
-      const email = renderEmail(r.kind, toEmailData(r.data), links);
-      summary.wouldSend.push({ kind: r.kind, to: r.to_email, subject: email.subject });
-      continue;
-    }
     try {
-      const confirmToken = r.kind === 'confirm' ? await newConfirmToken(env.DB, r.user_id, r.to_email) : undefined;
-      const { messageId } = await deliver(env, r, r.to_email, confirmToken);
-      await logSend(env.DB, { user_id: r.user_id, kind: r.kind, to_email: r.to_email, provider_id: messageId ?? null });
-      summary.sent.push({ kind: r.kind, to: r.to_email, messageId });
+      const out = await sendRow(env, r, { now, dryRun });
+      if (out.status === 'would-send') {
+        summary.wouldSend.push({ kind: r.kind, to: r.to_email, subject: out.subject, variant: out.variant, holdout: out.holdout });
+      } else if (out.status === 'held') summary.heldOut.push({ kind: r.kind, to: r.to_email });
+      else if (out.status === 'duplicate') summary.skipped.push({ kind: r.kind, reason: 'already sent' });
+      else summary.sent.push({ kind: r.kind, to: r.to_email, messageId: out.messageId ?? undefined, variant: out.variant });
     } catch (err) {
       const e = err as { code?: string; message?: string };
       summary.failed.push({ kind: r.kind, error: `${e.code ?? ''} ${e.message ?? String(err)}`.trim() });
@@ -188,9 +195,13 @@ async function runOutbox(env: Env, now: Date, dryRun: boolean): Promise<RunSumma
   return summary;
 }
 
-async function candidate(env: Env, userId: string, now: Date): Promise<OutboxRow | null> {
-  const rows = await emailCandidates(env.DB, now, userId.toLowerCase(), { loadEvents: eventsLoader(env) });
+async function candidate(env: Env, userId: string, now: Date, kind?: EmailKind): Promise<OutboxRow | null> {
+  const rows = await emailCandidates(env.DB, now, userId.toLowerCase(), { loadEvents: eventsLoader(env), kind });
   return rows[0] ?? null;
+}
+
+function isKind(k: string | null): k is EmailKind {
+  return !!k && (EMAIL_KINDS as readonly string[]).includes(k);
 }
 
 /**
@@ -209,7 +220,7 @@ async function mailNotices(env: Env, results: CheckResult[], now: Date) {
   const email = alertEmail(notices, now);
   let mailed = false;
   if (email && env.ALERT_TO) {
-    if (devMailboxOn(env)) capture('alert', env.ALERT_TO, { ...email, preheader: email.subject });
+    if (devMailboxOn(env)) capture('alert', env.ALERT_TO, { ...email, preheader: email.subject, variant: null });
     else {
       await env.EMAIL.send({
         from: { email: FROM_ADDRESS, name: 'PatternChess alerts' },
@@ -266,34 +277,46 @@ async function handleAdmin(req: Request, env: Env, url: URL): Promise<Response> 
   }
 
   const user = url.searchParams.get('user');
-  const kind = url.searchParams.get('kind') as EmailKind | null;
+  const kind = url.searchParams.get('kind');
   if (!isUuid(user)) return json({ error: 'user must be a profile uuid' }, 400);
-  if (!kind || !EMAIL_KINDS.includes(kind)) return json({ error: `kind must be one of ${EMAIL_KINDS.join(', ')}` }, 400);
-  const row = await candidate(env, user, now);
+  if (!isKind(kind)) return json({ error: `kind must be one of ${EMAIL_KINDS.join(', ')}` }, 400);
+  const row = await candidate(env, user, now, kind);
   if (!row) return json({ error: 'no such user' }, 404);
+  const localeParam = url.searchParams.get('locale');
+  const overrides = {
+    locale: isLocale(localeParam) ? localeParam : undefined,
+    variant: url.searchParams.get('variant') ?? undefined,
+  };
 
   if (url.pathname === '/admin/preview' && req.method === 'GET') {
-    const links = buildLinks(bases(env), kind, row.unsub_token, kind === 'confirm' ? 'preview' : undefined);
-    const email = renderEmail(kind, toEmailData(row.data), links);
+    const email = renderRow(row, kind, plainLinks(env, row, kind, kind === 'confirm' ? 'preview' : undefined), overrides);
     const format = url.searchParams.get('format');
-    if (format === 'json') return json({ decidedKind: row.kind, to: row.to_email, data: row.data, subject: email.subject });
+    if (format === 'json') {
+      return json({
+        decidedKind: row.kind,
+        to: row.to_email,
+        dedupeKey: row.dedupe_key,
+        meta: row.meta,
+        data: row.data,
+        subject: email.subject,
+        preheader: email.preheader,
+        variant: email.variant,
+      });
+    }
     if (format === 'text') return new Response(`Subject: ${email.subject}\n\n${email.text}`, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     return new Response(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 
   if (url.pathname === '/admin/send-sample' && req.method === 'POST') {
     const to = url.searchParams.get('to') ?? '';
-    // Samples go to test recipients only, whatever SEND_MODE says.
+    // Samples go to test recipients only, whatever SEND_MODE says. Untracked, not logged.
     if (!parseRecipients(env.TEST_RECIPIENTS).has(to.toLowerCase())) {
       return json({ error: 'to must be in TEST_RECIPIENTS' }, 400);
     }
-    const { email, messageId } = await deliver(
-      env,
-      { ...row, kind, to_email: to },
-      to,
-      kind === 'confirm' ? 'sample' : undefined,
-    );
-    return json({ sent: true, to, kind, subject: email.subject, messageId });
+    const links = plainLinks(env, row, kind, kind === 'confirm' ? 'sample' : undefined);
+    const email = renderRow(row, kind, links, overrides);
+    const messageId = await deliverEmail(env, kind, to, email, links);
+    return json({ sent: true, to, kind, subject: email.subject, variant: email.variant, messageId });
   }
 
   return json({ error: 'not found' }, 404);
@@ -313,19 +336,24 @@ async function handleDev(req: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === '/dev/run') {
     const next = await nextCandidate(env.DB, userId, new Date());
     if (!next) return redirectToMailbox(`${email}: nothing to send in the next 24 hours (reminders off, no address, or already mailed).`);
-    const r = next.row as OutboxRow & { kind: EmailKind; to_email: string };
-    const confirmToken = r.kind === 'confirm' ? await newConfirmToken(env.DB, r.user_id, r.to_email) : undefined;
-    const { messageId } = await deliver(env, r, r.to_email, confirmToken);
-    await logSend(env.DB, { user_id: r.user_id, kind: r.kind, to_email: r.to_email, provider_id: messageId ?? null });
-    return redirectToMailbox(`Sent ${r.kind} to ${r.to_email} (as of ${next.at.toISOString().slice(0, 16)}Z).`);
+    const r = next.row as SendableRow;
+    const out = await sendRow(env, r, { now: new Date() });
+    const what =
+      out.status === 'held'
+        ? `Held back ${r.kind} for ${r.to_email} (holdout group: logged, not sent)`
+        : out.status === 'duplicate'
+          ? `${r.kind} for ${r.to_email} was already sent (dedupe key)`
+          : `Sent ${r.kind} to ${r.to_email}`;
+    return redirectToMailbox(`${what} (as of ${next.at.toISOString().slice(0, 16)}Z).`);
   }
 
   if (url.pathname === '/dev/sample') {
-    const kind = String(form.get('kind')) as EmailKind;
-    if (!EMAIL_KINDS.includes(kind)) return redirectToMailbox('Unknown kind.');
-    const row = await candidate(env, userId, new Date());
+    const kind = String(form.get('kind'));
+    if (!isKind(kind)) return redirectToMailbox('Unknown kind.');
+    const row = await candidate(env, userId, new Date(), kind);
     if (!row) return redirectToMailbox(`No profile for ${email}.`);
-    await deliver(env, { ...row, kind, to_email: email }, email, kind === 'confirm' ? 'sample' : undefined);
+    const links = plainLinks(env, row, kind, kind === 'confirm' ? 'sample' : undefined);
+    await deliverEmail(env, kind, email, renderRow(row, kind, links), links);
     return redirectToMailbox(`Rendered a ${kind} sample for ${email} (not logged).`);
   }
   return json({ error: 'not found' }, 404);
@@ -334,6 +362,8 @@ async function handleDev(req: Request, env: Env, url: URL): Promise<Response> {
 async function handlePublic(req: Request, env: Env, url: URL): Promise<Response> {
   const app = bases(env).app;
   const self = bases(env).email;
+
+  if (url.pathname === '/pause') return handlePause(req, env.DB, url, { app, email: self });
 
   if (url.pathname === '/unsubscribe') {
     const t = url.searchParams.get('t');
@@ -381,6 +411,9 @@ async function handlePublic(req: Request, env: Env, url: URL): Promise<Response>
     return prefs ? confirmedPage(app) : notFoundPage(app);
   }
 
+  if (url.pathname.startsWith('/r/') && (req.method === 'GET' || req.method === 'HEAD')) return handleClick(req, url, env);
+  if (url.pathname.startsWith('/board/') && req.method === 'GET') return handleBoardImage(req, url, boardSecret(env));
+
   if (url.pathname === '/') return Response.redirect(app, 302);
   return notFoundPage(app);
 }
@@ -406,12 +439,10 @@ export async function sendConfirmNow(
   if (!devMailboxOn(env) && !mayReceive(env.SEND_MODE, parseRecipients(env.TEST_RECIPIENTS), p.contact_email)) {
     return { sent: false, reason: 'test_mode' };
   }
-  const row = await candidate(env, userId, now);
+  const row = await candidate(env, userId, now, 'confirm');
   if (!row) return { sent: false, reason: 'no_user' };
-  const r = { ...row, kind: 'confirm' as const, to_email: p.contact_email };
-  const token = await newConfirmToken(env.DB, userId, p.contact_email);
-  const { messageId } = await deliver(env, r, p.contact_email, token);
-  await logSend(env.DB, { user_id: userId, kind: 'confirm', to_email: p.contact_email, provider_id: messageId ?? null });
+  // Logged like the hourly run's confirm (never held out, never deduped).
+  await sendRow(env, { ...row, kind: 'confirm', to_email: p.contact_email, dedupe_key: null, meta: null }, { now, noHoldout: true });
   return { sent: true };
 }
 
@@ -454,6 +485,13 @@ export default class Notifier extends WorkerEntrypoint<Env> {
         } catch (err) {
           runError = err instanceof Error ? err.message : String(err);
           console.error('[notifier] outbox run failed', err);
+        }
+        // Feature 8: once a day, store learned send hours as email_hour ('auto').
+        try {
+          const moved = await persistLearnedHours(env.DB, now);
+          if (moved) console.log(JSON.stringify({ msg: 'learned send hours', moved }));
+        } catch (err) {
+          console.error('[notifier] learned send hours failed', err);
         }
         try {
           const a = await runAlerts(env, now, runChecks(summary, runError));

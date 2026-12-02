@@ -16,12 +16,15 @@ import { installStaleChunkReload } from './lib/staleChunkReload';
 import { captureSignupSourceFromUrl } from './lib/signupSource';
 import { initLocale } from './i18n/localeStore';
 import { initAnalytics } from './lib/analytics';
+import { trackEmailVisit } from './lib/emailVisit';
 import './index.css';
 
 captureReferralFromUrl();
 captureSignupSourceFromUrl();
 installStaleChunkReload();
 initAnalytics();
+// Arrived from an email link (?ev=<sendId>): one PostHog event, then the param goes.
+trackEmailVisit();
 
 // A non-English player's catalog loads before the first render (capped wait),
 // so the app never flashes English at them.

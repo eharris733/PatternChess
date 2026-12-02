@@ -28,3 +28,39 @@ export async function first<T>(db: D1Database, sql: string, params: readonly Par
 export async function run(db: D1Database, sql: string, params: readonly Param[] = []): Promise<D1Meta> {
   return (await stmt(db, sql, params).run()).meta;
 }
+
+/**
+ * D1's limit on queries per Worker invocation (Workers Paid; 50 on Free). A
+ * db.batch() counts as one. https://developers.cloudflare.com/d1/platform/limits/
+ */
+export const D1_QUERIES_PER_INVOCATION = 1000;
+
+export interface QueryCounter {
+  /** The same database; every prepare() on it is counted. */
+  db: D1Database;
+  /** Statements prepared so far (a batch counts each statement: an over-estimate, on the safe side). */
+  readonly used: number;
+}
+
+/** Wraps `db` to count the statements a run issues (the hourly run's query budget, index.ts runOutbox). */
+export function countQueries(db: D1Database): QueryCounter {
+  let used = 0;
+  const counted = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') {
+        return (sql: string) => {
+          used++;
+          return target.prepare(sql);
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  });
+  return {
+    db: counted,
+    get used() {
+      return used;
+    },
+  };
+}

@@ -72,7 +72,53 @@ function quotaKindFor(focus: TrainingFocus): QuotaKind {
 export function TrainingRoute() {
   const [run, setRun] = useState({ n: 0, picker: false });
   const restart = useCallback((picker: boolean) => setRun((r) => ({ n: r.n + 1, picker })), []);
+  const location = useLocation();
+  const deepLinkId = deepLinkBlunderId(location.search);
+  if (deepLinkId) return <TrainingDeepLink blunderId={deepLinkId} />;
   return <TrainingSession key={run.n} forcePicker={run.picker} onRestart={restart} />;
+}
+
+/**
+ * `/training?b=<blunderId>`: a link to one position (the emails' "your own
+ * position" board). Any other query (utm, `ev`) is kept.
+ */
+function deepLinkBlunderId(search: string): string | null {
+  const id = new URLSearchParams(search).get('b');
+  return id && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : null;
+}
+
+/** How long a deep link waits for today's counts before starting anyway (the store's cap still applies). */
+const DEEP_LINK_QUOTA_WAIT_MS = 4000;
+
+/**
+ * Turns `?b=<id>` into the same focus a "drill these positions" button
+ * passes in `location.state` (`{ blunderIds: [id] }`, due or not), then drops
+ * `b` from the URL. Like every other way into training it asks the daily
+ * limit first: a free player who used today's positions gets the daily-limit
+ * sheet over the plain /training page instead.
+ */
+function TrainingDeepLink({ blunderId }: { blunderId: string }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { quota, guard } = useQuotaGuard();
+  const [waited, setWaited] = useState(false);
+  const done = useRef(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setWaited(true), DEEP_LINK_QUOTA_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, []);
+  const ready = !quota.positions.pending || waited;
+  useEffect(() => {
+    if (!ready || done.current) return;
+    done.current = true;
+    const params = new URLSearchParams(location.search);
+    params.delete('b');
+    const search = params.toString();
+    const focus: TrainingFocus | null = guard('positions') ? { blunderIds: [blunderId] } : null;
+    navigate({ pathname: '/training', search: search ? `?${search}` : '' }, { replace: true, state: focus });
+  }, [ready, blunderId, guard, location.search, navigate]);
+  return <TrainingSkeleton label={t('train.loadingPosition')} />;
 }
 
 function TrainingSession({

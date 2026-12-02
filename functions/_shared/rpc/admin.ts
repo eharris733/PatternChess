@@ -543,7 +543,7 @@ async function adminRetention(db: D1Database, now = new Date()) {
 
 async function adminEmailStats(db: D1Database, now = new Date()) {
   const ago = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
-  const [acct, misc, kinds] = await Promise.all([
+  const [acct, misc, kinds, links] = await Promise.all([
     all<{ email_opt_in: number; created_at: string; has_address: number; trained_7d: number }>(
       db,
       `SELECT p.email_opt_in, p.created_at,
@@ -562,16 +562,30 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
        FROM profiles`,
       [ago(30)],
     ),
-    all<{ kind: string; sent: number; returned: number }>(
+    // One row per (kind, variant, holdout) over the last 30 days. Only
+    // finished sends ('sent'); holdout rows were logged, never mailed.
+    // returned = trained within 24 h of the send; clicked = any tracked click.
+    all<SendStatRow>(
       db,
-      `SELECT s.kind, count(*) AS sent,
+      `SELECT s.kind, s.variant, s.holdout, count(*) AS sent,
          sum(EXISTS (SELECT 1 FROM training_sessions ts
                      WHERE ts.user_id = s.user_id AND ts.blunders_attempted > 0
                        AND ts.started_at BETWEEN s.sent_at
-                         AND strftime('%Y-%m-%dT%H:%M:%fZ', s.sent_at, '+1 day'))) AS returned
+                         AND strftime('%Y-%m-%dT%H:%M:%fZ', s.sent_at, '+1 day'))) AS returned,
+         sum(EXISTS (SELECT 1 FROM email_clicks c WHERE c.send_id = s.id)) AS clicked,
+         sum((SELECT count(*) FROM email_clicks c WHERE c.send_id = s.id)) AS clicks
        FROM email_sends s
-       WHERE s.sent_at >= ? AND s.kind <> 'confirm'
-       GROUP BY s.kind ORDER BY s.kind`,
+       WHERE s.sent_at >= ? AND s.kind <> 'confirm' AND s.status = 'sent'
+       GROUP BY s.kind, s.variant, s.holdout ORDER BY s.kind, s.variant`,
+      [ago(30)],
+    ),
+    // Clicks per tracked link (email_clicks.link = the LinkKey) within each kind.
+    all<LinkStatRow>(
+      db,
+      `SELECT s.kind, c.link, count(*) AS clicks, count(DISTINCT c.send_id) AS sends
+       FROM email_clicks c JOIN email_sends s ON s.id = c.send_id
+       WHERE s.sent_at >= ? AND s.status = 'sent' AND s.holdout = 0
+       GROUP BY s.kind, c.link ORDER BY s.kind, clicks DESC, c.link`,
       [ago(30)],
     ),
   ]);
@@ -588,7 +602,97 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
     confirmPending: misc?.confirm_pending ?? 0,
     unsubscribed30d: misc?.unsubscribed ?? 0,
     returnRate: { reachable: group(true), other: group(false) },
-    kinds: kinds.map((k) => ({ kind: k.kind, sent: k.sent, returned: k.returned ?? 0 })),
+    ...emailSendStats(kinds),
+    links: links.map((l) => ({ kind: l.kind, link: l.link, clicks: Number(l.clicks) || 0, sends: Number(l.sends) || 0 })),
+  };
+}
+
+/** Clicks per (kind, link key) over the last 30 days; `sends` = distinct emails with a click on it. */
+export interface LinkStatRow {
+  kind: string;
+  link: string;
+  clicks: number;
+  sends: number;
+}
+
+export interface SendStatRow {
+  kind: string;
+  variant: string | null;
+  holdout: number;
+  sent: number;
+  returned: number;
+  clicked: number;
+  clicks: number;
+}
+
+const rate = (n: number, of: number): number | null => (of > 0 ? n / of : null);
+
+/**
+ * admin.emailStats' per-kind, per-variant and holdout tables from the
+ * grouped email_sends rows. `kinds` keeps its original fields (sent and
+ * returned, now for mailed sends only) so older EmailStatsCard builds work.
+ */
+export function emailSendStats(rows: readonly SendStatRow[]) {
+  interface Acc {
+    sent: number;
+    returned: number;
+    clicked: number;
+    clicks: number;
+  }
+  const add = (m: Map<string, Acc>, key: string, r: SendStatRow) => {
+    const a = m.get(key) ?? { sent: 0, returned: 0, clicked: 0, clicks: 0 };
+    a.sent += Number(r.sent) || 0;
+    a.returned += Number(r.returned) || 0;
+    a.clicked += Number(r.clicked) || 0;
+    a.clicks += Number(r.clicks) || 0;
+    m.set(key, a);
+  };
+  const treated = new Map<string, Acc>();
+  const held = new Map<string, Acc>();
+  const variants = new Map<string, Acc>();
+  for (const r of rows) {
+    if (r.holdout) {
+      add(held, r.kind, r);
+      continue;
+    }
+    add(treated, r.kind, r);
+    if (r.variant) add(variants, JSON.stringify([r.kind, r.variant]), r);
+  }
+  return {
+    kinds: [...treated].map(([kind, a]) => ({
+      kind,
+      sent: a.sent,
+      returned: a.returned,
+      clicked: a.clicked,
+      clicks: a.clicks,
+      clickRate: rate(a.clicked, a.sent),
+    })),
+    variants: [...variants].map(([key, a]) => {
+      const [kind, variant] = JSON.parse(key) as [string, string];
+      return {
+        kind,
+        variant,
+        sent: a.sent,
+        returned: a.returned,
+        clicked: a.clicked,
+        clickRate: rate(a.clicked, a.sent),
+        returnRate: rate(a.returned, a.sent),
+      };
+    }),
+    // Kinds with a holdout group (the reminder kinds): return rate of the
+    // players who got the email vs the held-out players who would have.
+    holdout: [...held].map(([kind, h]) => {
+      const t = treated.get(kind) ?? { sent: 0, returned: 0, clicked: 0, clicks: 0 };
+      return {
+        kind,
+        treated: t.sent,
+        treatedReturned: t.returned,
+        treatedReturnRate: rate(t.returned, t.sent),
+        held: h.sent,
+        heldReturned: h.returned,
+        heldReturnRate: rate(h.returned, h.sent),
+      };
+    }),
   };
 }
 

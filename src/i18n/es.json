@@ -99,7 +99,7 @@
   "commitment.yourDay": "Tu día: {summary}.",
   "commitment.smallerPlans": "Un plan pequeño que terminas vale más que uno grande que te saltas.",
   "language.title": "Idioma",
-  "language.help": "El español y el portugués cubren las pantallas principales; el resto sigue en inglés por ahora.",
+  "language.help": "El español y el portugués cubren las pantallas principales y el correo del plan diario; el resto sigue en inglés por ahora.",
   "language.picker": "Idioma de la app",
   "profile.section.accounts": "Cuentas",
   "profile.section.dailyPlan": "Plan diario",

@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { decide, eventsRegionFor, firstNameOf, localTime, realEmail, validTimezone, type CandidateFacts } from './rules';
+import {
+  ANY_HOUR_RULES,
+  decide,
+  eventsRegionFor,
+  firstNameOf,
+  localTime,
+  realEmail,
+  ruleContext,
+  SEND_HOUR_RULES,
+  validTimezone,
+  type CandidateFacts,
+} from './rules';
+import { EMAIL_KINDS } from './templates/types';
+import { winbackDecisionFor } from './facts/winback';
 
 // The TypeScript port of email_candidates(): one block per rule.
 
@@ -16,6 +29,7 @@ function facts(over: Partial<CandidateFacts> = {}): CandidateFacts {
     email_reminders: 'daily',
     email_reports: 'weekly',
     email_hour: 18,
+    email_hour_source: 'default',
     email_unsub_token: 'tok',
     current_streak_days: 0,
     last_drill_local_date: '2026-11-20',
@@ -29,6 +43,7 @@ function facts(over: Partial<CandidateFacts> = {}): CandidateFacts {
     lichess_username: null,
     chesscom_username: null,
     timezone: 'America/New_York',
+    locale: null,
     events_state: null,
     events_country: null,
     due_now: 0,
@@ -168,6 +183,17 @@ describe('weekly_report', () => {
     expect(kindOf({ last_report: ago(3 * D, SUN), last_any: ago(3 * D, SUN), due_now: 5 }, SUN)).toBe('daily_plan');
     expect(kindOf({ email_reports: 'off' }, SUN)).toBeNull();
   });
+  it('stops once the last training is more than 28 local days ago', () => {
+    // Sunday 2026-11-29 in New York; the streak date is older than these.
+    const lapsed = (days: number) => ({ last_trained: ago(days * D, SUN), last_drill_local_date: '2026-10-01', due_now: 5 });
+    expect(kindOf(lapsed(28), SUN)).toBe('weekly_report');
+    expect(kindOf(lapsed(29), SUN)).not.toBe('weekly_report');
+    expect(kindOf(lapsed(60), SUN)).not.toBe('weekly_report');
+    // The later of the two dates counts (win-back's lastTrainedLocal).
+    expect(kindOf({ last_trained: ago(60 * D, SUN), last_drill_local_date: '2026-11-27' }, SUN)).toBe('weekly_report');
+    // Training again brings it back.
+    expect(kindOf({ ...lapsed(60), last_drill_local_date: '2026-11-28' }, SUN)).toBe('weekly_report');
+  });
   it('uses the local day, not the UTC day', () => {
     // Monday 03:00 UTC is still Sunday 22:00 in New York.
     expect(kindOf({ email_hour: 22, last_trained: ago(2 * D) }, new Date('2026-11-30T03:00:00Z'))).toBe('weekly_report');
@@ -260,5 +286,63 @@ describe('firstNameOf', () => {
     expect(firstNameOf({ display_name: null, lichess_username: 'adal', chesscom_username: 'c' })).toBe('adal');
     expect(firstNameOf({ display_name: ' Ada', lichess_username: null, chesscom_username: 'c' })).toBe('c');
     expect(firstNameOf({ display_name: null, lichess_username: null, chesscom_username: null })).toBeNull();
+  });
+});
+
+describe('rule modules', () => {
+  it('cover every kind once, in the documented order', () => {
+    expect(ANY_HOUR_RULES.map((r) => r.kind)).toEqual(['welcome']);
+    expect(SEND_HOUR_RULES.map((r) => r.kind)).toEqual([
+      'ready',
+      'milestone',
+      'weekly_report',
+      'streak_saved',
+      'streak_at_risk',
+      'lesson_open',
+      'winback',
+      'daily_plan',
+    ]);
+    const all = ['confirm', ...ANY_HOUR_RULES.map((r) => r.kind), ...SEND_HOUR_RULES.map((r) => r.kind)];
+    expect([...all].sort()).toEqual([...EMAIL_KINDS].sort());
+  });
+
+  it('milestone, streak_saved, lesson_open and winback stay silent without their decision facts', () => {
+    // Each reads its own DecisionExtras field (milestones, streak, lessonOpen,
+    // winback); a loader that failed this run leaves it out, and the rule
+    // must then fall through to the next one instead of guessing.
+    const ctx = ruleContext(facts({ due_now: 5, last_trained: ago(30 * D), current_streak_days: 40 }), NOW, {
+      sentKeys: new Set(),
+    });
+    for (const r of SEND_HOUR_RULES.filter((x) => ['milestone', 'streak_saved', 'lesson_open', 'winback'].includes(x.kind))) {
+      expect(r.check(ctx)).toBeNull();
+    }
+  });
+
+  it('send-hour kinds without a once-only key get the per-local-day key (overlapping runs), no meta', () => {
+    expect(decide(facts({ due_now: 5 }), NOW)).toMatchObject({ kind: 'daily_plan', dedupeKey: 'day:2026-11-24', meta: null });
+  });
+});
+
+describe('daily_plan and win-back (feature 4)', () => {
+  // With the win-back facts loaded (the hourly run always has them), a player
+  // who trained before and is 2+ local days away belongs to win-back: daily_plan
+  // skips them on every day, step day or not. Full cadence: rules/winback.test.ts.
+  const withWinback = (over: Partial<CandidateFacts>) => {
+    const f = facts(over);
+    const w = winbackDecisionFor(f, NOW);
+    return decide(f, NOW, { sentKeys: new Set(), ...(w.lastTrainedLocal ? { winback: w } : {}) });
+  };
+  it('a lapsed player gets the win-back step instead of the daily plan', () => {
+    // Defaults: last trained 2026-11-20, today 2026-11-24 (4 days): step 1.
+    expect(withWinback({ due_now: 3 })).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-20:1' });
+  });
+  it('and no daily plan once that step is sent', () => {
+    const f = facts({ due_now: 3 });
+    const w = winbackDecisionFor(f, NOW);
+    expect(decide(f, NOW, { sentKeys: new Set(['winback:2026-11-20:1']), winback: w }).kind).toBeNull();
+  });
+  it('daily_plan still covers the day after training and players who never trained', () => {
+    expect(withWinback({ due_now: 3, last_drill_local_date: '2026-11-23', last_trained: ago(D) }).kind).toBe('daily_plan');
+    expect(withWinback({ due_now: 3, last_drill_local_date: null, last_trained: null }).kind).toBe('daily_plan');
   });
 });

@@ -4,6 +4,7 @@ import {
   __test,
   computeOutreach,
   computeRetention,
+  emailSendStats,
   filterUserList,
   localDay,
   handlers,
@@ -300,6 +301,65 @@ describe('admin handlers (SQLite)', () => {
         cancel_at_period_end: true,
         beta_invited_at: null,
       },
+    ]);
+  });
+
+  it('emailStats: per kind, per variant, clicks and holdout vs treated (email v2)', async () => {
+    addUser('u1', 'one@example.com');
+    addUser('u2', 'two@example.com');
+    const day = 86_400_000;
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString();
+    const send = db.sqlite.prepare(
+      `INSERT INTO email_sends (id, user_id, kind, to_email, sent_at, variant, holdout, status) VALUES (?, ?, ?, 'x', ?, ?, ?, ?)`,
+    );
+    send.run(1, 'u1', 'daily_plan', at(3), 'daily_plan:s1.p1.o1.c1', 0, 'sent');
+    send.run(2, 'u1', 'daily_plan', at(2), 'daily_plan:s2.p1.o1.c1', 0, 'sent');
+    send.run(3, 'u2', 'daily_plan', at(2), null, 1, 'sent'); // holdout: logged, not mailed
+    send.run(4, 'u2', 'daily_plan', at(1), null, 0, 'pending'); // in flight: not counted
+    send.run(5, 'u1', 'weekly_report', at(40), null, 0, 'sent'); // too old
+    db.sqlite.prepare(`INSERT INTO email_clicks (send_id, user_id, link) VALUES (1, 'u1', 'train'), (1, 'u1', 'drill')`).run();
+    // u1 trained 2 h after send 1; u2 trained 1 h after its held-back send.
+    const sess = db.sqlite.prepare(
+      `INSERT INTO training_sessions (id, user_id, started_at, local_date, blunders_attempted) VALUES (?, ?, ?, '2026-11-22', 3)`,
+    );
+    sess.run('t1', 'u1', new Date(Date.parse(at(3)) + 2 * 3600_000).toISOString());
+    sess.run('t2', 'u2', new Date(Date.parse(at(2)) + 3600_000).toISOString());
+
+    const s = (await handlers['admin.emailStats'].handler(ctx(), {})) as ReturnType<typeof emailSendStats>;
+    expect(s.kinds).toEqual([{ kind: 'daily_plan', sent: 2, returned: 1, clicked: 1, clicks: 2, clickRate: 0.5 }]);
+    expect(s.variants).toEqual([
+      { kind: 'daily_plan', variant: 'daily_plan:s1.p1.o1.c1', sent: 1, returned: 1, clicked: 1, clickRate: 1, returnRate: 1 },
+      { kind: 'daily_plan', variant: 'daily_plan:s2.p1.o1.c1', sent: 1, returned: 0, clicked: 0, clickRate: 0, returnRate: 0 },
+    ]);
+    expect(s.holdout).toEqual([
+      { kind: 'daily_plan', treated: 2, treatedReturned: 1, treatedReturnRate: 0.5, held: 1, heldReturned: 1, heldReturnRate: 1 },
+    ]);
+  });
+
+  it('emailStats: clicks per link within each kind (holdout, pending and old sends left out)', async () => {
+    addUser('u1', 'one@example.com');
+    const day = 86_400_000;
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString();
+    const send = db.sqlite.prepare(
+      `INSERT INTO email_sends (id, user_id, kind, to_email, sent_at, holdout, status) VALUES (?, 'u1', ?, 'x', ?, ?, ?)`,
+    );
+    send.run(1, 'daily_plan', at(3), 0, 'sent');
+    send.run(2, 'daily_plan', at(2), 0, 'sent');
+    send.run(3, 'weekly_report', at(1), 0, 'sent');
+    send.run(4, 'daily_plan', at(1), 0, 'pending');
+    send.run(5, 'daily_plan', at(40), 0, 'sent');
+    db.sqlite
+      .prepare(
+        `INSERT INTO email_clicks (send_id, user_id, link) VALUES
+           (1, 'u1', 'train'), (1, 'u1', 'train'), (2, 'u1', 'train'), (2, 'u1', 'drill'),
+           (3, 'u1', 'report'), (4, 'u1', 'train'), (5, 'u1', 'train')`,
+      )
+      .run();
+    const s = (await handlers['admin.emailStats'].handler(ctx(), {})) as { links: unknown };
+    expect(s.links).toEqual([
+      { kind: 'daily_plan', link: 'train', clicks: 3, sends: 2 },
+      { kind: 'daily_plan', link: 'drill', clicks: 1, sends: 1 },
+      { kind: 'weekly_report', link: 'report', clicks: 1, sends: 1 },
     ]);
   });
 });

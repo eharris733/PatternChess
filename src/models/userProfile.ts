@@ -80,6 +80,8 @@ export interface UserProfile {
   emailOptIn: boolean;
   /** Local hour (0–23, in `timezone`) reminders go out. Write via `updateEmailHour`. */
   emailHour: number;
+  /** Email language (`profiles.locale`, 0013); null = never written (English). Written from the app's language picker via `saveProfileLocale` (src/i18n/profileLocale.ts). */
+  emailLocale: 'en' | 'es' | 'pt' | null;
   /** Typed-in address for accounts without one (Lichess sign-ins); confirmed by link. Write via `updateContactEmail`. */
   contactEmail: string | null;
   contactEmailVerifiedAt: Date | null;
@@ -163,6 +165,7 @@ export function userProfileFromJson(json: any): UserProfile {
     dailyGoals: dailyGoalsFromJson(json),
     emailOptIn: json.email_opt_in === true,
     emailHour: typeof json.email_hour === 'number' ? json.email_hour : 18,
+    emailLocale: json.locale === 'en' || json.locale === 'es' || json.locale === 'pt' ? json.locale : null,
     contactEmail: typeof json.contact_email === 'string' && json.contact_email ? json.contact_email : null,
     contactEmailVerifiedAt: parseDate(json.contact_email_verified_at),
     emailUnsubscribedAt: parseDate(json.email_unsubscribed_at),
