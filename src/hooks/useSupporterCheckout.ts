@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabaseService } from '../services/supabaseService';
 import { DEFAULT_SUPPORTER_PLAN, type SupporterPlan } from '../lib/supporterPricing';
+import { track } from '../lib/analytics';
 
 /** Sends the player to Stripe Checkout (subscribe) or the Customer Portal (manage). */
 export function useSupporterCheckout() {
@@ -15,6 +16,7 @@ export function useSupporterCheckout() {
         kind === 'checkout'
           ? await supabaseService.createSupporterCheckout(plan)
           : await supabaseService.createSupporterPortal();
+      if (kind === 'checkout') track('supporter_checkout_started', { plan });
       window.location.assign(url);
     } catch (err) {
       console.warn(`[supporter] ${kind} failed`, err);
