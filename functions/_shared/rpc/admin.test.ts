@@ -306,7 +306,8 @@ describe('admin.sendLichessMessage', () => {
     const out = await send(withToken(), { leadKey: 'lichess:zed', segment: 'demo_only', text: '  Hi zed!  ' });
     expect(out).toEqual({ sent: true });
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe('https://lichess.org/api/inbox/zed');
+    // No /api prefix: Lichess serves the inbox endpoint at /inbox/{username}.
+    expect(calls[0].url).toBe('https://lichess.org/inbox/zed');
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer lip_test');
     expect(new URLSearchParams(calls[0].init.body as string).get('text')).toBe('Hi zed!');
     const row = db.sqlite.prepare(`SELECT segment FROM lead_outreach WHERE lead_key = 'lichess:zed'`).get();

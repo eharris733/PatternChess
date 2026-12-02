@@ -1,6 +1,6 @@
 /**
- * Lichess private messages (POST https://lichess.org/api/inbox/{username},
- * OAuth scope `msg:write`). Used only by the admin win-back RPC
+ * Lichess private messages (POST https://lichess.org/inbox/{username}, with
+ * no /api prefix: /api/inbox 404s; OAuth scope `msg:write`). Used only by the admin win-back RPC
  * `admin.sendLichessMessage`, one admin click per message.
  *
  * Failures answer 424 (failed dependency), never 5xx: Cloudflare swaps the
@@ -28,11 +28,11 @@ export function lichessReason(body: string): string {
     .slice(0, 200);
 }
 
-/** POST /api/inbox/{handle}; throws an RpcError carrying Lichess's reason. */
+/** POST https://lichess.org/inbox/{handle}; throws an RpcError carrying Lichess's reason. */
 export async function sendLichessDm(token: string, handle: string, text: string): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(`https://lichess.org/api/inbox/${encodeURIComponent(handle)}`, {
+    res = await fetch(`https://lichess.org/inbox/${encodeURIComponent(handle)}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
