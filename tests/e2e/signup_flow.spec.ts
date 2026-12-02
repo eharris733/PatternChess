@@ -30,6 +30,24 @@ test.describe('platform logos', () => {
     await expect(page.locator('label[for="onboarding-chesscom"]').getByTestId('logo-chesscom')).toBeVisible();
     await expect(page.getByLabel('Rated games only')).toBeChecked();
   });
+
+  test('a new account sees the connect step first, never the training explainer before it', async ({ page }) => {
+    const { preferred_rated_only: _omit, ...row } = DEFAULT_PROFILE_ROW;
+    await stubApp(page, {
+      profile: { ...row, lichess_username: null, chesscom_username: null },
+      gameCount: 0,
+      // A slow count: the dashboard renders under the gate while it loads.
+      rpc: { 'games.totalCount': () => new Promise((r) => setTimeout(() => r(0), 1500)) },
+    });
+    await page.goto('/dashboard');
+    // Sample while the count loads (toHaveCount would wait for the gate to win).
+    for (let i = 0; i < 12; i++) {
+      expect(await page.getByText('How training works').count()).toBe(0);
+      await page.waitForTimeout(100);
+    }
+    await expect(page.getByText('Lichess username')).toBeVisible();
+    await expect(page.getByText('How training works')).toHaveCount(0);
+  });
 });
 
 test('a new Lichess sign-in adds an email, and waits for its confirmation, before the import screen', async ({ page }) => {

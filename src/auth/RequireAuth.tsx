@@ -5,6 +5,7 @@ import { OnboardingFlow } from '../components/OnboardingFlow';
 import { OnboardingEmail } from '../components/OnboardingEmail';
 import { useEmailGate } from '../hooks/useEmailGate';
 import { useT } from '../i18n/useT';
+import { useAutoModalTurn } from '../state/autoModalStore';
 
 // Routes that bypass the onboarding gate even when it would otherwise fire.
 // /profile is essential so the user can fix a typo in their username; the
@@ -20,6 +21,11 @@ export function RequireAuth() {
   const gate = useOnboardingGate();
   const emailGate = useEmailGate();
   const emailGated = !EMAIL_GATE_BYPASS.has(location.pathname);
+  const showsEmailGate = !!session && emailGated && emailGate === 'show';
+  const showsOnboarding = !!session && gate === 'show' && !ONBOARDING_BYPASS.has(location.pathname);
+  // A gate is this visit's one auto surface: a reward reveal waits for the
+  // next page instead of landing right after it (src/state/autoModalStore.ts).
+  useAutoModalTurn('onboarding', showsEmailGate || showsOnboarding);
 
   if (loading || (session && emailGated && emailGate === 'loading')) {
     return (
@@ -35,11 +41,11 @@ export function RequireAuth() {
 
   // Lichess sign-ins add an email first (new accounts: before the import
   // screen; existing ones: once, on their next visit).
-  if (emailGated && emailGate === 'show') {
+  if (showsEmailGate) {
     return <OnboardingEmail />;
   }
 
-  if (gate === 'show' && !ONBOARDING_BYPASS.has(location.pathname)) {
+  if (showsOnboarding) {
     return <OnboardingFlow />;
   }
 

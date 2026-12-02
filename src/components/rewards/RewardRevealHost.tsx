@@ -11,6 +11,9 @@ import { claimPathReward } from '../../services/db/cosmetics';
 import { playSound } from '../../lib/sounds';
 import { RewardPreview } from './RewardPreview';
 import { CloseIcon } from '../icons/CloseIcon';
+import { useAutoModalTurn } from '../../state/autoModalStore';
+import { useOnboardingGate } from '../../hooks/useOnboardingGate';
+import { useEmailGate } from '../../hooks/useEmailGate';
 
 /**
  * Shows each newly earned reward (src/lib/rewards.ts) once, in a modal: the
@@ -26,6 +29,8 @@ import { CloseIcon } from '../icons/CloseIcon';
  * - Never mid-drill: held while a /training position or an /endgames
  *   play-out is open, and shown when the session is over or you move on.
  * - Rewards a supporter has only because of the perk are never "revealed".
+ * - One auto modal per page visit (useAutoModalTurn): it never follows an
+ *   onboarding gate on the same page.
  */
 
 const SEEN_KEY = (uid: string) => `pc:rewards-seen:${uid}`;
@@ -82,7 +87,14 @@ export function RewardRevealHost() {
   const midDrill =
     (pathname.startsWith('/training') && trainingPhase !== 'complete' && trainingPhase !== 'empty') ||
     pathname.startsWith('/endgames');
-  const showing = queue.length > 0 && !midDrill;
+  // Never over (or right after, on the same page) an onboarding / email
+  // gate: one auto modal per page visit (src/state/autoModalStore.ts). The
+  // queue waits for a later page.
+  const gate = useOnboardingGate();
+  const emailGate = useEmailGate();
+  const gatesClear = gate === 'hide' && emailGate === 'hide';
+  const turn = useAutoModalTurn('reward', queue.length > 0 && !midDrill && gatesClear);
+  const showing = queue.length > 0 && !midDrill && gatesClear && turn;
   useEffect(() => {
     if (showing) playSound('achievement');
   }, [showing]);
