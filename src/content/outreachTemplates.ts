@@ -7,7 +7,13 @@
  * "Send on Lichess" (one API call per click), chess.com leads by hand, Google
  * signups by email.
  */
-import type { OutreachSegment } from '../hooks/useOutreach';
+import type { OutreachSegment, UnreachableReason } from '../hooks/useOutreach';
+
+/** Why a lead is marked "Can't message" (the only source of these labels). */
+export const UNREACHABLE_REASON_LABEL: Record<UnreachableReason, string> = {
+  lichess_closed: "Doesn't accept new messages on Lichess",
+  manual: 'Marked by hand',
+};
 
 export interface OutreachTemplateVars {
   username: string | null;

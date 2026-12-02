@@ -487,6 +487,34 @@ test('admin runs the chess.com queue: copy + open, sent, next', async ({ page })
   expect(rec.callsTo('admin.markContacted')).toHaveLength(1);
 });
 
+test("can't-message leads: marked rows lose their actions, and any lead can be marked", async ({ page }) => {
+  const closedLead = {
+    ...OUTREACH.rows[0],
+    leadKey: 'lichess:mike',
+    username: 'mike',
+    unreachableAt: '2026-12-02T05:00:00Z',
+    unreachableReason: 'lichess_closed',
+  };
+  const ccLead = { ...OUTREACH.rows[0], leadKey: 'chesscom:anna', platform: 'chesscom', username: 'anna' };
+  const outreach = { ...OUTREACH, rows: [OUTREACH.rows[0], ccLead, closedLead] };
+  const rec = await stub(page, ADMIN_EMAIL, { kpis: KPIS, outreach });
+  await page.goto('/analytics');
+
+  const mike = page.getByTestId('lead-lichess:mike');
+  await expect(mike).toContainText("Can't message", { timeout: 20_000 });
+  await expect(mike).toContainText("Doesn't accept new messages on Lichess");
+  await expect(mike.getByRole('button', { name: 'Send on Lichess' })).toHaveCount(0);
+  await expect(mike.getByRole('textbox')).toHaveCount(0);
+  // The chess.com queue counts only leads that can still be messaged.
+  await expect(page.getByRole('button', { name: 'Message chess.com leads (1)' })).toBeVisible();
+
+  await mike.getByRole('button', { name: "Undo can't message" }).click();
+  expect((await rec.waitFor('admin.unmarkUnreachable')).args).toEqual({ leadKey: 'lichess:mike' });
+
+  await page.getByTestId('lead-lichess:magnus').getByRole('button', { name: "Can't message" }).click();
+  expect((await rec.waitFor('admin.markUnreachable')).args).toEqual({ leadKey: 'lichess:magnus' });
+});
+
 test('admin sees email reach and return rates at /analytics', async ({ page }) => {
   await stub(page, ADMIN_EMAIL, { kpis: KPIS, retention: RETENTION });
   await page.goto('/analytics');

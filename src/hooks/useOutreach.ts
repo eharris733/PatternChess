@@ -35,7 +35,13 @@ export interface OutreachLead {
   note: string | null;
   signedUp: boolean;
   trainedSinceContact: boolean;
+  /** Set when the lead can't be messaged (`lead_unreachable`); left out of the counts, listed last. */
+  unreachableAt: string | null;
+  unreachableReason: UnreachableReason | null;
 }
+
+/** `lichess_closed`: Lichess said the player doesn't accept new messages; `manual`: marked by hand. */
+export type UnreachableReason = 'lichess_closed' | 'manual';
 
 export interface OutreachLeads {
   segment: OutreachSegment;
@@ -87,6 +93,17 @@ export function useMarkContacted() {
     }) => {
       if (input.undo) await rpc('admin.unmarkContacted', { leadKey: input.leadKey });
       else await rpc('admin.markContacted', { leadKey: input.leadKey, segment: input.segment, note: input.note ?? '' });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['admin', 'outreach'] }),
+  });
+}
+
+/** Mark (or, with `undo`, unmark) a lead as one that can't be messaged. */
+export function useMarkUnreachable() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { leadKey: string; undo?: boolean }) => {
+      await rpc(input.undo ? 'admin.unmarkUnreachable' : 'admin.markUnreachable', { leadKey: input.leadKey });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin', 'outreach'] }),
   });

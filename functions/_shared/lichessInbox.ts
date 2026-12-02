@@ -51,6 +51,15 @@ export async function sendLichessDm(token: string, handle: string, text: string)
   const reason = lichessReason(await res.text().catch(() => ''));
   console.warn(`[lichess inbox] ${handle}: ${res.status} ${reason}`);
   if (res.status === 429) throw tooManyRequests('Lichess is rate limiting messages. Wait a minute and try again.');
+  // Lichess's answer when the player doesn't accept new messages (their privacy
+  // setting, or they blocked us); the caller marks the lead can't-message.
+  if (res.status === 400 && /message was rejected/i.test(reason)) {
+    throw new RpcError(
+      LICHESS_FAILED,
+      'lichess_closed',
+      `${handle} doesn't accept new messages on Lichess. Marked can't message.`,
+    );
+  }
   if (res.status === 401 || res.status === 403) {
     throw new RpcError(
       LICHESS_FAILED,

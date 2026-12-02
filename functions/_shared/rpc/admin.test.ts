@@ -164,9 +164,26 @@ describe('computeOutreach', () => {
   it('lists contacted leads with sign-up and training since contact', () => {
     const r = computeOutreach('contacted', input);
     expect(r.rows).toEqual([
-      { leadKey: 'user:p2', platform: 'user', username: null, email: 'b@x.com', since: null, lastSeen: null, attempts: null, blunders: 0, contactedAt: '2026-11-11T00:00:00.000Z', note: null, signedUp: true, trainedSinceContact: true },
-      { leadKey: 'chesscom:yan', platform: 'chesscom', username: 'yan', email: null, since: null, lastSeen: null, attempts: null, blunders: null, contactedAt: '2026-11-10T00:00:00.000Z', note: 'hi', signedUp: false, trainedSinceContact: false },
+      { leadKey: 'user:p2', platform: 'user', username: null, email: 'b@x.com', since: null, lastSeen: null, attempts: null, blunders: 0, contactedAt: '2026-11-11T00:00:00.000Z', note: null, signedUp: true, trainedSinceContact: true, unreachableAt: null, unreachableReason: null },
+      { leadKey: 'chesscom:yan', platform: 'chesscom', username: 'yan', email: null, since: null, lastSeen: null, attempts: null, blunders: null, contactedAt: '2026-11-10T00:00:00.000Z', note: 'hi', signedUp: false, trainedSinceContact: false, unreachableAt: null, unreachableReason: null },
     ]);
+  });
+  it("leaves can't-message leads out of the counts and lists them last", () => {
+    const r = computeOutreach('demo_only', {
+      ...input,
+      demoEvents: [
+        ...input.demoEvents,
+        { anon_id: 'x5', platform: 'lichess', username: 'mike', created_at: '2026-11-20T00:00:00.000Z' },
+      ],
+      unreachable: [{ lead_key: 'lichess:mike', reason: 'lichess_closed', marked_at: '2026-12-02T00:00:00.000Z' }],
+    });
+    expect(r.counts.demo_only).toBe(1); // zed only: yan is contacted, mike can't be messaged
+    expect(r.rows.map((x) => [x.leadKey, x.unreachableReason])).toEqual([
+      ['lichess:zed', null],
+      ['chesscom:yan', null],
+      ['lichess:mike', 'lichess_closed'],
+    ]);
+    expect(r.rows[2].unreachableAt).toBe('2026-12-02T00:00:00.000Z');
   });
 });
 
@@ -357,6 +374,33 @@ describe('admin.sendLichessMessage', () => {
       status: 424,
       message: 'Lichess refused the message (404): Page not found Sorry.',
     });
+  });
+
+  it("marks the lead can't-message when Lichess rejects it, then never retries", async () => {
+    stubLichess(400, '{"error":"The message was rejected"}');
+    await expect(send(withToken(), { leadKey: 'lichess:mike', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
+      status: 424,
+      code: 'lichess_closed',
+      message: "mike doesn't accept new messages on Lichess. Marked can't message.",
+    });
+    expect(db.sqlite.prepare(`SELECT reason FROM lead_unreachable WHERE lead_key = 'lichess:mike'`).get()).toEqual({
+      reason: 'lichess_closed',
+    });
+    expect(db.sqlite.prepare(`SELECT count(*) AS n FROM lead_outreach`).get()).toEqual({ n: 0 });
+    await expect(send(withToken(), { leadKey: 'lichess:mike', segment: 'demo_only', text: 'Hi' })).rejects.toMatchObject({
+      status: 409,
+      code: 'unreachable',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("mark / unmark can't-message round-trips through the lead list", async () => {
+    await handlers['admin.markUnreachable'].handler(ctx(), { leadKey: 'chesscom:yan' });
+    await handlers['admin.markUnreachable'].handler(ctx(), { leadKey: 'chesscom:yan' }); // idempotent
+    const row = db.sqlite.prepare(`SELECT reason FROM lead_unreachable WHERE lead_key = 'chesscom:yan'`).get();
+    expect(row).toEqual({ reason: 'manual' });
+    await handlers['admin.unmarkUnreachable'].handler(ctx(), { leadKey: 'chesscom:yan' });
+    expect(db.sqlite.prepare(`SELECT count(*) AS n FROM lead_unreachable`).get()).toEqual({ n: 0 });
   });
 
   it('lichessHandleFromLeadKey only accepts lichess handles', () => {
