@@ -461,9 +461,14 @@ describe('SR guard', () => {
     expect(guardSrPatch(notDue, solve, now)).toEqual({ last_drilled_at: now.toISOString() });
   });
 
-  it('a miss on a row that is not due still resets it', () => {
+  it('a miss on a row that is not due keeps its ladder too', () => {
+    const miss = { cycle_number: 0, last_drill_failed: true, times_attempted: 6, next_drill_at: '2026-11-24T12:00:00.000Z', last_drilled_at: now.toISOString() };
+    expect(guardSrPatch(notDue, miss, now)).toEqual({ last_drilled_at: now.toISOString() });
+  });
+
+  it('a miss on a due row resets it', () => {
     const miss = { cycle_number: 0, last_drill_failed: true, times_attempted: 6, next_drill_at: '2026-11-24T12:00:00.000Z' };
-    expect(guardSrPatch(notDue, miss, now)).toEqual(miss);
+    expect(guardSrPatch(due, miss, now)).toEqual(miss);
   });
 
   it('allows a little clock skew', () => {
@@ -482,6 +487,48 @@ describe('SR guard', () => {
     }
     const [row] = await call<Record<string, unknown>[]>(alice, 'blunders.byIds', { ids: [b.id] });
     expect(row).toMatchObject({ cycle_number: 1, next_drill_at: '2999-01-01T00:00:00.000Z' });
+  });
+});
+
+describe('snooze', () => {
+  it('pushes a blunder out by 7 or 30 days, never earlier, and leaves its ladder alone', async () => {
+    await call(alice, 'blunders.insert', {
+      blunders: [blunder('g1', { next_drill_at: '2020-01-01T00:00:00.000Z', cycle_number: 2, times_correct: 3 })],
+    });
+    const [b] = await call<{ id: string }[]>(alice, 'blunders.allLive');
+    const before = Date.now();
+    const until = await call<string>(alice, 'blunders.snooze', { id: b.id, days: 7 });
+    expect(Date.parse(until) - before).toBeGreaterThanOrEqual(7 * 86_400_000 - 1000);
+    expect(Date.parse(until) - before).toBeLessThan(7 * 86_400_000 + 60_000);
+    const [row] = await call<Record<string, unknown>[]>(alice, 'blunders.byIds', { ids: [b.id] });
+    expect(row).toMatchObject({ cycle_number: 2, times_correct: 3, next_drill_at: until });
+    // A 30-day snooze moves it further; a 7-day one after that never pulls it back.
+    const month = await call<string>(alice, 'blunders.snooze', { id: b.id, days: 30 });
+    expect(Date.parse(month)).toBeGreaterThan(Date.parse(until));
+    expect(await call(alice, 'blunders.snooze', { id: b.id, days: 7 })).toBe(month);
+    // Not due any more.
+    expect(await call<unknown[]>(alice, 'blunders.due')).toEqual([]);
+  });
+
+  it('is scoped to the caller and only takes 7 or 30 days', async () => {
+    await call(alice, 'blunders.insert', { blunders: [blunder('g1', { next_drill_at: '2020-01-01T00:00:00.000Z' })] });
+    const [b] = await call<{ id: string }[]>(alice, 'blunders.allLive');
+    expect(await call(bob, 'blunders.snooze', { id: b.id, days: 7 })).toBeNull();
+    await expect(call(alice, 'blunders.snooze', { id: b.id, days: 3650 })).rejects.toMatchObject({ status: 400 });
+    const [row] = await call<Record<string, unknown>[]>(alice, 'blunders.byIds', { ids: [b.id] });
+    expect(row.next_drill_at).toBe('2020-01-01T00:00:00.000Z');
+  });
+
+  it('snoozes an endgame scenario', async () => {
+    const [g] = await call<{ id: string }[]>(alice, 'games.insert', { games: [game('a')] });
+    await call(alice, 'endgameScenarios.upsert', {
+      rows: [{ game_id: g.id, start_fen: 'fen', user_color: 'white', deserved_result: 'draw', actual_result: 'loss' }],
+    });
+    const [s] = await call<{ id: string }[]>(alice, 'endgameScenarios.list');
+    expect(await call(bob, 'endgameScenarios.snooze', { id: s.id, days: 30 })).toBeNull();
+    const until = await call<string>(alice, 'endgameScenarios.snooze', { id: s.id, days: 30 });
+    const [after] = await call<Record<string, unknown>[]>(alice, 'endgameScenarios.list');
+    expect(after).toMatchObject({ next_drill_at: until, cycle_number: 0 });
   });
 });
 

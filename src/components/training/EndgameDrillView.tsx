@@ -16,6 +16,7 @@ import {
   useSlipLineViewer,
 } from '../endgame/PlayoutPanel';
 import { PositionSrState } from './PositionSrState';
+import { SnoozeMenu } from './SnoozeMenu';
 import { trackTrainingWrite, useTrainingStore } from '../../state/trainingStore';
 import { HOLD_MOVES, HOLD_RULES } from '../../chess/adjudication';
 import {
@@ -221,7 +222,7 @@ export function EndgameDrillView({
           blunder={blunder}
           showTryAgainLabel={training.pendingTryAgain}
           showNextReview={playing && !revealed}
-          practiceDueAt={training.phase === 'correct' ? training.practiceDueAt : null}
+          practiceDueAt={training.phase === 'correct' || training.phase === 'incorrect' ? training.practiceDueAt : null}
         />
 
         {playing && <SideToPlay color={userColor} />}
@@ -308,7 +309,7 @@ export function EndgameDrillView({
           </>
         )}
 
-        <div className="mt-auto pt-2">
+        <div className="mt-auto pt-2 flex flex-col gap-3">
           <ProgressBar
             current={Math.round(
               training.totalAttempted > 0
@@ -318,6 +319,7 @@ export function EndgameDrillView({
             total={100}
             label={t('train.panel.recallRate')}
           />
+          <SnoozeMenu onSnooze={(days) => training.snoozeCurrent(days)} disabled={training.evaluating} />
         </div>
       </aside>
 

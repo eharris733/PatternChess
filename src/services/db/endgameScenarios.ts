@@ -68,6 +68,12 @@ export async function updateEndgameScenarioResult(
 }
 
 /** Persist a play-out result on the SR ladder (see applyScenarioResult). */
+/** Push a scenario out of "due" for 7 or 30 days; its mastery stays put. */
+export async function snoozeEndgameScenario(id: string, days: 7 | 30): Promise<Date | null> {
+  const until = await rpc<string | null>('endgameScenarios.snooze', { id, days });
+  return until ? new Date(until) : null;
+}
+
 export async function updateEndgameScenarioSr(s: EndgameScenario): Promise<void> {
   await rpc('endgameScenarios.updateSr', {
     id: s.id,

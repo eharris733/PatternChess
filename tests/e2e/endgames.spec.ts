@@ -439,3 +439,50 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
   await next.getByTestId('plan-run-go').click();
   await expect(page).toHaveURL(/\/play$/);
 });
+
+test('a scenario that is not due says so, shows its due date, and can be snoozed', async ({ page }) => {
+  const dueAt = new Date(Date.now() + 5 * 86_400_000);
+  const row = { ...SCENARIO, cycle_number: 2, times_correct: 2, times_attempted: 2, next_drill_at: dueAt.toISOString() };
+  const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  const rec = await stubApp(page, {
+    profile: PROFILE,
+    blunders: [],
+    endgameScenarios: [row],
+    games: [GAME],
+    rpc: {
+      'endgameScenarios.snooze': (a) => {
+        if (a.id === row.id) row.next_drill_at = later;
+        return later;
+      },
+    },
+  });
+  await page.goto('/endgames');
+  const dueLabel = dueAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  await expect(page.getByTestId('scenario-due-on')).toHaveText(`Due ${dueLabel}`, { timeout: 30_000 });
+
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByTestId('sr-not-due')).toHaveText(`Due ${dueLabel}. Solving it now is practice.`);
+
+  await page.getByTestId('snooze-open').click();
+  await page.getByTestId('snooze-30').click();
+  await rec.waitFor('endgameScenarios.snooze', (a) => a.days === 30);
+  // Back on the list; the ladder was never written.
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  expect(rec.callsTo('endgameScenarios.updateSr')).toHaveLength(0);
+});
+
+test('finishing a scenario before it is due is practice: the ladder stays put', async ({ page }) => {
+  const dueAt = new Date(Date.now() + 5 * 86_400_000);
+  const row = { ...SCENARIO, cycle_number: 2, times_correct: 2, times_attempted: 2, next_drill_at: dueAt.toISOString() };
+  const rec = await stubApp(page, { profile: PROFILE, blunders: [], endgameScenarios: [row], games: [GAME] });
+  await page.goto('/endgames');
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
+  await waitForSolving(page);
+  await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
+  await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
+
+  const dueLabel = dueAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  await expect(page.getByTestId('sr-practice')).toHaveText(`Practice. Mastery moves when it's due on ${dueLabel}.`);
+  const write = await rec.waitFor('endgameScenarios.updateSr');
+  expect(write.args.patch).toMatchObject({ cycle_number: 2, times_correct: 2, next_drill_at: dueAt.toISOString() });
+});
