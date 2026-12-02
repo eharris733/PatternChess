@@ -70,8 +70,12 @@ export function LandingRoute() {
     return () => window.clearTimeout(t);
   }, [winBack, loading, session, runDemo]);
 
-  if (loading) return null;
-  if (session) return <Navigate to="/dashboard" replace />;
+  // Keep rendering the page while the session check is in flight: the client
+  // render replaces the prerendered HTML (createRoot), so returning null here
+  // blanked the whole landing page, social proof included, until
+  // /api/auth/get-session answered. A signed-in visitor is redirected as soon
+  // as the session resolves.
+  if (session && !loading) return <Navigate to="/dashboard" replace />;
 
   return (
     <div className="min-h-screen bg-bg text-text-primary font-sans">

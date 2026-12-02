@@ -398,33 +398,85 @@ export async function computeLandingStats(db: D1Database, now = new Date()): Pro
 
 type CacheTable = 'landing_stats_cache' | 'public_leaderboard_cache' | 'achievement_rarity_cache';
 
-/** Serve the singleton cache row while fresh; otherwise recompute and upsert it. */
+/**
+ * Landing stats read as running totals, so they must never go down. The raw
+ * aggregates can: `sum(times_correct)` loses rows whenever a game is
+ * re-analyzed, games are bulk-deleted or an account is deleted, and the Elo
+ * rule drops when a player's latest rating falls. Each recompute keeps the
+ * higher of the fresh value and the cached one (a high-water mark).
+ */
+export function monotonicLandingStats(
+  prev: Partial<LandingStatsPayload> | null,
+  fresh: LandingStatsPayload,
+): LandingStatsPayload {
+  const keep = (a: unknown, b: number) => (typeof a === 'number' && Number.isFinite(a) && a > b ? a : b);
+  return {
+    positionsReviewed: keep(prev?.positionsReviewed, fresh.positionsReviewed),
+    eloGained: keep(prev?.eloGained, fresh.eloGained),
+    computedAt: fresh.computedAt,
+  };
+}
+
+export interface CachedOptions<T> {
+  /** Combine the previous cached payload (null when none or corrupt) with a fresh one before storing it. */
+  merge?: (prev: T | null, fresh: T) => T;
+}
+
+/**
+ * Serve the singleton cache row while fresh; otherwise recompute and upsert
+ * it. A failed recompute (the aggregates scan every row and can hit D1's
+ * limits) or a failed cache read/write never turns into a 500 while a cached
+ * payload exists: the last cached payload is served instead. Only a failure
+ * with nothing cached at all is thrown.
+ */
 export async function cached<T>(
   db: D1Database,
   table: CacheTable,
   ttlMs: number,
   compute: () => Promise<T>,
   now = new Date(),
+  opts: CachedOptions<T> = {},
 ): Promise<T> {
-  const row = await first<{ payload: string; computed_at: string }>(
-    db,
-    `SELECT payload, computed_at FROM ${table} WHERE id = 1`,
-  );
-  if (row && Date.parse(row.computed_at) > now.getTime() - ttlMs) {
-    try {
-      return JSON.parse(row.payload) as T;
-    } catch {
-      // fall through and recompute a corrupt row
+  let prev: T | null = null;
+  let isFresh = false;
+  try {
+    const row = await first<{ payload: string; computed_at: string }>(
+      db,
+      `SELECT payload, computed_at FROM ${table} WHERE id = 1`,
+    );
+    if (row) {
+      try {
+        prev = JSON.parse(row.payload) as T;
+        isFresh = Date.parse(row.computed_at) > now.getTime() - ttlMs;
+      } catch {
+        // corrupt row: recompute
+      }
     }
+  } catch (e) {
+    console.error(`[rpc] ${table} read failed`, e instanceof Error ? e.message : e);
   }
-  const fresh = await compute();
-  await run(
-    db,
-    `INSERT INTO ${table} (id, payload, computed_at) VALUES (1, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, computed_at = excluded.computed_at`,
-    [JSON.stringify(fresh), nowIso()],
-  );
-  return fresh;
+  if (prev !== null && isFresh) return prev;
+
+  let next: T;
+  try {
+    const computed = await compute();
+    next = opts.merge ? opts.merge(prev, computed) : computed;
+  } catch (e) {
+    if (prev === null) throw e;
+    console.error(`[rpc] ${table} recompute failed, serving the stale row`, e instanceof Error ? e.message : e);
+    return prev;
+  }
+  try {
+    await run(
+      db,
+      `INSERT INTO ${table} (id, payload, computed_at) VALUES (1, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, computed_at = excluded.computed_at`,
+      [JSON.stringify(next), nowIso()],
+    );
+  } catch (e) {
+    console.error(`[rpc] ${table} write failed`, e instanceof Error ? e.message : e);
+  }
+  return next;
 }
 
 // --- registry ------------------------------------------------------------------
@@ -444,7 +496,9 @@ export const handlers: RpcRegistry = {
   ),
 
   'landing.stats': publicRpc(async (ctx) =>
-    cached(ctx.db, 'landing_stats_cache', LANDING_STATS_TTL_MS, () => computeLandingStats(ctx.db)),
+    cached(ctx.db, 'landing_stats_cache', LANDING_STATS_TTL_MS, () => computeLandingStats(ctx.db), new Date(), {
+      merge: monotonicLandingStats,
+    }),
   ),
 };
 

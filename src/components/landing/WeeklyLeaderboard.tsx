@@ -37,12 +37,16 @@ function playerDetail(r: PublicLeaderboardRow): string | null {
 /**
  * Top 5 trainers by blunders reviewed over the last 7 days. Renders from the
  * build-time snapshot on first paint (prerendered HTML), then updates in place
- * from the anon `public_leaderboard` RPC.
+ * from the anon `leaderboard.public` RPC. A live answer with fewer rows than
+ * the snapshot (or an RPC error) keeps the snapshot, so the section never
+ * shrinks or disappears after it has been laid out; every row reserves its
+ * detail line so swapping rows never changes the section's height.
  */
 export function WeeklyLeaderboard() {
   const t = useT();
   const { data: live } = usePublicLeaderboard();
-  const data = live ?? PUBLIC_LEADERBOARD_SNAPSHOT;
+  const minLiveRows = Math.max(MIN_ROWS, PUBLIC_LEADERBOARD_SNAPSHOT.rows.length);
+  const data = live && live.rows.length >= minLiveRows ? live : PUBLIC_LEADERBOARD_SNAPSHOT;
   if (data.rows.length < MIN_ROWS) return null;
 
   return (
@@ -82,11 +86,9 @@ export function WeeklyLeaderboard() {
                         <SupporterMark badge={r.supporter} className="shrink-0 inline-flex" />
                         <FlairBadge flair={r.flair} className="hidden sm:inline-flex" />
                       </span>
-                      {detail && (
-                        <span className="font-mono uppercase text-[10px] tracking-[0.08em] text-text-secondary truncate">
-                          {detail}
-                        </span>
-                      )}
+                      <span className="font-mono uppercase text-[10px] leading-4 tracking-[0.08em] text-text-secondary truncate">
+                        {detail ?? '\u00a0'}
+                      </span>
                     </span>
                     <span className="font-mono tabular-nums text-lg text-text-primary">
                       {numberFormat(t.locale).format(r.value)}

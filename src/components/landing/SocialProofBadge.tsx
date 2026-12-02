@@ -1,5 +1,4 @@
-import { useCountUp } from '../../hooks/useCountUp';
-import { useInView } from '../../hooks/useInView';
+import { useRisingNumber } from '../../hooks/useRisingNumber';
 import { LANDING_STATS_SNAPSHOT, useLandingStats } from '../../hooks/useLandingStats';
 import { useT } from '../../i18n/useT';
 
@@ -18,15 +17,16 @@ function numberFormat(locale: string): Intl.NumberFormat {
 /**
  * Social-proof stat card: global positions-reviewed and ELO-gained totals
  * across all accounts, framed in the same bordered-card language as the rest
- * of the landing page. The numbers count up once the card scrolls into view.
- * Renders from the build-time snapshot on first paint (so it is part of the
- * prerendered HTML and never pops into the layout), then updates in place when
- * the live RPC resolves.
+ * of the landing page. Renders the build-time snapshot's real numbers on first
+ * paint (so they are in the prerendered HTML and never pop into the layout or
+ * count up from 0), then glides up to the live numbers when the RPC resolves.
+ * The live numbers never replace the snapshot with a lower value
+ * (`displayLandingStats`), an RPC error keeps the snapshot, and a shown number
+ * never goes down (`useRisingNumber`).
  */
 export function SocialProofBadge() {
   const t = useT();
   const { data: live } = useLandingStats();
-  const { ref, inView } = useInView<HTMLElement>(0.3);
 
   // Fall back to the build-time snapshot rather than unmounting: once this
   // card has been laid out, removing it would shift everything below it.
@@ -34,7 +34,7 @@ export function SocialProofBadge() {
   if (data.positionsReviewed <= 0 && data.eloGained <= 0) return null;
 
   return (
-    <section ref={ref} className="border-b-2 border-text-primary">
+    <section className="border-b-2 border-text-primary">
       <div className="max-w-6xl mx-auto px-6 py-12 lg:py-16">
         <div className="border-2 border-text-primary bg-surface">
           <div className="flex items-center gap-2.5 border-b-2 border-text-primary px-5 py-3">
@@ -44,14 +44,8 @@ export function SocialProofBadge() {
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 divide-y-2 sm:divide-y-0 sm:divide-x-2 divide-text-primary">
-            <Stat target={data.positionsReviewed} label={t('social.reviewed')} active={inView} />
-            <Stat
-              target={data.eloGained}
-              label={t('social.elo')}
-              prefix="+"
-              accent
-              active={inView}
-            />
+            <Stat target={data.positionsReviewed} label={t('social.reviewed')} testId="social-reviewed" />
+            <Stat target={data.eloGained} label={t('social.elo')} prefix="+" accent testId="social-elo" />
           </div>
         </div>
       </div>
@@ -62,21 +56,22 @@ export function SocialProofBadge() {
 function Stat({
   target,
   label,
-  active,
   prefix = '',
   accent = false,
+  testId,
 }: {
   target: number;
   label: string;
-  active: boolean;
   prefix?: string;
   accent?: boolean;
+  testId?: string;
 }) {
-  const value = useCountUp(target, active);
+  const value = useRisingNumber(target);
   const t = useT();
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-8 lg:py-10 text-center">
       <div
+        data-testid={testId}
         className={
           'font-mono tracking-tight text-4xl sm:text-5xl leading-none tabular-nums ' +
           (accent ? 'text-gold-dark' : 'text-text-primary')

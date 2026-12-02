@@ -5,10 +5,13 @@ import {
   computeLandingStats,
   computePublicLeaderboard,
   isoWeekStart,
+  handlers,
   mainCategoryRating,
+  monotonicLandingStats,
   rankByValue,
   supporterBadge,
 } from './leaderboard';
+import type { AppEnv } from '../db';
 import { openTestD1, type TestD1 } from './testD1';
 import { AVATAR_OPTIONS, defaultAvatar } from '../../../src/lib/avatar';
 
@@ -266,5 +269,63 @@ describe('public leaderboard + landing stats (SQLite)', () => {
     const c = await cached(db, 'landing_stats_cache', 6 * 3600_000, compute, new Date(Date.now() + 7 * 3600_000));
     expect(c.positionsReviewed).toBe(107);
     expect(calls).toBe(2);
+  });
+
+  const later = () => new Date(Date.now() + 7 * 3600_000);
+  const callHandler = <T,>(name: string) =>
+    handlers[name].handler(
+      { db, env: { DB: db } as unknown as AppEnv, user: null, request: new Request('https://x'), waitUntil: () => {} },
+      {},
+    ) as Promise<T>;
+
+  it('landing.stats never goes down when blunders are deleted (high-water mark)', async () => {
+    addUser('u1');
+    addBlunder('u1', { id: 'big', times_correct: 50 });
+    addBlunder('u1', { times_correct: 3 });
+    const a = await callHandler<{ positionsReviewed: number }>('landing.stats');
+    expect(a.positionsReviewed).toBe(53);
+    // A re-analyze / bulk delete / account deletion removes rows.
+    db.sqlite.prepare(`DELETE FROM blunders WHERE id = 'big'`).run();
+    db.sqlite.prepare(`UPDATE landing_stats_cache SET computed_at = '2000-01-01T00:00:00.000Z'`).run();
+    const b = await callHandler<{ positionsReviewed: number }>('landing.stats');
+    expect(b.positionsReviewed).toBe(53);
+    // Growth past the mark still shows.
+    addBlunder('u1', { times_correct: 60 });
+    db.sqlite.prepare(`UPDATE landing_stats_cache SET computed_at = '2000-01-01T00:00:00.000Z'`).run();
+    const c = await callHandler<{ positionsReviewed: number }>('landing.stats');
+    expect(c.positionsReviewed).toBe(63);
+  });
+
+  it('serves the stale cached row when a recompute fails, and throws only with nothing cached', async () => {
+    const ok = await cached(db, 'public_leaderboard_cache', 3600_000, async () => ({ rows: [1, 2, 3] }));
+    expect(ok).toEqual({ rows: [1, 2, 3] });
+    const failing = async (): Promise<{ rows: number[] }> => {
+      throw new Error('D1_ERROR: too many SQL variables / CPU limit');
+    };
+    const stale = await cached(db, 'public_leaderboard_cache', 3600_000, failing, later());
+    expect(stale).toEqual({ rows: [1, 2, 3] });
+    await expect(cached(db, 'landing_stats_cache', 3600_000, failing)).rejects.toThrow(/D1_ERROR/);
+  });
+
+  it('recomputes a corrupt cache row instead of failing', async () => {
+    db.sqlite.exec(`PRAGMA ignore_check_constraints = ON`);
+    db.sqlite
+      .prepare(`INSERT INTO landing_stats_cache (id, payload, computed_at) VALUES (1, 'not json', ?)`)
+      .run(new Date().toISOString());
+    const v = await cached(db, 'landing_stats_cache', 3600_000, async () => ({ positionsReviewed: 1, eloGained: 0, computedAt: 'x' }), new Date(), {
+      merge: monotonicLandingStats,
+    });
+    expect(v.positionsReviewed).toBe(1);
+  });
+
+  it('monotonicLandingStats keeps the higher of each total', () => {
+    expect(
+      monotonicLandingStats({ positionsReviewed: 100, eloGained: 5 }, { positionsReviewed: 90, eloGained: 9, computedAt: 't' }),
+    ).toEqual({ positionsReviewed: 100, eloGained: 9, computedAt: 't' });
+    expect(monotonicLandingStats(null, { positionsReviewed: 1, eloGained: 2, computedAt: 't' })).toEqual({
+      positionsReviewed: 1,
+      eloGained: 2,
+      computedAt: 't',
+    });
   });
 });
