@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp } from './helpers/api';
+import { stubApp, type RpcHandlers } from './helpers/api';
 
 // The training loop never dead-ends: an openings session stays in openings
 // through "Keep training", every empty queue offers "Practice ahead"
@@ -141,7 +141,7 @@ async function stub(
     profile?: Record<string, unknown>;
     sessions?: Record<string, unknown>[];
     supporter?: boolean;
-    rpc?: Parameters<typeof stubApp>[1]['rpc'];
+    rpc?: RpcHandlers;
   } = {},
 ) {
   const rec = await stubApp(page, {
