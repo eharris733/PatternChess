@@ -27,13 +27,14 @@ import {
   type TrainingFocus,
 } from './training/trainingFocus';
 import { Skeleton } from '../components/Skeleton';
+import { TrainingSkeleton } from '../components/training/TrainingSkeleton';
 import { EndgameDrillView } from '../components/training/EndgameDrillView';
 import { TrainLandingScreen } from '../components/training/TrainLandingScreen';
 import { TrainingAnalysisPanel } from '../components/training/TrainingAnalysisPanel';
 import { TrainingCompleteScreen } from '../components/training/TrainingCompleteScreen';
 import { TrainingDeleteModal } from '../components/training/TrainingDeleteModal';
 import { TrainingShareModal } from '../components/training/TrainingShareModal';
-import { DRILL_KIND_LABEL, PHASE_LABEL, SPACED_REPETITION_DAYS } from '../models/blunder';
+import { DRILL_KIND_LABEL, PHASE_LABEL } from '../models/blunder';
 import { MOTIF_LABEL } from '../chess/motifs';
 import {
   externalAnalysisUrl,
@@ -530,31 +531,7 @@ function TrainingSession({
     (needsGames && filterGamesQuery.isLoading) ||
     state.phase === 'loading'
   ) {
-    return (
-      <div
-        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6"
-        aria-busy="true"
-        aria-label={t('train.loadingPosition')}
-      >
-        <div className="flex flex-col gap-3">
-          <Skeleton className="aspect-square w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-        <aside className="card flex flex-col gap-4 self-start">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-3 w-24" />
-          <div className="flex gap-1.5">
-            {Array.from({ length: SPACED_REPETITION_DAYS.length }).map((_, i) => (
-              <Skeleton key={i} className="h-3 w-3" />
-            ))}
-          </div>
-          <Skeleton className="h-2 w-full" />
-          <Skeleton className="h-2 w-full" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="mt-auto h-10 w-full" />
-        </aside>
-      </div>
-    );
+    return <TrainingSkeleton label={t('train.loadingPosition')} banner={!!activeFilterLabel} />;
   }
 
   if (state.phase === 'empty' || (state.phase === 'complete' && state.totalAttempted === 0 && !state.cappedOut)) {

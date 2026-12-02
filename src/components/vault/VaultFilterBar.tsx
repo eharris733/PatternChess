@@ -39,12 +39,15 @@ export function VaultFilterBar({
   filters,
   onChange,
   onClear,
+  openingsPending = false,
 }: {
   mode: PositionsMode;
   facts: readonly PositionFacts[];
   filters: PositionFilters;
   onChange: (patch: Partial<PositionFilters>) => void;
   onClear: () => void;
+  /** The games (where openings come from) are still loading: keep the opening select's slot. */
+  openingsPending?: boolean;
 }) {
   const t = useT();
   const label = useLabel();
@@ -153,12 +156,13 @@ export function VaultFilterBar({
             </option>
           ))}
         </VaultSelect>
-        {openingList.length > 0 && (
+        {(openingList.length > 0 || openingsPending) && (
           <VaultSelect
             fill
             aria-label={t('vault.filter.opening')}
             data-testid="vault-filter-opening"
             className="sm:max-w-[16rem]"
+            disabled={openingList.length === 0}
             value={filters.opening ?? ''}
             onChange={(e) => onChange({ opening: e.target.value || null })}
           >

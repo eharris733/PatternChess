@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import { useOpeningInsight, type OpeningInsightRow } from '../../hooks/useInsights';
 import { OpeningRow, openingDisplayName } from '../insights/OpeningRow';
-import { InsightCardSkeleton, Skeleton } from '../Skeleton';
+import { Skeleton } from '../Skeleton';
 import { MOTIF_LABEL, ALL_MOTIFS } from '../../chess/motifs';
 import { GAME_STATE_LABEL, GAME_STATE_ORDER } from '../../chess/blunderContext';
 import { PHASE_LABEL, PHASE_ORDER, type Blunder } from '../../models/blunder';
@@ -112,6 +112,7 @@ const CONTEXT_LABEL: Record<'timeTrouble' | 'longThink', MessageKey> = {
 // A row needs at least this many games before it's trustworthy enough to
 // anchor a "weakest"/"strongest" ranking — otherwise a single loss/win swings it wildly.
 const MIN_GAMES_FOR_RANKING = 3;
+const OPENING_ROWS_SHOWN = 8;
 
 type OpeningTab = 'weakest' | 'strongest' | 'mostPlayed';
 
@@ -127,7 +128,30 @@ function sortRows(rows: OpeningInsightRow[], tab: OpeningTab): OpeningInsightRow
   if (tab === 'weakest') sorted.sort((a, b) => a.winRate - b.winRate);
   else if (tab === 'strongest') sorted.sort((a, b) => b.winRate - a.winRate);
   else sorted.sort((a, b) => b.games - a.games);
-  return sorted.slice(0, 8);
+  return sorted.slice(0, OPENING_ROWS_SHOWN);
+}
+
+/**
+ * The picker's own shape (tabs + a full list of rows) while it loads: the
+ * phase/pattern cards below it stay put when the rows arrive.
+ */
+function OpeningPickerSkeleton() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true">
+      <div className="flex gap-1.5">
+        {OPENING_TABS.map((ot) => (
+          <Skeleton key={ot.key} className="h-[26px] w-20" />
+        ))}
+      </div>
+      <ul className="flex flex-col divide-y divide-text-primary/15">
+        {Array.from({ length: OPENING_ROWS_SHOWN }).map((_, i) => (
+          <li key={i} className="py-2.5">
+            <Skeleton className="h-9 w-full" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function OpeningPicker({ onPick }: { onPick: (row: OpeningInsightRow) => void }) {
@@ -135,7 +159,7 @@ function OpeningPicker({ onPick }: { onPick: (row: OpeningInsightRow) => void })
   const [tab, setTab] = useState<OpeningTab>('weakest');
   const insight = useOpeningInsight();
 
-  if (insight.isPending) return <InsightCardSkeleton rows={3} />;
+  if (insight.isPending) return <OpeningPickerSkeleton />;
   const rows = insight.data?.rows ?? [];
   const eligible = rows.filter((r) => r.games >= MIN_GAMES_FOR_RANKING);
   if (eligible.length === 0) {
@@ -236,7 +260,7 @@ export function TrainLandingScreen({
       )}
 
       {due == null ? (
-        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-11 w-full" />
       ) : dueCount > 0 ? (
         <button type="button" onClick={() => onPick({})} className="btn-primary w-full py-4 text-base gap-2">
           {positionsLocked && <LockIcon className="h-4 w-4" />}

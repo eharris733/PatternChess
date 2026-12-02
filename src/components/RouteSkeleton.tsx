@@ -1,0 +1,29 @@
+import { useLocation } from 'react-router-dom';
+import { Skeleton } from './Skeleton';
+import { TrainingSkeleton } from './training/TrainingSkeleton';
+import { useT } from '../i18n/useT';
+
+/**
+ * What an app page shows while its chunk or the session loads: a page-shaped
+ * skeleton inside the shell, never a centred "Loading…" that the page then
+ * replaces wholesale. A /training deep link (a focus in `location.state`)
+ * gets the drill's board layout.
+ */
+export function RouteSkeleton() {
+  const t = useT();
+  const location = useLocation() as { pathname: string; state?: unknown };
+  if (location.pathname === '/training' && location.state) {
+    return <TrainingSkeleton label={t('common.loading')} />;
+  }
+  return (
+    <div className="max-w-3xl mx-auto flex flex-col gap-6" aria-busy="true" aria-label={t('common.loading')}>
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-9 w-2/3" />
+      </div>
+      <Skeleton className="h-40 w-full" />
+      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-24 w-full" />
+    </div>
+  );
+}
