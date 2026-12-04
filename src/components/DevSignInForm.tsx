@@ -7,7 +7,7 @@ import { authClient } from '../lib/authClient';
  * app can be tried on localhost, where Google sign-in has no redirect URI.
  * "Create account" signs up a fresh player to try onboarding.
  */
-export function DevSignInForm() {
+export function DevSignInForm({ next = '/dashboard', beforeRedirect }: { next?: string; beforeRedirect?: () => void } = {}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,8 @@ export function DevSignInForm() {
       return;
     }
     // AuthProvider picks the new session up from the cookie.
-    window.location.assign('/dashboard');
+    beforeRedirect?.();
+    window.location.assign(next);
   };
 
   return (

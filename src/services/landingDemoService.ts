@@ -130,6 +130,37 @@ export async function checkPlayerExists(
     t.done();
   }
 }
+/**
+ * Guest onboarding's first check (2026-12-03): the player exists and has at
+ * least one public game, fetched exactly like the demo does (same errors:
+ * not-found / no-games / rate-limited / timeout / network). Resolves when
+ * training can start; the real import then runs as a guest account.
+ */
+export async function checkPlayerHasGames(
+  platform: DemoPlatform,
+  username: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const t = currentT();
+  const platformName = platformLabel(platform);
+  const fetchSignal = timeoutSignal(signal, FETCH_TIMEOUT_MS);
+  let pgns: string[];
+  try {
+    pgns =
+      platform === 'lichess'
+        ? await fetchLichessPgns(username, 1, fetchSignal.signal)
+        : await fetchChessComPgns(username, 1, fetchSignal.signal);
+  } catch (e) {
+    if (signal.aborted) throw new DemoError('aborted', 'Run aborted');
+    if (fetchSignal.timedOut()) throw new DemoError('timeout', t('demo.err.timeout', { platform: platformName }));
+    if (e instanceof DemoError) throw e;
+    throw new DemoError('network', t('demo.err.network', { platform: platformName }));
+  } finally {
+    fetchSignal.done();
+  }
+  if (pgns.length === 0) throw new DemoError('no-games', t('demo.err.noGames', { username, platform: platformName }));
+}
+
 /** The opening part of the plan is a nice-to-have: never hold the demo up for it. */
 const OPENING_PREP_TIMEOUT_MS = 8000;
 

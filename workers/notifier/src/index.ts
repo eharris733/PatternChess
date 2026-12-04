@@ -42,6 +42,7 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { handleBoardImage } from './board/route';
+import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
 import { persistLearnedHours } from './facts/sendHour';
 import { isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
@@ -492,6 +493,13 @@ export default class Notifier extends WorkerEntrypoint<Env> {
           if (moved) console.log(JSON.stringify({ msg: 'learned send hours', moved }));
         } catch (err) {
           console.error('[notifier] learned send hours failed', err);
+        }
+        // Landing guests who never signed up (guestCleanup.ts).
+        try {
+          const removed = await deleteStaleGuests(env.DB, now);
+          if (removed) console.log(JSON.stringify({ msg: 'stale guests deleted', removed }));
+        } catch (err) {
+          console.error('[notifier] guest cleanup failed', err);
         }
         try {
           const a = await runAlerts(env, now, runChecks(summary, runError));

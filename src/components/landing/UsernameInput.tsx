@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { getStockfish } from '../../hooks/useStockfish';
 import { PlatformPill } from './PlatformPill';
 import { useT } from '../../i18n/useT';
-import { sameDemoInput, type DemoInput } from '../../lib/demoFlow';
-import { trackCtaClick } from '../../services/funnelService';
 
 // Engine warm-up is deferred to submit (below). Eagerly fetching the ~7 MB
 // Stockfish WASM on field focus made every landing visitor who merely clicked
-// the input pay for it; now only visitors who actually run a demo do.
+// the input pay for it; now only visitors who actually start training do.
 
 export type DemoPlatform = 'lichess' | 'chesscom';
 
@@ -20,13 +17,6 @@ interface Props {
   loading?: boolean;
   /** Prefill from a win-back link (`?u=`); read once on mount. */
   initialUsername?: string;
-  /**
-   * The player whose plan is already on the page. While the form still names
-   * them, the button signs up ("Save my plan") and Enter only shows the plan
-   * again (`onRepeat`) instead of re-running the analysis.
-   */
-  planFor?: DemoInput | null;
-  onRepeat?: () => void;
 }
 
 export function UsernameInput({
@@ -35,8 +25,6 @@ export function UsernameInput({
   onPlatformChange,
   loading = false,
   initialUsername = '',
-  planFor = null,
-  onRepeat,
 }: Props) {
   const t = useT();
   const [username, setUsername] = useState(initialUsername);
@@ -49,17 +37,12 @@ export function UsernameInput({
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const planReady = !loading && sameDemoInput(planFor, { platform, username });
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = username.trim();
     if (!trimmed) return;
-    if (planReady) {
-      onRepeat?.();
-      return;
-    }
-    // Warm the engine in parallel with the analysis kickoff, not on focus.
+    // Warm the engine while the guest is set up, not on focus: /training
+    // analyzes the first games the moment they arrive.
     void getStockfish().catch(() => {});
     onSubmit(platform, trimmed);
   };
@@ -103,30 +86,20 @@ export function UsernameInput({
             className="flex-1 px-4 py-3 font-mono uppercase tracking-tight text-base bg-transparent text-text-primary placeholder:text-text-primary/40 outline-none rounded-none disabled:opacity-60"
           />
         </div>
-        {planReady ? (
-          <Link
-            to="/login"
-            onClick={() => trackCtaClick('demo_hero_save')}
-            data-testid="demo-hero-save"
-            className="text-center font-mono uppercase tracking-tight text-sm border-2 border-text-primary bg-gold-dark text-bg px-6 py-3 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] transition-all whitespace-nowrap"
-          >
-            {t('demo.savePlan')} <span aria-hidden="true">→</span>
-          </Link>
-        ) : (
-          <button
-            type="submit"
-            disabled={loading || !username.trim()}
-            className="font-mono uppercase tracking-tight text-sm border-2 border-text-primary bg-gold-dark text-bg px-6 py-3 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-card disabled:hover:translate-x-0 disabled:hover:translate-y-0 transition-all whitespace-nowrap"
-          >
-            {loading ? (
-              t('landing.digging')
-            ) : (
-              <>
-                {t('landing.getPlan')} <span aria-hidden="true">→</span>
-              </>
-            )}
-          </button>
-        )}
+        <button
+          type="submit"
+          data-testid="guest-start"
+          disabled={loading || !username.trim()}
+          className="font-mono uppercase tracking-tight text-sm border-2 border-text-primary bg-gold-dark text-bg px-6 py-3 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-card disabled:hover:translate-x-0 disabled:hover:translate-y-0 transition-all whitespace-nowrap"
+        >
+          {loading ? (
+            t('landing.digging')
+          ) : (
+            <>
+              {t('landing.trainBlunders')} <span aria-hidden="true">→</span>
+            </>
+          )}
+        </button>
       </div>
       <p className="font-mono uppercase text-[10px] tracking-tight text-text-secondary">
         {t('landing.publicOnly')}

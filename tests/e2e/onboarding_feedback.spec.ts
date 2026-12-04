@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 /**
- * Drill feedback defaults by rating (src/lib/feedbackDefaults.ts): once the
- * onboarding import has games, the player's rating in their most-played time
+ * Drill feedback defaults by rating (src/lib/feedbackDefaults.ts): once a new
+ * player's first import has games (run from /training since 2026-12-03), the player's rating in their most-played time
  * control sets autoplay, show-answer and the extra info together, once. The
  * switch itself lives in /profile and the drill gear, not in onboarding.
  */
@@ -67,7 +67,8 @@ async function setup(page: Page, rows: ReturnType<typeof statRow>[]) {
 test('under 1500: every help turns on once the import has games', async ({ page }) => {
   const rpc = await setup(page, [statRow(1, '600', 1180), statRow(2, '600', 1240), statRow(3, '180', 1600)]);
   await page.goto('/dashboard');
-  await expect(page.getByTestId('onboarding-steps')).toBeVisible({ timeout: 15_000 });
+  // Onboarding is just the connect step now: a set username goes to /training.
+  await expect(page).toHaveURL(/\/training/, { timeout: 15_000 });
   const patch = (await rpc.waitFor('profile.update', (a) => 'show_answer_on_miss' in (a.patch ?? {}))).args.patch;
   expect(patch).toEqual({ autoplay_refutation: true, show_answer_on_miss: true, reveal_before_solve: true });
 });
@@ -75,7 +76,8 @@ test('under 1500: every help turns on once the import has games', async ({ page 
 test('1500 and up: the helps go off, once', async ({ page }) => {
   const rpc = await setup(page, [statRow(1, '180', 1720), statRow(2, '180', 1680)]);
   await page.goto('/dashboard');
-  await expect(page.getByTestId('onboarding-steps')).toBeVisible({ timeout: 15_000 });
+  // Onboarding is just the connect step now: a set username goes to /training.
+  await expect(page).toHaveURL(/\/training/, { timeout: 15_000 });
   await expect
     .poll(() => rpc.callsTo('profile.update').map((c) => c.args.patch).filter((p) => 'show_answer_on_miss' in p), {
       timeout: 15_000,

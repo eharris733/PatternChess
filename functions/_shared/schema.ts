@@ -118,7 +118,7 @@ export const TABLES: Record<string, TableSpec> = {
   email_notes: spec({ ts: ['created_at'] }),
   // better-auth tables (camelCase columns; better-auth's own adapter handles
   // them, these entries exist for admin queries and the importer).
-  user: spec({ bool: ['emailVerified'], ts: ['createdAt', 'updatedAt'] }),
+  user: spec({ bool: ['emailVerified', 'isAnonymous'], ts: ['createdAt', 'updatedAt'] }),
   session: spec({ ts: ['expiresAt', 'createdAt', 'updatedAt'] }),
   account: spec({
     ts: ['accessTokenExpiresAt', 'refreshTokenExpiresAt', 'createdAt', 'updatedAt'],

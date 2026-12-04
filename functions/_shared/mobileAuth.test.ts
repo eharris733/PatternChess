@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   appRedirectUrl,
+  bearerToken,
   isMobileProvider,
+  issueGuestCode,
   isValidChallenge,
   issueMobileCode,
   MOBILE_CODE_TTL_S,
+  MOBILE_GUEST_CODE_TTL_S,
+  redeemGuestCode,
   redeemMobileCode,
   s256,
 } from './mobileAuth';
@@ -70,6 +74,40 @@ describe('mobile auth handoff', () => {
     expect(isMobileProvider('google', true)).toBe(true);
     expect(isMobileProvider('apple', true)).toBe(false);
     expect(isMobileProvider(null, true)).toBe(false);
+  });
+});
+
+describe('mobile guest handoff', () => {
+  it('trades a guest token for a one-time code', async () => {
+    const kv = memoryKv();
+    const code = await issueGuestCode(kv, 'guest-token.sig');
+    expect(kv.ttls.get(`mobile-guest:${code}`)).toBe(MOBILE_GUEST_CODE_TTL_S);
+    expect(code).not.toContain('guest-token');
+    expect(await redeemGuestCode(kv, code)).toBe('guest-token.sig');
+    expect(await redeemGuestCode(kv, code)).toBeNull();
+  });
+
+  it('ignores missing and junk codes', async () => {
+    const kv = memoryKv();
+    expect(await redeemGuestCode(kv, null)).toBeNull();
+    expect(await redeemGuestCode(kv, '../x')).toBeNull();
+    expect(await redeemGuestCode(kv, 'a'.repeat(43))).toBeNull();
+  });
+
+  it('never mixes guest codes with sign-in codes', async () => {
+    const kv = memoryKv();
+    const code = await issueGuestCode(kv, 'guest-token');
+    expect(await redeemMobileCode(kv, code, VERIFIER)).toEqual({ ok: false, reason: 'invalid_code' });
+    expect(await redeemGuestCode(kv, code)).toBe('guest-token');
+  });
+
+  it('reads the bearer token', () => {
+    const req = (authorization?: string) =>
+      new Request('https://patternchess.com/api/auth/mobile/guest', { headers: authorization ? { authorization } : {} });
+    expect(bearerToken(req('Bearer abc.def'))).toBe('abc.def');
+    expect(bearerToken(req('bearer abc'))).toBe('abc');
+    expect(bearerToken(req('Basic abc'))).toBeNull();
+    expect(bearerToken(req())).toBeNull();
   });
 });
 

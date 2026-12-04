@@ -38,7 +38,8 @@ export async function signupChannelsReport(
       `SELECT p.anon_id, p.referred_by, p.signup_source, p.signup_referrer, p.signup_landing_path
          FROM profiles p
          LEFT JOIN "user" u ON u.id = p.id
-        WHERE p.created_at >= ?1 AND (?2 IS NULL OR u.email IS NULL OR u.email <> ?2)`,
+        WHERE p.created_at >= ?1 AND (?2 IS NULL OR u.email IS NULL OR u.email <> ?2)
+          AND coalesce(u.isAnonymous, 0) = 0`,
       [sinceIso, excludeEmail],
     ),
     all<{ anon_id: string; referrer: string }>(

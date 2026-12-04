@@ -307,6 +307,15 @@ export interface TrainingStateShape {
   setDailyCap: (cap: number | null, openingsCap?: number | null) => void;
   ensureBlunderRefutation: () => Promise<void>;
   setBlunders: (blunders: Blunder[]) => void;
+  /**
+   * Positions that appeared mid-session (a first import still analyzing,
+   * 2026-12-03): rows not in the session join the part not played yet, which
+   * `rank` re-orders together with the untried rows already there (retries of
+   * missed positions keep their places). A session that ran out (`complete`,
+   * not capped) picks up the first new row at once. No-op before the session
+   * starts — setBlunders handles that.
+   */
+  mergeQueue: (rows: Blunder[], rank?: (untried: Blunder[]) => Blunder[]) => void;
   setContextFilter: (filter: ContextFilter | null) => void;
   beginSession: (profile: UserProfile) => Promise<void>;
   loadCurrentBlunder: () => Promise<void>;
@@ -352,6 +361,7 @@ type InitialShape = Omit<TrainingStateShape,
   | 'setRevealBeforeSolve'
   | 'ensureBlunderRefutation'
   | 'setBlunders'
+  | 'mergeQueue'
   | 'setContextFilter'
   | 'beginSession'
   | 'loadCurrentBlunder'
@@ -866,6 +876,29 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       phase: 'loading',
     });
     void get().loadCurrentBlunder();
+  },
+
+  mergeQueue: (rows, rank = (untried) => untried) => {
+    const s = get();
+    if (s.phase === 'loading' || s.phase === 'empty' || s.cappedOut) return;
+    const known = new Set(s.blunders.map((b) => b.id));
+    const fresh = rows.filter((b) => !known.has(b.id));
+    if (fresh.length === 0) return;
+    // Everything up to and including the position on the board stays put.
+    const ranOut = s.phase === 'complete';
+    const headLength = ranOut ? s.blunders.length : s.currentIndex + 1;
+    const head = s.blunders.slice(0, headLength);
+    const tail = s.blunders.slice(headLength);
+    const ranked = rank([...tail.filter((b) => !s.attemptedBlunderIds.has(b.id)), ...fresh]);
+    const nextTail: Blunder[] = [...ranked];
+    tail.forEach((b, i) => {
+      if (s.attemptedBlunderIds.has(b.id)) nextTail.splice(Math.min(i, nextTail.length), 0, b);
+    });
+    set({ blunders: [...head, ...nextTail] });
+    if (ranOut) {
+      set({ currentIndex: headLength, phase: 'loading' });
+      void get().loadCurrentBlunder();
+    }
   },
 
   setContextFilter: (filter) => {

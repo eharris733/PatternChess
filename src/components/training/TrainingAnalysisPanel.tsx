@@ -86,8 +86,11 @@ export function TrainingAnalysisPanel({
   // Same source as the board's orientation and movable colour (the store).
   const side = blunder ? drillSide(blunder) : 'white';
   return (
-    <aside className="card flex flex-col gap-4 sticky top-6 self-start max-h-[calc(100vh-3rem)] overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
-      <header className="flex items-center justify-between">
+    // Phones scroll the page, never the panel (a box scrolling inside a
+    // scrolling page was hard to use); the prompt and counter sit above the
+    // board there (MobileDrillPrompt), so the panel's copies are desktop only.
+    <aside className="card flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+      <header className="hidden lg:flex items-center justify-between">
         <span className="label">
           {state.game && blunder
             ? orderedPlayers(
@@ -114,6 +117,8 @@ export function TrainingAnalysisPanel({
       )}
 
       {blunder && (
+        // A brand-new position says only "New": noise on a phone.
+        <div className={blunder.timesAttempted === 0 ? 'hidden lg:block' : undefined}>
         <PositionSrState
           blunder={blunder}
           showTryAgainLabel={state.pendingTryAgain}
@@ -122,6 +127,7 @@ export function TrainingAnalysisPanel({
           }
           practiceDueAt={state.phase === 'correct' || state.phase === 'incorrect' ? state.practiceDueAt : null}
         />
+        </div>
       )}
 
       {isOpening && (openingData?.openingName || openingData?.openingFamily) && (
@@ -202,7 +208,7 @@ export function TrainingAnalysisPanel({
 
       {state.phase === 'solving' && blunder && (
         <>
-          <div className="flex items-center gap-2 text-text-primary">
+          <div className="hidden lg:flex items-center gap-2 text-text-primary">
             <span
               className={clsx(
                 'w-3 h-3 rounded-full border-2 border-text-primary',

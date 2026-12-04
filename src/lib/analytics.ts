@@ -41,7 +41,19 @@ export type AnalyticsEvent =
   | 'pgn_import_completed'
   | 'supporter_checkout_started'
   | 'course_day_completed'
-  | 'app_opened';
+  | 'app_opened'
+  // Landing funnel, mirrored live from funnelService (same names as the D1 backfill).
+  | 'landing_viewed'
+  | 'demo_submitted'
+  | 'landing_cta_clicked'
+  | 'lead_returned'
+  // Guest onboarding (2026-12-03): username → training → wall → account.
+  | 'guest_started'
+  | 'guest_first_position_ready'
+  | 'signup_wall_shown'
+  | 'signup_wall_clicked'
+  | 'guest_linked'
+  | 'user_signed_up';
 
 export type Props = Record<string, unknown>;
 

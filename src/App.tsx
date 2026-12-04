@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { GuestShell } from './components/GuestShell';
+import { GuestAppShell } from './components/guest/GuestAppShell';
 import { useAuth } from './auth/useAuth';
 import { RequireAuth } from './auth/RequireAuth';
 // Public routes are eager: they are prerendered to static HTML, so React should
@@ -108,6 +109,16 @@ function AppLayout() {
   const { session, loading } = useAuth();
   const { pathname } = useLocation();
   if (!loading && !session && GUEST_PATHS.test(pathname)) return <GuestShell fallback={<RouteFallback />} />;
+  // A landing guest (anonymous account) trains in a slim frame of its own.
+  if (session?.user.isGuest) {
+    return (
+      <GuestAppShell>
+        <Suspense fallback={<RouteFallback />}>
+          <RequireAuth />
+        </Suspense>
+      </GuestAppShell>
+    );
+  }
   return (
     <AppShell>
       <Suspense fallback={<RouteFallback />}>

@@ -70,7 +70,9 @@ export function LoginRoute() {
     );
   }
 
-  if (session) {
+  // A landing guest may sign in here too (its progress moves to the account,
+  // functions/_shared/guestMerge.ts); everyone else is already in.
+  if (session && !session.user.isGuest) {
     return <Navigate to={next ?? '/dashboard'} replace />;
   }
 

@@ -16,6 +16,9 @@ import { detectTimezone, localDate } from '../../services/streakService';
 import { track } from '../../lib/analytics';
 import { inShowcase } from '../../lib/showcase';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
+import { CommitmentPicker } from '../CommitmentPicker';
+import { EmailAskCard } from '../email/EmailAskCard';
+import { emailAskVariant } from '../../lib/asks';
 
 // The first session that finishes the whole plan says so; later ones say "Session done".
 const PLAN_DONE_KEY = 'pc:plan-done-shown';
@@ -102,6 +105,19 @@ export function TrainingCompleteScreen({
     !planRun &&
     totalAttempted > 0;
   const emailReady = !!profile?.emailOptIn && (!!user?.email || !!profile?.contactEmailVerifiedAt);
+  // Day one also picks the daily commitment (default Regular) and, for a
+  // Lichess sign-in, asks for the address the day-two gate will want
+  // (2026-12-03: both moved here out of onboarding).
+  const [emailAskOpen, setEmailAskOpen] = useState(true);
+  const emailAsk =
+    firstDay && user?.provider === 'lichess' && profile
+      ? emailAskVariant({
+          authEmail: user.email,
+          contactEmail: profile.contactEmail,
+          contactEmailVerified: !!profile.contactEmailVerifiedAt,
+          optIn: profile.emailOptIn,
+        })
+      : null;
   const emailTime = profile
     ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2026, 0, 1, profile.emailHour))
     : '';
@@ -188,6 +204,17 @@ export function TrainingCompleteScreen({
           <span className="label">{t('train.complete.tomorrowTitle')}</span>
           <p className="text-text-primary">{t('train.complete.tomorrow', { count: totalAttempted })}</p>
           {emailReady && <p className="text-text-primary">{t('train.complete.emailAt', { time: emailTime })}</p>}
+        </div>
+      )}
+      {firstDay && (
+        <div className="flex flex-col gap-2 text-left" data-testid="complete-commitment">
+          <span className="label">{t('train.complete.howMany')}</span>
+          <CommitmentPicker compact />
+        </div>
+      )}
+      {emailAsk === 'add-address' && emailAskOpen && (
+        <div className="text-left" data-testid="complete-email-ask">
+          <EmailAskCard variant="add-address" onClose={() => setEmailAskOpen(false)} />
         </div>
       )}
       {streakToday && <p className="text-text-primary">{t('train.complete.day', { count: streak })}</p>}

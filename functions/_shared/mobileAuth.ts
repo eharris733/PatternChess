@@ -18,6 +18,15 @@
  * The code alone is useless: another app that registers the same URL scheme
  * and intercepts it can't redeem it without the verifier, which never leaves
  * the PatternChess app.
+ *
+ * Guests (2026-12-03): a guest on the phone signs up through the same flow, but
+ * the ephemeral browser has no guest session, so better-auth's anonymous plugin
+ * can't link the two. The app first posts to `/api/auth/mobile/guest` with its
+ * guest bearer token and gets a one-time code (the token itself never goes in a
+ * URL), then opens `start?…&guest=<code>`. `start` redeems it and sends the
+ * guest token on its internal `/sign-in/social`, where the plugin stores the
+ * guest id in the OAuth state; the callback then merges the guest into the
+ * real account (onLinkAccount → guestMerge.ts) and deletes it.
  */
 
 export const MOBILE_SCHEME = 'patternchess';
@@ -94,6 +103,32 @@ export async function redeemMobileCode(kv: CodeStore, code: unknown, verifier: u
     return { ok: false, reason: 'bad_verifier' };
   }
   return { ok: true, token: stored.token };
+}
+
+const GUEST_KV_PREFIX = 'mobile-guest:';
+export const MOBILE_GUEST_CODE_TTL_S = 120;
+
+/** A one-time code standing for a guest's session token (see the header). */
+export async function issueGuestCode(kv: CodeStore, guestToken: string): Promise<string> {
+  const code = randomCode();
+  await kv.put(GUEST_KV_PREFIX + code, guestToken, { expirationTtl: MOBILE_GUEST_CODE_TTL_S });
+  return code;
+}
+
+/** The guest token behind a code, once; null for a missing, used or junk code. */
+export async function redeemGuestCode(kv: CodeStore, code: unknown): Promise<string | null> {
+  if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(code)) return null;
+  const key = GUEST_KV_PREFIX + code;
+  const token = await kv.get(key);
+  if (token === null) return null;
+  await kv.delete(key);
+  return token;
+}
+
+/** The token in `Authorization: Bearer <token>`, or null. */
+export function bearerToken(request: Request): string | null {
+  const m = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '');
+  return m ? m[1] : null;
 }
 
 export function isMobileProvider(p: string | null, googleEnabled: boolean): p is MobileOAuthProvider {

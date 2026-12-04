@@ -1,5 +1,6 @@
 import { rpc } from '../lib/api';
 import { getAnonId } from '../lib/anonId';
+import { track as trackAnalytics } from '../lib/analytics';
 
 // Anonymous landing-funnel events. Inserts are fire-and-forget and never throw
 // — analytics must never break the page. `funnel.track` is a public RPC
@@ -8,7 +9,23 @@ import { getAnonId } from '../lib/anonId';
 // gating in useLandingView.
 type FunnelType = 'landing_view' | 'demo_submit' | 'cta_click' | 'lead_return';
 
+/**
+ * PostHog names for the same events (2026-12-03): the D1 backfill
+ * (scripts/posthog-backfill.mjs) uses these, so live and backfilled rows line
+ * up in one funnel. Handles stay out of PostHog; only the platform goes along.
+ */
+const POSTHOG_NAME = {
+  landing_view: 'landing_viewed',
+  demo_submit: 'demo_submitted',
+  cta_click: 'landing_cta_clicked',
+  lead_return: 'lead_returned',
+} as const;
+
 async function track(type: FunnelType, fields: Record<string, unknown>): Promise<void> {
+  trackAnalytics(POSTHOG_NAME[type], {
+    platform: (fields.platform as string | undefined) ?? null,
+    source: (fields.source as string | undefined) ?? null,
+  });
   const anonId = getAnonId();
   if (!anonId) return;
   try {

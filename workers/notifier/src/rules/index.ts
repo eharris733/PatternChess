@@ -55,10 +55,13 @@ export const REPORT_KINDS = ['report', 'weekly_report'] as const;
 
 /** Lichess sign-ins get this placeholder in better-auth's `user.email`: no address. */
 export const PLACEHOLDER_EMAIL_DOMAIN = '@lichess.invalid';
+/** Landing guests (anonymous accounts, 2026-12-03): never an address either. */
+export const GUEST_EMAIL_DOMAIN = '@guest.invalid';
 
 export function realEmail(email: string | null | undefined): string | null {
   if (!email) return null;
-  return email.toLowerCase().endsWith(PLACEHOLDER_EMAIL_DOMAIN) ? null : email;
+  const lower = email.toLowerCase();
+  return lower.endsWith(PLACEHOLDER_EMAIL_DOMAIN) || lower.endsWith(GUEST_EMAIL_DOMAIN) ? null : email;
 }
 
 export function firstNameOf(f: Pick<CandidateFacts, 'display_name' | 'lichess_username' | 'chesscom_username'>): string | null {

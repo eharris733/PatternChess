@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
@@ -6,18 +6,17 @@ import { AccountDeletedNotice } from '../components/landing/AccountDeletedNotice
 import { LandingHero } from '../components/landing/LandingHero';
 import { LandingFooter } from '../components/landing/LandingFooter';
 import { UsernameInput } from '../components/landing/UsernameInput';
-import { DemoResult } from '../components/landing/DemoResult';
+import { GuestStartStatus } from '../components/landing/GuestStartStatus';
 import { SocialProofBadge } from '../components/landing/SocialProofBadge';
 import { WhyYouAreStuck } from '../components/landing/WhyYouAreStuck';
 import { HowItWorks, HOW_IT_WORKS_STEPS } from '../components/landing/HowItWorks';
 import { AboutCreator } from '../components/landing/AboutCreator';
 import { Testimonials } from '../components/landing/Testimonials';
 import { WeeklyLeaderboard } from '../components/landing/WeeklyLeaderboard';
-import { useDemoAnalysis } from '../hooks/useDemoAnalysis';
+import { useGuestStart } from '../hooks/useGuestStart';
 import { useLandingView } from '../hooks/useLandingView';
 import { trackDemoSubmit, trackLeadReturn } from '../services/funnelService';
 import { readWinBackParams, stripWinBackParams } from '../lib/winBack';
-import { needsScrollIntoView } from '../lib/demoFlow';
 import type { DemoPlatform } from '../services/landingDemoService';
 import { useForceDefaultTheme } from '../state/themeStore';
 import { useHead } from '../seo/useHead';
@@ -31,7 +30,9 @@ import {
 
 export function LandingRoute() {
   const { session, loading } = useAuth();
-  const demo = useDemoAnalysis();
+  // Typing a username starts a guest training session (2026-12-03); the old
+  // 5-game demo + plan preview is gone (useGuestStart).
+  const guest = useGuestStart();
   useForceDefaultTheme();
   useHead({
     title: 'PatternChess — Stop procrastinating your improvement',
@@ -60,47 +61,43 @@ export function LandingRoute() {
   const [winBack] = useState(() =>
     typeof window === 'undefined' ? null : readWinBackParams(window.location.search),
   );
-  const runDemo = demo.run;
+  const runGuest = guest.run;
   const [platform, setPlatform] = useState<DemoPlatform>(winBack?.platform ?? 'lichess');
 
-  // The plan lands below the fold: bring it into view once it is ready, unless
-  // the visitor is already looking at it. An error only scrolls as far as it
-  // must, so the username field stays on screen to fix the name.
+  // An error lands under the form: scroll only as far as needed, so the
+  // username field stays on screen to fix the name.
   const resultRef = useRef<HTMLDivElement>(null);
-  const showResult = useCallback((force: boolean, block: ScrollLogicalPosition = 'start') => {
+  useEffect(() => {
+    if (guest.status !== 'error') return;
     const el = resultRef.current;
     if (!el || typeof window === 'undefined') return;
-    const rect = el.getBoundingClientRect();
-    if (!force) {
-      const needed =
-        block === 'start' ? needsScrollIntoView(rect.top, window.innerHeight) : rect.bottom > window.innerHeight;
-      if (!needed) return;
-    }
+    if (el.getBoundingClientRect().bottom <= window.innerHeight) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block });
-  }, []);
-  useEffect(() => {
-    if (demo.status === 'success' || demo.status === 'no-blunders') showResult(false);
-    else if (demo.status === 'error') showResult(false, 'nearest');
-  }, [demo.status, showResult]);
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+  }, [guest.status]);
   useEffect(() => {
     if (!winBack || loading || session) return;
     const t = window.setTimeout(() => {
       stripWinBackParams();
       trackLeadReturn(winBack.source, winBack.platform, winBack.username);
-      if (runDemo({ platform: winBack.platform, username: winBack.username })) {
+      if (runGuest({ platform: winBack.platform, username: winBack.username })) {
         trackDemoSubmit(winBack.platform, winBack.username);
       }
     }, 0);
     return () => window.clearTimeout(t);
-  }, [winBack, loading, session, runDemo]);
+  }, [winBack, loading, session, runGuest]);
 
   // Keep rendering the page while the session check is in flight: the client
   // render replaces the prerendered HTML (createRoot), so returning null here
   // blanked the whole landing page, social proof included, until
   // /api/auth/get-session answered. A signed-in visitor is redirected as soon
   // as the session resolves.
-  if (session && !loading) return <Navigate to="/dashboard" replace />;
+  // A guest picks up where it left off; useGuestStart navigates itself while
+  // it is still setting the new guest up.
+  if (session && !loading) {
+    if (!session.user.isGuest) return <Navigate to="/dashboard" replace />;
+    if (guest.status === 'idle') return <Navigate to="/training" replace />;
+  }
 
   return (
     <div className="min-h-screen bg-bg text-text-primary font-sans">
@@ -110,22 +107,20 @@ export function LandingRoute() {
         <LandingHero>
           <div className="flex flex-col gap-8 max-w-3xl">
             <UsernameInput
-              loading={demo.status === 'loading'}
+              loading={guest.status === 'checking' || guest.status === 'starting'}
               platform={platform}
               onPlatformChange={setPlatform}
               initialUsername={winBack?.username}
-              planFor={demo.result && !demo.isSample ? demo.input : null}
-              onRepeat={() => showResult(true)}
               onSubmit={(p, username) => {
-                if (demo.run({ platform: p, username })) trackDemoSubmit(p, username);
+                if (guest.run({ platform: p, username })) trackDemoSubmit(p, username);
               }}
             />
             <div ref={resultRef} className="scroll-mt-24 empty:hidden">
-              <DemoResult
-                demo={demo}
+              <GuestStartStatus
+                guest={guest}
                 onUseAlternative={(alt) => {
                   setPlatform(alt.platform);
-                  if (demo.run(alt)) trackDemoSubmit(alt.platform, alt.username);
+                  if (guest.run(alt)) trackDemoSubmit(alt.platform, alt.username);
                 }}
               />
             </div>

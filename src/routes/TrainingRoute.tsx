@@ -52,6 +52,15 @@ import { detectTimezone, localDate } from '../services/streakService';
 import type { QuotaKind } from '../lib/dailyLimit';
 import { inShowcase, leadWith, showcaseOrder } from '../lib/showcase';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
+import { useImportProgress } from '../components/onboarding/importProgress';
+import { FirstImportScreen } from '../components/training/FirstImportScreen';
+import { MobileDrillPrompt } from '../components/training/MobileDrillPrompt';
+import { useRatingFeedbackDefaults } from '../components/OnboardingFeedbackHelp';
+import { GuestSignupWall } from '../components/guest/GuestSignupWall';
+import { guestPositionsUsed } from '../components/guest/GuestAppShell';
+import { firstPositionReady } from '../lib/firstPosition';
+import { track } from '../lib/analytics';
+import { msSinceGuestStart } from '../services/guestService';
 
 /** Opening intro pace, and the pause on the final position before the prompt. */
 const INTRO_STEP_MS = 400;
@@ -132,8 +141,19 @@ function TrainingSession({
   const navigate = useNavigate();
   const t = useT();
   const location = useLocation() as { state?: TrainingFocus | null };
-  const { profile, refreshProfile } = useAuth();
+  const { profile, refreshProfile, user } = useAuth();
   const { quota, guard } = useQuotaGuard();
+  // A landing guest, or anyone whose first import is still running
+  // (2026-12-03): no picker, the session starts on its own once a good first
+  // position is in, and positions keep joining it as games are analyzed.
+  const isGuest = !!user?.isGuest;
+  const importProgress = useImportProgress();
+  const firstImport = importProgress.firstImport;
+  // Lifetime first-attempt positions decide whether the showcase order applies.
+  const totals = useTrainingTotals();
+  const autoStartRef = useRef(false);
+  if (isGuest || (firstImport && totals.data?.positions === 0)) autoStartRef.current = true;
+  const autoStart = autoStartRef.current;
 
   const setBlunders = useTrainingStore((s) => s.setBlunders);
   const setContextFilter = useTrainingStore((s) => s.setContextFilter);
@@ -154,7 +174,7 @@ function TrainingSession({
   // the landing screen, which fills `pickedFilter` with the same shape.
   const [pickedFilter, setPickedFilter] = useState<TrainingFocus | null>(null);
   const [pickerOpen, setPickerOpen] = useState(forcePicker);
-  const filterChosen = !!location.state || pickedFilter !== null;
+  const filterChosen = !!location.state || pickedFilter !== null || autoStart;
   const effectiveState: TrainingFocus = pickedFilter ?? location.state ?? {};
 
   const contextFilter = effectiveState.contextFilter ?? null;
@@ -170,9 +190,10 @@ function TrainingSession({
   const planRun = !!effectiveState.planRun;
   const planTz = profile?.timezone ?? detectTimezone();
   const leadIds = effectiveState.leadWith ?? EMPTY_IDS;
-  // Lifetime first-attempt positions decide whether the showcase order applies.
-  const totals = useTrainingTotals();
   const showcase = inShowcase(totals.data?.positions);
+  // Drill help defaults from a new player's rating (once per account), as
+  // soon as their games are in.
+  useRatingFeedbackDefaults(showcase && (importProgress.phase === 'analyzing' || importProgress.phase === 'done'));
   const dueBlunders = useDueBlunders(effectiveState.gameIds, focusIds ?? undefined);
   const dueData = dueBlunders.data;
   // Practice ahead: the drills due next. Also fetched (same key) for the empty
@@ -276,6 +297,42 @@ function TrainingSession({
     motifFilter,
     filterGamesQuery.data,
   ]);
+
+  // While a first import runs, the due list is re-read every few seconds so
+  // new positions show up (and join a running session, below).
+  const refetchDue = dueBlunders.refetch;
+  useEffect(() => {
+    if (!firstImport) return;
+    const id = window.setInterval(() => void refetchDue(), 4000);
+    return () => {
+      window.clearInterval(id);
+      void refetchDue();
+    };
+  }, [firstImport, refetchDue]);
+
+  // The first position waits a moment for a big one (src/lib/firstPosition.ts).
+  const readyCount = filteredBlunders?.length ?? 0;
+  const firstSeenAt = useRef<number | null>(null);
+  if (readyCount > 0 && firstSeenAt.current == null) firstSeenAt.current = Date.now();
+  const [, tickGate] = useState(0);
+  const gateLatched = useRef(false);
+  const gateOpen =
+    gateLatched.current ||
+    !autoStart ||
+    firstPositionReady({
+      positions: readyCount,
+      maxSwing: filteredBlunders?.reduce((m, b) => Math.max(m, b.evalSwing), 0) ?? 0,
+      gamesAnalyzed: importProgress.analyzeIndex,
+      // Nothing importing (finished, failed, or skipped on a reload): start with what's there.
+      importDone: !importProgress.backlogRunning,
+      msSinceFirst: firstSeenAt.current == null ? null : Date.now() - firstSeenAt.current,
+    });
+  if (gateOpen && readyCount > 0) gateLatched.current = true;
+  useEffect(() => {
+    if (gateOpen || firstSeenAt.current == null) return;
+    const id = window.setTimeout(() => tickGate((n) => n + 1), 1000);
+    return () => window.clearTimeout(id);
+  });
 
   // Whichever drill filter is active (only one is set at a time in practice) —
   // drives the filter chip and empty-state copy.
@@ -450,7 +507,7 @@ function TrainingSession({
   const openingsCap = planRun ? stepLeft(quota.openings) : quota.openings.remaining;
 
   useEffect(() => {
-    if (restarting || !sessionReady || !filteredBlunders || !capReady) return;
+    if (restarting || !sessionReady || !filteredBlunders || !capReady || !gateOpen) return;
     // Only initialize the store from the query when we haven't started training yet
     // (loading) or when the queue was empty (waiting for a sync to populate).
     // Don't interrupt an active session (reviewing/solving/correct/incorrect/complete).
@@ -481,6 +538,7 @@ function TrainingSession({
     sessionReady,
     filteredBlunders,
     capReady,
+    gateOpen,
     dailyCap,
     openingsCap,
     profile,
@@ -491,6 +549,26 @@ function TrainingSession({
     motifFilter,
     openingFilter,
   ]);
+
+  // Positions found after the session started join it, best first.
+  useEffect(() => {
+    if (!autoStart || !filteredBlunders || hasFilter(effectiveState)) return;
+    useTrainingStore.getState().mergeQueue(filteredBlunders, showcase ? showcaseOrder : undefined);
+    // effectiveState is stable for the mount (autoStart sessions are unfiltered).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, filteredBlunders, showcase]);
+
+  // How long a guest waited for its first position (the funnel's key timing).
+  const firstReadyTracked = useRef(false);
+  useEffect(() => {
+    if (!isGuest || firstReadyTracked.current || state.phase !== 'solving') return;
+    firstReadyTracked.current = true;
+    track('guest_first_position_ready', {
+      ms_since_start: msSinceGuestStart(),
+      games_analyzed: importProgress.analyzeIndex,
+      top_swing: state.blunders[state.currentIndex]?.evalSwing ?? null,
+    });
+  }, [isGuest, state.phase, state.blunders, state.currentIndex, importProgress.analyzeIndex]);
 
   const refreshProfileRef = useRef(refreshProfile);
   useEffect(() => {
@@ -569,6 +647,37 @@ function TrainingSession({
         }}
       />
     );
+  }
+
+  // A first import: the scan screen until a good first position is in.
+  const awaitingImport =
+    (autoStart && (firstImport || (isGuest && importProgress.phase === 'idle'))) ||
+    // A brand-new player whose games are still on their way (the fetch hasn't returned any yet).
+    (totals.data?.positions === 0 && importProgress.backlogRunning);
+  if (!restarting && !gateOpen && (state.phase === 'loading' || state.phase === 'empty')) {
+    return <FirstImportScreen progress={importProgress} />;
+  }
+
+  // A guest's free positions are used (or its games ran out): the sign-up wall.
+  if (isGuest && state.phase === 'complete' && (state.cappedOut || !awaitingImport)) {
+    const attempted = guestPositionsUsed(state.dailyCap, state.goalAttempted);
+    return (
+      <>
+        <FirstImportScreen progress={importProgress} more />
+        <GuestSignupWall
+          attempted={attempted}
+          solved={state.goalCorrect}
+          found={Math.max(0, (dueData?.length ?? 0) - state.attemptedBlunderIds.size)}
+          analyzing={firstImport}
+          final
+        />
+      </>
+    );
+  }
+
+  // Ran out while games are still being checked: wait here, it resumes itself.
+  if (awaitingImport && (state.phase === 'empty' || (state.phase === 'complete' && !state.cappedOut))) {
+    return <FirstImportScreen progress={importProgress} more={state.phase === 'complete'} />;
   }
 
   if (
@@ -816,6 +925,15 @@ function TrainingSession({
           </div>
         )}
         {filterBanner}
+        {blunder && (
+          <MobileDrillPrompt
+            blunder={blunder}
+            index={state.currentIndex}
+            total={state.blunders.length}
+            movesRequired={state.userMovesRequired}
+            drillPly={state.drillPly}
+          />
+        )}
         <BoardStage
           paused={paused}
           overlay={

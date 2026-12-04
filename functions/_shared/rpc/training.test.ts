@@ -177,6 +177,24 @@ describe('games', () => {
     ]);
   });
 
+  it('unanalyzedIds puts lost games first, newest first within each group', async () => {
+    const rows = await call<{ id: string }[]>(alice, 'games.insert', {
+      games: [
+        game('won', { result: '1-0', user_color: 'white', played_at: '2026-12-03T10:00:00.000Z' }),
+        game('lost-old', { result: '1-0', user_color: 'black', played_at: '2026-12-01T10:00:00.000Z' }),
+        game('lost-new', { result: '0-1', user_color: 'white', played_at: '2026-12-02T10:00:00.000Z' }),
+        game('draw', { result: '1/2-1/2', user_color: 'white', played_at: '2026-12-04T10:00:00.000Z' }),
+      ],
+    });
+    const id = (ext: string) => rows[['won', 'lost-old', 'lost-new', 'draw'].indexOf(ext)].id;
+    expect(await call(alice, 'games.unanalyzedIds', { platform: 'lichess', username: 'alice' })).toEqual([
+      id('lost-new'),
+      id('lost-old'),
+      id('draw'),
+      id('won'),
+    ]);
+  });
+
   it('unanalyzed / unparsed / unclassified counts and analyzed stamps', async () => {
     const rows = await call<{ id: string }[]>(alice, 'games.insert', { games: [game('a'), game('b')] });
     expect(await call(alice, 'games.countUnanalyzed')).toBe(2);

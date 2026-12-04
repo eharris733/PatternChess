@@ -1,9 +1,10 @@
 import { betterAuth } from 'better-auth';
-import { bearer, genericOAuth } from 'better-auth/plugins';
+import { anonymous, bearer, genericOAuth } from 'better-auth/plugins';
 import { Kysely } from 'kysely';
 import { D1Dialect } from 'kysely-d1';
 import { ADMIN_EMAILS } from '../../src/auth/admin';
 import { type AppEnv, insertStmt, nowIso, uuid } from './db';
+import { mergeGuestInto } from './guestMerge';
 
 /**
  * better-auth on Pages Functions (mounted at /api/auth/* by
@@ -38,8 +39,24 @@ const LOCAL_PORTS = [
 ];
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'].flatMap((h) => LOCAL_PORTS.map((p) => `${h}:${p}`));
 
-export function isPlaceholderEmail(email: string | null | undefined): boolean {
+/**
+ * Guest accounts (anonymous plugin, 2026-12-03) get `temp-<id>@guest.invalid`.
+ * Like the Lichess placeholder it is never a real address.
+ */
+export const GUEST_EMAIL_DOMAIN = '@guest.invalid';
+
+/** A Lichess sign-in's `<lichessId>@lichess.invalid`. */
+export function isLichessPlaceholderEmail(email: string | null | undefined): boolean {
   return !!email && email.toLowerCase().endsWith(LICHESS_PLACEHOLDER_DOMAIN);
+}
+
+export function isGuestEmail(email: string | null | undefined): boolean {
+  return !!email && email.toLowerCase().endsWith(GUEST_EMAIL_DOMAIN);
+}
+
+/** No real address behind this email: a Lichess sign-in or a guest. */
+export function isPlaceholderEmail(email: string | null | undefined): boolean {
+  return isLichessPlaceholderEmail(email) || isGuestEmail(email);
 }
 
 export function isAdminEmail(email: string | null | undefined): boolean {
@@ -125,8 +142,8 @@ export interface NewAuthUser {
  * the client stamps it afterwards when it is still null.
  */
 export function defaultProfileRow(user: NewAuthUser): Record<string, unknown> {
-  const lichess = isPlaceholderEmail(user.email);
-  const realEmail = lichess ? null : user.email;
+  const lichess = isLichessPlaceholderEmail(user.email);
+  const realEmail = isPlaceholderEmail(user.email) ? null : user.email;
   const name = user.name?.trim() || null;
   return {
     id: user.id,
@@ -152,7 +169,9 @@ export function defaultProfileRow(user: NewAuthUser): Record<string, unknown> {
     autoplay_refutation: true,
     used_training_filter: false,
     sounds_enabled: true,
-    leaderboard_opt_out: false,
+    // Guests never show on leaderboards; the real account keeps its own
+    // setting when a guest signs up (guestMerge doesn't copy it).
+    leaderboard_opt_out: isGuestEmail(user.email),
     followed_instagram: false,
     shares_count: 0,
     show_answer_on_miss: false,
@@ -298,7 +317,29 @@ function buildAuth(env: AppEnv) {
     account: {
       accountLinking: { enabled: true, trustedProviders: ['google', 'lichess', 'apple'], allowDifferentEmails: true },
     },
+    // Guest sign-ins are cheap to create: cap them per IP (the landing page
+    // makes one per visitor who types a username).
+    rateLimit: { customRules: { '/sign-in/anonymous': { window: 60 * 60, max: 10 } } },
     plugins: [
+      // Guests (2026-12-03): a landing visitor who types a username gets an
+      // anonymous user, so sync, analysis and /training run before sign-up.
+      // Signing in with any provider while a guest calls onLinkAccount, which
+      // moves the guest's rows onto the real account (guestMerge.ts); the
+      // plugin then deletes the guest user. Guests older than
+      // GUEST_MAX_AGE_DAYS are deleted by the notifier's hourly run.
+      anonymous({
+        emailDomainName: GUEST_EMAIL_DOMAIN.slice(1),
+        generateName: () => 'Guest',
+        onLinkAccount: async ({ anonymousUser, newUser }) => {
+          try {
+            const res = await mergeGuestInto(env.DB, anonymousUser.user.id, newUser.user.id);
+            console.log('[auth] guest merged', JSON.stringify({ returning: res.returning, moved: res.moved }));
+          } catch (e) {
+            // Never fail the sign-in over it: the account is real either way.
+            console.error('[auth] guest merge failed', anonymousUser.user.id, e instanceof Error ? e.message : e);
+          }
+        },
+      }),
       // The iOS app has no cookie jar of its own: it sends the session token as
       // `Authorization: Bearer <token>`, which this plugin turns back into the
       // session cookie for every endpoint and for getSessionUser. Sign-in
@@ -379,7 +420,7 @@ export function getAuth(env: AppEnv): Auth {
 // Session helpers
 // ---------------------------------------------------------------------------
 
-export type AuthProviderId = 'google' | 'lichess' | 'email';
+export type AuthProviderId = 'google' | 'lichess' | 'email' | 'guest';
 
 /** The signed-in user as handlers see it. `email` is null for Lichess accounts. */
 export interface SessionUser {
@@ -392,6 +433,8 @@ export interface SessionUser {
    * google (Google accounts are created verified; test-mode email accounts are not).
    */
   provider: AuthProviderId;
+  /** An anonymous guest account (landing visitor before sign-up). */
+  isGuest?: boolean;
 }
 
 export function toSessionUser(u: {
@@ -400,14 +443,16 @@ export function toSessionUser(u: {
   name?: string | null;
   image?: string | null;
   emailVerified?: boolean | null;
+  isAnonymous?: boolean | number | null;
 }): SessionUser {
-  const placeholder = isPlaceholderEmail(u.email);
+  const guest = Boolean(u.isAnonymous) || isGuestEmail(u.email);
   return {
     id: String(u.id),
-    email: placeholder ? null : (u.email ?? null),
-    name: u.name ?? null,
+    email: isPlaceholderEmail(u.email) ? null : (u.email ?? null),
+    name: guest ? null : (u.name ?? null),
     image: u.image ?? null,
-    provider: placeholder ? 'lichess' : u.emailVerified ? 'google' : 'email',
+    provider: guest ? 'guest' : isLichessPlaceholderEmail(u.email) ? 'lichess' : u.emailVerified ? 'google' : 'email',
+    isGuest: guest,
   };
 }
 

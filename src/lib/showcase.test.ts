@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Blunder } from '../models/blunder';
 import {
   SHOWCASE_POSITIONS,
+  EASY_FIND_BONUS,
   inShowcase,
   isAttackingMiss,
+  isEasyFind,
   leadWith,
   rankShowcase,
   showcaseOrder,
@@ -64,6 +66,32 @@ describe('showcaseScore', () => {
     const short = b({ evalBefore: 9995, solutionLine: { pv: ['e2e4'], playedPv: [], v: 1 } });
     const long = b({ evalBefore: 9995, solutionLine: { pv: ['e2e4', 'e7e5', 'd1h5'], playedPv: [], v: 1 } });
     expect(showcaseScore(short) - showcaseScore(long)).toBe(10);
+  });
+});
+
+describe('isEasyFind', () => {
+  // White to move, the black queen on d5 hangs to Qxd5.
+  const HUNG_QUEEN = '4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1';
+  const capture = { pv: ['d1d5'], playedPv: [], v: 1 as const };
+
+  it('is a one-move capture, check or short mate', () => {
+    expect(isEasyFind(b({ fen: HUNG_QUEEN, solutionLine: capture }))).toBe(true);
+    expect(isEasyFind(b({ fen: HUNG_QUEEN, correctMoves: [{ move: 'd1d5', eval: 900 }] }))).toBe(true);
+    expect(isEasyFind(b({ evalBefore: 9999 }))).toBe(true);
+  });
+
+  it('is not a quiet move or a longer line', () => {
+    expect(isEasyFind(b({ solutionLine: { pv: ['e2e4'], playedPv: [], v: 1 } }))).toBe(false);
+    expect(isEasyFind(b({ evalBefore: 9995, solutionLine: { pv: ['e2e4', 'e7e5', 'd1h5'], playedPv: [], v: 1 } }))).toBe(false);
+  });
+
+  it('ranks a hung queen above a quiet move of the same swing, never above a much bigger swing', () => {
+    const easy = b({ id: 'easy', fen: HUNG_QUEEN, solutionLine: capture, evalSwing: 30 });
+    const quiet = b({ id: 'quiet', solutionLine: { pv: ['e2e4'], playedPv: [], v: 1 }, evalSwing: 30 });
+    expect(showcaseScore(easy) - showcaseScore(quiet)).toBe(EASY_FIND_BONUS);
+    const huge = b({ id: 'huge', evalSwing: 60 });
+    const smallEasy = b({ id: 'small-easy', fen: HUNG_QUEEN, solutionLine: capture, evalSwing: 20 });
+    expect(rankShowcase([smallEasy, huge]).map((r) => r.id)).toEqual(['huge', 'small-easy']);
   });
 });
 
