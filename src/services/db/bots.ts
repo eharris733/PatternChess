@@ -10,9 +10,19 @@ export interface BotRecord {
   beaten_at: string | null;
 }
 
+export interface StoryProgress {
+  /** Current strength from rated games (Lichess scale), or null. */
+  rating: { rating: number; platform: string; category: string | null; siteRating: number } | null;
+  selfRating: number | null;
+  dealAcceptedAt: string | null;
+  /** Lifetime positions solved (sum of times_correct). */
+  solved: number;
+}
+
 export interface BotProgress {
   progress: BotRecord[];
   beaten: string[];
+  story: StoryProgress;
 }
 
 export function getBotProgress(): Promise<BotProgress> {
@@ -24,6 +34,8 @@ export interface RecordedBotGame {
   firstWin: boolean;
   /** The villain this win opened, if any. */
   unlocked: string | null;
+  /** On a first win, the next bot in the pathway (even if a Supporter chapter keeps it closed). */
+  next?: string | null;
 }
 
 export function recordBotGame(args: {
@@ -33,6 +45,16 @@ export function recordBotGame(args: {
   /** PGN movetext (SAN). */
   moves: string;
   playerName?: string | null;
+  /** Story challengers: the rating it played at. */
+  botElo?: number;
 }): Promise<RecordedBotGame> {
   return rpc<RecordedBotGame>('bots.recordGame', args);
+}
+
+export function setStorySelfRating(rating: number): Promise<{ selfRating: number }> {
+  return rpc('bots.setSelfRating', { rating });
+}
+
+export function acceptApollyonDeal(): Promise<{ dealAcceptedAt: string }> {
+  return rpc('bots.acceptDeal');
 }

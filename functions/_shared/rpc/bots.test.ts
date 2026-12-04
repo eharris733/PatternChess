@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
 import type { AppEnv } from '../db';
 import { BOTS } from '../../../src/bots/roster';
+import { STORY_BOTS } from '../../../src/bots/pathways';
 import { RpcError } from './core';
 import { handlers } from './bots';
 import { openTestD1, type TestD1 } from './testD1';
@@ -100,5 +101,102 @@ describe('bots.recordGame', () => {
   it('rejects illegal games and unknown bots', async () => {
     await rejects(call('bots.recordGame', alice, { botId: BOTS[0].id, userColor: 'white', result: 'loss', moves: '1. e5' }), 400);
     await rejects(call('bots.recordGame', alice, { botId: 'nobody', userColor: 'white', result: 'loss', moves: '1. e4' }), 400);
+  });
+});
+
+const storyWin = (botId: string, botElo = 1500, user = alice) =>
+  call<{ gameId: string; firstWin: boolean; unlocked: string | null; next: string | null }>('bots.recordGame', user, {
+    botId,
+    userColor: 'white',
+    result: 'win',
+    moves: SCHOLARS,
+    botElo,
+  });
+
+const makeSupporter = (id = 'u-alice') =>
+  db.sqlite.prepare('INSERT INTO supporters (user_id, stripe_customer_id, status) VALUES (?, ?, ?)').run(id, `cus_${id}`, 'active');
+
+interface Progress {
+  beaten: string[];
+  story: { rating: { rating: number; platform: string } | null; selfRating: number | null; dealAcceptedAt: string | null; solved: number };
+}
+
+describe('the Lord of the Board story', () => {
+  const ids = STORY_BOTS.map((b) => b.id);
+
+  it('runs in order and stores the rating the challenger played at', async () => {
+    await rejects(storyWin(ids[1]), 403);
+    const r = await storyWin(ids[0], 1130);
+    expect(r).toMatchObject({ firstWin: true, unlocked: ids[1], next: ids[1] });
+    const row = db.sqlite.prepare('SELECT bot_elo FROM bot_games WHERE game_id = ?').get(r.gameId);
+    expect(row).toEqual({ bot_elo: 1130 });
+    const game = db.sqlite.prepare('SELECT opponent_rating, pgn FROM games WHERE id = ?').get(r.gameId) as { opponent_rating: number; pgn: string };
+    expect(game.opponent_rating).toBe(1130);
+    expect(game.pgn).toContain('[Event "The Lord of the Board: Radomir"]');
+  });
+
+  it('clamps the rating and requires one', async () => {
+    const r = await storyWin(ids[0], 99_999);
+    expect(db.sqlite.prepare('SELECT bot_elo FROM bot_games WHERE game_id = ?').get(r.gameId)).toEqual({ bot_elo: 3000 });
+    await rejects(call('bots.recordGame', alice, { botId: ids[0], userColor: 'white', result: 'win', moves: SCHOLARS }), 400);
+  });
+
+  it('closes chapter two to free players, even with chapter one done', async () => {
+    for (const id of ids.slice(0, 4)) await storyWin(id);
+    const last = await storyWin(ids[3]);
+    expect(last.firstWin).toBe(false);
+    await rejects(storyWin(ids[4]), 403);
+    makeSupporter();
+    expect((await storyWin(ids[4])).firstWin).toBe(true);
+  });
+
+  it('tells a free player the next challenger without unlocking it', async () => {
+    for (const id of ids.slice(0, 3)) await storyWin(id);
+    const r = await storyWin(ids[3]);
+    expect(r).toMatchObject({ firstWin: true, unlocked: null, next: ids[4] });
+  });
+
+  it('never lets a supporter skip ahead', async () => {
+    makeSupporter();
+    await rejects(storyWin(ids[5]), 403);
+  });
+
+  it('reads the current rating from recent rated games, chess.com converted', async () => {
+    const add = db.sqlite.prepare(
+      `INSERT INTO games (id, user_id, platform, username, opponent, pgn, rated, user_rating, played_at, time_control, external_game_id)
+       VALUES (?, 'u-alice', ?, 'a', 'b', '', 1, ?, ?, '600', ?)`,
+    );
+    for (let i = 0; i < 5; i++) add.run(`g${i}`, 'chess.com', 1200, `2026-11-0${i + 1}T00:00:00.000Z`, `x${i}`);
+    add.run('g9', 'lichess', 1900, '2026-11-20T00:00:00.000Z', 'y1');
+    const p = await call<Progress>('bots.progress', alice);
+    expect(p.story.rating).toMatchObject({ rating: 1600, platform: 'chess.com' });
+  });
+
+  it('saves a self rating within range', async () => {
+    await rejects(call('bots.setSelfRating', alice, { rating: 100 }), 400);
+    await call('bots.setSelfRating', alice, { rating: 1200 });
+    expect((await call<Progress>('bots.progress', alice)).story.selfRating).toBe(1200);
+  });
+
+  it('offers the deal only to a supporter past Lady Imatra, keeps the first acceptance, and counts solved positions', async () => {
+    makeSupporter();
+    await rejects(call('bots.acceptDeal', alice), 403);
+    for (const id of ids.slice(0, 9)) await storyWin(id);
+    const a = await call<{ dealAcceptedAt: string }>('bots.acceptDeal', alice);
+    const b = await call<{ dealAcceptedAt: string }>('bots.acceptDeal', alice);
+    expect(b.dealAcceptedAt).toBe(a.dealAcceptedAt);
+    db.sqlite
+      .prepare(`INSERT INTO blunders (id, user_id, fen, kind, times_correct, move_number, played_move, eval_before, eval_after, eval_swing, side_to_move)
+         VALUES ('b1', 'u-alice', 'f1', 'tactic', 7, 1, 'e4', 0, 0, 0, 'white'), ('b2', 'u-alice', 'f2', 'opening', 5, 1, 'e4', 0, 0, 0, 'white')`)
+      .run();
+    const p = await call<Progress>('bots.progress', alice);
+    expect(p.story).toMatchObject({ dealAcceptedAt: a.dealAcceptedAt, solved: 12 });
+    await storyWin(ids[9]);
+    await rejects(call('bots.acceptDeal', alice), 409);
+  });
+
+  it('keeps a free player out of the deal', async () => {
+    db.sqlite.prepare("INSERT INTO bot_progress (user_id, bot_id, beaten_at, updated_at) VALUES ('u-alice', 'lady-imatra', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
+    await rejects(call('bots.acceptDeal', alice), 403);
   });
 });

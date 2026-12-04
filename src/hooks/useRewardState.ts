@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useAchievements } from './useAchievements';
 import { usePathProgress } from './usePathProgress';
+import { useStoryState } from './useStoryState';
 import type { RewardState } from '../lib/rewards';
 
 /**
@@ -13,20 +14,24 @@ import type { RewardState } from '../lib/rewards';
  * so screens that don't already have it use this and leave achievement
  * rewards for later). `achievementsKnown` is false.
  */
-export function useRungRewardState(): RewardState & { ready: boolean; achievementsKnown: false } {
+export function useRungRewardState(): RewardState & { ready: boolean; achievementsKnown: false; storyKnown: boolean } {
   const path = usePathProgress();
+  const story = useStoryState();
   const none = useMemo(() => new Set<string>(), []);
   return {
     trained: path.trained,
     achievements: none,
     isSupporter: path.isSupporter,
+    story: story.earned,
     ready: !path.isPending,
     achievementsKnown: false,
+    storyKnown: story.ready,
   };
 }
 
-export function useRewardState(): RewardState & { ready: boolean; achievementsKnown: true } {
+export function useRewardState(): RewardState & { ready: boolean; achievementsKnown: true; storyKnown: boolean } {
   const path = usePathProgress();
+  const story = useStoryState();
   const { achievements, isPending } = useAchievements();
   const earnedKey = achievements
     .filter((a) => a.earned)
@@ -37,7 +42,9 @@ export function useRewardState(): RewardState & { ready: boolean; achievementsKn
     trained: path.trained,
     achievements: earned,
     isSupporter: path.isSupporter,
-    ready: !path.isPending && !isPending,
+    story: story.earned,
+    ready: !path.isPending && !isPending && story.ready,
     achievementsKnown: true,
+    storyKnown: story.ready,
   };
 }

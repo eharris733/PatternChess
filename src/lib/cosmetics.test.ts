@@ -24,6 +24,8 @@ import {
 } from './rewards';
 import { PATH_RUNGS } from './progression';
 import { ACHIEVEMENTS } from './achievements';
+import { FLAIRS, evaluateFlairs } from './flair';
+import { STORY_BOTS } from '../bots/pathways';
 import { THEME_SWATCHES } from '../components/ThemePicker';
 
 const ROOT = join(__dirname, '..', '..');
@@ -115,7 +117,9 @@ describe('rewards', () => {
       expect(ids.has(r.id), r.id).toBe(false);
       ids.add(r.id);
       if ('rung' in r.unlock) expect(PATH_RUNGS).toContain(r.unlock.rung);
+      else if ('story' in r.unlock) expect(STORY_BOTS.map((b) => b.id)).toContain(r.unlock.story);
       else expect(ACHIEVEMENTS.map((a) => a.id)).toContain(r.unlock.achievement);
+      if (r.item.kind === 'flair') expect(FLAIRS.map((f) => f.id)).toContain(r.item.id);
       if (r.item.kind === 'theme') expect(BOARD_THEMES).toContain(r.item.id);
       if (r.item.kind === 'pieceSet') expect(PIECE_SETS).toContain(r.item.id);
       if (r.item.kind === 'avatar') expect(AVATAR_OPTIONS[r.item.part].map((o) => o.id)).toContain(r.item.id);
@@ -128,7 +132,7 @@ describe('rewards', () => {
     expect(itemAvailable({ kind: 'avatar', part: 'hair', id: 'short' }, state())).toBe(true);
   });
 
-  it('unlocks by rung, by achievement, and everything (but freezes) for supporters', () => {
+  it('unlocks by rung, by achievement, and everything (but freezes and story rewards) for supporters', () => {
     const walnut = { kind: 'theme', id: 'walnut' } as const;
     expect(itemAvailable(walnut, state({ trained: 9 }))).toBe(false);
     expect(itemAvailable(walnut, state({ trained: 10 }))).toBe(true);
@@ -136,7 +140,7 @@ describe('rewards', () => {
     expect(itemAvailable(rose, state({ trained: 5000 }))).toBe(false);
     expect(itemAvailable(rose, state({ achievements: new Set(['streak-30']) }))).toBe(true);
     for (const r of REWARDS) {
-      expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze');
+      expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze' && !('story' in r.unlock));
     }
   });
 
@@ -154,5 +158,57 @@ describe('rewards', () => {
     expect(rewardTitle({ kind: 'theme', id: 'walnut' })).toBe('Walnut theme');
     expect(rewardTitle({ kind: 'pieceSet', id: 'chessnut' })).toBe('Chessnut pieces');
     expect(rewardTitle({ kind: 'avatar', part: 'accessory', id: 'crown' })).toBe('Crown for your avatar');
+  });
+});
+
+describe('story rewards (The Lord of the Board)', () => {
+  const base: RewardState = { trained: 99_999, achievements: new Set(ACHIEVEMENTS.map((a) => a.id)), isSupporter: true };
+
+  it('are earned only in the story, never by Supporter, rungs or achievements', () => {
+    const story = REWARDS.filter((r) => 'story' in r.unlock);
+    expect(story.length).toBeGreaterThan(10);
+    for (const r of story) expect(rewardUnlocked(r, base), r.id).toBe(false);
+    const loche = REWARDS.find((r) => r.id === 'story-loche-adept')!;
+    expect(rewardUnlocked(loche, { ...base, isSupporter: false, story: new Set(['loche']) })).toBe(true);
+    expect(itemAvailable({ kind: 'pieceSet', id: 'chaos' }, base)).toBe(false);
+    expect(itemAvailable({ kind: 'pieceSet', id: 'chaos' }, { ...base, story: new Set(['lady-imatra']) })).toBe(true);
+  });
+
+  it('gives every challenger in Kaleth’s list its rewards', () => {
+    const by = (id: string) => REWARDS.filter((r) => 'story' in r.unlock && r.unlock.story === id).map((r) => r.item);
+    expect(by('radomir')).toEqual([{ kind: 'pieceSet', id: 'rough-wooden' }]);
+    expect(by('imogen')).toEqual([{ kind: 'pieceSet', id: 'ascendant' }]);
+    expect(by('apollyon').map((i) => i.kind).sort()).toEqual(['avatar', 'avatar', 'avatar', 'flair']);
+  });
+
+  it('keeps story titles locked for supporters until earned', () => {
+    const flairs = evaluateFlairs([], { active: true, early: true });
+    expect(flairs.filter((f) => f.track === 'story').every((f) => !f.unlocked)).toBe(true);
+    const earned = evaluateFlairs([], { active: false, early: false }, new Set(['apollyon']));
+    expect(earned.find((f) => f.id === 'lord-of-the-board')?.unlocked).toBe(true);
+    expect(FLAIRS.filter((f) => f.track === 'story')).toHaveLength(8);
+  });
+
+  it('says where to earn a story item', () => {
+    expect(unlockHint({ kind: 'pieceSet', id: 'rough-wooden' }, () => null)).toBe('Beat Radomir in The Lord of the Board');
+    expect(unlockHint({ kind: 'avatar', part: 'back', id: 'fallen-wings' }, () => null)).toMatch(/deal/);
+  });
+});
+
+describe('avatar skins and wings', () => {
+  it('draws every new part on the grid', () => {
+    const base = defaultAvatar('x');
+    for (const outfit of ['hunter-cloak', 'angelic-robe', 'oathkeeper-armor', 'fallen-robe']) {
+      expect(avatarPixels({ ...base, outfit }).length).toBeGreaterThan(10);
+    }
+    const plain = avatarPixels({ ...base, back: 'none' });
+    expect(avatarPixels({ ...base, back: 'angel-wings' })).not.toEqual(plain);
+    expect(avatarPixels({ ...base, accessory: 'dispossessed-crown' })).not.toEqual(plain);
+  });
+
+  it('still reads avatars saved before wings existed', () => {
+    const { back: _omit, ...old } = defaultAvatar('y');
+    expect(sanitizeAvatar(old)).toEqual({ ...old, back: 'none' });
+    expect(sanitizeAvatar({ ...old, back: 'jetpack' })).toBeNull();
   });
 });

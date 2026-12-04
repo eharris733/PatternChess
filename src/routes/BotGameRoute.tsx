@@ -1,38 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Chess, type Move } from 'chess.js';
 import clsx from 'clsx';
 import { BOTS, botById, HERO, heroQuote, isBotUnlocked, quote, type Bot, type QuoteKind } from '../bots/roster';
 import { chooseBotMove, preloadNet } from '../bots/maiaEngine';
-import { applyPremove } from '../bots/premove';
 import { useBotProgress } from '../hooks/useBotProgress';
 import { useSupporter } from '../hooks/useSupporter';
 import { useAuth } from '../auth/useAuth';
-import { BoardPanel, type BoardMove } from '../components/BoardPanel';
+import { BoardPanel } from '../components/BoardPanel';
 import { BotPortrait, type Expression, type PortraitId } from '../components/bots/BotPortrait';
 import { BackLink } from '../components/BackLink';
 import { recordBotGame, type RecordedBotGame } from '../services/db/bots';
 import { analyzeGames } from '../services/analysisService';
-import { getStockfish } from '../hooks/useStockfish';
+import { useBotGame } from '../hooks/useBotGame';
 import { playSound } from '../lib/sounds';
 import { loginUrlWithNext } from '../lib/nextPath';
 import { trackCtaClick } from '../services/funnelService';
+import { GUEST_STORY_BOTS, isStoryBotUnlocked, storyBotById, storyIndex, type StoryBot } from '../bots/pathways';
+import { useStoryState } from '../hooks/useStoryState';
+import { StoryGame } from './StoryGame';
 
-type Stage = 'intro' | 'playing' | 'over';
-type Result = 'win' | 'loss' | 'draw';
+const CITY_PATH = '/play/checkham-city';
+
 type ColorPick = 'white' | 'black' | 'random';
-
-const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-/** The bot "thinks" for a human-feeling beat, longer when the position is busy. */
-const THINK_MIN_MS = 550;
-const THINK_MAX_MS = 1500;
-/** Draw offers before this many plies are declined outright. */
-const DRAW_MIN_PLIES = 30;
-/** The bot takes a draw when the engine calls it level within this (centipawns). */
-const DRAW_LEVEL_CP = 60;
-/** A premove waits this long after the bot's move lands, so its animation shows. */
-const PREMOVE_DELAY_MS = 150;
 
 interface Speech {
   text: string;
@@ -40,13 +30,9 @@ interface Speech {
   key: number;
 }
 
-function delay(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
 /**
- * /play/:botId — a game against one villain (Maia net + style). Untimed,
- * free takebacks, offer a draw or resign. The villain reacts in a speech
+ * /play/:botId — a game against one villain (Maia net + style), on the
+ * shared loop in useBotGame. Untimed, free takebacks, offer a draw or resign. The villain reacts in a speech
  * bubble; the finished game is recorded (bots.recordGame), analysed for
  * blunders like any synced game, and can be reviewed. The result is a popup
  * over the board; the bubble, board and controls fit a phone screen.
@@ -61,33 +47,34 @@ export function BotGameRoute() {
   const bot = botById(botId);
   const progress = useBotProgress();
   const supporter = useSupporter();
+  const storyBot = storyBotById(botId);
+  if (storyBot) return <StoryGameGate bot={storyBot} guest={guest} />;
   if (!bot) return <Navigate to="/play" replace />;
   if (!guest && (progress.isPending || supporter.isPending)) return <div className="mx-auto max-w-4xl" aria-busy="true" />;
   const beaten = new Set(guest ? [] : progress.data?.beaten ?? []);
-  if (!isBotUnlocked(bot.id, beaten, !guest && supporter.isSupporter)) return <Navigate to="/play" replace />;
+  if (!isBotUnlocked(bot.id, beaten, !guest && supporter.isSupporter)) return <Navigate to={CITY_PATH} replace />;
   return <BotGame key={bot.id} bot={bot} beatenBefore={beaten.has(bot.id)} guest={guest} />;
+}
+
+/** A story duel opens only in order (Chapter 2 for supporters) and once the player's rating is known. */
+function StoryGameGate({ bot, guest }: { bot: StoryBot; guest: boolean }) {
+  const story = useStoryState();
+  const supporter = useSupporter();
+  if (!story.ready || (!guest && supporter.isPending)) return <div className="mx-auto max-w-4xl" aria-busy="true" />;
+  const open = guest ? storyIndex(bot.id) < GUEST_STORY_BOTS : isStoryBotUnlocked(bot.id, story.beaten, supporter.isSupporter);
+  if (!open || story.rating == null) return <Navigate to="/play/lord-of-the-board" replace />;
+  return <StoryGame key={bot.id} bot={bot} rating={story.rating} beatenBefore={story.beaten.has(bot.id)} guest={guest} />;
 }
 
 function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean; guest: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { profile } = useAuth();
-  const [stage, setStage] = useState<Stage>('intro');
   const [pick, setPick] = useState<ColorPick>('white');
-  const [userColor, setUserColor] = useState<'white' | 'black'>('white');
-  const chess = useRef(new Chess());
-  const [fens, setFens] = useState<string[]>(() => [new Chess().fen()]);
-  const [lastMove, setLastMove] = useState<[string, string] | null>(null);
-  const [thinking, setThinking] = useState(false);
   const [speech, setSpeech] = useState<Speech>({ text: quote(bot, 'greet'), expr: 'smug', key: 0 });
-  const [result, setResult] = useState<Result | null>(null);
   const [recorded, setRecorded] = useState<RecordedBotGame | null>(null);
   const [recordError, setRecordError] = useState<string | null>(null);
-  const [drawPending, setDrawPending] = useState(false);
   const [showResult, setShowResult] = useState(false);
-  // Queued while the bot thinks; played (or dropped if illegal) on our turn.
-  const [premove, setPremove] = useState<BoardMove | null>(null);
-  const turnToken = useRef(0);
   const movesRef = useRef<HTMLOListElement>(null);
 
   // Fetch the net while the intro is on screen.
@@ -99,18 +86,14 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
     setSpeech((s) => ({ text: literal ? kind : quote(bot, kind as QuoteKind), expr, key: s.key + 1 }));
   }, [bot]);
 
-  const fen = fens[fens.length - 1];
-  const sans = useMemo(() => chess.current.history(), [fens]); // eslint-disable-line react-hooks/exhaustive-deps
-  const userTurn = stage === 'playing' && !thinking && (chess.current.turn() === 'w') === (userColor === 'white');
-
-  const finish = useCallback(
-    async (r: Result) => {
-      turnToken.current++;
-      setPremove(null);
-      setResult(r);
-      setStage('over');
+  const game = useBotGame({
+    botName: bot.name,
+    allowTakeBack: true,
+    chooseMove: (fens, c) => chooseBotMove(bot.net, bot.style, fens, c),
+    onReact: (kind) => say(kind, kind === 'yourCapture' ? 'shocked' : 'smug'),
+    onLine: (text, expr) => say(text, expr, true),
+    onFinish: (r, { pgn, userColor }) => {
       setShowResult(true);
-      setThinking(false);
       if (r === 'win') {
         say('loss', 'shocked');
         playSound('achievement');
@@ -122,146 +105,37 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
       }
       // A guest's game isn't saved: the popup asks them to sign up.
       if (guest) return;
-      try {
-        const rec = await recordBotGame({
-          botId: bot.id,
-          userColor,
-          result: r,
-          moves: chess.current.pgn(),
-          playerName: profile?.lichessUsername || profile?.chesscomUsername || profile?.displayName || 'You',
-        });
-        setRecorded(rec);
-        void queryClient.invalidateQueries({ queryKey: ['bots'] });
-        void queryClient.invalidateQueries({ queryKey: ['games'] });
-        // Its blunders join the training queue, like any synced game.
-        void analyzeGames([rec.gameId], null)
-          .then(() => queryClient.invalidateQueries({ queryKey: ['blunders'] }))
-          .catch((err) => console.warn('[bots] analysis failed', err));
-      } catch (err) {
-        console.warn('[bots] record failed', err);
-        setRecordError("Couldn't save this game. Your result still counts here.");
-      }
-    },
-    [bot.id, guest, profile, queryClient, say, userColor],
-  );
-
-  const afterMove = useCallback(
-    (m: Move, byBot: boolean) => {
-      setFens((f) => [...f, chess.current.fen()]);
-      setLastMove([m.from, m.to]);
-      const c = chess.current;
-      if (c.isGameOver()) {
-        if (c.isCheckmate()) {
-          // The side to move is mated.
-          const userMated = (c.turn() === 'w') === (userColor === 'white');
-          void finish(userMated ? 'loss' : 'win');
-        } else {
-          void finish('draw');
-        }
-        return;
-      }
-      const big = m.captured ? VALUE[m.captured] >= 3 : false;
-      if (byBot && m.san.includes('+')) say('check', 'smug');
-      else if (byBot && big) say('botCapture', 'smug');
-      else if (!byBot && big) say('yourCapture', 'shocked');
-    },
-    [finish, say, userColor],
-  );
-
-  // The bot's turn.
-  useEffect(() => {
-    if (stage !== 'playing') return;
-    const c = chess.current;
-    const botsTurn = (c.turn() === 'w') !== (userColor === 'white');
-    if (!botsTurn || c.isGameOver()) return;
-    const token = ++turnToken.current;
-    setThinking(true);
-    const think = THINK_MIN_MS + Math.random() * (THINK_MAX_MS - THINK_MIN_MS);
-    void Promise.all([chooseBotMove(bot.net, bot.style, fens, c), delay(think)])
-      .then(([uci]) => {
-        if (token !== turnToken.current) return;
-        const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        setThinking(false);
-        afterMove(m, true);
+      void recordBotGame({
+        botId: bot.id,
+        userColor,
+        result: r,
+        moves: pgn,
+        playerName: profile?.lichessUsername || profile?.chesscomUsername || profile?.displayName || 'You',
       })
-      .catch((err) => {
-        console.warn('[bots] move failed', err);
-        if (token === turnToken.current) {
-          setThinking(false);
-          say(`${bot.name} lost the thread. Try again in a moment.`, 'neutral', true);
-        }
-      });
-  }, [stage, fens, userColor, bot, afterMove, say]);
+        .then((rec) => {
+          setRecorded(rec);
+          void queryClient.invalidateQueries({ queryKey: ['bots'] });
+          void queryClient.invalidateQueries({ queryKey: ['games'] });
+          // Its blunders join the training queue, like any synced game.
+          void analyzeGames([rec.gameId], null)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['blunders'] }))
+            .catch((err) => console.warn('[bots] analysis failed', err));
+        })
+        .catch((err) => {
+          console.warn('[bots] record failed', err);
+          setRecordError("Couldn't save this game. Your result still counts here.");
+        });
+    },
+  });
+  const { stage, userColor, fen, sans, lastMove, thinking, userTurn, result, premove, setPremove, drawPending, onMove, takeBack, offerDraw } = game;
 
   const start = () => {
     const color = pick === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : pick;
-    chess.current = new Chess();
-    setUserColor(color);
-    setFens([chess.current.fen()]);
-    setLastMove(null);
-    setResult(null);
     setRecorded(null);
     setRecordError(null);
     setShowResult(false);
-    setPremove(null);
-    setStage('playing');
+    game.start(color);
     say('greet', 'smug');
-  };
-
-  const onMove = (mv: BoardMove) => {
-    if (!userTurn) return;
-    // A move made by hand replaces any premove still waiting to fire.
-    setPremove(null);
-    let m: Move;
-    try {
-      m = chess.current.move({ from: mv.from, to: mv.to, promotion: mv.promotion ?? 'q' });
-    } catch {
-      setFens((f) => [...f]); // snap the piece back
-      return;
-    }
-    afterMove(m, false);
-  };
-
-  // The bot's move landed: play the queued premove through the same path as
-  // a dragged move (sounds, game-over, recording), or drop it silently when
-  // the reply made it illegal.
-  useEffect(() => {
-    if (!premove || !userTurn) return;
-    const id = window.setTimeout(() => {
-      setPremove(null);
-      const m = applyPremove(chess.current, premove, userColor);
-      if (m) afterMove(m, false);
-    }, PREMOVE_DELAY_MS);
-    return () => window.clearTimeout(id);
-  }, [premove, userTurn, userColor, afterMove]);
-
-  const takeBack = () => {
-    const c = chess.current;
-    setPremove(null);
-    if (!userTurn || c.history().length < 2) return;
-    c.undo();
-    c.undo();
-    setFens((f) => f.slice(0, -2));
-    const prev = c.history({ verbose: true }).at(-1);
-    setLastMove(prev ? [prev.from, prev.to] : null);
-  };
-
-  const offerDraw = async () => {
-    if (!userTurn || drawPending) return;
-    const c = chess.current;
-    if (c.history().length < DRAW_MIN_PLIES) {
-      say("A draw? We've barely started.", 'smug', true);
-      return;
-    }
-    setDrawPending(true);
-    try {
-      const sf = await getStockfish();
-      const ev = await sf.evaluatePositionFull(c.fen(), 10);
-      if (Math.abs(ev.scoreCp) <= DRAW_LEVEL_CP) await finish('draw');
-      else say('No deal. I like my chances.', 'smug', true);
-    } finally {
-      setDrawPending(false);
-    }
   };
 
   // The phone's move list is one line: keep the latest move in view.
@@ -287,7 +161,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
   if (stage === 'intro') {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-5" data-testid="bot-intro">
-        <BackLink to="/play" label="Checkham City" />
+        <BackLink to={CITY_PATH} label="Checkham City" />
         <section className="relative overflow-hidden border-2 border-text-primary bg-surface p-5 shadow-card">
           <div className="halftone absolute inset-0 opacity-50" aria-hidden />
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
@@ -400,7 +274,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
             <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={start}>
               Rematch
             </button>
-            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => navigate('/play')}>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => navigate(CITY_PATH)}>
               The city
             </button>
           </div>
@@ -412,7 +286,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
             <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => void offerDraw()} disabled={!userTurn || drawPending} data-testid="bot-draw">
               Draw?
             </button>
-            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => void finish('loss')} data-testid="bot-resign">
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={game.resign} data-testid="bot-resign">
               Resign
             </button>
           </div>
@@ -457,7 +331,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
             {guest && (
               <div className="flex flex-col gap-3 border-2 border-gold-dark bg-surface-3 p-3" data-testid="bot-guest-cta">
                 <p className="text-sm text-text-primary">Sign up to save this game, find its blunders and unlock the next villain.</p>
-                <Link to={loginUrlWithNext('/play')} className="btn-primary" onClick={() => trackCtaClick('bot_result')} data-testid="bot-guest-signup">
+                <Link to={loginUrlWithNext(CITY_PATH)} className="btn-primary" onClick={() => trackCtaClick('bot_result')} data-testid="bot-guest-signup">
                   Sign up
                 </Link>
               </div>
@@ -480,7 +354,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
               <button type="button" className="btn-outline px-2" onClick={() => setShowResult(false)} data-testid="bot-see-board">
                 See the board
               </button>
-              <button type="button" className="btn-outline px-2" onClick={() => navigate('/play')}>
+              <button type="button" className="btn-outline px-2" onClick={() => navigate(CITY_PATH)}>
                 Back to the city
               </button>
             </div>

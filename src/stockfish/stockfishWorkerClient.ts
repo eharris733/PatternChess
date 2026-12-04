@@ -5,7 +5,9 @@ import {
   parseDepth,
   parseEvalCp,
   parseInfoLine,
+  parseMultiPv,
   parsePrincipalVariation,
+  type MultiPvLine,
 } from './uci';
 
 const ENGINE_MT = '/stockfish/stockfish-18-lite.js';
@@ -269,6 +271,32 @@ export class StockfishWorkerClient {
       ([name, value]) => `setoption name ${name} value ${value}`,
     );
     await this.send([...cmds, 'isready'], (line) => line.includes('readyok'), 5_000);
+  }
+
+  /**
+   * A full-strength MultiPV search: the top `multiPv` moves with their
+   * scores. Only for the opponent client (`getOpponentStockfish`), because it
+   * sends `setoption`. MultiPV is reset to 1 in a command queued right behind
+   * the search (no other caller can slip in between), so endgame play-outs on
+   * the same client never read a MultiPV score.
+   */
+  async searchMultiPv(fen: string, opts: { movetimeMs: number; multiPv: number }): Promise<MultiPvLine[]> {
+    const search = this.send(
+      [
+        'setoption name UCI_LimitStrength value false',
+        `setoption name MultiPV value ${Math.max(1, Math.round(opts.multiPv))}`,
+        `position fen ${fen}`,
+        `go movetime ${opts.movetimeMs}`,
+      ],
+      (line) => line.startsWith('bestmove'),
+      opts.movetimeMs + 3_000,
+      { search: true },
+    );
+    const reset = this.send(['setoption name MultiPV value 1', 'isready'], (line) => line.includes('readyok'), 5_000);
+    reset.catch(() => {});
+    const out = await search;
+    await reset.catch(() => {});
+    return parseMultiPv(out);
   }
 
   /** Reset engine state (hash, killers) between unrelated games/drills. */

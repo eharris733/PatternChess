@@ -35,6 +35,8 @@ export const USER_OWNED_TABLES = [
   'bot_progress',
   'bot_games',
   'game_reviews',
+  // The Lord of the Board story pathway (0019): a guest may start it on the free bots.
+  'story_state',
 ] as const;
 
 /**

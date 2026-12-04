@@ -116,3 +116,40 @@ export function parseInfoLine(line: string): InfoLine | null {
     bound: / (?:lowerbound|upperbound)\b/.test(line),
   };
 }
+
+export interface MultiPvLine {
+  /** 1-based MultiPV rank. */
+  rank: number;
+  /** First move of the line (UCI). */
+  move: string;
+  /** Side-to-move score in centipawns (mate mapped like parseEvalCp). */
+  cp: number;
+  depth: number;
+}
+
+const MULTIPV_RE = /\bmultipv (\d+)/;
+
+/**
+ * Every MultiPV line's latest settled score from a finished search: for each
+ * rank, the deepest exact (non-bound) line, else the deepest bound one.
+ * Sorted by rank. Lines without `multipv` count as rank 1.
+ */
+export function parseMultiPv(output: string): MultiPvLine[] {
+  const best = new Map<number, { line: MultiPvLine; bound: boolean }>();
+  for (const raw of output.split('\n')) {
+    const line = raw.trim();
+    const info = parseInfoLine(line);
+    if (!info) continue;
+    const pvAt = line.indexOf(' pv ');
+    if (pvAt < 0) continue;
+    const move = line.slice(pvAt + 4).trim().split(/\s+/)[0];
+    if (!move) continue;
+    const m = MULTIPV_RE.exec(line);
+    const rank = m ? Number.parseInt(m[1], 10) : 1;
+    const cur = best.get(rank);
+    const next = { line: { rank, move, cp: info.cp, depth: info.depth }, bound: info.bound };
+    // Later lines are deeper; an exact score beats a bound at any depth we've already seen.
+    if (!cur || !next.bound || cur.bound) best.set(rank, next);
+  }
+  return [...best.values()].map((v) => v.line).sort((a, b) => a.rank - b.rank);
+}

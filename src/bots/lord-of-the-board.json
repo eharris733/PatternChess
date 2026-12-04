@@ -1,0 +1,347 @@
+{
+  "id": "lord-of-the-board",
+  "title": "The Lord of the Board",
+  "byline": "A PatternChess Pathway by Kaleth",
+  "hero": {
+    "id": "james",
+    "name": "James the Outsider",
+    "tagline": "An ordinary kid from rural America with a penchant for chess.",
+    "quotes": {
+      "win": ["One step closer to home.", "Good game. Now, which way is the bridge?", "That's one more who knows my name."],
+      "loss": ["Back to the board. I'll find the way.", "Again. I'm not staying here forever."],
+      "draw": ["A draw beats a duel to the death."]
+    }
+  },
+  "prologue": {
+    "scene": "portal",
+    "title": "Prologue",
+    "text": "You’re just an ordinary kid from rural America named James with a penchant for chess. One day, a train crash on an old bridge sends you through a watery portal to another dimension. The forested region where you wash ashore is called the Duholte Vale, recently under Imperial Occupation. The people, and *things* there, are not friendly. Because of your clothes and accent, people quickly realize you’re from another world. They have a word for that: Outsider. Because you’re an Outsider, they all want to challenge you to a duel, but tradition dictates that you set the terms. You choose chess, of course. Will you escape from this fate, James the Outsider? Defeating all challengers is the only sure way to get home."
+  },
+  "chapters": [
+    {
+      "id": "outsider",
+      "number": 1,
+      "title": "The Outsider",
+      "place": "The Duholte Vale",
+      "botIds": ["radomir", "loche", "ida-valaris", "graegan"]
+    },
+    {
+      "id": "rebel",
+      "number": 2,
+      "title": "The Rebel",
+      "place": "Dallenhorn and the Ninth Gate",
+      "requiresSupporter": true,
+      "botIds": ["aeryn", "lord-brun", "malluk", "imogen", "lady-imatra", "apollyon"]
+    }
+  ],
+  "interlude": {
+    "afterChapter": "outsider",
+    "title": "Interlude: The Lost Sanctuary",
+    "status": "Coming soon"
+  },
+  "epilogue": {
+    "home": "The Ninth Gate swings open. Beyond it: an old bridge, a slow river, a train whistle somewhere far off. Apollyon sets the Dispossessed Crown on the board in front of you. \"Lord of the Board,\" he says. \"Come back whenever you like. I'll know.\"",
+    "deal": "\"A thousand years of service,\" Apollyon says, and smiles like he already knows your answer. \"Solve three thousand positions for me, and my crown, my wings and my title are yours. The door home stays shut until you beat me.\"",
+    "dealDone": "Three thousand positions. Apollyon keeps his word: the crown, the wings, the title. The door home is still shut. He's still waiting on the other side of the board."
+  },
+  "deal": { "botId": "apollyon", "positions": 3000, "offeredAfter": "lady-imatra" },
+  "bots": [
+    {
+      "id": "radomir",
+      "name": "Radomir",
+      "epithet": "The town bully",
+      "offset": -400,
+      "color": "#7A5A3A",
+      "scene": "village",
+      "style": { "sharpness": 0.85, "capture": 1.35, "check": 1.3, "piece": { "p": 1.15, "q": 1.25 } },
+      "openings": [
+        "e4 e5 f4 exf4 Nf3 g5 Bc4 g4 O-O gxf3 Qxf3",
+        "e4 e5 f4 exf4 Nf3 d6 d4 g5 h4",
+        "e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2",
+        "e4 c5 d4 cxd4 c3 dxc3 Nxc3",
+        "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+",
+        "e4 e5 Nf3 f5 Nxe5 Qf6 d4 d6 Nc4 fxe4",
+        "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Bc5",
+        "c4 e5 Nc3 f5",
+        "Nf3 f5 d4 e5"
+      ],
+      "intro": "The town bully employed by the Imperials to suppress native faith. He challenges you, and is surprised when you accept and pull out a chess board!",
+      "rewardText": "The Rough Wooden Pieces chess Set",
+      "defeat": "Radomir shoves the board at you and stalks off across the square. The pieces are rough, carved by hand, and they’re yours now. At the edge of the trees, a boy in Olweni green watches you with a bored smile.",
+      "quotes": {
+        "greet": ["A board? You want to fight me with a board? Fine. I’ll break it over your head after.", "Outsider. Funny clothes, funny accent. Let’s see a funny loss.", "I throw pawns away for fun. I’ve got plenty."],
+        "check": ["Check! Run, little Outsider.", "Hah! Your king’s sweating.", "Check. Say please."],
+        "botCapture": ["Mine. Like everything in this village.", "Taken. The Empire thanks you.", "Too slow."],
+        "yourCapture": ["That was a gift. I’m generous.", "Keep it. I’ve got more.", "Lucky grab."],
+        "win": ["Back to whatever puddle you crawled out of.", "Told you. Nobody beats Radomir in his own square."],
+        "loss": ["That’s not how the board’s supposed to go.", "Tell anyone and you’re finished. Here. Take the stupid pieces."],
+        "draw": ["Fine. We call it even. This time."]
+      }
+    },
+    {
+      "id": "loche",
+      "name": "Loche",
+      "epithet": "Olweni Adept",
+      "offset": -300,
+      "color": "#2F6B3A",
+      "scene": "forest",
+      "style": { "sharpness": 1.0, "capture": 1.2, "check": 1.3, "piece": { "n": 1.15, "b": 1.1 } },
+      "openings": [
+        "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+",
+        "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 e5",
+        "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6",
+        "e4 e5 Nf3 Nc6 Bb5 f5",
+        "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O",
+        "d4 d5 c4 e6 Nc3 c5"
+      ],
+      "intro": "A talented popular boy from a mysterious forest cult called the Olweni, who thinks you’re weak. His people have adopted you, but they don’t respect you, yet. He’s also an *Adept*, and can move objects with his mind. Luckily, being an Olweni Adept doesn’t make you good at chess without practice!",
+      "rewardText": "The Adept Title",
+      "defeat": "Loche stares at the board for a long time. Then, without a word, his king floats off its square and drops into your palm. From an Adept, that’s practically a bow. Tomorrow you have class, and the teacher has heard about you.",
+      "quotes": {
+        "greet": ["They say you beat Radomir. Radomir loses to doors.", "My people took you in. I didn’t vote for it.", "Let’s see what the Outsider’s game is worth."],
+        "check": ["Check. I’d move quickly.", "Your king is very exposed. Unsurprising.", "Check. Do you need a moment?"],
+        "botCapture": ["I’ll take that.", "Careless.", "You keep leaving things lying around."],
+        "yourCapture": ["A fair trade, I suppose.", "Enjoy it.", "I let you have that one."],
+        "win": ["As expected. Welcome to the Olweni, Outsider. Sort of.", "Practice. Then come back."],
+        "loss": ["Fine. You can play. That doesn’t mean you belong.", "Don’t tell Ida. She already thinks you’re trouble."],
+        "draw": ["A draw. How very diplomatic of you."]
+      }
+    },
+    {
+      "id": "ida-valaris",
+      "name": "Ida Valaris",
+      "epithet": "Your Olweni teacher",
+      "offset": -200,
+      "color": "#2C3E5C",
+      "scene": "classroom",
+      "style": { "sharpness": 1.3, "capture": 0.95, "check": 0.95, "piece": { "p": 1.1 } },
+      "openings": [
+        "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3",
+        "d4 Nf6 Bf4 g6 Nf3 Bg7 e3 O-O Be2",
+        "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6",
+        "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7",
+        "e4 c6 d4 d5 e5 Bf5",
+        "c4 e6 Nc3 d5 d4 Nf6",
+        "Nf3 d5 g3 Nf6 Bg2 e6"
+      ],
+      "intro": "Your new Olweni teacher. You’ve been interrupting her lessons on telekinesis with some weird Outsider game. She finds you suspicious and doesn’t want you near her students. And she just doesn’t like you. Even less so if you beat her in front of the class. But maybe she’ll respect you and leave you alone. Your visualization is improving and chess is becoming important to you and your classmates love it.",
+      "rewardText": "The Class-Clown Title",
+      "defeat": "The classroom goes silent, then erupts. Your classmates are standing on their benches. Ida Valaris straightens her collar, says nothing, and leaves. That night something howls in the deep woods, and the elders say it’s time you proved yourself.",
+      "quotes": {
+        "greet": ["Sit. Quietly.", "You’ve been disrupting my lessons. This ends today.", "One game. Then you stop."],
+        "check": ["Check.", "Mind your king.", "Check. Pay attention."],
+        "botCapture": ["Taken.", "Sloppy.", "Lesson one: guard your pieces."],
+        "yourCapture": ["Noted.", "Acceptable.", "Fine."],
+        "win": ["Lesson over. Back to telekinesis, everyone.", "Disappointing. As expected."],
+        "loss": ["Class dismissed.", "Fine. Keep your game. Not during my lessons."],
+        "draw": ["A draw. Adequate."]
+      }
+    },
+    {
+      "id": "graegan",
+      "name": "The Graegan",
+      "epithet": "Half man, half something scary",
+      "offset": -100,
+      "color": "#3A3A44",
+      "scene": "night-woods",
+      "silent": true,
+      "style": { "sharpness": 1.0, "capture": 1.1, "check": 1.25, "piece": { "q": 1.2, "n": 1.15 } },
+      "openings": [
+        "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5",
+        "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Ng4 h3 h5",
+        "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5",
+        "e4 e5 Nf3 Nc6 Nc3 Nf6 Nxe5 Nxe5 d4",
+        "d4 e5 dxe5 Nc6 Nf3 Qe7",
+        "d4 d5 c4 e5 dxe5 d4",
+        "c4 e5 Nc3 Nf6 g3 c6"
+      ],
+      "intro": "Half man, half…something scary. Now this isn’t about pride, but survival. To become an Olweni in truth, with adult freedoms, you need to… beat one of these monsters at chess. Sure!",
+      "rewardText": "The Hunter title, and the Olweni Hunter Cloak skin.",
+      "defeat": "The Graegan sinks back into the dark between the trees, chittering to itself. The elders wrap a hunter’s cloak around your shoulders. You’re Olweni now, in truth. And somewhere beyond the Vale, the Empire has started to hear your name.",
+      "quotes": {
+        "greet": ["…sssk… out… sssider…", "kkh. kkh. tchk…", "…hhhrrr… piecesss…"],
+        "check": ["…kkkhhhh!", "tchk-tchk… king… sss…", "…hhhaaa…"],
+        "botCapture": ["…sssnap…", "krrk. mine… sss.", "…tchk…"],
+        "yourCapture": ["…hhhsssss!", "…krrrrk…", "…sss… no…"],
+        "win": ["…sssss… ssss… ssss…", "…hhhkkkk… feed…"],
+        "loss": ["…sss… hhh…", "…kkh… go…"],
+        "draw": ["…ssss… wait…"]
+      }
+    },
+    {
+      "id": "aeryn",
+      "name": "Aeryn",
+      "epithet": "The Dispossessed Knight",
+      "offset": 0,
+      "color": "#3B4A63",
+      "scene": "keep",
+      "style": { "sharpness": 1.25, "capture": 0.95, "check": 0.9, "piece": { "k": 0.85, "p": 1.05 } },
+      "openings": [
+        "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6",
+        "e4 c6 d4 d5 e5 Bf5 Nf3 e6",
+        "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5",
+        "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3",
+        "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3",
+        "c4 c6 e4 d5"
+      ],
+      "intro": "The stakes have gotten bigger now. You’re a real rebel facing down an Imperial noble. Defeat this old knight and stick it to the man!",
+      "rewardText": "The Rebel Title. The chivalric chess set.",
+      "defeat": "Aeryn lowers himself to one knee and offers you his pieces, carved for a court that no longer exists. \"Beware the Castellan,\" he says. \"Lord Brun does not duel with honor.\"",
+      "quotes": {
+        "greet": ["Well met, rebel. By the old codes, then.", "I have held this keep for forty winters. Show me your steel.", "A duel with honor. It has been too long."],
+        "check": ["Check. Guard your liege.", "Your king stands exposed, rebel.", "Check, by your leave."],
+        "botCapture": ["Yielded to my lance.", "A worthy piece. It fell well.", "The line holds."],
+        "yourCapture": ["A clean strike.", "Well taken.", "You fight like a knight of the old order."],
+        "win": ["Rise, rebel. You fought bravely.", "The keep stands. Come again when you are ready."],
+        "loss": ["I yield. There is no shame in falling to a better blade.", "Take these pieces. They served better knights than me."],
+        "draw": ["Honors even. I accept."]
+      }
+    },
+    {
+      "id": "lord-brun",
+      "name": "Lord Brun",
+      "epithet": "The twisted Imperial Sage",
+      "offset": 100,
+      "color": "#7A1E26",
+      "scene": "citadel",
+      "style": { "sharpness": 1.15, "capture": 1.1, "check": 1.2, "piece": { "q": 1.1, "b": 1.1 } },
+      "openings": [
+        "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7",
+        "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Be6",
+        "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5",
+        "e4 c5 Nf3 e6 d4 cxd4 Nxd4 Qb6",
+        "d4 Nf6 Bg5 Ne4 Bf4 c5",
+        "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6"
+      ],
+      "intro": "You’ve faced bullies, mean teachers, and even real monsters. None are half as bad as Lord Brun. The Castellan of Dallenhorn is the source of all the misery you’ve encountered so far in this world.",
+      "rewardText": "Liberator Title. Dallenhorn chess set.",
+      "defeat": "The gates of Dallenhorn open and the people pour into the streets. Lord Brun is gone by nightfall. Above the citadel the sky splits with a light no one in the Vale has seen for a thousand years. Something has come down to meet you.",
+      "quotes": {
+        "greet": ["The Outsider. Smaller than the reports.", "You’ve bothered my knights, my monsters and my bullies. Now you bother me.", "I’ve ended rebellions before breakfast. Sit."],
+        "check": ["Check. Did you not see it? Of course not.", "Your king trembles. How fitting.", "Check. Do keep up."],
+        "botCapture": ["Thank you. I’ll put it with the others.", "Predictable.", "A peasant’s move."],
+        "yourCapture": ["Bait, child. Bait.", "Take it. You’ll regret it in three moves.", "How brave of you."],
+        "win": ["Dallenhorn remains mine. As does everything.", "Run home, Outsider. Oh. You can’t."],
+        "loss": ["Impossible. I calculated…", "This changes nothing. The Empire is bigger than one board."],
+        "draw": ["A draw. Consider it mercy."]
+      }
+    },
+    {
+      "id": "malluk",
+      "name": "Malluk of Khy",
+      "epithet": "Demigod of fallen warriors",
+      "offset": 200,
+      "color": "#B8860B",
+      "scene": "radiance",
+      "style": { "sharpness": 1.0, "capture": 1.35, "check": 1.45, "piece": { "q": 1.2, "r": 1.1 }, "blunderRate": 0.02 },
+      "openings": [
+        "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O",
+        "e4 e5 f4 Bc5 Nf3 d6",
+        "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6",
+        "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7",
+        "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4",
+        "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5"
+      ],
+      "intro": "Now things are getting really scary. You’ve caused a disturbance in the natural order of this world and a demigod from a higher plane has come down to challenge you. Still, he’s stronger than he is smart.",
+      "rewardText": "The Ascendant title and angelic skin.",
+      "defeat": "Malluk roars, then laughs, then roars again, and rises back into the sky in a column of gold. Some of that light stays on your shoulders. By morning a messenger in white is waiting at your door. She is smiling. You don’t like it.",
+      "quotes": {
+        "greet": ["HA! The little Outsider who shakes the world! Come, let us fight!", "I have fought on a thousand fields. Never on one this small!", "Show me your war, mortal!"],
+        "check": ["CHECK! Feel the thunder!", "Ha ha! Your king runs!", "Check! Glorious!"],
+        "botCapture": ["Into the fire with it!", "Ha! Spoils!", "Another falls!"],
+        "yourCapture": ["Oho! You bite!", "A fine blow! Again!", "Ha! Good! Fight me!"],
+        "win": ["VICTORY! Drink with me, little warrior!", "A good battle. A great battle! Mine!"],
+        "loss": ["No. NO. Again. We go again.", "You beat Malluk of Khy? The heavens will hear of this. I hate it."],
+        "draw": ["A draw? Bah! Nobody sings about draws!"]
+      }
+    },
+    {
+      "id": "imogen",
+      "name": "Imogen",
+      "epithet": "Demigod of anticipation, Ascendant Messenger",
+      "offset": 300,
+      "color": "#5A6E9A",
+      "scene": "starfield",
+      "style": { "sharpness": 1.45, "capture": 0.95, "check": 0.85, "piece": { "p": 1.1, "k": 0.9 } },
+      "openings": [
+        "d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6",
+        "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8",
+        "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6",
+        "e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5",
+        "c4 e5 g3 Nf6 Bg2 c6",
+        "Nf3 d5 d4 Nf6 c4 e6"
+      ],
+      "intro": "You beat Malluk of Khy, and her father, the Ascendant Lord Vortigern won’t let this pass. So he sent Imogen to make you a marriage proposal on behalf of her sister, who is like two thousand years old! Really, Lord Vortigern wants to control you and stop your dueling rampage. No thanks! She takes offence to the rejected offer, and challenges you.",
+      "rewardText": "Ascendant chess set.",
+      "defeat": "Imogen bows, unbothered, and leaves the Ascendant set on the table like a parting gift. Then the air turns cold. In the doorway stands a woman you’ve seen once before, in the firelight of the burning temple.",
+      "quotes": {
+        "greet": ["My father, Lord Vortigern, sends his warmest regards. And a proposal.", "Please, sit. We are civilized here.", "My sister is very patient. So am I."],
+        "check": ["Check. Forgive me.", "Your king seems uncomfortable.", "Check. There is still time to reconsider the offer."],
+        "botCapture": ["Thank you.", "A small mistake. They add up.", "I’ve been waiting for that."],
+        "yourCapture": ["Gracefully taken.", "Of course.", "I allowed that."],
+        "win": ["The offer stands. It always will.", "My father will be pleased."],
+        "loss": ["How unexpected. I will carry your answer to my father.", "You decline twice, then. Very well."],
+        "draw": ["A balance. My father prefers those."]
+      }
+    },
+    {
+      "id": "lady-imatra",
+      "name": "Lady Imatra",
+      "epithet": "The Emperor’s Shadow",
+      "offset": 400,
+      "color": "#5B2A86",
+      "scene": "chaos",
+      "style": { "sharpness": 1.15, "capture": 1.25, "check": 1.3, "piece": { "n": 1.1, "q": 1.15 } },
+      "openings": [
+        "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7",
+        "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e6 f3 b5 Qd2 Nbd7 g4",
+        "d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 g6",
+        "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7",
+        "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5",
+        "c4 c5 Nc3 g6"
+      ],
+      "intro": "An ancient demon from the planes of chaos, bound to serve the Imperial Throne. She’s a nightmare in the guise of a human. You’ve seen her before, when she destroyed the Olweni temple and sanctuary. Now it’s time to face her down, once and for all.",
+      "rewardText": "Avenger Title, and Oathkeeper skin. The Planes of Chaos chess set.",
+      "defeat": "Lady Imatra smiles for the first time, and the shadow around her comes apart like smoke in the wind. The pact is broken. Where she stood, a gate of crimson and gold has opened, and beyond it a figure on a throne has been watching you all along.",
+      "quotes": {
+        "greet": ["You’ve grown, Outsider.", "I remember you. The temple. I’m sorry. Let’s begin.", "Play well. Please."],
+        "check": ["Check.", "Careful.", "Check. You can do better."],
+        "botCapture": ["Forgive me.", "I have to.", "It’s what I am."],
+        "yourCapture": ["Good.", "Yes. Like that.", "Keep going."],
+        "win": ["Not yet, then. Come back stronger.", "The Throne keeps me another day."],
+        "loss": ["Thank you. I’m free.", "Finally. Go on. He’s waiting for you."],
+        "draw": ["Almost. Almost."]
+      }
+    },
+    {
+      "id": "apollyon",
+      "name": "Apollyon",
+      "epithet": "Keeper of the Ninth Gate, the Dispossessed King",
+      "offset": 600,
+      "color": "#8E1B1B",
+      "scene": "ninth-gate",
+      "style": { "sharpness": 1.5, "capture": 1.05, "check": 0.95, "piece": { "k": 0.9 } },
+      "openings": [
+        "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8 Nc3 Ke8",
+        "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7",
+        "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6",
+        "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5",
+        "d4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bf4 O-O e3 c5",
+        "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 Bb4",
+        "Nf3 Nf6 c4 e6 g3 d5"
+      ],
+      "intro": "He looks like an alarming cross between a Greek god and Lucifer. You have to defeat him to get home. Or make a deal. He can supposedly see the convergence of all the future paths, and he’s been studying chess ever since you arrived here, waiting to see if you’ll become strong enough to challenge him. Only he can unlock the door between worlds and send you home. Defeat him, or accept his offer of a thousand years of servitude!",
+      "rewardText": "The Lord of the Board title, the Dispossessed Crown item, and the Fallen Angel Skin. If you make a deal: Solve 3000 positions to unlock these rewards!",
+      "defeat": "The Ninth Gate swings open. Beyond it: an old bridge, a slow river, a train whistle somewhere far off. Apollyon sets the Dispossessed Crown on the board in front of you. \"Lord of the Board,\" he says. \"Come back whenever you like. I’ll know.\"",
+      "quotes": {
+        "greet": ["I have watched every move you’ve made since the river.", "You will play e4. Or d4. It doesn’t matter.", "Sit, Outsider. Let us see which future this is."],
+        "check": ["Check. You saw it a moment too late.", "As foreseen.", "Check. You were about to move that bishop."],
+        "botCapture": ["You knew that was coming.", "Inevitable.", "I took it before you moved it."],
+        "yourCapture": ["Take it. I’ve seen where it leads.", "A gift. Every gift has a price.", "Hm."],
+        "win": ["Every path ends here. A thousand years is not so long.", "Again, then. I have time. All of it."],
+        "loss": ["Of all the paths, this one. The door is open, James. Go home.", "Unforeseen. Remarkable."],
+        "draw": ["Neither path, then. Interesting."]
+      }
+    }
+  ]
+}
