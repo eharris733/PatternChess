@@ -6,7 +6,9 @@
 # --persist-to .wrangler/state`), persisted under .wrangler/state.
 # Pair it with `npm run dev`: Vite proxies /api/auth, /api/rpc, /api/stripe and /api/articles here.
 # Secrets come from .dev.vars (BETTER_AUTH_SECRET, BETTER_AUTH_URL=http://localhost:8788,
-# AUTH_TEST_MODE=1 for the email+password test sign-in).
+# AUTH_TEST_MODE=1 for the email+password test sign-in, which then needs no
+# confirmed address; AUTH_EMAIL_VERIFY=1 scripts/dev-api.sh asks for one, and
+# without scripts/dev-notifier.sh the links are printed here).
 # Parallel instances: PC_API_PORT (default 8788) picks the port (pair with
 # `PC_API_PORT=<same> PORT=<vite port> npm run dev`) and PC_PERSIST_DIR
 # (default .wrangler/state) the local D1/KV store.
@@ -34,4 +36,5 @@ exec npx wrangler pages dev dist --port "$API_PORT" \
   --compatibility-date=2026-06-18 --compatibility-flags=nodejs_compat \
   --d1 "DB=$DB_ID" --kv AUTH_KV --kv "CONTENT=$CONTENT_ID" --persist-to "$STATE" \
   --binding "VITE_SHOW_PENDING_COURSES=$SHOW_PENDING" \
+  --binding "AUTH_EMAIL_VERIFY=${AUTH_EMAIL_VERIFY:-0}" \
   --service NOTIFIER=patternchess-notifier

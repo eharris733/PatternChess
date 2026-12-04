@@ -79,7 +79,7 @@ export function OnboardingConnect() {
   };
 
   return (
-    <div className="flex flex-col items-center min-h-[60vh] max-w-xl mx-auto">
+    <div className="flex flex-col items-center min-h-[60vh] max-w-xl mx-auto" data-testid="onboarding-connect">
       <BrandLockup size="lg" className="mb-4" />
       <p className="text-text-primary mb-8 text-center">
         {t('onboarding.connect.lede')}

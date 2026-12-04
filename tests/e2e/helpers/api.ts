@@ -18,7 +18,19 @@ export interface StubUser {
   image?: string | null;
   emailVerified?: boolean;
   createdAt?: string;
+  /** A landing guest (better-auth anonymous user). */
+  isAnonymous?: boolean;
 }
+
+/** The anonymous account a landing visitor gets when they type a username. */
+export const GUEST_USER: StubUser = {
+  id: 'e2e-guest',
+  email: 'temp-e2e-guest@guest.invalid',
+  name: 'Guest',
+  image: null,
+  emailVerified: false,
+  isAnonymous: true,
+};
 
 export const E2E_USER: StubUser = {
   id: 'e2e-user',
@@ -50,6 +62,7 @@ export function sessionBody(user: StubUser | null) {
       name: user.name,
       image: user.image ?? null,
       emailVerified: user.emailVerified ?? true,
+      isAnonymous: user.isAnonymous ?? false,
       createdAt,
       updatedAt: now,
     },
@@ -66,12 +79,26 @@ const json = (body: unknown, status = 200) => ({
  * Fake better-auth session. `null` = signed out. Sign-out flips the stub to
  * signed out, so later get-session calls agree with the server.
  */
-export async function stubSession(page: Page, user: StubUser | null = E2E_USER): Promise<void> {
+export async function stubSession(
+  page: Page,
+  user: StubUser | null = E2E_USER,
+  opts: { guest?: StubUser } = {},
+): Promise<void> {
   let current = user;
   await page.route('**/api/auth/**', async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/get-session')) return route.fulfill(json(sessionBody(current)));
     if (path.endsWith('/sign-out')) {
+      current = null;
+      return route.fulfill(json({ success: true }));
+    }
+    // Landing guests: typing a username signs in anonymously.
+    if (path.endsWith('/sign-in/anonymous')) {
+      current = opts.guest ?? GUEST_USER;
+      const body = sessionBody(current)!;
+      return route.fulfill(json({ token: body.session.token, user: body.user }));
+    }
+    if (path.endsWith('/delete-anonymous-user')) {
       current = null;
       return route.fulfill(json({ success: true }));
     }

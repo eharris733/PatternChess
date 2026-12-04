@@ -1,6 +1,6 @@
 import { useAuth } from '../../auth/useAuth';
 import { useSyncStore } from '../../state/syncStore';
-import type { ProviderProgress } from '../../services/syncService';
+import { FIRST_SYNC_GAMES, type ProviderProgress } from '../../services/syncService';
 import { fetchingLine, summarizeFetch } from '../../lib/syncProgress';
 import { ProgressBar } from '../ProgressBar';
 import { PlatformLogo, type PlatformId } from '../icons/PlatformLogos';
@@ -30,13 +30,19 @@ export function useImportProgress() {
     ...(profile?.lichessUsername ? [{ platform: 'lichess' as const, username: profile.lichessUsername }] : []),
     ...(profile?.chesscomUsername ? [{ platform: 'chesscom' as const, username: profile.chesscomUsername }] : []),
   ];
+  const busy = (p: ProviderProgress) => p.phase === 'fetching' || p.phase === 'inserting' || p.phase === 'analyzing';
   return {
     phase: combinedPhase(active),
+    /** A first import is still running: /training shows its positions as they land. */
+    /** A first import is running at all (games may not have arrived yet). */
+    backlogRunning: active.some((p) => p.backlog && busy(p)),
+    // Only once games are arriving: a fetch that fails at once never counts.
+    firstImport: active.some((p) => p.backlog && busy(p) && (p.fetched > 0 || p.phase !== 'fetching')),
     sources,
     fetched: active.reduce((sum, p) => sum + p.fetched, 0),
     inserted: active.reduce((sum, p) => sum + p.inserted, 0),
-    totalTarget: active.reduce((sum, p) => sum + (p.total ?? 200), 0),
-    // Live count while the sites send games: "Fetching games… 57 of 200 (3 months back)".
+    totalTarget: active.reduce((sum, p) => sum + (p.total ?? FIRST_SYNC_GAMES), 0),
+    // Live count while the sites send games: "Fetching games… 57 of 100 (3 months back)".
     fetchSummary: summarizeFetch(active),
     analyzeIndex: active.reduce((sum, p) => sum + p.analyzeGameIndex, 0),
     analyzeTotal: active.reduce((sum, p) => sum + p.analyzeGamesTotal, 0),
@@ -59,7 +65,7 @@ export function ImportProgressHeader({ progress }: { progress: ImportProgress })
         done={phase === 'analyzing' || phase === 'done'}
         active={phase === 'fetching'}
         current={inserted || fetched}
-        total={totalTarget || 200}
+        total={totalTarget || FIRST_SYNC_GAMES}
         hint={fetchSummary ? fetchingLine(fetchSummary, t) : null}
         sources={sources}
       />
@@ -68,7 +74,7 @@ export function ImportProgressHeader({ progress }: { progress: ImportProgress })
         done={phase === 'done'}
         active={phase === 'analyzing'}
         current={analyzeIndex}
-        total={analyzeTotal || 200}
+        total={analyzeTotal || FIRST_SYNC_GAMES}
         hint={
           phase === 'analyzing' && blundersFound > 0
             ? t('onboarding.import.foundSoFar', { count: blundersFound })

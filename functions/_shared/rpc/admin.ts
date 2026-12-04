@@ -32,7 +32,16 @@ import { signupChannelsReport } from './signupChannels';
 const KPI_EXCLUDED_EMAIL = 'elliotmharris@gmail.com';
 
 /** SQL: the user's real email, NULL for '' and the Lichess placeholder (keep in sync with LICHESS_PLACEHOLDER_DOMAIN). */
-const REAL_EMAIL_SQL = `CASE WHEN u.email IS NULL OR u.email = '' OR lower(u.email) LIKE '%@lichess.invalid' THEN NULL ELSE u.email END`;
+const REAL_EMAIL_SQL = `CASE WHEN u.email IS NULL OR u.email = '' OR lower(u.email) LIKE '%@lichess.invalid' OR lower(u.email) LIKE '%@guest.invalid' THEN NULL ELSE u.email END`;
+
+/**
+ * SQL (needs `u` = "user"): a real account, never a landing guest (anonymous
+ * user, 2026-12-03). Guests that sign up are merged into the real account, so
+ * counting them would double-count every conversion.
+ */
+const REAL_ACCOUNT_SQL = `coalesce(u.isAnonymous, 0) = 0`;
+/** SQL: a profile id that belongs to a real account (no `u` join needed). */
+const REAL_PROFILE_SQL = (idExpr: string) => `${idExpr} NOT IN (SELECT id FROM "user" WHERE isAnonymous = 1)`;
 
 const DAY_MS = 86400_000;
 
@@ -152,7 +161,7 @@ async function funnelUsers(db: D1Database, maps: ActivityMaps): Promise<FunnelUs
         OR p.last_synced_lichess_at IS NOT NULL OR p.last_synced_chesscom_at IS NOT NULL) AS connected,
        ${REAL_EMAIL_SQL} AS email
      FROM profiles p LEFT JOIN "user" u ON u.id = p.id
-     WHERE lower(coalesce(u.email, '')) <> ?`,
+     WHERE lower(coalesce(u.email, '')) <> ? AND ${REAL_ACCOUNT_SQL}`,
     [KPI_EXCLUDED_EMAIL],
   );
   return profiles.map((p) => {
@@ -221,6 +230,7 @@ async function adminKpis(db: D1Database, now = new Date()) {
       `SELECT ${REAL_EMAIL_SQL} AS email, p.display_name AS displayName, t.sessions
        FROM (SELECT user_id, count(*) AS sessions FROM training_sessions GROUP BY user_id) t
        JOIN profiles p ON p.id = t.user_id JOIN "user" u ON u.id = t.user_id
+       WHERE ${REAL_ACCOUNT_SQL}
        ORDER BY t.sessions DESC LIMIT 5`,
     ),
     all<{ anon_id: string; user_agent: string | null; created_at: string }>(
@@ -230,13 +240,13 @@ async function adminKpis(db: D1Database, now = new Date()) {
     first<{ entered: number; converted: number }>(
       db,
       `SELECT count(DISTINCT fe.anon_id) AS entered,
-         count(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM profiles p WHERE p.anon_id = fe.anon_id) THEN fe.anon_id END) AS converted
+         count(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM profiles p WHERE p.anon_id = fe.anon_id AND ${REAL_PROFILE_SQL('p.id')}) THEN fe.anon_id END) AS converted
        FROM funnel_events fe WHERE fe.type = 'demo_submit'`,
     ),
     all<{ username: string; platform: string | null; attempts: number; lastSeen: string; converted: number }>(
       db,
       `SELECT fe.username, fe.platform, count(*) AS attempts, max(fe.created_at) AS lastSeen,
-         max(EXISTS (SELECT 1 FROM profiles p WHERE p.anon_id = fe.anon_id)) AS converted
+         max(EXISTS (SELECT 1 FROM profiles p WHERE p.anon_id = fe.anon_id AND ${REAL_PROFILE_SQL('p.id')})) AS converted
        FROM funnel_events fe
        WHERE fe.type = 'demo_submit' AND fe.username IS NOT NULL
        GROUP BY fe.username, fe.platform
@@ -501,7 +511,7 @@ async function adminRetention(db: D1Database, now = new Date()) {
     all<{ id: string; created_at: string; timezone: string | null }>(
       db,
       `SELECT p.id, p.created_at, p.timezone FROM profiles p LEFT JOIN "user" u ON u.id = p.id
-       WHERE lower(coalesce(u.email, '')) <> ?`,
+       WHERE lower(coalesce(u.email, '')) <> ? AND ${REAL_ACCOUNT_SQL}`,
       [KPI_EXCLUDED_EMAIL],
     ),
     // Drill sessions with a first-attempt position, and finished course lessons.
@@ -550,7 +560,7 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
          ((${REAL_EMAIL_SQL}) IS NOT NULL AND p.contact_email IS NULL) OR p.contact_email_verified_at IS NOT NULL AS has_address,
          EXISTS (SELECT 1 FROM training_sessions t
                  WHERE t.user_id = p.id AND t.blunders_attempted > 0 AND t.started_at >= ?) AS trained_7d
-       FROM profiles p JOIN "user" u ON u.id = p.id`,
+       FROM profiles p JOIN "user" u ON u.id = p.id WHERE ${REAL_ACCOUNT_SQL}`,
       [ago(7)],
     ),
     first<{ prompted: number; confirm_pending: number; unsubscribed: number }>(
@@ -974,7 +984,7 @@ async function adminOutreachLeads(db: D1Database, segment: OutreachSegment) {
          EXISTS (SELECT 1 FROM games g WHERE g.user_id = p.id) AS has_games,
          EXISTS (SELECT 1 FROM training_sessions t WHERE t.user_id = p.id) AS trained,
          (SELECT count(*) FROM blunders b WHERE b.user_id = p.id AND b.retired_at IS NULL) AS blunders
-       FROM profiles p LEFT JOIN "user" u ON u.id = p.id`,
+       FROM profiles p LEFT JOIN "user" u ON u.id = p.id WHERE ${REAL_ACCOUNT_SQL}`,
     ),
     all<OutreachDemoEvent>(
       db,

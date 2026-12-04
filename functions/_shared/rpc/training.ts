@@ -303,6 +303,21 @@ export function guardSrPatch(
 }
 
 /** Snooze lengths the app offers (days): a week or a month. */
+/**
+ * Games the player lost come first (2026-12-03, guest onboarding): they hold
+ * the biggest swings, so a new player's first positions are big ones even
+ * while most of their games are still waiting for the engine. chess.com stores
+ * the player's own result ('win', a draw term, else a loss); Lichess and
+ * uploads store the PGN result, relative to `user_color`. Keep the draw terms
+ * in sync with CHESS_COM_DRAW_TERMS in src/models/gameRecord.ts.
+ */
+export const LOST_FIRST_SQL = `CASE
+  WHEN platform = 'chess.com' AND result IS NOT NULL
+       AND result NOT IN ('win', 'stalemate', 'agreed', 'repetition', 'insufficient', '50move', 'timevsinsufficient') THEN 0
+  WHEN result = '1-0' AND user_color = 'black' THEN 0
+  WHEN result = '0-1' AND user_color = 'white' THEN 0
+  ELSE 1 END`;
+
 export const SNOOZE_DAYS = [7, 30] as const;
 
 /**
@@ -457,7 +472,7 @@ const games: RpcRegistry = {
       ctx.db,
       `SELECT id FROM games
        WHERE user_id = ? AND platform = ? AND username = ? AND analyzed_at IS NULL
-       ORDER BY played_at DESC NULLS LAST, id`,
+       ORDER BY ${LOST_FIRST_SQL}, played_at DESC NULLS LAST, id`,
       [ctx.user.id, argString(args, 'platform'), argString(args, 'username')],
     );
     return rows.map((r) => r.id);

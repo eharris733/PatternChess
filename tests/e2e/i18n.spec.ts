@@ -90,7 +90,7 @@ test('signed-out visitors switch the landing page from the footer', async ({ pag
   await expect(page.locator('h1')).toHaveText(/Stop procrastinating your improvement/i);
   await page.getByTestId('footer-language').selectOption('es');
   await expect(page.locator('h1')).toHaveText(/Deja de posponer tu mejora/i);
-  await expect(page.getByRole('button', { name: /Quiero mi plan/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Entrenar mis errores/i })).toBeVisible();
   await page.getByTestId('footer-language').selectOption('pt');
   await expect(page.locator('h1')).toHaveText(/Pare de adiar a sua evolução/i);
   expect(problems).toEqual([]);

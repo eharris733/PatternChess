@@ -557,7 +557,8 @@ export const handlers: RpcRegistry = {
    */
   'profile.claimReferral': userRpc<{ code: string | null }>(async (ctx, args) => {
     const code = argOptString(args, 'code');
-    if (code == null) return false;
+    // A landing guest isn't a sign-up yet: the real account claims it after sign-in.
+    if (code == null || ctx.user.isGuest) return false;
     const referrer = await scalar<string>(ctx.db, 'SELECT id FROM profiles WHERE referral_code = lower(trim(?))', [
       code,
     ]);

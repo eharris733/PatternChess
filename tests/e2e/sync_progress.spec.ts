@@ -64,9 +64,9 @@ test('the sidebar pill counts chess.com games month by month', async ({ page }) 
   await page.goto('/dashboard');
 
   const pill = page.getByRole('button', { name: /^Sync:/ });
-  await expect(pill).toHaveAccessibleName('Sync: Fetching 4 of 200', { timeout: 10_000 });
+  await expect(pill).toHaveAccessibleName('Sync: Fetching 4 of 100', { timeout: 10_000 });
   await expect(pill).toContainText('1 month back');
-  await expect(pill).toHaveAccessibleName('Sync: Fetching 7 of 200', { timeout: 10_000 });
+  await expect(pill).toHaveAccessibleName('Sync: Fetching 7 of 100', { timeout: 10_000 });
   await expect(pill).toContainText('2 months back');
   // All nine fetched, then the run settles.
   await expect(pill).toContainText('Tap to sync now', { timeout: 15_000 });
@@ -105,8 +105,8 @@ test('the sidebar pill counts Lichess games as the export streams in', async ({ 
   });
   await page.goto('/dashboard');
   const pill = page.getByRole('button', { name: /^Sync:/ });
-  await expect(pill).toHaveAccessibleName('Sync: Fetching 1 of 200', { timeout: 10_000 });
-  await expect(pill).toHaveAccessibleName('Sync: Fetching 2 of 200', { timeout: 5_000 });
+  await expect(pill).toHaveAccessibleName('Sync: Fetching 1 of 100', { timeout: 10_000 });
+  await expect(pill).toHaveAccessibleName('Sync: Fetching 2 of 100', { timeout: 5_000 });
   await expect(pill).toContainText('Tap to sync now', { timeout: 15_000 });
 });
 
@@ -142,16 +142,15 @@ test("a finished sync refreshes the plan's endgame and opening steps without a r
   expect(navigations).toBe(0);
 });
 
-test('the onboarding import screen shows the live fetch line', async ({ page }) => {
+test('the first-import screen shows the live fetch line', async ({ page }) => {
   await stubChessCom(page, 1500);
   await stubApp(page, { user: USER, profile: PROFILE, gameCount: 0 });
   await page.goto('/dashboard');
 
-  await expect(page.getByText('Importing games')).toBeVisible({ timeout: 10_000 });
-  // The account the games come from, named with its platform's logo.
-  await expect(page.getByTestId('import-source-chesscom').getByTestId('logo-chesscom')).toBeVisible();
-  await expect(page.getByText('Fetching games… 4 of 200 (1 month back)')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText('Fetching games… 7 of 200 (2 months back)')).toBeVisible({ timeout: 10_000 });
+  // Onboarding sends a new player to /training, which shows the import (FIRST_SYNC_GAMES = 100).
+  await expect(page.getByTestId('first-import')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Fetching games… 4 of 100 (1 month back)')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Fetching games… 7 of 100 (2 months back)')).toBeVisible({ timeout: 10_000 });
 });
 
 test('a big chess.com month counts up while its body downloads', async ({ page }) => {
@@ -196,7 +195,8 @@ test('a big chess.com month counts up while its body downloads', async ({ page }
   });
   await stubApp(page, {
     user: USER,
-    profile: { ...PROFILE, chesscom_username: 'busy-player' },
+    // An incremental sync (no small first-import batch), so the whole month is read.
+    profile: { ...PROFILE, chesscom_username: 'busy-player', last_synced_chesscom_at: '2026-11-01T00:00:00.000Z' },
     gameCount: 200,
   });
   await page.goto('/dashboard');
@@ -206,9 +206,9 @@ test('a big chess.com month counts up while its body downloads', async ({ page }
     .poll(
       async () => {
         const name = (await pill.getAttribute('aria-label')) ?? (await pill.textContent()) ?? '';
-        const m = /Fetching (\d+) of 200/.exec(name);
+        const m = /Fetching (\d+)/.exec(name);
         if (m) counts.add(Number(m[1]));
-        return [...counts].filter((n) => n > 0 && n < 200).length;
+        return [...counts].filter((n) => n > 0 && n < 240).length;
       },
       { timeout: 10_000, intervals: [100] },
     )

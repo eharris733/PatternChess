@@ -8,6 +8,13 @@ import { OPENINGS_PER_DAY, PLAYOUTS_PER_DAY } from './dailyGoal';
  */
 export type QuotaKind = 'positions' | 'openings' | 'endgames';
 
+/**
+ * Landing guests (anonymous accounts, 2026-12-03) train this many positions
+ * from their own games, then the sign-up wall asks for an account
+ * (GuestSignupWall). Signing up keeps the progress (guestMerge).
+ */
+export const GUEST_FREE_POSITIONS = 5;
+
 export const FIXED_DAILY_LIMIT: Record<Exclude<QuotaKind, 'positions'>, number> = {
   openings: OPENINGS_PER_DAY,
   endgames: PLAYOUTS_PER_DAY,

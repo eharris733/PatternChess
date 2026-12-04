@@ -74,7 +74,7 @@ describe('default profile', () => {
       avatar_url: null,
       email_opt_in: false,
       preferred_rated_only: true,
-      preferred_time_controls: ['bullet', 'blitz', 'rapid', 'classical'],
+      preferred_time_controls: ['blitz', 'rapid', 'classical'],
       commitment_level: 'regular',
       daily_positions_goal: 10,
       email_hour: 18,

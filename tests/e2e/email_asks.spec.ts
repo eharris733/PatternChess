@@ -40,7 +40,8 @@ async function stub(
   const rec = await stubApp(page, {
     // A Lichess sign-in has no email: better-auth stores a placeholder.
     user: opts.lichess
-      ? { id: 'e2e-user', email: 'tester@lichess.invalid', name: 'tester', emailVerified: false }
+      ? // An account from an earlier day: the email step blocks from day two (2026-12-03).
+        { id: 'e2e-user', email: 'tester@lichess.invalid', name: 'tester', emailVerified: false, createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }
       : E2E_USER,
     profile: { ...BASE_PROFILE, email_opt_in: false, app_opens: opts.opens - 1, ...opts.profile },
     gameCount: 1,

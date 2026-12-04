@@ -173,10 +173,10 @@ test('a reward never opens over the onboarding screen', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('pc:rewards-seen:e2e-user', JSON.stringify({ ids: [], ach: true }));
   });
-  // Linked account, no games yet: the onboarding gate owns the visit.
-  await stub(page, { solved: 12, gameCount: 0 });
+  // No linked account, no games yet: the onboarding gate (the connect step) owns the visit.
+  await stub(page, { solved: 12, gameCount: 0, profile: { lichess_username: null } });
   await page.goto('/path');
-  await expect(page.getByTestId('onboarding-steps')).toBeVisible();
+  await expect(page.getByTestId('onboarding-connect')).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });

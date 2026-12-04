@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import type { Blunder } from '../models/blunder';
 import type { Motif } from '../chess/motifs';
 import { computeDrillLine } from '../chess/solutionLine';
@@ -26,10 +27,14 @@ const ATTACKING_MOTIFS: readonly Motif[] = [
 const OBVIOUS_MOTIFS: readonly Motif[] = ['missedMate', 'hangingPiece'];
 /** parseEvalCp maps "mate in N" to ±(10000 − N). */
 const MATE_EVAL_ABS = 9000;
+/** Mate in 1 or 2: `evalBefore` at or above this. */
+const SHORT_MATE_EVAL = 10000 - 2;
+/** Bonus for an easy find (see `isEasyFind`). */
+export const EASY_FIND_BONUS = 15;
 
 type ShowcaseInput = Pick<
   Blunder,
-  'evalSwing' | 'evalBefore' | 'motifs' | 'fen' | 'solutionLine'
+  'evalSwing' | 'evalBefore' | 'motifs' | 'fen' | 'solutionLine' | 'correctMoves'
 >;
 
 /** True when the row asks the player to find a winning shot they missed. */
@@ -37,17 +42,44 @@ export function isAttackingMiss(b: Pick<Blunder, 'motifs' | 'evalBefore'>): bool
   return b.evalBefore >= MATE_EVAL_ABS || b.motifs.some((m) => ATTACKING_MOTIFS.includes(m));
 }
 
+/** The engine's answer as a chess.js move (null when it doesn't replay). */
+function bestMove(b: Pick<Blunder, 'fen' | 'solutionLine' | 'correctMoves'>) {
+  const uci = b.solutionLine?.pv[0] ?? b.correctMoves[0]?.move;
+  if (!uci || uci.length < 4) return null;
+  try {
+    return new Chess(b.fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An easy find (2026-12-03, guest onboarding): one move to play, and that move
+ * is a capture, a check, or mate in 1–2. The kind a newcomer spots in seconds,
+ * so their first positions land as wins. Derived from stored fields only.
+ */
+export function isEasyFind(b: ShowcaseInput, userMoveCount?: number): boolean {
+  const moves = userMoveCount ?? computeDrillLine(b.fen, b.solutionLine, b.evalBefore).userMoveCount;
+  if (moves > 1) return false;
+  if (b.evalBefore >= SHORT_MATE_EVAL) return true;
+  const move = bestMove(b);
+  return !!move && (!!move.captured || move.san.includes('+') || move.san.includes('#'));
+}
+
 /**
  * Higher = better first impression: the swing (winning chances lost, %),
- * plus a bonus for a missed attacking shot (more for mates and free pieces),
- * minus a penalty for quiet defensive moves and for multi-move lines.
+ * plus a bonus for a missed attacking shot (more for mates and free pieces)
+ * and for an easy find, minus a penalty for quiet defensive moves and for
+ * multi-move lines. The swing still dominates: a 60% swing beats an easy 20%.
  */
 export function showcaseScore(b: ShowcaseInput): number {
   let score = b.evalSwing;
   if (isAttackingMiss(b)) score += 25;
   if (b.evalBefore >= MATE_EVAL_ABS || b.motifs.some((m) => OBVIOUS_MOTIFS.includes(m))) score += 10;
   if (b.motifs.includes('defensiveMistake')) score -= 20;
-  if (computeDrillLine(b.fen, b.solutionLine, b.evalBefore).userMoveCount > 1) score -= 10;
+  const userMoveCount = computeDrillLine(b.fen, b.solutionLine, b.evalBefore).userMoveCount;
+  if (userMoveCount > 1) score -= 10;
+  if (isEasyFind(b, userMoveCount)) score += EASY_FIND_BONUS;
   return score;
 }
 

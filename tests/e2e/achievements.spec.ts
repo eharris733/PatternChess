@@ -124,6 +124,11 @@ async function stubAuth(
     gameCount: 3,
     rpc: opts.rpc,
   });
+  // No real sync this load (it would fetch the real Lichess "tester"; a first
+  // import shows /training's scan screen instead of the picker).
+  await page.addInitScript(() => {
+    sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester||0|', at: Date.now() }));
+  });
 }
 
 test('the Discovery category lists endgame and focused-training milestones', async ({ page }) => {

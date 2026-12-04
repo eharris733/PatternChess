@@ -20,6 +20,7 @@
 //   GET      /board/v1/<sig>/<board>.png  a position as an image, signed (feature 1, board/route.ts)
 // RPC (service binding NOTIFIER on the Pages project):
 //   sendConfirm(userId)       mail the confirmation link now (Lichess email gate)
+//   sendAuthLink({kind,to,url}) a sign-in email: verify / reset / magic link (authEmail.ts)
 // fetch, admin (Authorization: Bearer ADMIN_SECRET):
 //   GET  /admin/preview?user=<uuid>&kind=<kind>[&format=text|json][&locale=es][&variant=s2.o1]
 //   POST /admin/run?dryRun=1[&now=<ISO>]   evaluate (and with dryRun=0, send) the outbox
@@ -40,8 +41,10 @@
 // Local only (`--var DEV_MAILBOX:1`, devMailbox.ts): /dev/mailbox keeps every
 // email in memory instead of sending it, and can run the job for one account.
 
+import { sendAuthEmail } from './authEmail';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { handleBoardImage } from './board/route';
+import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
 import { persistLearnedHours } from './facts/sendHour';
 import { isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
@@ -493,6 +496,13 @@ export default class Notifier extends WorkerEntrypoint<Env> {
         } catch (err) {
           console.error('[notifier] learned send hours failed', err);
         }
+        // Landing guests who never signed up (guestCleanup.ts).
+        try {
+          const removed = await deleteStaleGuests(env.DB, now);
+          if (removed) console.log(JSON.stringify({ msg: 'stale guests deleted', removed }));
+        } catch (err) {
+          console.error('[notifier] guest cleanup failed', err);
+        }
         try {
           const a = await runAlerts(env, now, runChecks(summary, runError));
           const failing = a.results.filter((r) => !r.ok).map((r) => r.id);
@@ -502,6 +512,16 @@ export default class Notifier extends WorkerEntrypoint<Env> {
         }
       })(),
     );
+  }
+
+  /** RPC (Pages → NOTIFIER binding): a sign-in email (verify, reset, magic link; authEmail.ts). */
+  async sendAuthLink(input: { kind: string; to: string; url: string }): Promise<{ sent: boolean; reason?: string }> {
+    try {
+      return await sendAuthEmail(this.env, input);
+    } catch (err) {
+      console.error('[notifier] sendAuthLink failed', err);
+      return { sent: false, reason: 'error' };
+    }
   }
 
   /** RPC (Pages → NOTIFIER binding): mail the confirmation link now. */

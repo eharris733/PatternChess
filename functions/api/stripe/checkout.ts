@@ -31,6 +31,8 @@ export const onRequestPost: PagesFunction<StripeEnv & AppEnv> = async ({ request
   if (crossSite(request)) return json({ error: 'cross_site' }, 403);
   const user = await getSessionUser(request, env);
   if (!user) return json({ error: 'sign_in_required' }, 401);
+  // A landing guest has no real account to attach a subscription to.
+  if (user.isGuest) return json({ error: 'sign_in_required' }, 401);
 
   const body = (await request.json().catch(() => ({}))) as { returnTo?: unknown; plan?: unknown };
   const plan = isSupporterPlan(body.plan) ? body.plan : DEFAULT_SUPPORTER_PLAN;

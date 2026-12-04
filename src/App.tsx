@@ -2,12 +2,15 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { GuestShell } from './components/GuestShell';
+import { GuestAppShell } from './components/guest/GuestAppShell';
 import { useAuth } from './auth/useAuth';
 import { RequireAuth } from './auth/RequireAuth';
 // Public routes are eager: they are prerendered to static HTML, so React should
 // render over that markup immediately without a Suspense fallback flash.
 import { LandingRoute } from './routes/LandingRoute';
 import { LoginRoute } from './routes/LoginRoute';
+import { ForgotPasswordRoute } from './routes/ForgotPasswordRoute';
+import { ResetPasswordRoute } from './routes/ResetPasswordRoute';
 import { TermsRoute } from './routes/TermsRoute';
 import { PrivacyRoute } from './routes/PrivacyRoute';
 import { AboutRoute } from './routes/AboutRoute';
@@ -110,6 +113,16 @@ function AppLayout() {
   const { session, loading } = useAuth();
   const { pathname } = useLocation();
   if (!loading && !session && GUEST_PATHS.test(pathname)) return <GuestShell fallback={<RouteFallback />} />;
+  // A landing guest (anonymous account) trains in a slim frame of its own.
+  if (session?.user.isGuest) {
+    return (
+      <GuestAppShell>
+        <Suspense fallback={<RouteFallback />}>
+          <RequireAuth />
+        </Suspense>
+      </GuestAppShell>
+    );
+  }
   return (
     <AppShell>
       <Suspense fallback={<RouteFallback />}>
@@ -124,6 +137,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingRoute />} />
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
+      <Route path="/reset-password" element={<ResetPasswordRoute />} />
       <Route path="/terms" element={<TermsRoute />} />
       <Route path="/privacy" element={<PrivacyRoute />} />
       <Route path="/about" element={<AboutRoute />} />

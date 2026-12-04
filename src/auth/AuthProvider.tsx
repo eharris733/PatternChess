@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { authClient, isPlaceholderEmail } from '../lib/authClient';
+import { authClient, isGuestEmail, isLichessPlaceholderEmail } from '../lib/authClient';
 import { ApiError, onUnauthorized } from '../lib/api';
 import { runSessionEndHooks } from '../lib/sessionEnd';
 import { queryClient } from '../lib/queryClient';
@@ -17,10 +17,11 @@ import { setCachedUserId } from '../services/db/currentUser';
 import { ProfileFreshness } from './profileFreshness';
 import { isAdminEmail } from './admin';
 import { analyticsSignedOut, identifyUser, setPersonProps } from '../lib/analytics';
+import { trackSignupOnce } from '../lib/guestLink';
 import { requestedLocale } from '../i18n/localeStore';
 import { syncProfileLocaleOnSignIn } from '../i18n/profileLocale';
 
-export type AuthProviderId = 'google' | 'lichess' | 'email';
+export type AuthProviderId = 'google' | 'lichess' | 'email' | 'guest';
 
 /**
  * The signed-in user. `email` is null for Lichess accounts (better-auth stores
@@ -35,6 +36,11 @@ export interface AuthUser {
   image: string | null;
   emailVerified: boolean;
   provider: AuthProviderId;
+  /**
+   * A landing guest (better-auth anonymous user, 2026-12-03): trains its first
+   * positions before signing up; only /training and /play render for it.
+   */
+  isGuest: boolean;
   createdAt: string | null;
   user_metadata: {
     full_name?: string;
@@ -87,6 +93,7 @@ interface RawUser {
   name?: string | null;
   image?: string | null;
   emailVerified?: boolean | null;
+  isAnonymous?: boolean | null;
   createdAt?: Date | string | null;
 }
 
@@ -96,17 +103,19 @@ function iso(v: Date | string | null | undefined): string | null {
 }
 
 export function toAuthUser(raw: RawUser): AuthUser {
-  const lichess = isPlaceholderEmail(raw.email);
-  const provider: AuthProviderId = lichess ? 'lichess' : raw.emailVerified ? 'google' : 'email';
-  const name = raw.name || undefined;
+  const guest = !!raw.isAnonymous || isGuestEmail(raw.email);
+  const lichess = isLichessPlaceholderEmail(raw.email);
+  const provider: AuthProviderId = guest ? 'guest' : lichess ? 'lichess' : raw.emailVerified ? 'google' : 'email';
+  const name = guest ? undefined : raw.name || undefined;
   const image = raw.image || undefined;
   return {
     id: raw.id,
-    email: lichess ? null : (raw.email ?? null),
-    name: raw.name ?? null,
+    email: lichess || guest ? null : (raw.email ?? null),
+    name: guest ? null : (raw.name ?? null),
     image: raw.image ?? null,
     emailVerified: !!raw.emailVerified,
     provider,
+    isGuest: guest,
     createdAt: iso(raw.createdAt),
     user_metadata: {
       full_name: lichess ? undefined : name,
@@ -179,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const rawUser = (data?.user ?? null) as RawUser | null;
   const rawSession = (data?.session ?? null) as { id: string; expiresAt?: Date | string | null } | null;
   const userKey = rawUser
-    ? [rawUser.id, rawUser.email, rawUser.name, rawUser.image, rawUser.emailVerified].join('|')
+    ? [rawUser.id, rawUser.email, rawUser.name, rawUser.image, rawUser.emailVerified, rawUser.isAnonymous].join('|')
     : '';
   const sessionKey = rawSession ? `${rawSession.id}|${iso(rawSession.expiresAt)}` : '';
 
@@ -272,7 +281,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       analyticsSignedOut();
       return;
     }
-    identifyUser({ id: user.id, provider: user.provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
+    // A guest stays an anonymous PostHog person: identifying it would split
+    // the funnel in two when the real account (a new id) signs in.
+    if (!user.isGuest) {
+      identifyUser({ id: user.id, provider: user.provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
+      trackSignupOnce(user);
+    }
     if (user.id === loadedUserId.current) return;
     loadedUserId.current = user.id;
     let cancelled = false;
@@ -288,6 +302,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         // Emails speak the app language: save it once if the profile has none.
         syncProfileLocaleOnSignIn(p.emailLocale, requestedLocale());
+        // Referral and first-touch belong to the real account: a guest leaves
+        // them stored until it signs up.
+        if (user.isGuest) return;
         const ref = takeStoredReferral();
         if (ref && ref !== p.referralCode) {
           void authService

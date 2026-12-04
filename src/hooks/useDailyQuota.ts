@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDailyPlan } from './useDailyPlan';
 import { useSupporter } from './useSupporter';
-import { FIXED_DAILY_LIMIT, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
+import { FIXED_DAILY_LIMIT, GUEST_FREE_POSITIONS, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
 import { openDailyLimit } from '../state/supporterUnlockStore';
+import { useGuestWallStore } from '../state/guestWallStore';
+import { useAuth } from '../auth/useAuth';
 
 export interface QuotaState {
   /** Done today. */
@@ -47,8 +49,10 @@ export function useDailyQuota() {
   const plan = useDailyPlan();
   const supporter = useSupporter();
   const resetsAt = useLimitReset(plan.tz, plan.today);
+  // A landing guest trains GUEST_FREE_POSITIONS, then signs up (the wall).
+  const guest = !!useAuth().user?.isGuest;
 
-  const unlimited = supporter.isSupporter;
+  const unlimited = !guest && supporter.isSupporter;
   const ready = !supporter.isPending;
   const state = (used: number, limit: number, countPending: boolean, known: boolean): QuotaState => ({
     used,
@@ -63,7 +67,13 @@ export function useDailyQuota() {
     unlimited,
     ready,
     resetsAt,
-    positions: state(plan.drillsToday, plan.goals.positionsPerDay, plan.drillsPending, plan.drillsLoaded),
+    guest,
+    positions: state(
+      plan.drillsToday,
+      guest ? GUEST_FREE_POSITIONS : plan.goals.positionsPerDay,
+      plan.drillsPending,
+      plan.drillsLoaded,
+    ),
     openings: state(plan.openingsToday, FIXED_DAILY_LIMIT.openings, plan.openingsPending, plan.openingsLoaded),
     endgames: state(plan.playoutsToday, FIXED_DAILY_LIMIT.endgames, plan.scenariosPending, !plan.scenariosPending),
   };
@@ -80,6 +90,10 @@ export function useQuotaGuard() {
   const guard = (kind: QuotaKind): boolean => {
     const q = quota[kind];
     if (!q.locked) return true;
+    if (quota.guest) {
+      useGuestWallStore.getState().openWall();
+      return false;
+    }
     openDailyLimit({ kind, limit: q.limit, resetsAt: quota.resetsAt });
     return false;
   };

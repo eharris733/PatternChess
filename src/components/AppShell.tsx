@@ -86,7 +86,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </header>
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
-          <div className="p-4 sm:p-6 lg:p-10 max-w-[1400px] mx-auto">
+          {/* /training on a phone: tight padding so the board gets the width. */}
+          <div
+            className={clsx(
+              'sm:p-6 lg:p-10 max-w-[1400px] mx-auto',
+              pathname.startsWith('/training') ? 'px-2 pt-2 pb-4' : 'p-4',
+            )}
+          >
             <ErrorBoundary>{children}</ErrorBoundary>
           </div>
         </main>

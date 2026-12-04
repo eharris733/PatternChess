@@ -142,6 +142,10 @@ test('the training landing screen offers a focus before starting', async ({ page
 });
 
 test('an empty due queue skips the picker entirely', async ({ page }) => {
+  // No sync this load: a first import would show the scan screen instead.
+  await page.addInitScript(() => {
+    sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester||0|', at: Date.now() }));
+  });
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [] });
   await page.goto('/training');
   await expect(page.getByText(/You're caught up/i)).toBeVisible();
