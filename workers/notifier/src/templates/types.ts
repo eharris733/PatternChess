@@ -24,6 +24,12 @@ export const EMAIL_KINDS = [
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 
+/**
+ * Emails sent outside the outbox and email_sends (their own once-only log):
+ * supporter_thanks (supporterThanks.ts, logged in supporter_thanks).
+ */
+export type DirectEmailKind = 'supporter_thanks';
+
 /** Email languages (profiles.locale; NULL = 'en'). */
 export const LOCALES = ['en', 'es', 'pt'] as const;
 export type Locale = (typeof LOCALES)[number];

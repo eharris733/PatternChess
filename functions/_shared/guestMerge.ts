@@ -51,6 +51,7 @@ export const NOT_MERGED_TABLES = [
   'email_sends',
   'email_clicks',
   'email_notes',
+  'supporter_thanks',
 ] as const;
 
 /**

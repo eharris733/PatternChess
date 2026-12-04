@@ -127,12 +127,24 @@ function hasPrice(sub: Stripe.Subscription, priceIds: Set<string>): boolean {
  * the same result. Subscriptions on any other product are ignored.
  */
 export async function syncSubscription(env: StripeEnv, stripe: Stripe, subscriptionId: string): Promise<string> {
+  return (await syncSubscriptionFor(env, stripe, subscriptionId)).outcome;
+}
+
+export interface SyncResult {
+  outcome: string;
+  /** Set when the subscription was mirrored: whose row, and whether it now carries perks. */
+  userId?: string;
+  perks?: boolean;
+}
+
+/** syncSubscription, also saying whose row it wrote (the webhook thanks new Supporters with it). */
+export async function syncSubscriptionFor(env: StripeEnv, stripe: Stripe, subscriptionId: string): Promise<SyncResult> {
   const sub = await stripe.subscriptions.retrieve(subscriptionId);
-  if (!hasPrice(sub, supporterPriceIds(env))) return 'ignored: other product';
+  if (!hasPrice(sub, supporterPriceIds(env))) return { outcome: 'ignored: other product' };
 
   const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
   const row = await supporterBy(env, 'stripe_customer_id', customerId);
-  if (!row) return `ignored: no player for ${customerId}`;
+  if (!row) return { outcome: `ignored: no player for ${customerId}` };
 
   // A stale event about an old subscription must not end a newer active one.
   if (
@@ -141,7 +153,7 @@ export async function syncSubscription(env: StripeEnv, stripe: Stripe, subscript
     PERK_STATUSES.has(row.status) &&
     !PERK_STATUSES.has(sub.status)
   ) {
-    return 'ignored: superseded subscription';
+    return { outcome: 'ignored: superseded subscription' };
   }
 
   const periodEnd = Math.max(...sub.items.data.map((item) => item.current_period_end ?? 0));
@@ -153,5 +165,5 @@ export async function syncSubscription(env: StripeEnv, stripe: Stripe, subscript
     cancel_at_period_end: sub.cancel_at_period_end,
     ...(perks && !row.first_supported_at ? { first_supported_at: nowIso() } : {}),
   });
-  return `synced ${sub.id}: ${sub.status}`;
+  return { outcome: `synced ${sub.id}: ${sub.status}`, userId: row.user_id, perks };
 }

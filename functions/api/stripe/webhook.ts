@@ -1,5 +1,9 @@
 import Stripe from 'stripe';
-import { json, stripeClient, supporterBy, syncSubscription, type StripeEnv } from '../../_shared/supporters';
+import type { NotifierRpc } from '../../_shared/db';
+import { json, stripeClient, supporterBy, syncSubscriptionFor, type StripeEnv, type SyncResult } from '../../_shared/supporters';
+import { requestSupporterThanks } from '../../_shared/supporterThanks';
+
+type WebhookEnv = StripeEnv & { NOTIFIER?: NotifierRpc };
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
@@ -15,8 +19,13 @@ function idOf(v: string | { id: string } | null | undefined): string | null {
  *   invoice.paid, invoice.payment_failed, charge.dispute.created
  * Every subscription event re-reads the subscription (syncSubscription), so
  * retries and out-of-order deliveries are harmless. A non-2xx makes Stripe retry.
+ *
+ * A sync that leaves the player with perks also asks the notifier for the
+ * Supporter thank-you (after the response; the Worker sends it once per
+ * player and only to a new Supporter, so the several events of one checkout
+ * are harmless too).
  */
-export const onRequestPost: PagesFunction<StripeEnv> = async ({ request, env }) => {
+export const onRequestPost: PagesFunction<WebhookEnv> = async ({ request, env, waitUntil }) => {
   const signature = request.headers.get('Stripe-Signature');
   if (!signature) return json({ error: 'missing signature' }, 400);
 
@@ -36,22 +45,27 @@ export const onRequestPost: PagesFunction<StripeEnv> = async ({ request, env }) 
   }
 
   let outcome = 'ignored';
+  let synced: SyncResult | null = null;
+  const sync = async (subscriptionId: string) => {
+    synced = await syncSubscriptionFor(env, stripe, subscriptionId);
+    return synced.outcome;
+  };
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object;
       const subId = session.mode === 'subscription' ? idOf(session.subscription) : null;
-      if (subId) outcome = await syncSubscription(env, stripe, subId);
+      if (subId) outcome = await sync(subId);
       break;
     }
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
-      outcome = await syncSubscription(env, stripe, event.data.object.id);
+      outcome = await sync(event.data.object.id);
       break;
     case 'invoice.paid':
     case 'invoice.payment_failed': {
       const subId = idOf(event.data.object.parent?.subscription_details?.subscription);
-      if (subId) outcome = await syncSubscription(env, stripe, subId);
+      if (subId) outcome = await sync(subId);
       break;
     }
     case 'charge.dispute.created': {
@@ -66,6 +80,11 @@ export const onRequestPost: PagesFunction<StripeEnv> = async ({ request, env }) 
       }
       break;
     }
+  }
+  const done = synced as SyncResult | null;
+  if (done?.perks && done.userId) {
+    const userId = done.userId;
+    waitUntil(requestSupporterThanks(env, userId).then((r) => console.log(`[stripe] ${event.id}: ${r}`)));
   }
   console.log(`[stripe] ${event.type} ${event.id}: ${outcome}`);
   return json({ received: true });

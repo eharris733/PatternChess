@@ -19,7 +19,7 @@ import { buildLinks, toEmailData, unsubscribeHeaders, type LinkBases, type LinkT
 import { dropSend, insertSend, markSent } from './sendLog';
 import { newConfirmToken } from './store';
 import { renderEmail } from './templates/index';
-import { FROM_ADDRESS, FROM_NAME, type EmailKind, type EmailLinks, type Locale, type RenderedEmail } from './templates/types';
+import { FROM_ADDRESS, FROM_NAME, type DirectEmailKind, type EmailKind, type EmailLinks, type Locale, type RenderedEmail } from './templates/types';
 
 export interface SendEnv {
   EMAIL: SendEmail;
@@ -65,7 +65,7 @@ export function plainLinks(env: SendEnv, row: OutboxRow, kind: EmailKind, confir
 /** Hands one rendered email to Cloudflare Email Service (or the dev mailbox). Returns the message id. */
 export async function deliverEmail(
   env: SendEnv,
-  kind: EmailKind,
+  kind: EmailKind | DirectEmailKind,
   to: string,
   email: RenderedEmail,
   links: EmailLinks,

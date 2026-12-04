@@ -29,11 +29,13 @@ export interface Body {
   style?: 'branded' | 'plain';
   /** false = never add Reply-To (RenderedEmail.replyTo). */
   replyTo?: boolean;
+  /** The footer's "why you got this" line; default commonCopy.footerWhy (training reminders). */
+  footerWhy?: string;
 }
 
-function footerHtml(d: EmailData, links: EmailLinks): string {
+function footerHtml(b: Body, d: EmailData, links: EmailLinks): string {
   const c = commonCopy(d.locale);
-  return `${esc(c.footerWhy)}
+  return `${esc(b.footerWhy ?? c.footerWhy)}
       <a href="${esc(links.settings)}" style="color:${MUTED};">${esc(c.footerSettingsLink)}</a> ${esc(c.footerJoin)}
       <a href="${esc(links.unsubscribe)}" style="color:${MUTED};">${esc(c.footerUnsubscribeLink)}</a>.<br>
       ${esc(c.postalAddress)}`;
@@ -46,7 +48,7 @@ function textPart(b: Body, d: EmailData, links: EmailLinks): string {
     b.style === 'plain' ? `${c.signOff}\nPatternChess` : c.signOff,
     '',
     '--',
-    c.footerWhy,
+    b.footerWhy ?? c.footerWhy,
     `${c.footerSettingsText}: ${links.settings}`,
     `${c.footerUnsubscribeText}: ${links.unsubscribe}`,
     c.postalAddress,
@@ -72,7 +74,7 @@ function brandedHtml(b: Body, d: EmailData, links: EmailLinks): string {
       <p style="margin:0 0 4px;">${esc(c.signOff)}</p>
     </td></tr>
     <tr><td style="padding:14px 26px 22px;border-top:1px solid ${LINE};font:12px/1.6 ${SANS};color:${MUTED};">
-      ${footerHtml(d, links)}
+      ${footerHtml(b, d, links)}
     </td></tr>
   </table>
 </td></tr>
@@ -116,7 +118,7 @@ function plainHtml(b: Body, d: EmailData, links: EmailLinks): string {
   <div style="max-width:560px;font:15px/1.6 ${SANS};color:${INK};text-align:left;">
 ${content}
     <p style="margin:0 0 32px;">${esc(c.signOff)}<br><span style="color:${MUTED};">PatternChess</span></p>
-    <div style="padding-top:12px;border-top:1px solid ${LINE};font:12px/1.6 ${SANS};color:${MUTED};">${footerHtml(d, links)}</div>
+    <div style="padding-top:12px;border-top:1px solid ${LINE};font:12px/1.6 ${SANS};color:${MUTED};">${footerHtml(b, d, links)}</div>
   </div>
 </td></tr>
 </table>

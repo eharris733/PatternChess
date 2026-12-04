@@ -388,6 +388,28 @@ are a copy of `src/lib/usStates.ts` (`usStates.ts`, parity-tested in
   games, local time) and/or a rating gain (≥ 10 this week in the most-played
   rated time control); nothing for 0 games yesterday or a drop.
 
+## Supporter thank-you (2026-12-04)
+
+`supporterThanks.ts` sends one personal note to each new Supporter (Stripe or
+App Store): thanks, what's unlocked, an invitation to reply with anything
+they'd add or change, and how to manage the plan. It lives outside the outbox:
+
+- **Once only**: D1 `supporter_thanks` (migration 0022), claimed with
+  `INSERT … ON CONFLICT DO NOTHING` before sending, deleted again only if
+  delivery throws. Nothing goes to `email_sends` (its kind CHECK would need a
+  rebuild), so it never spaces out or counts toward the reminder kinds.
+- **Triggers**: RPC `sendSupporterThanks(userId)` from Pages (Stripe webhook
+  after a sync with perks, App Store verify and notifications), plus the
+  hourly `sweepSupporterThanks` after the outbox (≤ 25 per run).
+- **Who**: perks via Stripe with `first_supported_at`, or a running App Store
+  subscription first seen, within `THANKS_WINDOW_DAYS` (7). Grants get none.
+  Address = confirmed contact address, else the verified sign-in address;
+  reminder settings don't matter, one-click unsubscribe does. `SEND_MODE` applies
+  (a test-mode skip claims nothing).
+- **Admin**: `GET /admin/supporter-thanks?locale=es&source=apple&name=Ada&format=text`
+  previews; `POST /admin/supporter-thanks?user=<uuid>[&force=1][&dryRun=1]`
+  sends (force = past the window, still once only).
+
 ## Win-back, milestones, streak notices (features 4, 7, 11)
 
 **Win-back** (`rules/winback.ts`, `facts/winback.ts`, `copy/winback/`): a
