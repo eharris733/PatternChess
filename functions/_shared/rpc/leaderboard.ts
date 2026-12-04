@@ -311,8 +311,9 @@ async function computeRanking(
 /**
  * How long a computed ranking is served before it is recomputed. Each metric
  * scans every player's blunders or games (84k–145k rows, 40–420 ms of D1 time
- * on 2026-12-04); computing it on every tab click overloaded the database
- * ("D1 DB is overloaded … within a 10 second window") and the board failed.
+ * on 2026-12-04, before migration 0020's covering index); computing it on every
+ * tab click overloaded the database ("D1 DB is overloaded … within a 10 second
+ * window") and the board failed.
  */
 export const RANKING_TTL_MS = 3 * 60_000;
 /** A ranking older than the TTL is still served while a recompute fails (D1 busy). */
@@ -363,14 +364,17 @@ export function rankingStore(origin: string | null): RankingStore {
   };
 }
 
+/**
+ * Plain data only: a Worker may share values between requests, never a
+ * pending promise (one started by a request that is then cancelled can leave
+ * every other awaiter hanging), so concurrent misses each recompute.
+ */
 const rankingMemory = new Map<string, Ranking>();
-const rankingInflight = new Map<string, Promise<Ranking>>();
 
 /**
- * The ranking for `key`: a fresh stored copy, else one recompute shared by
- * every concurrent caller in this isolate. A failed recompute serves the
- * stored copy while it is under RANKING_STALE_MS old; only a failure with
- * nothing stored throws.
+ * The ranking for `key`: a fresh stored copy, else a recompute. A failed
+ * recompute serves the stored copy while it is under RANKING_STALE_MS old;
+ * only a failure with nothing stored throws.
  */
 export async function cachedRanking(
   store: RankingStore,
@@ -381,20 +385,10 @@ export async function cachedRanking(
   const stored = await store.read(key);
   const age = stored ? now.getTime() - Date.parse(stored.computedAt) : Infinity;
   if (stored && age < RANKING_TTL_MS) return stored;
-  let pending = rankingInflight.get(key);
-  if (!pending) {
-    pending = compute().then(async (fresh) => {
-      await store.write(key, fresh);
-      return fresh;
-    });
-    rankingInflight.set(key, pending);
-    pending.then(
-      () => rankingInflight.delete(key),
-      () => rankingInflight.delete(key),
-    );
-  }
   try {
-    return await pending;
+    const fresh = await compute();
+    await store.write(key, fresh);
+    return fresh;
   } catch (e) {
     if (stored && age < RANKING_STALE_MS) {
       console.warn('[leaderboard] recompute failed, serving the stored ranking', key, e instanceof Error ? e.message : e);
@@ -643,4 +637,4 @@ export const handlers: RpcRegistry = {
   ),
 };
 
-export const __test = { leaderboard, rankingMemory, rankingInflight };
+export const __test = { leaderboard, rankingMemory };
