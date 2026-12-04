@@ -12,6 +12,8 @@ import { LockIcon } from '../icons/LockIcon';
 import type { RewardItem } from '../../lib/rewards';
 import { useLabel, useT } from '../../i18n/useT';
 import { openSupporterUnlock } from '../../state/supporterUnlockStore';
+import { useNavigate } from 'react-router-dom';
+import { isStoryItem, STORY_PATH } from '../../lib/rewards';
 
 interface AvatarBuilderProps {
   /** The avatar as saved (or the generated default). */
@@ -35,6 +37,7 @@ const FACE_PARTS: ReadonlySet<AvatarPart> = new Set(['eyes', 'mouth']);
 export function AvatarBuilder({ value, custom, lockHint, onSave, seed }: AvatarBuilderProps) {
   const t = useT();
   const label = useLabel();
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<AvatarParts>(value);
   const [part, setPart] = useState<AvatarPart>('hair');
   const [saving, setSaving] = useState(false);
@@ -136,7 +139,9 @@ export function AvatarBuilder({ value, custom, lockHint, onSave, seed }: AvatarB
                   data-testid={`avatar-option-${part}-${o.id}`}
                   data-locked={locked || undefined}
                   onClick={() =>
-                    locked
+                    locked && isStoryItem({ kind: 'avatar', part, id: o.id })
+                      ? navigate(STORY_PATH)
+                      : locked
                       ? openSupporterUnlock({
                           item: t('supporterUnlock.avatar', {
                             name: o.label,

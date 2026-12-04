@@ -7,6 +7,7 @@ import { MiniSwatch, THEME_SWATCHES } from '../ThemePicker';
 import { PieceSetStrip } from '../PieceSetPicker';
 import { PixelAvatar } from '../avatar/PixelAvatar';
 import { SnowflakeIcon } from '../icons/SnowflakeIcon';
+import { FlairBadge } from '../FlairBadge';
 
 /**
  * A picture of one reward: the theme swatch, the pieces, your avatar wearing
@@ -44,6 +45,12 @@ export function RewardPreview({ item, size = 'md' }: { item: RewardItem; size?: 
       return avatar ? (
         <PixelAvatar parts={avatar} className={clsx('shrink-0 border border-text-primary/40', sm ? 'h-7 w-7' : 'h-12 w-12')} />
       ) : null;
+    case 'flair':
+      return (
+        <span className={clsx('flex shrink-0 items-center justify-center', !sm && 'w-28')}>
+          <FlairBadge flair={item.id} size={sm ? 'sm' : 'md'} />
+        </span>
+      );
     case 'streakFreeze':
       return <SnowflakeIcon className={clsx('shrink-0 text-accent', sm ? 'h-6 w-6' : 'h-12 w-12')} />;
   }

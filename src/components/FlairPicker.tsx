@@ -3,7 +3,10 @@ import clsx from 'clsx';
 import { useAuth } from '../auth/useAuth';
 import { useAchievements } from '../hooks/useAchievements';
 import { useSupporter } from '../hooks/useSupporter';
-import { evaluateFlairs, FLAIR_TRACK_LABEL, FLAIR_TRACK_ORDER } from '../lib/flair';
+import { useNavigate } from 'react-router-dom';
+import { evaluateFlairs, FLAIR_TRACK_LABEL, FLAIR_TRACK_ORDER, STORY_UNLOCK_PREFIX } from '../lib/flair';
+import { STORY_PATH, unlockHint } from '../lib/rewards';
+import { useStoryState } from '../hooks/useStoryState';
 import { achievementProgressLabel } from '../lib/achievements';
 import { authService } from '../services/authService';
 import { FlairBadge } from './FlairBadge';
@@ -47,14 +50,16 @@ export function FlairPickerModal({ onClose }: { onClose: () => void }) {
         >
           <CloseIcon className="h-5 w-5" />
         </button>
-        <FlairPickerGrid />
+        <FlairPickerGrid onClose={onClose} />
       </div>
     </div>
   );
 }
 
-function FlairPickerGrid() {
+function FlairPickerGrid({ onClose }: { onClose?: () => void }) {
   const t = useT();
+  const navigate = useNavigate();
+  const story = useStoryState();
   const { profile, refreshProfile } = useAuth();
   const { achievements, isPending } = useAchievements();
   const [selected, setSelected] = useState<string | null>(profile?.flair ?? null);
@@ -62,10 +67,14 @@ function FlairPickerGrid() {
   useEffect(() => setSelected(profile?.flair ?? null), [profile?.flair]);
 
   const { status: supporter } = useSupporter();
-  const flairs = evaluateFlairs(achievements, {
-    active: !!supporter?.active,
-    early: !!supporter?.early,
-  });
+  const flairs = evaluateFlairs(
+    achievements,
+    {
+      active: !!supporter?.active,
+      early: !!supporter?.early,
+    },
+    story.earned,
+  );
   const unlockedCount = flairs.filter((f) => f.unlocked).length;
 
   const choose = (id: string | null) => {
@@ -108,6 +117,8 @@ function FlairPickerGrid() {
                   .map((f) => {
                     const active = selected === f.id;
                     const req = f.requirement;
+                    const fromStory = f.unlockedBy.startsWith(STORY_UNLOCK_PREFIX);
+                    const storyHint = fromStory ? unlockHint({ kind: 'flair', id: f.id }, () => null) : null;
                     return (
                       <li key={f.id}>
                         <button
@@ -116,7 +127,9 @@ function FlairPickerGrid() {
                           onClick={() =>
                             f.unlocked
                               ? choose(f.id)
-                              : openSupporterUnlock({
+                              : fromStory
+                                ? (onClose?.(), navigate(STORY_PATH))
+                                : openSupporterUnlock({
                                   item: t('supporterUnlock.flair', { name: f.title }),
                                   earnHint: f.track === 'supporter' ? null : t('supporterUnlock.flairEarn'),
                                 })
@@ -138,7 +151,9 @@ function FlairPickerGrid() {
                               ? active
                                 ? 'Showing'
                                 : 'Unlocked'
-                              : req
+                              : storyHint
+                                ? storyHint
+                                : req
                                 ? `${req.description} (${achievementProgressLabel(req)})`
                                 : f.track === 'supporter'
                                   ? t('supporterUnlock.forSupporters')

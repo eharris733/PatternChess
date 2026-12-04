@@ -21,6 +21,8 @@ export interface AvatarParts {
   outfit: string;
   outfitColor: string;
   accessory: string;
+  /** Behind the body (wings). Optional in stored JSON: avatars saved before it existed read as 'none'. */
+  back: string;
 }
 
 export type AvatarPart = keyof AvatarParts;
@@ -75,7 +77,17 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
   ],
   eyes: [opt('dots', 'Dots'), opt('wide', 'Wide'), opt('sleepy', 'Sleepy'), opt('wink', 'Wink')],
   mouth: [opt('smile', 'Smile'), opt('grin', 'Grin'), opt('flat', 'Flat'), opt('open', 'Surprised')],
-  outfit: [opt('tee', 'T-shirt'), opt('hoodie', 'Hoodie'), opt('collar', 'Collar'), opt('suit', 'Suit')],
+  outfit: [
+    opt('tee', 'T-shirt'),
+    opt('hoodie', 'Hoodie'),
+    opt('collar', 'Collar'),
+    opt('suit', 'Suit'),
+    // Story skins (The Lord of the Board): fixed colours, earned in the story.
+    opt('hunter-cloak', 'Olweni Hunter Cloak'),
+    opt('angelic-robe', 'Angelic'),
+    opt('oathkeeper-armor', 'Oathkeeper'),
+    opt('fallen-robe', 'Fallen Angel'),
+  ],
   outfitColor: [
     opt('gold', 'Gold', '#C49B2A'),
     opt('red', 'Red', '#C44536'),
@@ -95,8 +107,13 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
     opt('shades', 'Shades'),
     opt('eyepatch', 'Eyepatch'),
     opt('crown', 'Crown'),
+    opt('dispossessed-crown', 'Dispossessed Crown'),
   ],
+  back: [opt('none', 'None'), opt('angel-wings', 'Angel wings'), opt('fallen-wings', 'Fallen wings')],
 };
+
+/** Outfits that are whole looks with their own colours ("skins"); the outfit colour doesn't apply. */
+export const AVATAR_SKINS: ReadonlySet<string> = new Set(['hunter-cloak', 'angelic-robe', 'oathkeeper-armor', 'fallen-robe']);
 
 export const AVATAR_PART_LABEL: Record<AvatarPart, string> = {
   background: 'Background',
@@ -108,6 +125,7 @@ export const AVATAR_PART_LABEL: Record<AvatarPart, string> = {
   outfit: 'Outfit',
   outfitColor: 'Outfit colour',
   accessory: 'Extra',
+  back: 'Wings',
 };
 
 export const AVATAR_PARTS: readonly AvatarPart[] = [
@@ -119,8 +137,12 @@ export const AVATAR_PARTS: readonly AvatarPart[] = [
   'accessory',
   'outfit',
   'outfitColor',
+  'back',
   'background',
 ];
+
+/** Parts a stored avatar may leave out (added after avatars were first saved), with their default. */
+const OPTIONAL_PARTS: Partial<Record<AvatarPart, string>> = { back: 'none' };
 
 /** Accessories every default (generated) avatar may get; rewards are never handed out at random. */
 const DEFAULT_ACCESSORIES = ['none', 'none', 'none', 'glasses', 'cap', 'headband'];
@@ -148,9 +170,10 @@ export function defaultAvatar(seed: string): AvatarParts {
     hairColor: pick('hairColor', 4, ['black', 'brown', 'auburn', 'blond', 'grey']),
     eyes: pick('eyes', 5, ['dots', 'wide', 'sleepy']),
     mouth: pick('mouth', 6, ['smile', 'grin', 'flat']),
-    outfit: pick('outfit', 7),
+    outfit: pick('outfit', 7, ['tee', 'hoodie', 'collar', 'suit']),
     outfitColor: pick('outfitColor', 8),
     accessory: pick('accessory', 9, DEFAULT_ACCESSORIES),
+    back: 'none',
   };
 }
 
@@ -169,8 +192,9 @@ export function sanitizeAvatar(v: unknown): AvatarParts | null {
   if (Object.keys(o).some((k) => !(AVATAR_PARTS as readonly string[]).includes(k))) return null;
   const out = {} as AvatarParts;
   for (const part of AVATAR_PARTS) {
-    if (!isOption(part, o[part])) return null;
-    out[part] = o[part] as string;
+    const v = o[part] === undefined ? OPTIONAL_PARTS[part] : o[part];
+    if (!isOption(part, v)) return null;
+    out[part] = v as string;
   }
   return out;
 }
@@ -226,8 +250,71 @@ export function avatarPixels(parts: AvatarParts): PixelRun[] {
 
   rect(0, 0, 15, 15, bg);
 
+  // Wings behind everything else.
+  if (parts.back === 'angel-wings' || parts.back === 'fallen-wings') {
+    const [wing, line] = parts.back === 'angel-wings' ? ['#FFFFFF', '#C9D2E3'] : ['#231C26', '#6E1E2A'];
+    const rows: Array<[number, number]> = [
+      [6, 2],
+      [7, 3],
+      [8, 3],
+      [9, 3],
+      [10, 2],
+      [11, 2],
+      [12, 1],
+      [13, 1],
+      [14, 0],
+    ];
+    for (const [y, w] of rows) {
+      rect(0, y, w, y, wing);
+      rect(15 - w, y, 15, y, wing);
+    }
+    for (const [y, x] of [
+      [8, 1],
+      [10, 0],
+      [12, 1],
+    ] as const) {
+      px(x, y, line);
+      px(15 - x, y, line);
+    }
+  }
+
   // Body + outfit (rows 12–15).
   switch (parts.outfit) {
+    case 'hunter-cloak': {
+      const cloak = '#2F5A3A';
+      const dark = '#1E3D27';
+      rect(3, 1, 12, 11, dark); // hood behind the head
+      rect(4, 1, 11, 1, cloak);
+      rect(1, 12, 14, 15, cloak);
+      rect(3, 11, 12, 11, cloak);
+      for (const x of [3, 6, 9, 12]) rect(x, 13, x, 15, dark);
+      px(7, 12, '#C49B2A');
+      px(8, 12, '#C49B2A');
+      break;
+    }
+    case 'angelic-robe':
+      rect(2, 12, 13, 15, '#F4F1E6');
+      rect(5, 12, 10, 12, '#E4B842');
+      rect(7, 13, 8, 15, '#E4B842');
+      px(3, 15, '#D8D2BF');
+      px(12, 15, '#D8D2BF');
+      break;
+    case 'oathkeeper-armor':
+      rect(2, 12, 13, 15, '#8E98A3');
+      rect(1, 12, 3, 13, '#B9C1CA');
+      rect(12, 12, 14, 13, '#B9C1CA');
+      rect(6, 13, 9, 15, '#5B2A86');
+      rect(7, 14, 8, 14, '#E4B842');
+      rect(6, 12, 9, 12, '#5E6670');
+      break;
+    case 'fallen-robe':
+      rect(2, 12, 13, 15, '#6E1414');
+      rect(7, 12, 8, 15, '#240808');
+      px(5, 12, '#C49B2A');
+      px(10, 12, '#C49B2A');
+      px(3, 15, '#4A0D0D');
+      px(12, 15, '#4A0D0D');
+      break;
     case 'hoodie':
       rect(2, 12, 13, 15, cloth);
       rect(4, 11, 5, 11, clothShade);
@@ -388,6 +475,19 @@ export function avatarPixels(parts: AvatarParts): PixelRun[] {
     case 'eyepatch':
       rect(4, 4, 11, 4, INK);
       rect(8, 5, 10, 6, INK);
+      break;
+    case 'dispossessed-crown':
+      // Tarnished, one point bent: a king's crown with no kingdom.
+      px(4, 0, '#B08A2E');
+      px(7, 0, '#B08A2E');
+      px(10, 1, '#B08A2E');
+      px(12, 0, '#B08A2E');
+      rect(4, 1, 9, 2, '#B08A2E');
+      rect(10, 2, 11, 2, '#B08A2E');
+      px(11, 1, '#B08A2E');
+      px(5, 2, '#8E1B1B');
+      px(8, 1, '#8E1B1B');
+      px(10, 2, '#5A1010');
       break;
     case 'crown':
       px(4, 0, '#E4B842');

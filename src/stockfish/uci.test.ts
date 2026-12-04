@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDepth, parseEvalCp, parseInfoLine, parsePrincipalVariation } from './uci';
+import { parseDepth, parseEvalCp, parseInfoLine, parseMultiPv, parsePrincipalVariation } from './uci';
 
 const SEARCH_OUTPUT = [
   'info depth 10 seldepth 14 multipv 1 score cp 31 nodes 51234 nps 812000 pv e2e4 e7e5 g1f3',
@@ -98,5 +98,23 @@ describe('parseInfoLine', () => {
     expect(parseInfoLine('info depth 13 currmove d2d4 currmovenumber 2')).toBeNull();
     expect(parseInfoLine('info string NNUE evaluation using nn.nnue')).toBeNull();
     expect(parseInfoLine('bestmove e2e4 ponder e7e5')).toBeNull();
+  });
+});
+
+describe('parseMultiPv', () => {
+  it('keeps each rank’s deepest settled line', () => {
+    const out = [
+      'info depth 10 seldepth 12 multipv 1 score cp 40 nodes 1 pv e2e4 e7e5',
+      'info depth 10 seldepth 12 multipv 2 score cp 30 nodes 1 pv d2d4 d7d5',
+      'info depth 11 seldepth 13 multipv 1 score cp 45 nodes 1 pv e2e4 c7c5',
+      'info depth 11 seldepth 13 multipv 2 score cp 25 lowerbound nodes 1 pv g1f3',
+      'info depth 11 seldepth 13 multipv 3 score mate 3 nodes 1 pv h2h4',
+      'bestmove e2e4',
+    ].join('\n');
+    expect(parseMultiPv(out)).toEqual([
+      { rank: 1, move: 'e2e4', cp: 45, depth: 11 },
+      { rank: 2, move: 'd2d4', cp: 30, depth: 10 },
+      { rank: 3, move: 'h2h4', cp: 9997, depth: 11 },
+    ]);
   });
 });
