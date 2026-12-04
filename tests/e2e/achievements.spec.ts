@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp, type RpcHandlers } from './helpers/api';
+import { rpcError, stubApp, type RpcHandlers } from './helpers/api';
 
 // New "Discovery" achievements: endgame rescues (/endgames) and using a
 // training-picker focus (opening/motif/phase/situation) at least once.
@@ -234,6 +234,37 @@ test('an unlocked flair can be picked on the profile and shows on leaderboards',
 
   await page.goto('/leaderboards');
   await expect(page.getByTestId('flair-badge').filter({ hasText: 'Grinder' })).toBeVisible();
+});
+
+test('a leaderboard that fails to load offers Try again, which loads it', async ({ page }) => {
+  let calls = 0;
+  await stubAuth(page, {
+    usedTrainingFilter: false,
+    blunders: [],
+    scenarios: [],
+    rpc: {
+      'profile.trainingTotals': () => ({ minutes: 0, activeDays: 0 }),
+      // The first load and its two retries fail (a busy D1 answers 500).
+      'leaderboard.get': () =>
+        ++calls <= 3
+          ? rpcError(500, 'Something went wrong', 'internal')
+          : {
+              metric: 'solved',
+              window: 'all',
+              since: null,
+              rows: [{ rank: 1, label: 'rival', value: 40, isMe: false, flair: null }],
+              me: null,
+            },
+    },
+  });
+  await page.goto('/leaderboards');
+  const error = page.getByTestId('leaderboard-error');
+  await expect(error).toContainText('Couldn’t load the leaderboard.', { timeout: 15_000 });
+  await expect(error).not.toContainText('migration');
+  expect(calls).toBe(3);
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('leaderboard')).toContainText('rival');
+  await expect(error).toHaveCount(0);
 });
 
 test('clicking your own leaderboard row opens the flair picker', async ({ page }) => {
