@@ -4,6 +4,10 @@ import SwiftUI
 struct PatternChessApp: App {
     @State private var auth = AuthStore()
 
+    init() {
+        Analytics.setup()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -28,15 +32,27 @@ struct RootView: View {
             case .loading:
                 SplashView()
             case .signedOut:
-                // Signed out is guest mode: the tab shell, with account walls
-                // on everything that needs your games.
-                GuestRoot()
+                // Signed out: the username screen (type it, train your own
+                // blunders as a guest). "Just play a bot" opens the tab shell,
+                // with account walls on everything that needs your games.
+                if router.browseBots { GuestRoot() } else { GuestStartView() }
             case .signedIn:
-                SignedInRoot()
+                // A new user (a guest who signed up, an account switch) gets a
+                // fresh root: its own AppModel, sync and onboarding state.
+                SignedInRoot().id(auth.user?.id)
             }
         }
         .environment(router)
         .animation(.easeInOut(duration: 0.2), value: auth.phase)
+        .onChange(of: auth.user) { old, new in
+            // A guest signed up (the merge moved their games and positions):
+            // land back in training on the real account.
+            if old?.isGuest == true, let new, !new.isGuest {
+                router.showSignIn = false
+                router.guestStart = nil
+                router.resumeTraining = true
+            }
+        }
         .onChange(of: auth.phase) { _, phase in
             switch phase {
             case .signedIn:

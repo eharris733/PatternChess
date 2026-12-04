@@ -8,6 +8,10 @@ struct SignInView: View {
     var reason: String? = nil
     /// The sheet skips the hero board so the sign-in buttons show at once.
     var showsHero = true
+    /// Replaces the hero line (the guest wall's "Save your progress").
+    var headline: String? = nil
+    /// A sign-in button was tapped: "apple" | "google" | "lichess" | "email" (analytics).
+    var onProviderTap: ((String) -> Void)? = nil
     @Environment(AuthStore.self) private var auth
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
@@ -31,7 +35,7 @@ struct SignInView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Stop procrastinating your improvement")
+                    Text(headline ?? "Stop procrastinating your improvement")
                         .font(PCFont.headingXL)
                         .foregroundStyle(PC.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -44,6 +48,7 @@ struct SignInView: View {
 
                 VStack(spacing: 12) {
                     SignInWithAppleButton(.continue) { request in
+                        onProviderTap?("apple")
                         auth.prepareAppleRequest(request)
                     } onCompletion: { result in
                         Task { await auth.completeApple(result) }
@@ -53,6 +58,7 @@ struct SignInView: View {
                     .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
 
                     Button {
+                        onProviderTap?("google")
                         Task { await auth.signIn(with: .google) }
                     } label: {
                         Label("Continue with Google", systemImage: "g.circle.fill")
@@ -65,6 +71,7 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     Button {
+                        onProviderTap?("lichess")
                         Task { await auth.signIn(with: .lichess) }
                     } label: {
                         HStack(spacing: 8) {
@@ -97,7 +104,7 @@ struct SignInView: View {
                 .foregroundStyle(PC.accent)
 
                 #if DEBUG
-                DevSignInForm()
+                DevSignInForm(onSubmit: { onProviderTap?("email") })
                 #endif
             }
             .padding(20)
@@ -125,6 +132,7 @@ private struct HeroBoard: View {
 /// Debug builds only, like the web's DevSignInForm: email/password against a
 /// local or preview backend with AUTH_TEST_MODE=1.
 private struct DevSignInForm: View {
+    var onSubmit: () -> Void = {}
     @Environment(AuthStore.self) private var auth
     @State private var email = ""
     @State private var password = ""
@@ -155,7 +163,9 @@ private struct DevSignInForm: View {
             Toggle("Create account", isOn: $create)
                 .font(PCFont.small)
                 .tint(PC.accent)
+                .accessibilityIdentifier("dev-create")
             Button(create ? "Create account" : "Sign in") {
+                onSubmit()
                 Task { await auth.signInWithEmail(email: email, password: password, createAccount: create) }
             }
             .buttonStyle(.pcInk)

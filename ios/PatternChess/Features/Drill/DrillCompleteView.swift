@@ -12,6 +12,7 @@ struct DrillCompleteView: View {
     var onPlanStep: (PlanStepId) -> Void = { _ in }
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @Environment(AuthStore.self) private var auth
     @State private var showPaywall = false
     @State private var planStopped = false
     @State private var confetti = 0
@@ -101,6 +102,19 @@ struct DrillCompleteView: View {
                     Text(notice).font(PCFont.body).foregroundStyle(PC.ink).pcCard(shadow: false)
                 }
 
+                // The account's first day: the daily commitment, asked once the
+                // player has felt a session (web TrainingCompleteScreen.firstDay).
+                if firstDay {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("How many positions a day?").font(PCFont.headingMD)
+                        Text("Your daily plan follows this. Change it any time in your account.").font(PCFont.small)
+                        CommitmentPicker()
+                    }
+                    .foregroundStyle(PC.ink)
+                    .pcCard(shadow: false)
+                    .accessibilityIdentifier("first-day-commitment")
+                }
+
                 if limitReached {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Today's blunders: done").font(PCFont.headingMD)
@@ -145,6 +159,13 @@ struct DrillCompleteView: View {
         }
         .overlay { ConfettiView(trigger: confetti) }
         .onAppear {
+            Analytics.capture("training_session_completed", [
+                "positions_attempted": session.totalAttempted,
+                "positions_correct": session.totalCorrect,
+                "capped": session.cappedOut,
+                "plan_run": planRun,
+                "first_day": firstDay,
+            ])
             guard plan.allDone else { return }
             confetti += 1
             Haptics.unlock()
@@ -152,6 +173,12 @@ struct DrillCompleteView: View {
         }
         .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.positions)) }
         .onDisappear { app.clearStreakNotice() }
+    }
+
+    /// The account was made today and this session trained something.
+    private var firstDay: Bool {
+        guard session.totalAttempted > 0, !planRun, let created = auth.user?.createdAt else { return false }
+        return Calendar.current.isDateInToday(created)
     }
 
     /// A free player's positions are used up. In a plan run the Train goal is

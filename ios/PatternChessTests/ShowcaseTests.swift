@@ -55,6 +55,38 @@ final class ShowcaseTests: XCTestCase {
         XCTAssertEqual(Showcase.score(short) - Showcase.score(long), 10)
     }
 
+    // MARK: isEasyFind
+
+    /// White to move, the black queen on d5 hangs to Qxd5.
+    private static let hungQueen = "4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1"
+
+    private func onHungQueen(swing: Int = 20, pv: [String]? = ["d1d5"], correct: String? = nil, id: String = "b1") -> BlunderRow {
+        var r = b(id, swing: swing, pv: pv)
+        r.fen = Self.hungQueen
+        if let correct { r.correctMoves = [CorrectMove(move: correct, eval: 900)] }
+        return r
+    }
+
+    func testEasyFindIsAOneMoveCaptureCheckOrShortMate() {
+        XCTAssertTrue(Showcase.isEasyFind(onHungQueen()))
+        XCTAssertTrue(Showcase.isEasyFind(onHungQueen(pv: nil, correct: "d1d5")))
+        XCTAssertTrue(Showcase.isEasyFind(b(evalBefore: 9999)))
+    }
+
+    func testEasyFindIsNotAQuietMoveOrALongerLine() {
+        XCTAssertFalse(Showcase.isEasyFind(b(pv: ["e2e4"])))
+        XCTAssertFalse(Showcase.isEasyFind(b(evalBefore: 9995, pv: ["e2e4", "e7e5", "d1h5"])))
+    }
+
+    func testAHungQueenOutranksAQuietMoveButNotAMuchBiggerSwing() {
+        let easy = onHungQueen(swing: 30, id: "easy")
+        let quiet = b("quiet", swing: 30, pv: ["e2e4"])
+        XCTAssertEqual(Showcase.score(easy) - Showcase.score(quiet), Showcase.easyFindBonus)
+        let huge = b("huge", swing: 60)
+        let smallEasy = onHungQueen(swing: 20, id: "small-easy")
+        XCTAssertEqual(Showcase.rank([smallEasy, huge]).map(\.id), ["huge", "small-easy"])
+    }
+
     // MARK: isAttackingMiss
 
     func testIsAttackingMissForMissedTagsAndForcedMatesOnly() {

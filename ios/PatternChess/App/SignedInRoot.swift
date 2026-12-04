@@ -29,6 +29,20 @@ final class AppRouter {
     /// The endgames screen opened as a plan-run step.
     var endgamesPlanRun = false
 
+    /// Signed out: the bot tab shell instead of the username screen ("Just play a bot").
+    var browseBots = false
+    /// "Train my blunders" was tapped: the account to set on the new guest.
+    var guestStart: GuestStartRequest?
+    /// A guest just signed up: open training on the real account once it loads.
+    var resumeTraining = false
+
+    struct GuestStartRequest: Equatable {
+        var platform: ChessPlatform
+        var username: String
+        var perfs: [FeedbackDefaults.RatedPerf]
+        var startedAt: Date
+    }
+
     /// Start a drill run, unless the free daily limit for its kind is used up
     /// (then the daily-limit sheet, like `useQuotaGuard`).
     func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false) {
@@ -129,6 +143,10 @@ struct SignedInRoot: View {
                 } else {
                     SplashView()
                 }
+            } else if auth.isGuest {
+                // A guest account (typed a username, no sign-up yet): straight to
+                // its own positions, then the sign-up wall.
+                GuestTrainingRoot()
             } else if onboarding == true {
                 OnboardingFlow(onFinish: finishOnboarding)
             } else if onboarding == nil {
@@ -156,13 +174,23 @@ struct SignedInRoot: View {
         .environment(store)
         .environment(sync)
         .task {
+            app.isGuestAccount = auth.isGuest
             store.onVerified = { [app] in await app.reloadSupporter() }
             await app.load()
+            if auth.isGuest { return }
             if onboarding == nil, app.profile != nil {
                 onboarding = (app.gameCount ?? 0) == 0
                 // Returning players: pick up new games quietly, like the web on each visit.
                 if onboarding == false, app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
                 if onboarding == false { DebugLaunch.openScreens(router) }
+                // Signed up from the guest wall: back into training, on this account.
+                if router.resumeTraining {
+                    router.resumeTraining = false
+                    if onboarding == false {
+                        router.tab = .train
+                        router.startDrill(.due, app: app)
+                    }
+                }
             }
         }
         .fullScreenCover(item: $router.drill) { request in

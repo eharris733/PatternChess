@@ -41,18 +41,51 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_DEBUG_SHEET=account|drill|signin` opens a screen (`DebugLaunch` in
 `App/PatternChessApp.swift`; Release builds ignore them).
 
-## Guest mode
+## Guest onboarding
 
-Signed out, the app opens on the tab shell (`App/GuestRoot.swift`) instead of
-a sign-in screen. Play works: the first two villains (`FREE_BOTS`) run on the
-phone through Maia and nothing is recorded (no `bots.progress` /
-`bots.recordGame`, no review, no unlocks; a "Sign up free" nudge instead).
-Today, Train, Insights and Games show `AccountWallView` ("Your daily plan is
-built from your own games"), whose buttons open `SignInSheet`. Signing in
-swaps the root to `SignedInRoot` but keeps the shared `AppRouter`, so you
-land on the tab you were on. No RPC fires while signed out: `AppModel(guest:)`
-no-ops its loaders and `RPCClient.call` refuses any non-public RPC without a
-session token (`signed_out`, never sent).
+Signed out, the app opens on the username screen (`Features/Guest/GuestStartView.swift`,
+the web landing's "Train my blunders"): pick Chess.com or Lichess, type a name
+(looked up live, with "Found on Lichess" when it's on the other site), and
+**Train my blunders** signs in as a better-auth **anonymous guest**
+(`AuthStore.startGuest`, `POST /api/auth/sign-in/anonymous`; 10 an hour per IP).
+`SignedInRoot` then shows `App/GuestTrainingRoot.swift`:
+
+- the username goes on the guest's profile (rated only), and the first import
+  runs on the phone, pipelined like the web (`SyncCoordinator`: the newest 20
+  games are analyzed while the rest of 100 download; the server hands back
+  lost games first; up to 4 analysis rounds);
+- `FirstImportScreen` (scan board + one progress line) until the first position
+  is worth showing (`Core/FirstPosition.swift`: 3 games analyzed, a 30% swing,
+  20 s after the first position, or the import done);
+- `DrillView(guest:)`: showcase order with the easy-find bonus, new positions join
+  the session every 4 s (`DrillSession.mergeQueue`), a top bar with "N/5",
+  **Save progress** and **Not you?** (`AuthStore.endGuest` deletes the guest);
+- after `DailyLimit.guestFreePositions` (5): `GuestSignupWall`, the sign-in
+  screen with no way past it. Any sign-in there carries the guest session —
+  Apple and the test-mode email send its bearer, Google and Lichess trade it for
+  a one-time code first (`POST /api/auth/mobile/guest` → `mobile/start?guest=`) —
+  so the server moves the guest's games and positions onto the account
+  (functions/_shared/guestMerge.ts) and the app lands back in training on it.
+
+**Just play a bot** opens the old signed-out tab shell (`App/GuestRoot.swift`):
+the first two villains run on the phone through Maia and nothing is recorded;
+Today, Train, Insights and Games show `AccountWallView`, whose "Find my
+blunders" goes back to the username screen. No RPC fires there
+(`AppModel(signedOut:)`, and `RPCClient.call` refuses non-public RPCs without a token).
+
+The first session's summary asks for the daily commitment (`DrillCompleteView`,
+account created today), like the web.
+
+## Analytics
+
+PostHog, the web's project, through `Core/Analytics.swift` only: Release builds
+carry the project token (`PC_POSTHOG_KEY` in project.yml → Info.plist), Debug
+builds send nothing unless launched with `PC_POSTHOG_KEY`, and UI tests set
+`PC_UI_TEST=1`. Every event has `platform: "ios"`; names match the web
+(`guest_started`, `guest_first_position_ready`, `signup_wall_shown`,
+`signup_wall_clicked`, `guest_linked`, `user_signed_up`, `drill_completed`,
+`training_session_completed`), so one funnel splits by platform. Real accounts
+are identified by their user id (never guests); no replay, no usernames or emails.
 
 ## Tests
 
@@ -65,7 +98,9 @@ session token (`signed_out`, never sent).
   backend, solves and misses a drill, and visits every tab, saving a
   screenshot per screen; `GuestModeUITests` starts signed out, plays a bot
   move, hits the Today wall and signs in from the Insights wall (landing on
-  Insights); `AccountScreenUITests` checks the account sheet's top bar and
+  Insights); `GuestOnboardingUITests` types a Lichess name
+  (`PC_LICHESS_USER`, e.g. `maia1`), trains 5 positions as a guest, signs up
+  from the wall and lands back in training; `AccountScreenUITests` checks the account sheet's top bar and
   daily-plan presets:
 
 ```bash

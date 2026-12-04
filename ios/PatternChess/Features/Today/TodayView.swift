@@ -49,7 +49,7 @@ struct TopBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer()
-            if app.isGuest {
+            if app.isSignedOut {
                 // Guest mode: the account button is the way to sign in.
                 Button("Sign in") { router.askToSignIn() }
                     .buttonStyle(.pc(.ink, fullWidth: false))

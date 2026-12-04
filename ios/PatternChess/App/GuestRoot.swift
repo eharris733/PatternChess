@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Signed out: the same tab shell, no account. Play works (the first two
+/// Signed out, after "Just play a bot" on GuestStartView: the tab shell, no
+/// account. Play works (the first two
 /// villains run on the phone through Maia, nothing is recorded); Today,
 /// Train, Insights and Games show an account wall that opens the sign-in
-/// sheet. No RPC fires here (`AppModel(guest:)` and RPCClient both refuse).
+/// sheet. No RPC fires here (`AppModel(signedOut:)` and RPCClient both refuse).
 struct GuestRoot: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
-    @State private var app = AppModel(guest: true)
+    @State private var app = AppModel(signedOut: true)
 
     var body: some View {
         @Bindable var router = router
@@ -69,9 +70,10 @@ struct AccountWallView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     preview
                     Button {
-                        router.askToSignIn(copy.reason)
+                        // Back to the username screen: train your own blunders first.
+                        router.browseBots = false
                     } label: {
-                        Text("Sign up free")
+                        Text("Find my blunders")
                     }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("wall-sign-up")
@@ -132,7 +134,7 @@ struct AccountWallView: View {
         switch tab {
         case .today:
             Copy(headline: "Your daily plan is built from your own games",
-                 body: "Sign up free and link Lichess or Chess.com. PatternChess finds the mistakes in your games and turns them into a few minutes of training a day.",
+                 body: "Type your Lichess or Chess.com username. PatternChess finds the mistakes in your games and turns them into a few minutes of training a day.",
                  reason: "Your daily plan is built from your own games.")
         case .train:
             Copy(headline: "Drill the positions you got wrong",

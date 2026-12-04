@@ -81,6 +81,11 @@ final class DrillSession {
     /// Called when a free player's daily cap is reached mid-session; return
     /// true to stop before the next position.
     var shouldStopBeforeNext: (BlunderRow) -> Bool = { _ in false }
+    /// More positions may still join (a guest's import is running): the last
+    /// button reads "Next", not "Finish".
+    var moreMayCome = false
+    /// The session ended on that cap (not by running out of positions).
+    private(set) var cappedOut = false
 
     private weak var recorder: DrillRecorder?
     private var sequenceToken = 0
@@ -180,11 +185,53 @@ final class DrillSession {
         guard phase == .correct || phase == .incorrect else { return }
         let nextIndex = index + 1
         if nextIndex >= items.count || shouldStopBeforeNext(items[nextIndex]) {
+            if nextIndex < items.count { cappedOut = true }
             index = nextIndex
             phase = .complete
             return
         }
         load(nextIndex)
+    }
+
+    /// New positions found while the session runs (a first import still being
+    /// analyzed). Port of trainingStore.mergeQueue: everything up to and
+    /// including the position on the board stays put; untried positions after
+    /// it are re-ranked with the new ones (`rank`, e.g. showcase order), and a
+    /// session that ran out of positions carries on with them.
+    func mergeQueue(_ rows: [BlunderRow], rank: ([BlunderRow]) -> [BlunderRow] = { $0 }) {
+        guard !cappedOut else { return }
+        let known = Set(items.map(\.id))
+        let fresh = rows.filter { !known.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+        let ranOut = phase == .complete
+        let headLength = ranOut ? items.count : min(index + 1, items.count)
+        let head = Array(items.prefix(headLength))
+        let tail = Array(items.dropFirst(headLength))
+        var nextTail = rank(tail.filter { !attemptedIds.contains($0.id) } + fresh)
+        for (i, b) in tail.enumerated() where attemptedIds.contains(b.id) {
+            nextTail.insert(b, at: min(i, nextTail.count))
+        }
+        items = head + nextTail
+        if ranOut, let next = items.indices.contains(headLength) ? items[headLength] : nil {
+            if shouldStopBeforeNext(next) {
+                cappedOut = true
+                return
+            }
+            load(headLength)
+        }
+    }
+
+    /// `drillProps` (src/state/trainingStore.ts): what PostHog gets per drill.
+    static func drillProps(_ b: BlunderRow) -> [String: Any] {
+        var p: [String: Any] = [
+            "kind": b.drillKind.rawValue,
+            "attacking": Showcase.isAttackingMiss(b),
+            "defensive": (b.motifs ?? []).contains("defensiveMistake"),
+            "is_new": b.attemptCount == 0,
+        ]
+        if let phase = b.phase { p["phase"] = phase }
+        if let swing = b.evalSwing { p["swing"] = swing }
+        return p
     }
 
     /// After a miss: back to the position for another go (doesn't move SR again).
@@ -391,6 +438,9 @@ final class DrillSession {
         let isFirstAttempt = !attemptedIds.contains(item.id)
         if isFirstAttempt { attemptedIds.insert(item.id) }
         let credited = isCorrect && !usedFullHint.contains(item.id)
+        Analytics.capture("drill_completed", Self.drillProps(item).merging([
+            "correct": isCorrect, "first_attempt": isFirstAttempt, "hint_level": hintLevel,
+        ]) { _, new in new })
 
         if isCorrect {
             phase = .correct
