@@ -1,0 +1,4 @@
+{
+  "_comment": "Scene music for The Lord of the Board (src/lib/sceneMusic.ts): scene id -> same-origin file under public/audio/story/, e.g. \"forest\": \"/audio/story/forest-v1.mp3\". Original music by Ari; empty until delivered.",
+  "tracks": {}
+}

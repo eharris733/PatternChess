@@ -1,12 +1,23 @@
 import { Chess } from 'chess.js';
-import { BOTS, botById, isBotUnlocked } from '../../../src/bots/roster';
-import { all, batch, insertStmt, nowIso, stmt, uuid } from '../db';
+import { BOTS, botById } from '../../../src/bots/roster';
+import {
+  STORY,
+  STORY_BOTS,
+  dealOffered,
+  isAnyBotUnlocked,
+  pathwayOfBot,
+  storyBotById,
+  storyIndex,
+} from '../../../src/bots/pathways';
+import { currentRating, SELF_RATING_MAX, SELF_RATING_MIN, type CurrentRating, type RatedGameRow } from '../../../src/bots/playerStrength';
+import { ELO_MAX, ELO_MIN } from '../../../src/bots/strength';
+import { all, batch, first, insertStmt, nowIso, run, scalar, stmt, uuid } from '../db';
 import { hasSupporterPerks } from '../supporterGrants';
-import { argOptString, argString, badRequest, forbidden, userRpc, type RpcRegistry } from './core';
+import { argNumber, argOptString, argString, badRequest, conflict, forbidden, userRpc, type RpcRegistry } from './core';
 
 /**
- * The bot ladder (src/bots/roster.ts): progress per villain and finished
- * games. A finished game becomes an ordinary `games` row (platform 'pgn',
+ * Play's two pathways (src/bots/pathways.ts): the Checkham City ladder and
+ * the Lord of the Board story. Progress per bot and finished games. A finished game becomes an ordinary `games` row (platform 'pgn',
  * external id `bot:<uuid>`) so analysis, blunders and the plan's Play step
  * treat it like any other game, plus a `bot_games` row and the villain's
  * `bot_progress`.
@@ -18,6 +29,51 @@ import { argOptString, argString, badRequest, forbidden, userRpc, type RpcRegist
  */
 
 const MAX_PGN = 20_000;
+const STORY_ID = STORY.id;
+
+interface StoryStateRow {
+  self_rating: number | null;
+  deal_accepted_at: string | null;
+}
+
+export interface StoryProgress {
+  /** The player's current strength from their rated games (Lichess scale), or null. */
+  rating: CurrentRating | null;
+  /** Picked in the prologue by a player with no rated games. */
+  selfRating: number | null;
+  dealAcceptedAt: string | null;
+  /** Lifetime positions solved: sum(times_correct), the leaderboard's "solved". */
+  solved: number;
+}
+
+async function storyProgress(db: D1Database, userId: string): Promise<StoryProgress> {
+  const [rows, state, solved] = await Promise.all([
+    all<RatedGameRow>(
+      db,
+      `SELECT platform, time_category AS category, user_rating, played_at FROM games
+       WHERE user_id = ? AND rated = 1 AND user_rating IS NOT NULL AND platform IN ('lichess', 'chess.com')
+       ORDER BY played_at DESC LIMIT 100`,
+      [userId],
+    ),
+    first<StoryStateRow>(db, 'SELECT self_rating, deal_accepted_at FROM story_state WHERE user_id = ? AND pathway_id = ?', [userId, STORY_ID]),
+    scalar<number>(db, 'SELECT coalesce(sum(times_correct), 0) FROM blunders WHERE user_id = ?', [userId]),
+  ]);
+  return {
+    rating: currentRating(rows),
+    selfRating: state?.self_rating ?? null,
+    dealAcceptedAt: state?.deal_accepted_at ?? null,
+    solved: Number(solved) || 0,
+  };
+}
+
+/** A recordable opponent from either pathway. */
+function opponentFor(botId: string): { id: string; name: string; elo: number | null } | null {
+  const ladder = botById(botId);
+  if (ladder) return { id: ladder.id, name: ladder.name, elo: ladder.elo };
+  const story = storyBotById(botId);
+  if (story) return { id: story.id, name: story.name, elo: null };
+  return null;
+}
 
 interface ProgressRow {
   bot_id: string;
@@ -68,21 +124,28 @@ function pgnResult(userColor: 'white' | 'black', result: BotResult): string {
 }
 
 export const handlers: RpcRegistry = {
-  /** Every villain's record for this player, plus who's beaten. */
+  /** Every bot's record for this player, who's beaten, and the story state. */
   'bots.progress': userRpc(async (ctx) => {
-    const rows = await all<ProgressRow>(
-      ctx.db,
-      'SELECT bot_id, wins, losses, draws, beaten_at FROM bot_progress WHERE user_id = ?',
-      [ctx.user.id],
-      'bot_progress',
-    );
-    return { progress: rows, beaten: rows.filter((r) => r.beaten_at).map((r) => r.bot_id) };
+    const [rows, story] = await Promise.all([
+      all<ProgressRow>(
+        ctx.db,
+        'SELECT bot_id, wins, losses, draws, beaten_at FROM bot_progress WHERE user_id = ?',
+        [ctx.user.id],
+        'bot_progress',
+      ),
+      storyProgress(ctx.db, ctx.user.id),
+    ]);
+    return { progress: rows, beaten: rows.filter((r) => r.beaten_at).map((r) => r.bot_id), story };
   }),
 
-  /** A finished game against a villain → games + bot_games + bot_progress. Returns the game id. */
+  /**
+   * A finished game against a bot → games + bot_games + bot_progress.
+   * Story games also store the rating the challenger played at (`botElo`,
+   * computed by the client from bots.progress; clamped here, a label only).
+   */
   'bots.recordGame': userRpc(async (ctx, args) => {
     const botId = argString(args, 'botId');
-    const bot = botById(botId);
+    const bot = opponentFor(botId);
     if (!bot) throw badRequest('Unknown bot');
     const userColor = argString(args, 'userColor');
     if (userColor !== 'white' && userColor !== 'black') throw badRequest('userColor must be white or black');
@@ -91,10 +154,17 @@ export const handlers: RpcRegistry = {
     const moves = argString(args, 'moves');
     if (moves.length > MAX_PGN) throw badRequest('Game too long');
     const playerName = argOptString(args, 'playerName') ?? 'You';
+    const story = pathwayOfBot(botId) === 'lord-of-the-board';
+    let botElo: number | null = bot.elo;
+    if (story) {
+      const raw = args.botElo;
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) throw badRequest('botElo must be a number');
+      botElo = Math.max(ELO_MIN, Math.min(ELO_MAX, Math.round(raw)));
+    }
 
     const beaten = await beatenSet(ctx.db, ctx.user.id);
     const supporter = await hasSupporterPerks(ctx.db, ctx.user.id);
-    if (!isBotUnlocked(botId, beaten, supporter)) throw forbidden('locked');
+    if (!isAnyBotUnlocked(botId, beaten, supporter)) throw forbidden('locked');
 
     const chess = replay(moves);
     if (!resultMatchesBoard(chess, userColor, result)) throw badRequest('Result does not match the board');
@@ -104,10 +174,11 @@ export const handlers: RpcRegistry = {
     const white = userColor === 'white' ? playerName : bot.name;
     const black = userColor === 'white' ? bot.name : playerName;
     const res = pgnResult(userColor, result);
+    const event = story ? `${STORY.title}: ${bot.name}` : `PatternChess vs ${bot.name}`;
     // A clean PGN with headers the analysis and the Vault can read.
     const movetext = chess.pgn().replace(/^(\[.*\]\s*)*/m, '').trim().replace(/\s*(\*|1-0|0-1|1\/2-1\/2)$/, '');
     const pgn =
-      `[Event "PatternChess vs ${bot.name}"]\n[Site "https://patternchess.com/play/${bot.id}"]\n[Date "${date}"]\n` +
+      `[Event "${event}"]\n[Site "https://patternchess.com/play/${bot.id}"]\n[Date "${date}"]\n` +
       `[White "${white}"]\n[Black "${black}"]\n[Result "${res}"]\n\n${movetext} ${res}\n`;
 
     const gameId = uuid();
@@ -127,7 +198,7 @@ export const handlers: RpcRegistry = {
         played_at: now,
         created_at: now,
         user_color: userColor,
-        opponent_rating: bot.elo,
+        opponent_rating: botElo,
         total_plies: plies,
         external_game_id: `bot:${gameId}`,
       }),
@@ -138,6 +209,7 @@ export const handlers: RpcRegistry = {
         result,
         user_color: userColor,
         created_at: now,
+        bot_elo: story ? botElo : null,
       }),
       stmt(
         ctx.db,
@@ -153,11 +225,62 @@ export const handlers: RpcRegistry = {
       ),
     ]);
     const firstWin = won && !beaten.has(botId);
-    const nextIdx = BOTS.findIndex((b) => b.id === botId) + 1;
+    let next: string | null = null;
+    if (story) {
+      const i = storyIndex(botId);
+      next = i + 1 < STORY_BOTS.length ? STORY_BOTS[i + 1].id : null;
+    } else {
+      const i = BOTS.findIndex((b) => b.id === botId);
+      next = i + 1 < BOTS.length ? BOTS[i + 1].id : null;
+    }
+    const nowBeaten = new Set(beaten);
+    if (won) nowBeaten.add(botId);
     return {
       gameId,
       firstWin,
-      unlocked: firstWin && nextIdx < BOTS.length ? BOTS[nextIdx].id : null,
+      // The bot this win opened for this player (a supporter-only chapter stays closed to free players).
+      unlocked: firstWin && next && isAnyBotUnlocked(next, nowBeaten, supporter) ? next : null,
+      next: firstWin ? next : null,
     };
+  }),
+
+  /** The strength a player with no rated games picked in the prologue. */
+  'bots.setSelfRating': userRpc(async (ctx, args) => {
+    const rating = Math.round(argNumber(args, 'rating'));
+    if (rating < SELF_RATING_MIN || rating > SELF_RATING_MAX) throw badRequest('rating out of range');
+    const now = nowIso();
+    await run(
+      ctx.db,
+      `INSERT INTO story_state (user_id, pathway_id, self_rating, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (user_id, pathway_id) DO UPDATE SET self_rating = excluded.self_rating, updated_at = excluded.updated_at`,
+      [ctx.user.id, STORY_ID, rating, now],
+    );
+    return { selfRating: rating };
+  }),
+
+  /**
+   * Apollyon's deal: offered to a supporter who has beaten Lady Imatra and
+   * not yet Apollyon. Idempotent (the first acceptance time is kept). Its
+   * rewards unlock at STORY.deal.positions lifetime positions solved.
+   */
+  'bots.acceptDeal': userRpc(async (ctx) => {
+    const beaten = await beatenSet(ctx.db, ctx.user.id);
+    const supporter = await hasSupporterPerks(ctx.db, ctx.user.id);
+    if (beaten.has(STORY.deal.botId)) throw conflict('already_beaten');
+    if (!dealOffered(beaten, supporter)) throw forbidden('not_offered');
+    const now = nowIso();
+    await run(
+      ctx.db,
+      `INSERT INTO story_state (user_id, pathway_id, deal_accepted_at, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (user_id, pathway_id) DO UPDATE SET
+         deal_accepted_at = COALESCE(story_state.deal_accepted_at, excluded.deal_accepted_at),
+         updated_at = excluded.updated_at`,
+      [ctx.user.id, STORY_ID, now, now],
+    );
+    const row = await first<StoryStateRow>(ctx.db, 'SELECT self_rating, deal_accepted_at FROM story_state WHERE user_id = ? AND pathway_id = ?', [
+      ctx.user.id,
+      STORY_ID,
+    ]);
+    return { dealAcceptedAt: row?.deal_accepted_at ?? now };
   }),
 };

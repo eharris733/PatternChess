@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { stubApp, stubRpc, stubSession } from './helpers/api';
 
-// The bot ladder (/play): free players have the first two villains open and
+// The Checkham City ladder (/play/checkham-city, from the /play hub): free players have the first two villains open and
 // the rest locked behind the one before; a game runs against the real Maia
 // net in the browser and is recorded through bots.recordGame. Signed out, a
 // guest plays the first two and the result popup asks them to sign up.
@@ -28,6 +28,7 @@ async function stub(page: Page, beaten: string[] = []) {
       'bots.progress': () => ({
         progress: beaten.map((id) => ({ bot_id: id, wins: 1, losses: 0, draws: 0, beaten_at: new Date().toISOString() })),
         beaten,
+        story: { rating: null, selfRating: null, dealAcceptedAt: null, solved: 0 },
       }),
       'bots.recordGame': () => ({ gameId: 'g-bot-1', firstWin: false, unlocked: null }),
       'games.get': () => null,
@@ -37,20 +38,20 @@ async function stub(page: Page, beaten: string[] = []) {
 
 test('free players have the first two villains open; a locked one opens the supporter sheet', async ({ page }) => {
   await stub(page);
-  await page.goto('/play');
+  await page.goto('/play/checkham-city');
   await expect(page.getByTestId('play-progress')).toHaveText('0 of 8 villains beaten');
   await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-poisoned-pawn')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'locked');
   await expect(page.getByTestId('bot-en-purrsant')).toContainText('Beat Poisoned Pawn to unlock');
   await page.getByTestId('bot-clown-with-the-crown').click();
-  await expect(page).toHaveURL(/\/play$/);
+  await expect(page).toHaveURL(/\/play\/checkham-city$/);
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('beating a villain opens the next one', async ({ page }) => {
   await stub(page, ['pawnguin', 'poisoned-pawn']);
-  await page.goto('/play');
+  await page.goto('/play/checkham-city');
   await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'beaten');
   await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-rookler')).toHaveAttribute('data-state', 'locked');
@@ -170,7 +171,7 @@ test.describe('signed out', () => {
 
   test('a guest has the first two villains; the rest lead to sign-up', async ({ page }) => {
     await guest(page);
-    await page.goto('/play');
+    await page.goto('/play/checkham-city');
     await expect(page.getByTestId('guest-shell')).toBeVisible();
     await expect(page.getByTestId('play-progress')).toHaveText('0 of 8 villains beaten');
     await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'open');
@@ -178,13 +179,13 @@ test.describe('signed out', () => {
     await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'locked');
     await expect(page.getByTestId('bot-en-purrsant')).toContainText('Sign up to unlock');
     await page.getByTestId('bot-en-purrsant').click();
-    await expect(page).toHaveURL(/\/login\?next=%2Fplay$/);
+    await expect(page).toHaveURL(/\/login\?next=%2Fplay%2Fcheckham-city$/);
   });
 
   test('a locked villain link sends a guest back to the ladder', async ({ page }) => {
     await guest(page);
     await page.goto('/play/en-purrsant');
-    await expect(page).toHaveURL(/\/play$/);
+    await expect(page).toHaveURL(/\/play\/checkham-city$/);
     await expect(page.getByTestId('play-ladder')).toBeVisible();
   });
 
@@ -199,9 +200,19 @@ test.describe('signed out', () => {
     await expect(page.getByTestId('bot-guest-cta')).toContainText(
       'Sign up to save this game, find its blunders and unlock the next villain',
     );
-    await expect(page.getByTestId('bot-guest-signup')).toHaveAttribute('href', '/login?next=%2Fplay');
+    await expect(page.getByTestId('bot-guest-signup')).toHaveAttribute('href', '/login?next=%2Fplay%2Fcheckham-city');
     await expect(page.getByTestId('bot-review')).toHaveCount(0);
     expect(rec.callsTo('bots.recordGame')).toHaveLength(0);
     expect(rec.callsTo('bots.progress')).toHaveLength(0);
   });
+});
+
+test('/play is a hub of both pathways', async ({ page }) => {
+  await stub(page, ['pawnguin']);
+  await page.goto('/play');
+  await expect(page.getByTestId('pathway-city-progress')).toHaveText('1 of 8 beaten · Next: Poisoned Pawn');
+  await expect(page.getByTestId('pathway-story-progress')).toHaveText('0 of 10 beaten · Next: Radomir');
+  await page.getByTestId('pathway-checkham-city').click();
+  await expect(page).toHaveURL(/\/play\/checkham-city$/);
+  await expect(page.getByTestId('play-ladder')).toBeVisible();
 });

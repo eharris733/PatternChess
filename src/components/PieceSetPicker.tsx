@@ -1,6 +1,8 @@
 import clsx from 'clsx';
 import { useT } from '../i18n/useT';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
+import { useNavigate } from 'react-router-dom';
+import { isStoryItem, STORY_PATH } from '../lib/rewards';
 import { PIECE_SETS, PIECE_SET_INFO, type PieceSet } from '../lib/pieceSets';
 import { usePieceImages } from '../hooks/usePieceImages';
 import { LockIcon } from './icons/LockIcon';
@@ -34,6 +36,7 @@ interface PieceSetPickerProps {
 /** /profile "Pieces": every bundled set with a live preview and its credit (public/pieces/LICENSES.md). */
 export function PieceSetPicker({ value, onChange, locked }: PieceSetPickerProps) {
   const t = useT();
+  const navigate = useNavigate();
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" data-testid="piece-set-picker">
       {PIECE_SETS.map((set) => {
@@ -49,7 +52,9 @@ export function PieceSetPicker({ value, onChange, locked }: PieceSetPickerProps)
             data-testid={`piece-set-option-${set}`}
             data-locked={lockHint != null || undefined}
             onClick={() =>
-              lockHint
+              lockHint && isStoryItem({ kind: 'pieceSet', id: set })
+                ? navigate(STORY_PATH)
+                : lockHint
                 ? openSupporterUnlock({
                     item: t('supporterUnlock.pieceSet', { name: info.label }),
                     earnHint: t('supporterUnlock.orEarn', { hint: lockHint }),

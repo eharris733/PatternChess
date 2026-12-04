@@ -9,15 +9,21 @@ import { BotPortrait, type PortraitId } from '../components/bots/BotPortrait';
 import { LockIcon } from '../components/icons/LockIcon';
 import { CheckIcon } from '../components/icons/CheckIcon';
 import { Skeleton } from '../components/Skeleton';
+import { BackLink } from '../components/BackLink';
+import { rememberPathway } from '../bots/pathways';
+import { useEffect } from 'react';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 
+const CITY_PATH = '/play/checkham-city';
+
 /**
- * /play: the bot ladder as a comic-book city map. You are Bishopman; each
+ * /play/checkham-city: the bot ladder as a comic-book city map. You are Bishopman; each
  * stop is a villain on a real Maia net (src/bots/roster.json). Beat one to
  * open the next (the first two are open to everyone; supporters can face any).
  * Signed out, a guest plays the first two; the rest lead to sign-up.
  */
 export function PlayRoute() {
+  useEffect(() => rememberPathway('checkham-city'), []);
   const navigate = useNavigate();
   const { user } = useAuth();
   const guest = !user;
@@ -35,7 +41,7 @@ export function PlayRoute() {
       return;
     }
     if (guest) {
-      navigate(loginUrlWithNext('/play'));
+      navigate(loginUrlWithNext(CITY_PATH));
       return;
     }
     const i = BOTS.findIndex((b) => b.id === bot.id);
@@ -44,6 +50,7 @@ export function PlayRoute() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6" data-testid="play-route">
+      <BackLink to="/play" label="Play" />
       <section className="relative overflow-hidden border-2 border-text-primary bg-surface shadow-card" data-testid="play-hero">
         <div className="halftone absolute inset-0 opacity-40" aria-hidden />
         <div className="relative flex flex-col items-center gap-4 p-5 sm:flex-row sm:items-center">
@@ -56,7 +63,7 @@ export function PlayRoute() {
               {pending ? '…' : `${beaten.size} of ${BOTS.length} villains beaten`}
             </span>
             {guest && (
-              <Link to={loginUrlWithNext('/play')} className="btn-primary self-center sm:self-start" data-testid="play-guest-signup">
+              <Link to={loginUrlWithNext(CITY_PATH)} className="btn-primary self-center sm:self-start" data-testid="play-guest-signup">
                 Sign up to climb the ladder
               </Link>
             )}
