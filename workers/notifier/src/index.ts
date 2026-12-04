@@ -21,14 +21,18 @@
 // RPC (service binding NOTIFIER on the Pages project):
 //   sendConfirm(userId)       mail the confirmation link now (Lichess email gate)
 //   sendAuthLink({kind,to,url}) a sign-in email: verify / reset / magic link (authEmail.ts)
+//   sendSupporterThanks(userId) the Supporter thank-you, once per player (supporterThanks.ts)
 // fetch, admin (Authorization: Bearer ADMIN_SECRET):
 //   GET  /admin/preview?user=<uuid>&kind=<kind>[&format=text|json][&locale=es][&variant=s2.o1]
 //   POST /admin/run?dryRun=1[&now=<ISO>]   evaluate (and with dryRun=0, send) the outbox
 //   POST /admin/send-sample?user=<uuid>&kind=<kind>&to=<addr>
 //   POST /admin/alerts/run?dryRun=1     run the health checks (alerts.ts)
+//   GET  /admin/supporter-thanks[?locale=es][&source=apple][&name=Ada][&format=text]  preview
+//   POST /admin/supporter-thanks?user=<uuid>[&force=1][&dryRun=1]  send it (once only; force = past the 7-day window)
 //   POST /admin/alert                   { check, ok, detail? } from an outside reporter
 //
-// scheduled also runs the health checks after the outbox and emails ALERT_TO
+// scheduled also sends any Supporter thank-you the immediate call missed
+// (supporterThanks.ts sweepSupporterThanks) and runs the health checks after the outbox and emails ALERT_TO
 // when one starts failing, keeps failing (daily) or recovers.
 //
 // SEND_MODE gates real mail: anything but "live" sends only to TEST_RECIPIENTS.
@@ -47,7 +51,7 @@ import { handleBoardImage } from './board/route';
 import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
 import { persistLearnedHours } from './facts/sendHour';
-import { isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
+import { buildLinks, isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
 import { EVENTS_SITE, regionEventsLoader } from './events';
 import { boardSecret, handleClick } from './links';
 import { handlePause } from './pause';
@@ -69,6 +73,7 @@ import {
 import { bases, deliverEmail, plainLinks, renderRow, sendRow, type SendableRow, type SendEnv } from './send';
 import { EMAIL_KINDS, FROM_ADDRESS, isLocale, type EmailKind } from './templates/types';
 import { alertEmail, probeAll, recordResults, type CheckResult } from './alerts';
+import { renderSupporterThanks, sendSupporterThanks, sweepSupporterThanks } from './supporterThanks';
 import {
   capture,
   devMailboxOn,
@@ -277,6 +282,35 @@ async function handleAdmin(req: Request, env: Env, url: URL): Promise<Response> 
     if (!check || typeof body?.ok !== 'boolean') return json({ error: 'body must be { check, ok, detail? }' }, 400);
     const detail = typeof body.detail === 'string' ? body.detail.slice(0, 500) : undefined;
     return json(await mailNotices(env, [{ id: check, ok: body.ok, detail, threshold: 1 }], now));
+  }
+
+  if (url.pathname === '/admin/supporter-thanks') {
+    if (req.method === 'GET') {
+      const localeParam = url.searchParams.get('locale');
+      const email = renderSupporterThanks(
+        {
+          firstName: url.searchParams.get('name'),
+          locale: isLocale(localeParam) ? localeParam : 'en',
+          source: url.searchParams.get('source') === 'apple' ? 'apple' : 'stripe',
+        },
+        buildLinks(bases(env), 'supporter_thanks', '00000000-0000-4000-8000-000000000000'),
+      );
+      if (url.searchParams.get('format') === 'text') {
+        return new Response(`Subject: ${email.subject}\n\n${email.text}`, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+      return new Response(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    }
+    if (req.method === 'POST') {
+      const target = url.searchParams.get('user');
+      if (!isUuid(target)) return json({ error: 'user must be a profile uuid' }, 400);
+      return json(
+        await sendSupporterThanks(env, target, {
+          now,
+          force: url.searchParams.get('force') === '1',
+          dryRun: url.searchParams.get('dryRun') === '1',
+        }),
+      );
+    }
   }
 
   const user = url.searchParams.get('user');
@@ -489,6 +523,13 @@ export default class Notifier extends WorkerEntrypoint<Env> {
           runError = err instanceof Error ? err.message : String(err);
           console.error('[notifier] outbox run failed', err);
         }
+        // Supporter thank-yous the immediate call missed (supporterThanks.ts).
+        try {
+          const thanks = await sweepSupporterThanks(env, now);
+          if (thanks.sent || thanks.failed.length) console.log(JSON.stringify({ msg: 'supporter thanks', ...thanks }));
+        } catch (err) {
+          console.error('[notifier] supporter thanks sweep failed', err);
+        }
         // Feature 8: once a day, store learned send hours as email_hour ('auto').
         try {
           const moved = await persistLearnedHours(env.DB, now);
@@ -520,6 +561,17 @@ export default class Notifier extends WorkerEntrypoint<Env> {
       return await sendAuthEmail(this.env, input);
     } catch (err) {
       console.error('[notifier] sendAuthLink failed', err);
+      return { sent: false, reason: 'error' };
+    }
+  }
+
+  /** RPC (Pages → NOTIFIER binding): thank a new Supporter (once per player; supporterThanks.ts). */
+  async sendSupporterThanks(userId: string): Promise<{ sent: boolean; reason?: string }> {
+    try {
+      const out = await sendSupporterThanks(this.env, userId);
+      return out.sent ? { sent: true } : { sent: false, reason: out.reason };
+    } catch (err) {
+      console.error('[notifier] sendSupporterThanks failed', err);
       return { sent: false, reason: 'error' };
     }
   }

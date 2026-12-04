@@ -13,6 +13,7 @@ import {
 import { getSessionUser } from '../../../_shared/auth';
 import type { AppEnv } from '../../../_shared/db';
 import { errorResponse, jsonResponse } from '../../../_shared/rpc/core';
+import { requestSupporterThanks } from '../../../_shared/supporterThanks';
 
 /**
  * App Store subscriptions for the iOS app (functions/_shared/appleIap.ts):
@@ -32,7 +33,9 @@ function options(env: IapEnv) {
   return { allowXcode: env.APPLE_IAP_ALLOW_XCODE === '1' };
 }
 
-async function verify(request: Request, env: IapEnv): Promise<Response> {
+type WaitUntil = (promise: Promise<unknown>) => void;
+
+async function verify(request: Request, env: IapEnv, waitUntil: WaitUntil): Promise<Response> {
   const user = await getSessionUser(request, env);
   if (!user) return errorResponse(401, 'unauthorized', 'Sign in required');
   const body = (await request.json().catch(() => null)) as { signedTransaction?: unknown } | null;
@@ -49,7 +52,10 @@ async function verify(request: Request, env: IapEnv): Promise<Response> {
   if (saved === 'other_account') {
     return errorResponse(409, 'other_account', 'This App Store subscription is linked to another PatternChess account.');
   }
-  return jsonResponse({ data: { active: (await appleSubscriptionUntil(env.DB, user.id)) != null, expires_at: row.expires_at } });
+  const active = (await appleSubscriptionUntil(env.DB, user.id)) != null;
+  // A new Supporter gets the thank-you (once per player; the notifier decides).
+  if (active) waitUntil(requestSupporterThanks(env, user.id));
+  return jsonResponse({ data: { active, expires_at: row.expires_at } });
 }
 
 interface NotificationPayload {
@@ -58,7 +64,7 @@ interface NotificationPayload {
   data?: { signedTransactionInfo?: string; bundleId?: string; environment?: string };
 }
 
-async function notifications(request: Request, env: IapEnv): Promise<Response> {
+async function notifications(request: Request, env: IapEnv, waitUntil: WaitUntil): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { signedPayload?: unknown } | null;
   if (typeof body?.signedPayload !== 'string') return errorResponse(400, 'bad_request', 'signedPayload is required');
   const note = await verifyAppleJws<NotificationPayload>(body.signedPayload, options(env));
@@ -84,14 +90,16 @@ async function notifications(request: Request, env: IapEnv): Promise<Response> {
       : undefined;
   const row = transactionRow(tx, owner, env.APPLE_APP_BUNDLE_ID || DEFAULT_BUNDLE_ID, status);
   if (status === 'revoked' && !row.revoked_at) row.revoked_at = new Date().toISOString();
-  await upsertAppleSubscription(env.DB, row);
+  const saved = await upsertAppleSubscription(env.DB, row);
+  // A purchase the app never reported (it closed mid-purchase) still gets the thank-you.
+  if (saved === 'saved' && !status) waitUntil(requestSupporterThanks(env, owner));
   return jsonResponse({ data: { ok: true } });
 }
 
-export const onRequestPost: PagesFunction<IapEnv, 'action'> = async ({ request, env, params }) => {
+export const onRequestPost: PagesFunction<IapEnv, 'action'> = async ({ request, env, params, waitUntil }) => {
   try {
-    if (params.action === 'verify') return await verify(request, env);
-    if (params.action === 'notifications') return await notifications(request, env);
+    if (params.action === 'verify') return await verify(request, env, waitUntil);
+    if (params.action === 'notifications') return await notifications(request, env, waitUntil);
     return errorResponse(404, 'not_found', 'Not found');
   } catch (e) {
     if (e instanceof IapError) return errorResponse(400, e.code, e.message);

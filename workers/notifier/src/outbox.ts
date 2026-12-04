@@ -7,7 +7,7 @@ import { boardImageUrl } from './board/url';
 import { boardSecret, trackedUrl, withParam } from './links';
 import { MOTIF_LABEL } from './motifLabels';
 import type { ReportNumbers } from './facts/report';
-import { EMAIL_KINDS, type ContentFields, type EmailData, type EmailKind, type EmailLinks, type LinkKey, type Locale } from './templates/types';
+import { EMAIL_KINDS, type ContentFields, type EmailData, type DirectEmailKind, type EmailKind, type EmailLinks, type LinkKey, type Locale } from './templates/types';
 
 export { EMAIL_KINDS };
 
@@ -139,7 +139,7 @@ export interface LinkTracking {
 }
 
 /** An app path with the campaign utm params (utm_content = the link key). */
-export function utmPath(kind: EmailKind, key: LinkKey, path: string): string {
+export function utmPath(kind: EmailKind | DirectEmailKind, key: LinkKey, path: string): string {
   let p = withParam(path, 'utm_source', 'email');
   p = withParam(p, 'utm_medium', 'email');
   p = withParam(p, 'utm_campaign', kind);
@@ -153,7 +153,7 @@ export function utmPath(kind: EmailKind, key: LinkKey, path: string): string {
  */
 export function buildLinks(
   bases: LinkBases,
-  kind: EmailKind,
+  kind: EmailKind | DirectEmailKind,
   unsubToken: string,
   confirmToken?: string,
   track?: LinkTracking,
