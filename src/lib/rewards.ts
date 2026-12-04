@@ -10,7 +10,10 @@
  * newly unlocked reward once, from a per-user seen-set.
  */
 import type { AvatarPart } from './avatar';
-import { AVATAR_OPTIONS } from './avatar';
+import { AVATAR_OPTIONS, AVATAR_SKINS } from './avatar';
+import { FLAIRS } from './flair';
+
+const FLAIR_TITLE: Record<string, string> = Object.fromEntries(FLAIRS.map((f) => [f.id, f.title]));
 import { BOARD_THEME_LABEL, type BoardTheme } from './themeIds';
 import { PIECE_SET_INFO, type PieceSet } from './pieceSets';
 
@@ -18,9 +21,15 @@ export type RewardItem =
   | { kind: 'theme'; id: BoardTheme }
   | { kind: 'pieceSet'; id: PieceSet }
   | { kind: 'avatar'; part: AvatarPart; id: string }
+  | { kind: 'flair'; id: string }
   | { kind: 'streakFreeze' };
 
-export type RewardUnlock = { rung: number } | { achievement: string };
+/**
+ * `story`: beat this challenger in The Lord of the Board (src/bots/pathways.ts;
+ * Apollyon's deal counts for him). `by` names them for hints. Story rewards
+ * are earned only, never granted by Supporter perks.
+ */
+export type RewardUnlock = { rung: number } | { achievement: string } | { story: string; by: string };
 
 export interface Reward {
   /** Stable id for the seen-set (never reuse one for a different item). */
@@ -50,7 +59,42 @@ export const REWARDS: readonly Reward[] = [
   { id: 'ach-master-50-rhosgfx', item: { kind: 'pieceSet', id: 'rhosgfx' }, unlock: { achievement: 'master-50' } },
   { id: 'ach-endgame-rescue-5-mohawk', item: { kind: 'avatar', part: 'hair', id: 'mohawk' }, unlock: { achievement: 'endgame-rescue-5' } },
   { id: 'ach-invite-1-pink', item: { kind: 'avatar', part: 'hairColor', id: 'pink' }, unlock: { achievement: 'invite-1' } },
+  // The Lord of the Board (Kaleth's rewards, in story order).
+  { id: 'story-radomir-rough-wooden', item: { kind: 'pieceSet', id: 'rough-wooden' }, unlock: { story: 'radomir', by: 'Radomir' } },
+  { id: 'story-loche-adept', item: { kind: 'flair', id: 'adept' }, unlock: { story: 'loche', by: 'Loche' } },
+  { id: 'story-ida-class-clown', item: { kind: 'flair', id: 'class-clown' }, unlock: { story: 'ida-valaris', by: 'Ida Valaris' } },
+  { id: 'story-graegan-hunter', item: { kind: 'flair', id: 'hunter' }, unlock: { story: 'graegan', by: 'the Graegan' } },
+  { id: 'story-graegan-cloak', item: { kind: 'avatar', part: 'outfit', id: 'hunter-cloak' }, unlock: { story: 'graegan', by: 'the Graegan' } },
+  { id: 'story-aeryn-rebel', item: { kind: 'flair', id: 'rebel' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
+  { id: 'story-aeryn-chivalric', item: { kind: 'pieceSet', id: 'chivalric' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
+  { id: 'story-brun-liberator', item: { kind: 'flair', id: 'liberator' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
+  { id: 'story-brun-dallenhorn', item: { kind: 'pieceSet', id: 'dallenhorn' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
+  { id: 'story-malluk-ascendant', item: { kind: 'flair', id: 'ascendant' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
+  { id: 'story-malluk-robe', item: { kind: 'avatar', part: 'outfit', id: 'angelic-robe' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
+  { id: 'story-malluk-wings', item: { kind: 'avatar', part: 'back', id: 'angel-wings' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
+  { id: 'story-imogen-ascendant-set', item: { kind: 'pieceSet', id: 'ascendant' }, unlock: { story: 'imogen', by: 'Imogen' } },
+  { id: 'story-imatra-avenger', item: { kind: 'flair', id: 'avenger' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
+  { id: 'story-imatra-oathkeeper', item: { kind: 'avatar', part: 'outfit', id: 'oathkeeper-armor' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
+  { id: 'story-imatra-chaos', item: { kind: 'pieceSet', id: 'chaos' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
+  { id: 'story-apollyon-lord', item: { kind: 'flair', id: 'lord-of-the-board' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
+  { id: 'story-apollyon-crown', item: { kind: 'avatar', part: 'accessory', id: 'dispossessed-crown' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
+  { id: 'story-apollyon-robe', item: { kind: 'avatar', part: 'outfit', id: 'fallen-robe' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
+  { id: 'story-apollyon-wings', item: { kind: 'avatar', part: 'back', id: 'fallen-wings' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
 ];
+
+/** Where locked story items lead. */
+export const STORY_PATH = '/play/lord-of-the-board';
+
+/** The story rewards one challenger gives. */
+export function storyRewardsFor(botId: string): Reward[] {
+  return REWARDS.filter((r) => 'story' in r.unlock && r.unlock.story === botId);
+}
+
+/** Whether an item is earned only in the story (so a lock leads there, never to checkout). */
+export function isStoryItem(item: RewardItem): boolean {
+  const gates = rewardsFor(item);
+  return gates.length > 0 && gates.every((r) => 'story' in r.unlock);
+}
 
 /** Rungs that also bank a streak freeze (the server's claimPathReward list). */
 export const FREEZE_RUNGS: readonly number[] = REWARDS.flatMap((r) =>
@@ -63,11 +107,19 @@ export interface RewardState {
   /** Earned achievement ids. */
   achievements: ReadonlySet<string>;
   isSupporter: boolean;
+  /** Story challengers whose rewards are earned (`storyRewardsEarned`); absent = not loaded. */
+  story?: ReadonlySet<string>;
 }
 
-/** Whether a reward is earned. Supporters have every cosmetic; a streak freeze is earned only by the rung. */
+/**
+ * Whether a reward is earned. Supporters have every path/achievement
+ * cosmetic; a streak freeze is earned only by the rung, a story reward only
+ * in the story.
+ */
 export function rewardUnlocked(reward: Reward, state: RewardState): boolean {
-  const earned = 'rung' in reward.unlock ? state.trained >= reward.unlock.rung : state.achievements.has(reward.unlock.achievement);
+  const u = reward.unlock;
+  if ('story' in u) return state.story?.has(u.story) ?? false;
+  const earned = 'rung' in u ? state.trained >= u.rung : state.achievements.has(u.achievement);
   if (reward.item.kind === 'streakFreeze') return earned;
   return earned || state.isSupporter;
 }
@@ -76,6 +128,7 @@ function sameItem(a: RewardItem, b: RewardItem): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'avatar' && b.kind === 'avatar') return a.part === b.part && a.id === b.id;
   if (a.kind === 'streakFreeze') return true;
+  if (a.kind === 'flair' && b.kind === 'flair') return a.id === b.id;
   return (a as { id: string }).id === (b as { id: string }).id;
 }
 
@@ -95,6 +148,9 @@ export function unlockHint(item: RewardItem, achievementTitle: (id: string) => s
   const gate = rewardsFor(item)[0];
   if (!gate) return null;
   if ('rung' in gate.unlock) return `Unlocks at ${gate.unlock.rung.toLocaleString()} positions trained`;
+  if ('story' in gate.unlock) {
+    return gate.unlock.story === 'apollyon' ? 'Beat Apollyon in The Lord of the Board, or take his deal' : `Beat ${gate.unlock.by} in The Lord of the Board`;
+  }
   const title = achievementTitle(gate.unlock.achievement);
   return title ? `Unlocks with the ${title} achievement` : 'Unlocks with an achievement';
 }
@@ -114,8 +170,11 @@ export function rewardTitle(item: RewardItem): string {
       const label = AVATAR_OPTIONS[item.part].find((o) => o.id === item.id)?.label ?? item.id;
       if (item.part === 'hairColor') return `${label} hair for your avatar`;
       if (item.part === 'hair') return `${label} hairstyle for your avatar`;
+      if (item.part === 'outfit' && AVATAR_SKINS.has(item.id)) return `${label} skin for your avatar`;
       return `${label} for your avatar`;
     }
+    case 'flair':
+      return `The ${FLAIR_TITLE[item.id] ?? item.id} title`;
     case 'streakFreeze':
       return 'A streak freeze';
   }

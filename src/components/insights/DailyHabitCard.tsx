@@ -28,7 +28,7 @@ import { usePlanStepStart } from '../../hooks/usePlanStepStart';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
 import { BishopmanIcon } from '../icons/BishopmanIcon';
 import { useBotProgress } from '../../hooks/useBotProgress';
-import { nextBot } from '../../bots/roster';
+import { nextOpponent } from '../../bots/pathways';
 import { useQuery } from '@tanstack/react-query';
 import { getReviewCandidate } from '../../services/db/reviews';
 
@@ -217,7 +217,7 @@ export function DailyHabitCard() {
   const path = usePathProgress();
   const botProgress = useBotProgress();
   const reviewCandidate = useQuery({ queryKey: ['reviews', 'candidate', profile?.id], queryFn: getReviewCandidate, enabled: !!profile, staleTime: 60_000 });
-  const nextVillain = nextBot(new Set(botProgress.data?.beaten ?? []));
+  const nextVillain = nextOpponent(new Set(botProgress.data?.beaten ?? []));
   const pathOn = useFeature('path');
   const {
     goals,

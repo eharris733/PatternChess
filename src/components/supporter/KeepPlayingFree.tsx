@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../../auth/useAuth';
 import { useBotProgress } from '../../hooks/useBotProgress';
-import { nextBot } from '../../bots/roster';
+import { nextOpponent } from '../../bots/pathways';
 import { getLatestGame } from '../../services/db/games';
 import { track } from '../../lib/analytics';
 import { useT } from '../../i18n/useT';
@@ -29,7 +29,7 @@ export function KeepPlayingFree({
   const navigate = useNavigate();
   const { user } = useAuth();
   const botProgress = useBotProgress();
-  const villain = nextBot(new Set(botProgress.data?.beaten ?? []));
+  const villain = nextOpponent(new Set(botProgress.data?.beaten ?? []));
   const latest = useQuery({
     queryKey: ['games', 'latest', user?.id],
     queryFn: getLatestGame,

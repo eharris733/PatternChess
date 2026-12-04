@@ -7,6 +7,7 @@ import { FlameIcon } from './icons/FlameIcon';
 import { HeartIcon } from './icons/HeartIcon';
 import { OpeningIcon } from './icons/OpeningIcon';
 import { TrophyIcon } from './icons/TrophyIcon';
+import { PortalIcon } from './icons/PortalIcon';
 
 const ICON: Record<FlairIcon, (p: { className?: string }) => JSX.Element> = {
   flame: FlameIcon,
@@ -16,6 +17,7 @@ const ICON: Record<FlairIcon, (p: { className?: string }) => JSX.Element> = {
   endgame: EndgameIcon,
   trophy: TrophyIcon,
   heart: HeartIcon,
+  portal: PortalIcon,
 };
 
 /** Pill colours per tone (full class strings so Tailwind keeps them). */

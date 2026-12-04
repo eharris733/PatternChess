@@ -10,7 +10,21 @@
  * loadPieceImages) both read. Pure module: the server validates ids with it.
  */
 
-export const PIECE_SETS = ['cburnett', 'chessnut', 'rhosgfx', 'fantasy', 'celtic', 'spatial', 'sticker'] as const;
+export const PIECE_SETS = [
+  'cburnett',
+  'chessnut',
+  'rhosgfx',
+  'fantasy',
+  'celtic',
+  'spatial',
+  'sticker',
+  // The Lord of the Board story rewards (scripts/gen-story-pieces.py, 2026-12-03).
+  'rough-wooden',
+  'chivalric',
+  'dallenhorn',
+  'ascendant',
+  'chaos',
+] as const;
 export type PieceSet = (typeof PIECE_SETS)[number];
 
 export interface PieceSetInfo {
@@ -29,6 +43,11 @@ export const PIECE_SET_INFO: Record<PieceSet, PieceSetInfo> = {
   spatial: { id: 'spatial', label: 'Spatial', author: 'Maurizio Monge', licence: 'MIT' },
   // Drawn for PatternChess (scripts/gen-sticker-pieces.py), 2026-11-23.
   sticker: { id: 'sticker', label: 'Sticker', author: 'PatternChess', licence: 'Original' },
+  'rough-wooden': { id: 'rough-wooden', label: 'Rough Wooden', author: 'PatternChess', licence: 'Original' },
+  chivalric: { id: 'chivalric', label: 'Chivalric', author: 'PatternChess', licence: 'Original' },
+  dallenhorn: { id: 'dallenhorn', label: 'Dallenhorn', author: 'PatternChess', licence: 'Original' },
+  ascendant: { id: 'ascendant', label: 'Ascendant', author: 'PatternChess', licence: 'Original' },
+  chaos: { id: 'chaos', label: 'Planes of Chaos', author: 'PatternChess', licence: 'Original' },
 };
 
 export const DEFAULT_PIECE_SET: PieceSet = 'cburnett';

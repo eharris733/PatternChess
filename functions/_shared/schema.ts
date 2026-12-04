@@ -112,6 +112,8 @@ export const TABLES: Record<string, TableSpec> = {
   bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),
   bot_games: spec({ ts: ['created_at'] }),
   game_reviews: spec({ json: ['answers'], ts: ['completed_at'] }),
+  // D1-native (0019_story_pathway.sql): the story pathway's self-rating and deal.
+  story_state: spec({ ts: ['deal_accepted_at', 'updated_at'] }),
   // D1-native (0013_email_v2.sql): tracked email link clicks and the weekly
   // report's personal note (workers/notifier).
   email_clicks: spec({ ts: ['clicked_at'] }),
@@ -146,6 +148,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'bot_progress',
       'bot_games',
       'game_reviews',
+      'story_state',
       'lead_unreachable',
       'email_clicks',
       'email_notes',

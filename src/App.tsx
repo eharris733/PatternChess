@@ -58,6 +58,8 @@ const LeaderboardsRoute = lazy(() =>
 );
 const GameReviewRoute = lazy(() => import('./routes/GameReviewRoute').then((m) => ({ default: m.GameReviewRoute })));
 const PlayRoute = lazy(() => import('./routes/PlayRoute').then((m) => ({ default: m.PlayRoute })));
+const PlayHubRoute = lazy(() => import('./routes/PlayHubRoute').then((m) => ({ default: m.PlayHubRoute })));
+const StoryMapRoute = lazy(() => import('./routes/StoryMapRoute').then((m) => ({ default: m.StoryMapRoute })));
 const BotGameRoute = lazy(() => import('./routes/BotGameRoute').then((m) => ({ default: m.BotGameRoute })));
 const EndgamesRoute = lazy(() =>
   import('./routes/EndgamesRoute').then((m) => ({ default: m.EndgamesRoute })),
@@ -96,7 +98,7 @@ function RouteFallback() {
   return <RouteSkeleton />;
 }
 
-/** App pages a signed-out visitor may open: the bot ladder and its games. */
+/** App pages a signed-out visitor may open: the Play hub, both pathways and their first games. */
 const GUEST_PATHS = /^\/play(\/|$)/;
 
 /**
@@ -153,7 +155,9 @@ export default function App() {
         <Route path="/training" element={<TrainingRoute />} />
         <Route path="/vault" element={<VaultRoute />} />
         <Route path="/endgames" element={<EndgamesRoute />} />
-        <Route path="/play" element={<PlayRoute />} />
+        <Route path="/play" element={<PlayHubRoute />} />
+        <Route path="/play/checkham-city" element={<PlayRoute />} />
+        <Route path="/play/lord-of-the-board" element={<StoryMapRoute />} />
         <Route path="/play/:botId" element={<BotGameRoute />} />
         <Route path="/review/:gameId" element={<GameReviewRoute />} />
         <Route path="/openings" element={<OpeningsRoute />} />

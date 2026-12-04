@@ -40,6 +40,8 @@ interface SeenRecord {
   ids: string[];
   /** Whether achievement rewards have been seeded too. */
   ach: boolean;
+  /** Whether story rewards (The Lord of the Board) have been seeded too. */
+  story: boolean;
 }
 
 function readSeen(uid: string): SeenRecord | null {
@@ -47,7 +49,7 @@ function readSeen(uid: string): SeenRecord | null {
     const raw = localStorage.getItem(SEEN_KEY(uid));
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<SeenRecord>;
-    return { ids: Array.isArray(v.ids) ? v.ids.filter((x) => typeof x === 'string') : [], ach: v.ach === true };
+    return { ids: Array.isArray(v.ids) ? v.ids.filter((x) => typeof x === 'string') : [], ach: v.ach === true, story: v.story === true };
   } catch {
     return null;
   }
@@ -59,6 +61,17 @@ function writeSeen(uid: string, rec: SeenRecord) {
   } catch {
     /* private mode */
   }
+}
+
+/**
+ * Marks rewards as already shown (the story's result popup reveals its own
+ * rewards on the spot), so the modal never repeats them.
+ */
+export function markRewardsSeen(uid: string, ids: readonly string[]): void {
+  const rec = readSeen(uid);
+  if (!rec) return; // not seeded yet: the first evaluation seeds everything earned
+  const add = ids.filter((id) => !rec.ids.includes(id));
+  if (add.length) writeSeen(uid, { ...rec, ids: [...rec.ids, ...add] });
 }
 
 // Freeze claims tried this tab session (a 'not_reached' answer waits for a reload).
@@ -86,7 +99,9 @@ export function RewardRevealHost() {
 
   const midDrill =
     (pathname.startsWith('/training') && trainingPhase !== 'complete' && trainingPhase !== 'empty') ||
-    pathname.startsWith('/endgames');
+    pathname.startsWith('/endgames') ||
+    // A bot game shows its own rewards in the result popup; anything else waits for the next page.
+    pathname.startsWith('/play/');
   // Never over (or right after, on the same page) an onboarding / email
   // gate: one auto modal per page visit (src/state/autoModalStore.ts). The
   // queue waits for a later page.
@@ -115,10 +130,11 @@ function RungsOnly() {
   return <RevealCore state={useRungRewardState()} />;
 }
 
-function RevealCore({ state }: { state: RewardState & { ready: boolean; achievementsKnown: boolean } }) {
+function RevealCore({ state }: { state: RewardState & { ready: boolean; achievementsKnown: boolean; storyKnown: boolean } }) {
   const { profile, refreshProfile } = useAuth();
   const addToQueue = useRewardQueue((s) => s.add);
   const achKey = [...state.achievements].sort().join(',');
+  const storyKey = [...(state.story ?? [])].sort().join(',');
 
   const uid = profile?.id ?? null;
   const claimedKey = (profile?.pathRewardsClaimed ?? []).join(',');
@@ -128,13 +144,15 @@ function RevealCore({ state }: { state: RewardState & { ready: boolean; achievem
     if (!uid || !state.ready) return;
     const earnedByProgress = { ...state, isSupporter: false };
     const judged = REWARDS.filter(
-      (r) => r.item.kind !== 'streakFreeze' && ('rung' in r.unlock || state.achievementsKnown),
+      (r) =>
+        r.item.kind !== 'streakFreeze' &&
+        ('rung' in r.unlock || ('story' in r.unlock ? state.storyKnown : state.achievementsKnown)),
     );
     const earned = judged.filter((r) => rewardUnlocked(r, earnedByProgress)).map((r) => r.id);
     const rec = readSeen(uid);
     if (!rec) {
       seededThisSession.add(uid);
-      writeSeen(uid, { ids: earned, ach: state.achievementsKnown });
+      writeSeen(uid, { ids: earned, ach: state.achievementsKnown, story: state.storyKnown });
       return;
     }
     let seen = rec.ids;
@@ -144,13 +162,18 @@ function RevealCore({ state }: { state: RewardState & { ready: boolean; achievem
       const achIds = earned.filter((id) => REWARDS.some((r) => r.id === id && 'achievement' in r.unlock));
       seen = [...new Set([...seen, ...achIds])];
     }
+    const seedStory = state.storyKnown && !rec.story;
+    if (seedStory) {
+      const storyIds = earned.filter((id) => REWARDS.some((r) => r.id === id && 'story' in r.unlock));
+      seen = [...new Set([...seen, ...storyIds])];
+    }
     const fresh = earned.filter((id) => !seen.includes(id));
-    if (fresh.length === 0 && !seedAch) return;
-    writeSeen(uid, { ids: [...seen, ...fresh], ach: rec.ach || state.achievementsKnown });
+    if (fresh.length === 0 && !seedAch && !seedStory) return;
+    writeSeen(uid, { ids: [...seen, ...fresh], ach: rec.ach || state.achievementsKnown, story: rec.story || state.storyKnown });
     if (fresh.length) addToQueue(REWARDS.filter((r) => fresh.includes(r.id)));
     // `state` is rebuilt each render; these are its inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, state.ready, state.trained, state.achievementsKnown, achKey, addToQueue]);
+  }, [uid, state.ready, state.trained, state.achievementsKnown, state.storyKnown, achKey, storyKey, addToQueue]);
 
   // Streak-freeze rungs: bank through the server once reached.
   useEffect(() => {
@@ -177,6 +200,7 @@ function RevealCore({ state }: { state: RewardState & { ready: boolean; achievem
 
 function unlockedFor(reward: Reward): string {
   if ('rung' in reward.unlock) return `${reward.unlock.rung.toLocaleString()} positions trained`;
+  if ('story' in reward.unlock) return `Beating ${reward.unlock.by} in The Lord of the Board`;
   const id = reward.unlock.achievement;
   return ACHIEVEMENTS.find((a) => a.id === id)?.title ?? 'Achievement';
 }

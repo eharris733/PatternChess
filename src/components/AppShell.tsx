@@ -7,6 +7,7 @@ import { RewardRevealHost } from './rewards/RewardRevealHost';
 import { SupporterUnlockHost } from './supporter/SupporterUnlockHost';
 import { SupporterThanksNotice } from './supporter/SupporterThanksNotice';
 import { BrandLockup } from './BrandLogo';
+import { SceneBackdropSlot } from './story/SceneBackdropSlot';
 import { MenuIcon } from './icons/MenuIcon';
 import { useAuth } from '../auth/useAuth';
 import { installSoundUnlock, setSoundsEnabled } from '../lib/sounds';
@@ -69,7 +70,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="text-xs leading-none">{collapsed ? '▶' : '◀'}</span>
         </button>
       </aside>
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative isolate flex-1 min-w-0 flex flex-col">
+        <SceneBackdropSlot className="absolute inset-0" />
         <header className="lg:hidden shrink-0 h-14 border-b-2 border-text-primary bg-surface flex items-center justify-between pl-3 pr-1">
           <Link to="/dashboard" aria-label={t('nav.dashboard')}>
             <BrandLockup size="md" />
