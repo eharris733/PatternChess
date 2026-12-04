@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   __test,
   cached,
+  cachedRanking,
   computeLandingStats,
   computePublicLeaderboard,
   isoWeekStart,
@@ -9,7 +10,11 @@ import {
   mainCategoryRating,
   monotonicLandingStats,
   rankByValue,
+  RANKING_STALE_MS,
+  RANKING_TTL_MS,
+  rankingStore,
   supporterBadge,
+  type Ranking,
 } from './leaderboard';
 import type { AppEnv } from '../db';
 import { openTestD1, type TestD1 } from './testD1';
@@ -225,6 +230,87 @@ describe('leaderboard (SQLite)', () => {
     expect(all.rows.map((r) => r.value)).toEqual([60]);
     const stats = await computeLandingStats(db, NOW);
     expect(stats.eloGained).toBe(60);
+  });
+});
+
+describe('leaderboard ranking cache', () => {
+  beforeEach(() => {
+    __test.rankingMemory.clear();
+    __test.rankingInflight.clear();
+  });
+  const at = (ms: number) => new Date(NOW.getTime() + ms);
+  const ranking = (computedAt: Date, value = 1): Ranking => ({
+    since: null,
+    computedAt: computedAt.toISOString(),
+    players: [{ rank: 1, user_id: 'u1', label: 'a', flair: null, avatar: null, value }],
+  });
+
+  it('serves a fresh ranking without recomputing, and recomputes after the TTL', async () => {
+    const store = rankingStore(null);
+    let calls = 0;
+    const compute = (t: Date) => async () => ranking(t, ++calls);
+    expect((await cachedRanking(store, 'k', compute(NOW), NOW)).players[0].value).toBe(1);
+    expect((await cachedRanking(store, 'k', compute(at(60_000)), at(60_000))).players[0].value).toBe(1);
+    expect(calls).toBe(1);
+    const later = at(RANKING_TTL_MS + 1);
+    expect((await cachedRanking(store, 'k', compute(later), later)).players[0].value).toBe(2);
+  });
+
+  it('serves the stored ranking when a recompute fails, and throws with nothing usable', async () => {
+    const store = rankingStore(null);
+    await cachedRanking(store, 'k', async () => ranking(NOW, 7), NOW);
+    const busy = async (): Promise<Ranking> => {
+      throw new Error('D1_ERROR: D1 DB is overloaded.');
+    };
+    const later = at(RANKING_TTL_MS + 1);
+    expect((await cachedRanking(store, 'k', busy, later)).players[0].value).toBe(7);
+    await expect(cachedRanking(store, 'k', busy, at(RANKING_STALE_MS + 1))).rejects.toThrow('overloaded');
+    await expect(cachedRanking(store, 'other', busy, NOW)).rejects.toThrow('overloaded');
+  });
+
+  it('shares one recompute between concurrent callers', async () => {
+    const store = rankingStore(null);
+    let calls = 0;
+    const compute = async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 5));
+      return ranking(NOW);
+    };
+    await Promise.all([1, 2, 3].map(() => cachedRanking(store, 'k', compute, NOW)));
+    expect(calls).toBe(1);
+  });
+
+  it('leaderboard.get caches per metric × window and keys the week by its Monday', async () => {
+    addUser('u1', { lichess_username: 'a' });
+    addBlunder('u1', { times_correct: 2 });
+    const store = rankingStore(null);
+    const first = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW, store);
+    addBlunder('u1', { times_correct: 3 });
+    const cachedRes = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, at(60_000), store);
+    expect(first.rows[0].value).toBe(2);
+    expect(cachedRes.rows[0].value).toBe(2);
+    expect(cachedRes.me).toMatchObject({ isMe: true, value: 2 });
+    const refreshed = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, at(RANKING_TTL_MS + 1), store);
+    expect(refreshed.rows[0].value).toBe(5);
+
+    addSession('u1', '2026-11-17T10:00:00.000Z', 4); // week of Monday 16 Nov
+    const sundayNight = new Date('2026-11-22T23:59:00.000Z');
+    const thisWeek = await __test.leaderboard(db, 'u1', 'solved', 'week', 20, sundayNight, store);
+    addSession('u1', '2026-11-23T00:00:10.000Z', 1); // week of Monday 23 Nov
+    // 90 s later, well inside the TTL of Sunday's copy, but a new week is a new key.
+    const mondayMorning = new Date('2026-11-23T00:00:30.000Z');
+    const nextWeek = await __test.leaderboard(db, 'u1', 'solved', 'week', 20, mondayMorning, store);
+    expect(thisWeek.rows[0].value).toBe(4);
+    expect(nextWeek.since).toBe('2026-11-23T00:00:00.000Z');
+    expect(nextWeek.rows[0].value).toBe(1);
+  });
+
+  it('leaves supporter marks off instead of failing when that lookup errors', async () => {
+    addUser('u1', { lichess_username: 'a' });
+    addBlunder('u1', { times_correct: 2 });
+    db.sqlite.exec('DROP TABLE supporters');
+    const res = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
+    expect(res.rows).toEqual([expect.objectContaining({ label: 'a', value: 2, supporter: null })]);
   });
 });
 

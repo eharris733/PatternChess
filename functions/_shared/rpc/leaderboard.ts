@@ -234,7 +234,7 @@ async function metricValues(
   }
 }
 
-// --- leaderboard.get -----------------------------------------------------------
+// --- ranking -------------------------------------------------------------------
 
 export interface LeaderboardRowOut {
   rank: number;
@@ -247,14 +247,29 @@ export interface LeaderboardRowOut {
   avatar: AvatarParts;
 }
 
-async function leaderboard(
+export interface RankedPlayer {
+  rank: number;
+  user_id: string;
+  label: string;
+  flair: string | null;
+  /** Raw `profiles.avatar` JSON TEXT (resolved per row on the way out). */
+  avatar: string | null;
+  value: number;
+}
+
+/** Every ranked player for one metric × window. The same for every caller, so it is cached (rankingCache). */
+export interface Ranking {
+  since: string | null;
+  computedAt: string;
+  players: RankedPlayer[];
+}
+
+async function computeRanking(
   db: D1Database,
-  me: string,
   metric: LeaderboardMetric,
   win: LeaderboardWindow,
-  limitN: number,
-  now = new Date(),
-) {
+  now: Date,
+): Promise<Ranking> {
   const sinceDate = win === 'week' ? isoWeekStart(now) : null;
   const since = sinceDate ? sinceDate.toISOString() : '';
   const [profiles, values] = await Promise.all([
@@ -284,24 +299,149 @@ async function leaderboard(
         ? Number(win === 'week' ? p.current_streak_days : p.longest_streak_days) || 0
         : values.get(p.id) ?? 0,
   }));
-  const ranked = rankByValue(scores);
-  const top = ranked.slice(0, limitN);
-  const mine = ranked.find((r) => r.item.user_id === me) ?? null;
-  const badges = await supporterBadges(db, [...top.map((r) => r.item.user_id), ...(mine ? [me] : [])]);
-  const out = (r: Ranked<(typeof scores)[number]>, isMe: boolean): LeaderboardRowOut => ({
-    rank: r.rank,
-    label: r.item.label,
-    value: r.item.value,
+  return {
+    since: sinceDate ? since : null,
+    computedAt: now.toISOString(),
+    players: rankByValue(scores).map(({ rank, item }) => ({ rank, ...item })),
+  };
+}
+
+// --- ranking cache ---------------------------------------------------------------
+
+/**
+ * How long a computed ranking is served before it is recomputed. Each metric
+ * scans every player's blunders or games (84k–145k rows, 40–420 ms of D1 time
+ * on 2026-12-04); computing it on every tab click overloaded the database
+ * ("D1 DB is overloaded … within a 10 second window") and the board failed.
+ */
+export const RANKING_TTL_MS = 3 * 60_000;
+/** A ranking older than the TTL is still served while a recompute fails (D1 busy). */
+export const RANKING_STALE_MS = 24 * 3600_000;
+
+export interface RankingStore {
+  read(key: string): Promise<Ranking | null>;
+  write(key: string, ranking: Ranking): Promise<void>;
+}
+
+/** Isolate memory first, then the colo's Cache API (absent in tests and on *.pages.dev, where it is a no-op). */
+export function rankingStore(origin: string | null): RankingStore {
+  const memory = rankingMemory;
+  const cache = origin && typeof caches !== 'undefined' ? (caches as unknown as { default?: Cache }).default : undefined;
+  const url = (key: string) => new URL(`/__cache/leaderboard/v1/${encodeURIComponent(key)}`, origin!).toString();
+  return {
+    async read(key) {
+      const hit = memory.get(key);
+      if (hit) return hit;
+      if (!cache) return null;
+      try {
+        const res = await cache.match(url(key));
+        if (!res) return null;
+        const ranking = (await res.json()) as Ranking;
+        memory.set(key, ranking);
+        return ranking;
+      } catch {
+        return null;
+      }
+    },
+    async write(key, ranking) {
+      memory.set(key, ranking);
+      if (!cache) return;
+      try {
+        await cache.put(
+          url(key),
+          new Response(JSON.stringify(ranking), {
+            headers: {
+              'content-type': 'application/json',
+              'cache-control': `max-age=${Math.floor(RANKING_STALE_MS / 1000)}`,
+            },
+          }),
+        );
+      } catch {
+        // The memory copy still serves this isolate.
+      }
+    },
+  };
+}
+
+const rankingMemory = new Map<string, Ranking>();
+const rankingInflight = new Map<string, Promise<Ranking>>();
+
+/**
+ * The ranking for `key`: a fresh stored copy, else one recompute shared by
+ * every concurrent caller in this isolate. A failed recompute serves the
+ * stored copy while it is under RANKING_STALE_MS old; only a failure with
+ * nothing stored throws.
+ */
+export async function cachedRanking(
+  store: RankingStore,
+  key: string,
+  compute: () => Promise<Ranking>,
+  now = new Date(),
+): Promise<Ranking> {
+  const stored = await store.read(key);
+  const age = stored ? now.getTime() - Date.parse(stored.computedAt) : Infinity;
+  if (stored && age < RANKING_TTL_MS) return stored;
+  let pending = rankingInflight.get(key);
+  if (!pending) {
+    pending = compute().then(async (fresh) => {
+      await store.write(key, fresh);
+      return fresh;
+    });
+    rankingInflight.set(key, pending);
+    pending.then(
+      () => rankingInflight.delete(key),
+      () => rankingInflight.delete(key),
+    );
+  }
+  try {
+    return await pending;
+  } catch (e) {
+    if (stored && age < RANKING_STALE_MS) {
+      console.warn('[leaderboard] recompute failed, serving the stored ranking', key, e instanceof Error ? e.message : e);
+      return stored;
+    }
+    throw e;
+  }
+}
+
+// --- leaderboard.get -------------------------------------------------------------
+
+async function leaderboard(
+  db: D1Database,
+  me: string,
+  metric: LeaderboardMetric,
+  win: LeaderboardWindow,
+  limitN: number,
+  now = new Date(),
+  store: RankingStore | null = null,
+) {
+  const compute = () => computeRanking(db, metric, win, now);
+  // The week window's key carries its Monday, so a new week never serves the last one.
+  const key = `${metric}:${win}:${win === 'week' ? isoWeekStart(now).toISOString() : ''}`;
+  const ranking = store ? await cachedRanking(store, key, compute, now) : await compute();
+  const top = ranking.players.slice(0, limitN);
+  const mine = ranking.players.find((p) => p.user_id === me) ?? null;
+  // Supporter marks are decoration: a busy D1 leaves them off instead of failing the board.
+  let badges = new Map<string, SupporterBadge | null>();
+  try {
+    badges = await supporterBadges(db, [...top.map((p) => p.user_id), ...(mine ? [me] : [])]);
+  } catch (e) {
+    console.warn('[leaderboard] supporter badges failed', e instanceof Error ? e.message : e);
+  }
+  const out = (p: RankedPlayer, isMe: boolean): LeaderboardRowOut => ({
+    rank: p.rank,
+    label: p.label,
+    value: p.value,
     isMe,
-    flair: r.item.flair,
-    supporter: badges.get(r.item.user_id) ?? null,
-    avatar: resolveAvatar(parseJson(r.item.avatar), r.item.user_id),
+    flair: p.flair,
+    supporter: badges.get(p.user_id) ?? null,
+    avatar: resolveAvatar(parseJson(p.avatar), p.user_id),
   });
   return {
     metric,
     window: win,
-    since: sinceDate ? since : null,
-    rows: top.map((r) => out(r, r.item.user_id === me)),
+    since: ranking.since,
+    rows: top.map((p) => out(p, p.user_id === me)),
     me: mine ? out(mine, true) : null,
   };
 }
@@ -488,7 +628,8 @@ export const handlers: RpcRegistry = {
     if (!METRICS.includes(metric)) throw badRequest(`unknown metric ${String(args.metric)}`);
     if (!WINDOWS.includes(win)) throw badRequest(`unknown window ${String(args.window)}`);
     const n = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.floor(args.limit) : 20;
-    return leaderboard(ctx.db, ctx.user.id, metric, win, Math.min(Math.max(n, 1), 100));
+    const origin = ctx.request ? new URL(ctx.request.url).origin : null;
+    return leaderboard(ctx.db, ctx.user.id, metric, win, Math.min(Math.max(n, 1), 100), new Date(), rankingStore(origin));
   }),
 
   'leaderboard.public': publicRpc(async (ctx) =>
@@ -502,4 +643,4 @@ export const handlers: RpcRegistry = {
   ),
 };
 
-export const __test = { leaderboard };
+export const __test = { leaderboard, rankingMemory, rankingInflight };
