@@ -17,9 +17,10 @@ struct GuestSignupWall: View {
                 PCTopBar(title: "Save your progress", leading: .close) { dismiss() }
             }
             SignInView(
-                reason: reason,
                 showsHero: false,
-                headline: final ? "Save your progress" : nil,
+                headline: attempted > 0 ? "You solved \(solved) of \(attempted)." : "Keep everything you've trained.",
+                subline: subline,
+                startWithSignUp: true,
                 onProviderTap: { provider in
                     Analytics.capture("signup_wall_clicked", [
                         "provider": provider, "attempted": attempted, "solved": solved,
@@ -36,10 +37,10 @@ struct GuestSignupWall: View {
         }
     }
 
-    private var reason: String {
+    /// The web wall's lines: what's waiting, then the ask.
+    private var subline: String {
         let more = max(0, found - attempted)
-        let solvedLine = attempted > 0 ? "You solved \(solved) of \(attempted). " : ""
-        let moreLine = more == 1 ? "1 more of your positions is waiting. " : more > 1 ? "\(more) more of your positions are waiting. " : ""
-        return solvedLine + moreLine + "Sign up free to keep them and get a plan every day."
+        let moreLine = more == 1 ? "1 more blunder is waiting in your games. " : more > 1 ? "\(more) more blunders are waiting in your games. " : ""
+        return moreLine + "Create a free account to keep going."
     }
 }

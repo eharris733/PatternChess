@@ -346,25 +346,54 @@ final class AuthStore {
     /// After a successful deletion: forget the token and go back to sign-in.
     func finishDeletion() { clearLocal() }
 
-    // MARK: Email (test mode: local + preview only)
+    // MARK: Email (2026-12-03: email + password with a confirmed address)
 
-    /// `POST /api/auth/sign-in/email` (or sign-up) — only works where
-    /// `AUTH_TEST_MODE=1`. The token comes back in `set-auth-token`.
+    /// An email sign-up (or a log-in to an unconfirmed address) waits for the
+    /// player to confirm it: the link in the email opens in the browser, then
+    /// they log in here. The address, while that's the case.
+    var emailAwaitingConfirmation: String?
+
+    /// `POST /api/auth/sign-in/email` (or sign-up). The address must be
+    /// confirmed first (functions/_shared/auth.ts): a sign-up answers with no
+    /// session and sends a link; a log-in to an unconfirmed address answers 403
+    /// EMAIL_NOT_VERIFIED and sends a fresh one. A guest's sign-up carries its
+    /// session, so the server parks the guest and the confirmed account takes
+    /// it over. Local test mode (AUTH_TEST_MODE=1) signs in at once.
     func signInWithEmail(email: String, password: String, createAccount: Bool, name: String? = nil) async {
         busy = true
         defer { busy = false }
         errorMessage = nil
+        emailAwaitingConfirmation = nil
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let path = createAccount ? "api/auth/sign-up/email" : "api/auth/sign-in/email"
-        var body: [String: String] = ["email": email, "password": password]
-        if createAccount { body["name"] = name?.isEmpty == false ? name! : String(email.split(separator: "@").first ?? "Player") }
+        var body: [String: String] = ["email": address, "password": password]
+        if createAccount { body["name"] = name?.isEmpty == false ? name! : String(address.split(separator: "@").first ?? "Player") }
         do {
             pendingProvider = "email"
             defer { pendingProvider = nil }
             let token = try await postForToken(path: path, json: body)
             await adopt(token: token)
+        } catch let e as APIError where e.code == "no_token" || e.code == "EMAIL_NOT_VERIFIED" {
+            emailAwaitingConfirmation = address
+        } catch let e as APIError where e.status == 401 {
+            errorMessage = "Wrong email or password."
         } catch {
             errorMessage = (error as? APIError)?.message ?? error.localizedDescription
         }
+    }
+
+    /// "Forgot password?": better-auth emails a link to the web's /reset-password.
+    /// The answer is the same whether or not the address has an account.
+    func requestPasswordReset(email: String) async -> Bool {
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("api/auth/request-password-reset"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode([
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "redirectTo": "/reset-password",
+        ])
+        let status = ((try? await client.perform(req))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+        return (200..<300).contains(status)
     }
 
     private struct TokenBody: Decodable { let token: String? }
@@ -382,8 +411,8 @@ final class AuthStore {
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let msg = (try? JSONDecoder().decode(RPCClient.ErrorBody.self, from: data))?.message
-            throw APIError(status: status, code: "auth_\(status)", message: msg ?? "Sign-in failed (\(status))")
+            let err = try? JSONDecoder().decode(RPCClient.ErrorBody.self, from: data)
+            throw APIError(status: status, code: err?.code ?? "auth_\(status)", message: err?.message ?? "Sign-in failed (\(status))")
         }
         if let header = http?.value(forHTTPHeaderField: "set-auth-token"), !header.isEmpty { return header }
         if let t = (try? JSONDecoder().decode(TokenBody.self, from: data))?.token { return t }

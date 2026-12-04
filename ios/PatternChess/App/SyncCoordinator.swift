@@ -106,7 +106,7 @@ final class SyncCoordinator {
             let first = stamp == nil
             if first { firstImport = true }
             do {
-                let result = try await importer.importGames(
+                var result = try await importer.importGames(
                     profile: latestProfile,
                     platform: platform,
                     maxGames: first ? Self.firstBatchGames : 200,
@@ -116,6 +116,22 @@ final class SyncCoordinator {
                 }
                 newGames += result.insertedGameIds.count
                 newGameIds += result.insertedGameIds
+                // Slim pickings under the default filters (few rated non-bullet
+                // games): take bullet and casual games too, and keep those filters.
+                var wide = false
+                if first, result.fetched < ImportDefaults.slimFirstImport,
+                   ImportDefaults.isDefault(ratedOnly: latestProfile.preferredRatedOnly, timeControls: latestProfile.preferredTimeControls),
+                   let widened = try? await importer.importGames(
+                       profile: latestProfile, platform: platform, maxGames: Self.firstBatchGames, backlog: true, wide: true,
+                       onFetched: { [weak self] pgns in self?.fetchedPgns += pgns }
+                   ) { [weak self] p in self?.importProgress = p },
+                   widened.fetched > result.fetched {
+                    wide = true
+                    result = widened
+                    newGames += widened.insertedGameIds.count
+                    newGameIds += widened.insertedGameIds
+                    _ = try? await API.updateProfile(ImportDefaults.widenedPatch)
+                }
                 if let p = try? await API.getProfile() { latestProfile = p }
                 if first {
                     // The rest of the first import downloads while analysis runs.
@@ -126,6 +142,7 @@ final class SyncCoordinator {
                             platform: platform,
                             maxGames: Self.firstSyncGames,
                             backlog: true,
+                            wide: wide,
                             onFetched: { pgns in self?.fetchedPgns += pgns }
                         ) { p in
                             if self?.phase == .importing { self?.importProgress = p }

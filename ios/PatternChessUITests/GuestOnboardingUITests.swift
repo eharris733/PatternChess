@@ -115,7 +115,8 @@ final class GuestOnboardingUITests: XCTestCase {
         let secure = app.secureTextFields["dev-password"]
         secure.tap()
         secure.typeText("guest-ios-password-1")
-        app.switches["dev-create"].tap()
+        // The wall's email form starts on "Create account".
+        XCTAssertEqual(app.switches["dev-create"].value as? String, "1")
         app.buttons["dev-submit"].tap()
 
         // Back in training on the real account: the guest bar is gone.

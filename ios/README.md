@@ -61,7 +61,8 @@ the web landing's "Train my blunders"): pick Chess.com or Lichess, type a name
   the session every 4 s (`DrillSession.mergeQueue`), a top bar with "N/5",
   **Save progress** and **Not you?** (`AuthStore.endGuest` deletes the guest);
 - after `DailyLimit.guestFreePositions` (5): `GuestSignupWall`, the sign-in
-  screen with no way past it. Any sign-in there carries the guest session —
+  screen with no way past it ("You solved 5 of 5.", Apple / Google / Lichess,
+  then email, starting on "Create account"). Any sign-in there carries the guest session —
   Apple and the test-mode email send its bearer, Google and Lichess trade it for
   a one-time code first (`POST /api/auth/mobile/guest` → `mobile/start?guest=`) —
   so the server moves the guest's games and positions onto the account
@@ -75,6 +76,20 @@ blunders" goes back to the username screen. No RPC fires there
 
 The first session's summary asks for the daily commitment (`DrillCompleteView`,
 account created today), like the web.
+
+## Email sign-in
+
+`SignInView` ends with an email + password form (2026-12-03, the web's
+`EmailAuthForm`). A new address is confirmed from the email, which opens in the
+browser; the app then shows "Check your inbox" and the player logs in here
+(`AuthStore.emailAwaitingConfirmation`). "Forgot password?" emails a link to the
+web's /reset-password. A guest's sign-up carries its session, so the server
+parks the guest under the address and the confirmed account takes it over
+(functions/_shared/authEmail.ts). Local test mode signs in at once.
+
+New accounts import rated blitz, rapid and classical games; a slim first import
+takes bullet and casual games too (`Sync/ImportDefaults.swift`, the web's
+src/lib/importDefaults.ts).
 
 ## Analytics
 

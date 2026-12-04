@@ -91,3 +91,18 @@ final class GuestFlowTests: XCTestCase {
         XCTAssertEqual(s.phase, .complete)
     }
 }
+
+/// src/lib/importDefaults.test.ts
+final class ImportDefaultsTests: XCTestCase {
+    func testTheNewAccountDefaultIsRatedBlitzRapidClassical() {
+        XCTAssertTrue(ImportDefaults.isDefault(ratedOnly: true, timeControls: ["blitz", "rapid", "classical"]))
+        XCTAssertTrue(ImportDefaults.isDefault(ratedOnly: true, timeControls: ["classical", "blitz", "rapid"]))
+    }
+
+    func testAnythingThePlayerChangedIsNot() {
+        XCTAssertFalse(ImportDefaults.isDefault(ratedOnly: false, timeControls: ["blitz", "rapid", "classical"]))
+        XCTAssertFalse(ImportDefaults.isDefault(ratedOnly: true, timeControls: ["blitz", "rapid"]))
+        XCTAssertFalse(ImportDefaults.isDefault(ratedOnly: true, timeControls: ["bullet", "blitz", "rapid", "classical"]))
+        XCTAssertFalse(ImportDefaults.isDefault(ratedOnly: nil, timeControls: nil))
+    }
+}

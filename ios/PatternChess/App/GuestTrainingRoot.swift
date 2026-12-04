@@ -98,7 +98,8 @@ struct GuestTrainingRoot: View {
             }
             let field: ProfileField = start.platform == .chesscom ? .chesscomUsername : .lichessUsername
             let other: ProfileField = start.platform == .chesscom ? .lichessUsername : .chesscomUsername
-            var patch: [ProfileField: RPCValue?] = [field: .string(start.username), other: nil, .preferredRatedOnly: .bool(true)]
+            var patch: [ProfileField: RPCValue?] = [field: .string(start.username), other: nil]
+            patch.merge(ImportDefaults.guestPatch) { _, new in new }
             if let rating = FeedbackDefaults.rating(fromPerfs: start.perfs), let id = app.profile?.id {
                 patch.merge(FeedbackDefaults.forRating(rating).patch) { _, new in new }
                 UserDefaults.standard.set(true, forKey: FeedbackDefaults.appliedKey(id))
