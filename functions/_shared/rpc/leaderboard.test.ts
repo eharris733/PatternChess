@@ -236,7 +236,6 @@ describe('leaderboard (SQLite)', () => {
 describe('leaderboard ranking cache', () => {
   beforeEach(() => {
     __test.rankingMemory.clear();
-    __test.rankingInflight.clear();
   });
   const at = (ms: number) => new Date(NOW.getTime() + ms);
   const ranking = (computedAt: Date, value = 1): Ranking => ({
@@ -266,18 +265,6 @@ describe('leaderboard ranking cache', () => {
     expect((await cachedRanking(store, 'k', busy, later)).players[0].value).toBe(7);
     await expect(cachedRanking(store, 'k', busy, at(RANKING_STALE_MS + 1))).rejects.toThrow('overloaded');
     await expect(cachedRanking(store, 'other', busy, NOW)).rejects.toThrow('overloaded');
-  });
-
-  it('shares one recompute between concurrent callers', async () => {
-    const store = rankingStore(null);
-    let calls = 0;
-    const compute = async () => {
-      calls++;
-      await new Promise((r) => setTimeout(r, 5));
-      return ranking(NOW);
-    };
-    await Promise.all([1, 2, 3].map(() => cachedRanking(store, 'k', compute, NOW)));
-    expect(calls).toBe(1);
   });
 
   it('leaderboard.get caches per metric × window and keys the week by its Monday', async () => {
