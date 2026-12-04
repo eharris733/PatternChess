@@ -97,7 +97,7 @@ export function fetchFallCandidates(target: Target, minPlayers = MIN_FALL_PLAYER
   const rows = d1<{ epd: string; played_move: string; fen: string; move_number: number; players: number; games: number }>(
     `SELECT ${EPD_SQL} AS epd, b.played_move, min(b.fen) AS fen, min(b.move_number) AS move_number,
             count(DISTINCT b.user_id) AS players, count(DISTINCT g.platform || ':' || g.external_game_id) AS games
-     FROM blunders b JOIN games g ON g.id = b.game_id
+     FROM blunders b JOIN games g INDEXED BY games_id_source_idx ON g.id = b.game_id
      WHERE b.kind = 'tactic' AND b.retired_at IS NULL AND b.user_id IS NOT NULL
      GROUP BY epd, b.played_move
      HAVING players >= ${minPlayers} AND games >= ${minPlayers}
