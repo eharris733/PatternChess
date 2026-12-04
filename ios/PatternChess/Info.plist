@@ -42,6 +42,10 @@
 	</dict>
 	<key>PCApiBaseURL</key>
 	<string>$(PC_API_BASE_URL)</string>
+	<key>PCPostHogKey</key>
+	<string>$(PC_POSTHOG_KEY)</string>
+	<key>PCPostHogHost</key>
+	<string>$(PC_POSTHOG_HOST)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>inter-latin-400-normal.ttf</string>

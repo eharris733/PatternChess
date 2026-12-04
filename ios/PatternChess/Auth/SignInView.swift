@@ -1,13 +1,21 @@
 import AuthenticationServices
 import SwiftUI
 
-/// First screen for signed-out players: the hero line, then Apple / Google /
-/// Lichess (Chessigma's "How do you want to sign in?" sheet, in our look).
+/// The sign-in screen (a sheet from GuestStartView, the walls and the guest
+/// sign-up wall): the hero line, then Apple / Google / Lichess and email.
 struct SignInView: View {
     /// Why the sheet opened (an account wall's line), shown above the hero.
     var reason: String? = nil
     /// The sheet skips the hero board so the sign-in buttons show at once.
     var showsHero = true
+    /// Replaces the hero line and its tagline (the guest wall's "You solved 4 of 5.").
+    var headline: String? = nil
+    /// The line under `headline` (the guest wall's "3 more… Create a free account…").
+    var subline: String? = nil
+    /// The email form starts on "Create account" (the guest wall).
+    var startWithSignUp = false
+    /// A sign-in button was tapped: "apple" | "google" | "lichess" | "email" (analytics).
+    var onProviderTap: ((String) -> Void)? = nil
     @Environment(AuthStore.self) private var auth
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
@@ -31,19 +39,21 @@ struct SignInView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Stop procrastinating your improvement")
+                    Text(headline ?? "Stop procrastinating your improvement")
                         .font(PCFont.headingXL)
                         .foregroundStyle(PC.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("PatternChess finds the mistakes in your own games and drills them until they stick.")
+                    Text(headline == nil ? "PatternChess finds the mistakes in your own games and drills them until they stick." : (subline ?? ""))
                         .font(PCFont.body)
                         .foregroundStyle(PC.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if showsHero { HeroBoard() }
 
                 VStack(spacing: 12) {
                     SignInWithAppleButton(.continue) { request in
+                        onProviderTap?("apple")
                         auth.prepareAppleRequest(request)
                     } onCompletion: { result in
                         Task { await auth.completeApple(result) }
@@ -53,18 +63,15 @@ struct SignInView: View {
                     .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
 
                     Button {
+                        onProviderTap?("google")
                         Task { await auth.signIn(with: .google) }
                     } label: {
                         Label("Continue with Google", systemImage: "g.circle.fill")
                     }
                     .buttonStyle(.pcPrimary)
 
-                    Text("Signing in with Google turns on training reminders by email. You can switch them off any time in your profile or from any email.")
-                        .font(PCFont.small)
-                        .foregroundStyle(PC.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
                     Button {
+                        onProviderTap?("lichess")
                         Task { await auth.signIn(with: .lichess) }
                     } label: {
                         HStack(spacing: 8) {
@@ -76,6 +83,15 @@ struct SignInView: View {
                 }
                 .disabled(auth.busy)
 
+                HStack(spacing: 10) {
+                    Rectangle().fill(PC.ink.opacity(0.3)).frame(height: 1)
+                    Text("or").font(PCFont.small)
+                    Rectangle().fill(PC.ink.opacity(0.3)).frame(height: 1)
+                }
+                .foregroundStyle(PC.ink)
+                .accessibilityHidden(true)
+                EmailSignInForm(create: startWithSignUp, onSubmit: { onProviderTap?("email") })
+
                 if auth.busy {
                     PCLoader().frame(maxWidth: .infinity)
                 }
@@ -85,7 +101,7 @@ struct SignInView: View {
                         .foregroundStyle(PC.incorrect)
                 }
 
-                Text("We store your chess usernames and games. Your email is used only for reminders and motivation, which you can turn off any time, and we never share it.")
+                Text("By continuing, you agree to our terms and privacy policy.")
                     .font(PCFont.small)
                     .foregroundStyle(PC.ink)
 
@@ -95,10 +111,6 @@ struct SignInView: View {
                 }
                 .font(PCFont.mono(12, .medium))
                 .foregroundStyle(PC.accent)
-
-                #if DEBUG
-                DevSignInForm()
-                #endif
             }
             .padding(20)
         }
@@ -121,22 +133,31 @@ private struct HeroBoard: View {
     }
 }
 
-#if DEBUG
-/// Debug builds only, like the web's DevSignInForm: email/password against a
-/// local or preview backend with AUTH_TEST_MODE=1.
-private struct DevSignInForm: View {
+/// Email sign-in (2026-12-03, the web's EmailAuthForm): log in or create an
+/// account with email + password. A new address is confirmed from the email
+/// (it opens in the browser), then the player logs in here. "Forgot password?"
+/// emails a reset link to the web's /reset-password. Accessibility ids keep the
+/// old debug form's names (UI tests).
+private struct EmailSignInForm: View {
+    @State var create = false
+    var onSubmit: () -> Void = {}
     @Environment(AuthStore.self) private var auth
     @State private var email = ""
     @State private var password = ""
-    @State private var create = false
+    @State private var resetSentTo: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Local test sign-in")
-                .font(PCFont.label)
-            Text(APIConfig.baseURL.absoluteString)
-                .font(PCFont.mono(11))
-                .foregroundStyle(PC.textSecondary)
+            if let address = auth.emailAwaitingConfirmation {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Check your inbox").font(PCFont.label)
+                    Text("We sent a link to \(address). Open it to confirm your email, then log in here.")
+                        .font(PCFont.small)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("email-check-inbox")
+            }
             TextField("Email", text: $email)
                 .textContentType(.username)
                 .keyboardType(.emailAddress)
@@ -147,22 +168,44 @@ private struct DevSignInForm: View {
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
                 .accessibilityIdentifier("dev-email")
             SecureField("Password", text: $password)
-                .textContentType(.password)
+                .textContentType(create ? .newPassword : .password)
                 .padding(10)
                 .background(PC.surface)
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
                 .accessibilityIdentifier("dev-password")
-            Toggle("Create account", isOn: $create)
+            Toggle("New here? Create an account", isOn: $create)
                 .font(PCFont.small)
                 .tint(PC.accent)
-            Button(create ? "Create account" : "Sign in") {
+                .accessibilityIdentifier("dev-create")
+            Button(create ? "Create account" : "Log in") {
+                onSubmit()
+                resetSentTo = nil
                 Task { await auth.signInWithEmail(email: email, password: password, createAccount: create) }
             }
-            .buttonStyle(.pcInk)
-            .disabled(email.isEmpty || password.count < 8 || auth.busy)
+            .buttonStyle(.pcSecondary)
+            .disabled(!email.contains("@") || password.count < 8 || auth.busy)
             .accessibilityIdentifier("dev-submit")
+            if !create {
+                Button("Forgot password?") {
+                    let address = email
+                    Task { if await auth.requestPasswordReset(email: address) { resetSentTo = address } }
+                }
+                .font(PCFont.mono(12, .medium))
+                .foregroundStyle(PC.accent)
+                .disabled(!email.contains("@"))
+                .accessibilityIdentifier("email-forgot")
+                if let resetSentTo {
+                    Text("If \(resetSentTo) has an account, a reset link is on its way. It works for an hour.")
+                        .font(PCFont.small)
+                        .accessibilityIdentifier("email-reset-sent")
+                }
+            }
+            #if DEBUG
+            Text(APIConfig.baseURL.absoluteString)
+                .font(PCFont.mono(11))
+                .foregroundStyle(PC.textSecondary)
+            #endif
         }
-        .pcCard(fill: PC.surface3, shadow: false)
+        .foregroundStyle(PC.ink)
     }
 }
-#endif

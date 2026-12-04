@@ -25,11 +25,24 @@ struct DrillView: View {
     @State private var focus: DrillFocus
     /// Part of a plan run: the run stops at the step's goal, then moves on.
     @State private var planRun: Bool
+    /// A guest account's session (GuestTrainingRoot): no header (the guest top
+    /// bar has it), new positions join while the first import runs, and the end
+    /// of the session is the sign-up wall instead of the summary.
+    private let guest: GuestHooks?
 
-    init(focus: DrillFocus, planRun: Bool = false) {
+    struct GuestHooks {
+        /// Positions tried / solved so far, for the top bar and the wall.
+        var onProgress: (_ attempted: Int, _ solved: Int) -> Void
+        /// The session capped out or ran out of positions for good.
+        var onWall: () -> Void
+    }
+
+    init(focus: DrillFocus, planRun: Bool = false, guest: GuestHooks? = nil) {
         _focus = State(initialValue: focus)
         _planRun = State(initialValue: planRun)
+        self.guest = guest
     }
+    @Environment(SyncCoordinator.self) private var sync
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -41,8 +54,10 @@ struct DrillView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if let session {
+            if guest == nil { header }
+            if let session, guest != nil, session.phase == .complete {
+                GuestSessionEnd(waiting: !guestDone(session))
+            } else if let session {
                 if session.phase == .complete {
                     DrillCompleteView(
                         session: session,
@@ -66,7 +81,43 @@ struct DrillView: View {
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .task { await start() }
+        .task(id: guest != nil) { await followImport() }
+        .onChange(of: session.map { "\($0.phase)|\($0.goalAttempted)|\($0.goalCorrect)|\($0.cappedOut)" }) {
+            guard let guest, let session else { return }
+            guest.onProgress(guestUsedBefore + session.goalAttempted, session.goalCorrect)
+            if session.phase == .complete, guestDone(session) { guest.onWall() }
+        }
+        .onChange(of: sync.running) { _, running in
+            // The import ended with the session waiting for positions: that's all of them.
+            guard let guest, let session, !running, session.phase == .complete else { return }
+            guest.onWall()
+        }
         .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.positions)) }
+    }
+
+    /// Positions the guest tried before this session (today's count when it
+    /// started; the live count also includes this session's).
+    @State private var guestUsedBefore = 0
+
+    /// A guest's session is over for good: the free positions are used, or
+    /// the import is over and nothing is left to drill.
+    private func guestDone(_ session: DrillSession) -> Bool {
+        session.cappedOut || !sync.running
+            || guestUsedBefore + session.goalAttempted >= DailyLimit.guestFreePositions
+    }
+
+    /// A guest's first import is still analyzing: every 4 s, add the new
+    /// positions to the running session in showcase order (the web's
+    /// TrainingRoute refetch + `mergeQueue`).
+    private func followImport() async {
+        guard guest != nil else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(4))
+            guard sync.running || session?.phase == .complete else { continue }
+            guard let session, let rows = try? await API.dueBlunders() else { continue }
+            session.mergeQueue(rows.filter { $0.drillKind == .tactic }, rank: Showcase.order)
+            if !sync.running, session.phase != .complete { return }
+        }
     }
 
     private var header: some View {
@@ -155,6 +206,8 @@ struct DrillView: View {
             let quota = app.quota
             let startPositions = app.counts?.positionsToday ?? 0
             let startOpenings = app.counts?.openingReviewsToday ?? 0
+            guestUsedBefore = startPositions
+            s.moreMayCome = guest != nil
             s.shouldStopBeforeNext = { [weak s] next in
                 guard !quota.unlimited, let s else { return false }
                 if next.drillKind == .opening {
@@ -323,11 +376,11 @@ private struct DrillBody: View {
                         .buttonStyle(.pc(.secondary))
                         .accessibilityIdentifier("drill-solution")
                 }
-                Button(session.isLast ? "Finish" : "Next") { session.next() }
+                Button(session.isLast && !session.moreMayCome ? "Finish" : "Next") { session.next() }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("drill-next")
             case .correct:
-                Button(session.isLast ? "Finish" : "Next") { session.next() }
+                Button(session.isLast && !session.moreMayCome ? "Finish" : "Next") { session.next() }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("drill-next")
             case .complete:
@@ -533,5 +586,32 @@ private struct PlusOne: View {
                 rise = 0
                 withAnimation(.easeOut(duration: 0.9)) { rise = 1 }
             }
+    }
+}
+
+/// A guest's session ended: waiting for more positions from the import, or
+/// the sign-up wall is up (GuestTrainingRoot shows it over this).
+private struct GuestSessionEnd: View {
+    var waiting: Bool
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            if waiting {
+                PCLoader()
+                Text("Finding more of your positions…")
+                    .font(PCFont.headingMD)
+                    .foregroundStyle(PC.ink)
+                    .accessibilityIdentifier("guest-waiting")
+            } else {
+                BrandMark(size: 44)
+                Text("Save your progress to keep going")
+                    .font(PCFont.headingMD)
+                    .foregroundStyle(PC.ink)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(24)
     }
 }

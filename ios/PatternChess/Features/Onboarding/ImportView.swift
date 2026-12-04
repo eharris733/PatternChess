@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Onboarding step 2 (src/components/OnboardingImport.tsx): import with live
 /// progress, analysis on the phone, the first position as soon as one is
-/// found, and the daily commitment. Only real progress, never a staged one.
+/// found. Only real progress, never a staged one. (The daily commitment is
+/// asked on the first session's summary, DrillCompleteView.)
 struct ImportView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
@@ -16,7 +17,7 @@ struct ImportView: View {
                 Text(headline)
                     .font(PCFont.headingXL)
                     .foregroundStyle(PC.ink)
-                Text("We're importing your last 200 games and finding the blunders you'll train against. Your first position is usually ready in a minute or two, and the rest keep arriving while you train.")
+                Text("We're importing your last 100 games and finding the blunders you'll train against. Your first position is usually ready in a minute or two, and the rest keep arriving while you train.")
                     .font(PCFont.body)
                     .foregroundStyle(PC.ink)
 
@@ -42,14 +43,6 @@ struct ImportView: View {
                     .foregroundStyle(PC.ink)
                     .pcCard()
                 }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("How much will you commit each day?").font(PCFont.headingMD)
-                    Text("Your daily plan follows this. Change it any time in your account.").font(PCFont.small)
-                    CommitmentPicker()
-                }
-                .foregroundStyle(PC.ink)
-                .pcCard(shadow: false)
 
                 FeedbackHelpCard(gamesImported: sync.phase == .analyzing || sync.phase == .done)
 

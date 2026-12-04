@@ -200,7 +200,7 @@ struct BotGameView: View {
                 .onAppear { Haptics.unlock() }
             }
             if let err = s.recordError { Text(err).font(PCFont.small).foregroundStyle(PC.incorrect) }
-            if s.isGuest { GuestSaveNudge() }
+            if s.isSignedOut { GuestSaveNudge() }
             if let gameId = s.recorded?.gameId {
                 Button("Review this game") { reviewGameId = gameId }
                     .buttonStyle(.pcPrimary)

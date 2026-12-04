@@ -16,7 +16,7 @@ struct BotLadderView: View {
             VStack(alignment: .leading, spacing: 18) {
                 TopBar(title: "Play")
                 hero
-                if app.isGuest { guestNote }
+                if app.isSignedOut { guestNote }
                 if let progress {
                     ladder(progress)
                 } else if let loadError {
@@ -42,7 +42,7 @@ struct BotLadderView: View {
 
     private func load() async {
         // Guests: nothing saved, so the first two villains are open (FREE_BOTS).
-        if app.isGuest {
+        if app.isSignedOut {
             progress = BotProgress(progress: [], beaten: [])
             return
         }
@@ -115,7 +115,7 @@ struct BotLadderView: View {
                 ) {
                     if unlocked {
                         router.botGame = AppRouter.BotGameRequest(botId: bot.id)
-                    } else if app.isGuest {
+                    } else if app.isSignedOut {
                         router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).")
                     } else {
                         router.paywall = .item("\(bot.name), early")
