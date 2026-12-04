@@ -77,7 +77,7 @@ afterEach(() => db.close());
 describe('contact email confirmation', () => {
   it('a new address mails the confirmation at once through the notifier', async () => {
     const sent: string[] = [];
-    extraEnv = { NOTIFIER: { sendConfirm: async (id: string) => (sent.push(id), { sent: true }) } };
+    extraEnv = { NOTIFIER: { sendConfirm: async (id: string) => (sent.push(id), { sent: true }), sendAuthLink: async () => ({ sent: true }) } };
     addProfile('u-lich');
     await call('profile.update', lich, { patch: { contact_email: 'knight@example.org', email_opt_in: true } });
     await Promise.all(pending);
@@ -106,7 +106,7 @@ describe('contact email confirmation', () => {
 
   it('resend is rate limited: once a minute', async () => {
     const sent: string[] = [];
-    extraEnv = { AUTH_KV: memoryKv(), NOTIFIER: { sendConfirm: async (id: string) => (sent.push(id), { sent: true }) } };
+    extraEnv = { AUTH_KV: memoryKv(), NOTIFIER: { sendConfirm: async (id: string) => (sent.push(id), { sent: true }), sendAuthLink: async () => ({ sent: true }) } };
     addProfile('u-lich', { contact_email: 'knight@example.org' });
     expect(await call('profile.resendConfirm', lich)).toEqual({ sent: true });
     await expect(call('profile.resendConfirm', lich)).rejects.toMatchObject({ status: 429 });

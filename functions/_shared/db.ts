@@ -26,6 +26,8 @@ export interface AppEnv {
   GOOGLE_CLIENT_SECRET?: string;
   /** '1' enables email+password sign-up/in without verification (automated tests; never prod). */
   AUTH_TEST_MODE?: string;
+  /** "1" with AUTH_TEST_MODE: email sign-ups still confirm their address (to try that flow locally). */
+  AUTH_EMAIL_VERIFY?: string;
   /** iOS bundle id (e.g. com.patternchess.app): turns on Sign in with Apple for the app. */
   APPLE_APP_BUNDLE_ID?: string;
   /** Apple Services ID for web sign-in; defaults to the bundle id (native only). */
@@ -49,6 +51,8 @@ export interface AppEnv {
 /** The notifier Worker's RPC surface (workers/notifier/src/index.ts). */
 export interface NotifierRpc {
   sendConfirm(userId: string): Promise<{ sent: boolean; reason?: string }>;
+  /** A sign-in email (verify / reset / magic link), workers/notifier/src/authEmail.ts. */
+  sendAuthLink(input: { kind: string; to: string; url: string }): Promise<{ sent: boolean; reason?: string }>;
 }
 
 export type SqlParam = string | number | boolean | null | undefined | Date | readonly unknown[] | object;

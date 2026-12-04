@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { queryClient } from '../lib/queryClient';
+import { isDefaultImportFilter, WIDENED_IMPORT_PREFS } from '../lib/importDefaults';
 import { supabaseService } from '../services/supabaseService';
 import {
   Platform,
@@ -96,6 +97,7 @@ function filtersFor(profile: UserProfile): SyncFilters {
   return {
     ratedOnly: profile.preferredRatedOnly,
     timeControls: profile.preferredTimeControls,
+    widenIfSlim: isDefaultImportFilter(profile.preferredRatedOnly, profile.preferredTimeControls),
   };
 }
 
@@ -184,6 +186,16 @@ async function runOneUnlocked(
         kickOpeningScan();
       }
     });
+    // A slim first import took bullet and casual games too: keep those filters,
+    // or every later sync would skip the only games this player has.
+    if (result.widened) {
+      try {
+        await supabaseService.updateOwnProfile({ ...WIDENED_IMPORT_PREFS, preferred_time_controls: [...WIDENED_IMPORT_PREFS.preferred_time_controls] });
+        void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      } catch (e) {
+        console.error('Failed to widen the import filters', e);
+      }
+    }
     if (result.latestPlayedAt) {
       try {
         await supabaseService.updateProfileLastSynced(platform, result.latestPlayedAt);

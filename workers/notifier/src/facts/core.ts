@@ -33,7 +33,9 @@ WITH base AS (
          coalesce(p.streak_freezes, 0) AS streak_freezes,
          coalesce(p.daily_positions_goal, 10) AS positions_goal,
          coalesce(p.daily_games_goal, 1) AS games_goal,
-         nullif(u.email, '') AS auth_email,
+         -- An email sign-up is mailed only once it confirmed its address
+         -- (email sign-in, 2026-12-03); Google and Apple accounts are verified.
+         CASE WHEN u.emailVerified = 1 THEN nullif(u.email, '') END AS auth_email,
          p.display_name, p.lichess_username, p.chesscom_username, p.timezone, p.locale,
          p.events_state, p.events_country
   FROM profiles p

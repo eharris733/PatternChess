@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The pipeline's collaborators, faked: a site with N games, a games table, and
 // an analyzer that records what it was handed.
-const site = { games: [] as { external_game_id: string; played_at: string }[] };
+const site = {
+  games: [] as { external_game_id: string; played_at: string; rated?: boolean; bullet?: boolean }[],
+};
 const db = { ids: new Set<string>(), unanalyzed: [] as string[] };
 const analyzedBatches: string[][] = [];
 const fetchCalls: number[] = [];
+const fetchFilters: { ratedOnly: boolean; timeControls: string[] }[] = [];
 
 function makeGames(n: number) {
   return Array.from({ length: n }, (_, i) => ({
@@ -15,15 +18,23 @@ function makeGames(n: number) {
 }
 
 vi.mock('./chessApiService', () => {
-  const fetchGames = async (_u: string, opts: { maxGames: number; onProgress?: (p: unknown) => void }) => {
+  const fetchGames = async (
+    _u: string,
+    opts: { maxGames: number; ratedOnly?: boolean; timeControls?: string[]; onProgress?: (p: unknown) => void },
+  ) => {
     fetchCalls.push(opts.maxGames);
-    const out = site.games.slice(0, opts.maxGames);
+    fetchFilters.push({ ratedOnly: !!opts.ratedOnly, timeControls: opts.timeControls ?? [] });
+    const noBullet = (opts.timeControls ?? []).length > 0 && !opts.timeControls!.includes('bullet');
+    const out = site.games
+      .filter((g) => !(opts.ratedOnly && g.rated === false) && !(noBullet && g.bullet))
+      .slice(0, opts.maxGames);
     opts.onProgress?.({ fetched: out.length, target: opts.maxGames });
     return out;
   };
   return {
     fetchLichessGames: fetchGames,
     fetchChessComGames: fetchGames,
+    ALL_TIME_CONTROLS: ['bullet', 'blitz', 'rapid', 'classical'],
     RateLimitError: class RateLimitError extends Error {},
   };
 });
@@ -65,6 +76,7 @@ describe('syncProvider', () => {
     db.unanalyzed = [];
     analyzedBatches.length = 0;
     fetchCalls.length = 0;
+    fetchFilters.length = 0;
   });
 
   it('a first import analyzes the newest batch first, then the rest, up to FIRST_SYNC_GAMES', async () => {
@@ -79,6 +91,37 @@ describe('syncProvider', () => {
     expect(res.analyzedCount).toBe(FIRST_SYNC_GAMES);
     expect(phases[0]).toBe('fetching');
     expect(phases.at(-1)).toBe('done');
+  });
+
+  it('a slim first import under the default filters takes bullet and casual games too', async () => {
+    // 5 rated non-bullet games, 40 bullet or casual ones.
+    site.games = makeGames(45).map((g, i) => ({ ...g, bullet: i >= 5 && i % 2 === 0, rated: !(i >= 5 && i % 2 === 1) }));
+    const defaults = { ratedOnly: true, timeControls: ['blitz', 'rapid', 'classical'] as const };
+    const res = await syncProvider('lichess', 'magnus', null, { ...defaults, timeControls: [...defaults.timeControls], widenIfSlim: true }, () => {});
+    expect(res.widened).toBe(true);
+    expect(fetchFilters[0]).toEqual({ ratedOnly: true, timeControls: ['blitz', 'rapid', 'classical'] });
+    // The wide fetch, then the rest of the first import: no filters.
+    expect(fetchFilters.slice(1)).toEqual([
+      { ratedOnly: false, timeControls: [] },
+      { ratedOnly: false, timeControls: [] },
+    ]);
+    expect(res.inserted).toHaveLength(45);
+  });
+
+  it('a first import with plenty of rated non-bullet games stays filtered', async () => {
+    site.games = makeGames(60).map((g, i) => ({ ...g, bullet: i % 3 === 0 }));
+    const res = await syncProvider('lichess', 'magnus', null, { ratedOnly: true, timeControls: ['blitz', 'rapid', 'classical'], widenIfSlim: true }, () => {});
+    expect(res.widened).toBe(false);
+    expect(fetchFilters.every((f) => f.ratedOnly && f.timeControls.length === 3)).toBe(true);
+    expect(res.inserted).toHaveLength(40);
+  });
+
+  it('filters the player chose themselves are never widened', async () => {
+    site.games = makeGames(10).map((g) => ({ ...g, bullet: true }));
+    const res = await syncProvider('lichess', 'magnus', null, { ratedOnly: true, timeControls: ['rapid'] }, () => {});
+    expect(res.widened).toBe(false);
+    expect(fetchCalls).toEqual([FIRST_BATCH_GAMES]);
+    expect(res.inserted).toHaveLength(0);
   });
 
   it('a first import of a small account fetches once', async () => {
