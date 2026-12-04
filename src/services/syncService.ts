@@ -7,6 +7,7 @@ import {
   TimeControlCategory,
 } from './chessApiService';
 import { supabaseService } from './supabaseService';
+import { SLIM_FIRST_IMPORT } from '../lib/importDefaults';
 import { analyzeGames } from './analysisService';
 import { scanFeed } from '../state/scanFeedStore';
 import { classifyGameRowsForInsert } from './openingClassificationService';
@@ -46,11 +47,19 @@ export interface SyncResult {
   blundersFound: number;
   /** Games this run analysed (new or healed legacy rows). */
   analyzedCount: number;
+  /** A slim first import widened to bullet and casual games (`widenIfSlim`). */
+  widened?: boolean;
 }
 
 export interface SyncFilters {
   ratedOnly?: boolean;
   timeControls?: TimeControlCategory[];
+  /**
+   * A first import that finds fewer than SLIM_FIRST_IMPORT games under these
+   * filters fetches every game instead (src/lib/importDefaults.ts). Set when
+   * the filters are still the defaults.
+   */
+  widenIfSlim?: boolean;
 }
 
 const initial = {
@@ -103,8 +112,9 @@ async function runSync(
   onProgress: (p: ProviderProgress) => void,
 ): Promise<SyncResult> {
   const backlog = since === null;
-  const ratedOnly = filters.ratedOnly ?? false;
-  const timeControls = filters.timeControls ?? [];
+  let ratedOnly = filters.ratedOnly ?? false;
+  let timeControls = filters.timeControls ?? [];
+  let widened = false;
 
   // Live state for the progress events; every emit sends a full snapshot.
   const st: ProviderProgress = {
@@ -176,6 +186,24 @@ async function runSync(
     );
   } catch (e) {
     return fail(e, { fetched: 0, total: null });
+  }
+  // Slim pickings under the default filters (few rated non-bullet games):
+  // take bullet and casual games too rather than leave the player with nothing.
+  const narrowed = ratedOnly || timeControls.length > 0;
+  if (backlog && filters.widenIfSlim && narrowed && first.length < SLIM_FIRST_IMPORT) {
+    ratedOnly = false;
+    timeControls = [];
+    try {
+      const wide = await fetchGames(FIRST_BATCH_GAMES, (p) =>
+        emit({ phase: 'fetching', fetched: p.fetched, total: FIRST_SYNC_GAMES, monthsDone: p.monthsDone, monthsTotal: p.monthsTotal }),
+      );
+      if (wide.length > first.length) {
+        first = wide;
+        widened = true;
+      }
+    } catch (e) {
+      console.warn('[sync] widening a slim first import failed, keeping the filtered games', e);
+    }
   }
   emit({ phase: 'inserting', fetched: first.length, total: backlog ? FIRST_SYNC_GAMES : first.length });
   try {
@@ -286,5 +314,5 @@ async function runSync(
     blundersFound,
   });
 
-  return { inserted, latestPlayedAt: latest, blundersFound, analyzedCount };
+  return { inserted, latestPlayedAt: latest, blundersFound, analyzedCount, widened };
 }

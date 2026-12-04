@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { useAuth } from '../auth/useAuth';
 import { BrandLockup } from '../components/BrandLogo';
-import { DevSignInForm } from '../components/DevSignInForm';
+import { EmailAuthForm } from '../components/auth/EmailAuthForm';
 import { useForceDefaultTheme } from '../state/themeStore';
 import { useHead } from '../seo/useHead';
 import { trackLeadReturn } from '../services/funnelService';
@@ -17,6 +17,10 @@ function oauthErrorMessage(search: string, t: Translator): string | null {
   const code = new URLSearchParams(search).get('error');
   if (!code) return null;
   if (/access_denied|cancel/i.test(code)) return t('login.cancelled');
+  // A Google sign-in whose address has an email sign-up that was never
+  // confirmed: better-auth won't join them until the address is proven.
+  if (/not.linked/i.test(code)) return t('login.notLinked');
+  if (/invalid_token|expired/i.test(code)) return t('login.linkExpired');
   return t('login.didNotFinish');
 }
 
@@ -45,7 +49,7 @@ export function LoginRoute() {
   // fallback. Keep it out of search: it is a pure sign-in surface.
   useHead({
     title: 'Log in',
-    description: 'Sign in to PatternChess with Google or Lichess and get your daily chess plan.',
+    description: 'Sign in to PatternChess with Google, Lichess or email and get your daily chess plan.',
     canonical: '/login',
     robots: 'noindex,follow',
   });
@@ -112,15 +116,22 @@ export function LoginRoute() {
           <button className="btn-primary" onClick={onSignIn} disabled={signingIn}>
             {signingIn ? t('login.redirecting') : t('login.google')}
           </button>
-          <p className="-mt-1 text-xs text-text-primary" data-testid="google-email-notice">
-            {t('login.googleNotice')}
-          </p>
           <button className="btn-outline gap-2" onClick={onSignInLichess} disabled={signingIn}>
             <LichessLogo className="h-5 w-5 shrink-0" />
             <span>{signingIn ? t('login.redirecting') : t('login.lichess')}</span>
           </button>
         </div>
-        {import.meta.env.DEV && <DevSignInForm />}
+        <div className="flex items-center gap-3 text-xs text-text-primary" aria-hidden="true">
+          <span className="h-px flex-1 bg-text-primary/30" />
+          {t('emailAuth.or')}
+          <span className="h-px flex-1 bg-text-primary/30" />
+        </div>
+        {new URLSearchParams(location.search).get('reset') && (
+          <p className="text-sm text-text-primary" role="status" data-testid="login-reset-done">
+            {t('login.passwordReset')}
+          </p>
+        )}
+        <EmailAuthForm next={next ?? '/dashboard'} />
         {error && (
           <p role="alert" className="text-incorrect text-sm">
             {error}

@@ -1,0 +1,185 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { authClient } from '../../lib/authClient';
+import { useT } from '../../i18n/useT';
+
+export type EmailAuthMode = 'signup' | 'signin';
+
+interface Props {
+  /** Which form shows first; the player can switch. */
+  initialMode?: EmailAuthMode;
+  /** Where the player lands once signed in (also the confirmation link's target). */
+  next: string;
+  /** Right before a sign-in navigates away, or once a link is on its way (guest linking analytics). */
+  onStart?: (mode: EmailAuthMode | 'magic') => void;
+  /** Hide the "switch to sign in / create account" toggle (the wall is sign-up first). */
+  hideSwitch?: boolean;
+}
+
+/** sessionStorage hand-off of a typed address to /forgot-password (never in a URL). */
+export const AUTH_EMAIL_HANDOFF_KEY = 'pc:auth-email';
+
+/**
+ * Email sign-in (2026-12-03, modelled on FindLocal's AuthForm): email +
+ * password, with "Forgot password?" and "Email me a sign-in link". A new
+ * account gets no session until its address is confirmed (functions/_shared/
+ * auth.ts), so sign-up — and a sign-in to an unconfirmed account — ends on
+ * "Check your inbox"; the link in the email signs the player in on `next`.
+ * Local test mode (AUTH_TEST_MODE=1) skips that step and signs in at once.
+ */
+export function EmailAuthForm({ initialMode = 'signin', next, onStart, hideSwitch = false }: Props) {
+  const t = useT();
+  const [mode, setMode] = useState<EmailAuthMode>(initialMode);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ email: string; what: 'verify' | 'magic' } | null>(null);
+  const signup = mode === 'signup';
+
+  const fail = (message: string | undefined) => {
+    setError(message || t('emailAuth.failed'));
+    setBusy(false);
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const address = email.trim();
+    if (signup) {
+      onStart?.('signup');
+      const res = await authClient.signUp.email({ email: address, password, name: address.split('@')[0], callbackURL: next });
+      if (res.error) return fail(res.error.message);
+      // No session yet: the confirmation link signs them in.
+      if (!res.data?.token) {
+        setSent({ email: address, what: 'verify' });
+        setBusy(false);
+        return;
+      }
+    } else {
+      onStart?.('signin');
+      const res = await authClient.signIn.email({ email: address, password, callbackURL: next });
+      if (res.error) {
+        // Right password, unconfirmed address: better-auth just sent a new link.
+        if (res.error.code === 'EMAIL_NOT_VERIFIED') {
+          setSent({ email: address, what: 'verify' });
+          setBusy(false);
+          return;
+        }
+        return fail(res.error.status === 401 ? t('emailAuth.wrongPassword') : res.error.message);
+      }
+    }
+    window.location.assign(next);
+  };
+
+  const sendMagicLink = async () => {
+    const address = email.trim();
+    if (!address) return setError(t('emailAuth.emailFirst'));
+    setBusy(true);
+    setError(null);
+    onStart?.('magic');
+    const res = await authClient.signIn.magicLink({ email: address, callbackURL: next });
+    if (res.error) return fail(res.error.message);
+    setSent({ email: address, what: 'magic' });
+    setBusy(false);
+  };
+
+  const rememberEmail = () => {
+    try {
+      sessionStorage.setItem(AUTH_EMAIL_HANDOFF_KEY, email.trim());
+    } catch {
+      // private mode: the forgot page just starts empty
+    }
+  };
+
+  if (sent) {
+    return (
+      <div className="flex flex-col gap-2 text-left" role="status" data-testid="email-auth-sent">
+        <p className="label">{t('emailAuth.checkInbox')}</p>
+        <p className="text-sm text-text-primary">
+          {sent.what === 'magic'
+            ? t('emailAuth.magicSent', { email: sent.email })
+            : t('emailAuth.verifySent', { email: sent.email })}
+        </p>
+        <button type="button" className="self-start text-xs underline" onClick={() => setSent(null)}>
+          {t('emailAuth.useAnother')}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="flex flex-col gap-2 text-left" onSubmit={(e) => void submit(e)} data-testid="email-auth-form" data-mode={mode}>
+      <label className="flex flex-col gap-1">
+        <span className="label">{t('emailAuth.email')}</span>
+        <input
+          type="email"
+          required
+          className="input"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          data-testid="email-auth-email"
+        />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="label">{t('emailAuth.password')}</span>
+        <span className="relative flex">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            required
+            minLength={8}
+            className="input w-full pr-16"
+            autoComplete={signup ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            data-testid="email-auth-password"
+          />
+          <button
+            type="button"
+            className="absolute inset-y-0 right-2 text-xs underline"
+            onClick={() => setShowPassword((s) => !s)}
+            aria-pressed={showPassword}
+          >
+            {showPassword ? t('emailAuth.hide') : t('emailAuth.show')}
+          </button>
+        </span>
+      </label>
+      {error && (
+        <p role="alert" className="text-incorrect text-sm" data-testid="email-auth-error">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn-outline" disabled={busy} data-testid="email-auth-submit">
+        {signup ? t('emailAuth.createAccount') : t('emailAuth.signIn')}
+      </button>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+        {!signup && (
+          <>
+            <Link to="/forgot-password" className="underline" onClick={rememberEmail} data-testid="email-auth-forgot">
+              {t('emailAuth.forgot')}
+            </Link>
+            <button type="button" className="underline" onClick={() => void sendMagicLink()} disabled={busy} data-testid="email-auth-magic">
+              {t('emailAuth.magic')}
+            </button>
+          </>
+        )}
+        {!hideSwitch && (
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              setMode(signup ? 'signin' : 'signup');
+              setError(null);
+            }}
+            data-testid="email-auth-switch"
+          >
+            {signup ? t('emailAuth.haveAccount') : t('emailAuth.newAccount')}
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

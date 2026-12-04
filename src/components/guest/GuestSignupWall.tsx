@@ -4,9 +4,8 @@ import clsx from 'clsx';
 import { authService } from '../../services/authService';
 import { markGuestLinking } from '../../lib/guestLink';
 import { track } from '../../lib/analytics';
-import { loginUrlWithNext } from '../../lib/nextPath';
 import { LichessLogo } from '../icons/PlatformLogos';
-import { DevSignInForm } from '../DevSignInForm';
+import { EmailAuthForm } from '../auth/EmailAuthForm';
 import { useT } from '../../i18n/useT';
 
 /** Where a guest lands after signing up: straight back into training. */
@@ -28,7 +27,9 @@ interface Props {
  * The guest sign-up wall (2026-12-03): after GUEST_FREE_POSITIONS a guest
  * signs in to keep going; everything they did moves to the account
  * (functions/_shared/guestMerge.ts) and the OAuth callback lands back on
- * /training. One screen on a phone (a bottom sheet), a card on desktop. No
+ * /training. Email sign-up (EmailAuthForm) confirms the address first; the
+ * guest is parked under it and joins the account on the link's sign-in, in
+ * whatever browser opens it (functions/_shared/authEmail.ts). One screen on a phone (a bottom sheet), a card on desktop. No
  * skip once the free positions are used (`final`).
  */
 export function GuestSignupWall({ attempted, solved, found, analyzing, final, onClose }: Props) {
@@ -91,32 +92,34 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
           <button className="btn-primary" onClick={() => void signIn('google')} disabled={busy} data-testid="guest-wall-google">
             {busy ? t('login.redirecting') : t('login.google')}
           </button>
-          <p className="-mt-1 text-xs text-text-primary" data-testid="google-email-notice">
-            {t('login.googleNotice')}
-          </p>
           <button className="btn-outline gap-2" onClick={() => void signIn('lichess')} disabled={busy} data-testid="guest-wall-lichess">
             <LichessLogo className="h-5 w-5 shrink-0" />
             <span>{busy ? t('login.redirecting') : t('login.lichess')}</span>
           </button>
         </div>
-        {import.meta.env.DEV && (
-          <DevSignInForm next={NEXT} beforeRedirect={() => markGuestLinking({ provider: 'email', attempted, solved })} />
-        )}
+        <div className="flex items-center gap-3 text-xs text-text-primary" aria-hidden="true">
+          <span className="h-px flex-1 bg-text-primary/30" />
+          {t('emailAuth.or')}
+          <span className="h-px flex-1 bg-text-primary/30" />
+        </div>
+        <EmailAuthForm
+          initialMode="signup"
+          next={NEXT}
+          onStart={() => {
+            track('signup_wall_clicked', { provider: 'email', attempted, solved });
+            markGuestLinking({ provider: 'email', attempted, solved });
+          }}
+        />
         {error && (
           <p role="alert" className="text-incorrect text-sm">
             {error}
           </p>
         )}
-        <div className="flex items-center justify-center gap-4 text-xs text-text-primary">
-          <Link to={loginUrlWithNext(NEXT)} className="underline" data-testid="guest-wall-login">
-            {t('guestWall.haveAccount')}
-          </Link>
-          {!final && onClose && (
-            <button type="button" className="underline" onClick={onClose} data-testid="guest-wall-close">
-              {t('guestWall.notYet')}
-            </button>
-          )}
-        </div>
+        {!final && onClose && (
+          <button type="button" className="self-center text-xs underline" onClick={onClose} data-testid="guest-wall-close">
+            {t('guestWall.notYet')}
+          </button>
+        )}
         <p className="text-xs text-text-primary">
           {t.rich('login.agree', {
             terms: (

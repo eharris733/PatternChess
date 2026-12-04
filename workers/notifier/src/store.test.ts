@@ -116,6 +116,13 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 describe('candidate facts', () => {
+  it("never mails an email sign-up that hasn't confirmed its address", async () => {
+    addUser(U1, 'typo@example.com');
+    exec('UPDATE user SET emailVerified = 0 WHERE id = ?', U1);
+    const [f] = await candidateFacts(db, NOW, null);
+    expect(f.auth_email).toBeNull();
+  });
+
   it('aggregates positions, sends and unanswered reminders per player', async () => {
     addUser(U1, 'ada@example.com', { last_drill_local_date: '2026-11-20' });
     addBlunder(U1, { last_drilled_at: ago(9 * D) }); // due, trained 9 days ago

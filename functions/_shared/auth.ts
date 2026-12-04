@@ -1,9 +1,11 @@
 import { betterAuth } from 'better-auth';
-import { anonymous, bearer, genericOAuth } from 'better-auth/plugins';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { anonymous, bearer, genericOAuth, magicLink } from 'better-auth/plugins';
 import { Kysely } from 'kysely';
 import { D1Dialect } from 'kysely-d1';
 import { ADMIN_EMAILS } from '../../src/auth/admin';
 import { type AppEnv, insertStmt, nowIso, uuid } from './db';
+import { claimParkedGuest, isSignupEmail, parkGuest, sendAuthLink } from './authEmail';
 import { mergeGuestInto } from './guestMerge';
 
 /**
@@ -14,8 +16,12 @@ import { mergeGuestInto } from './guestMerge';
  * blocks the PRAGMA introspection; d1/migrations owns the auth tables).
  *
  * Providers: Google (only when GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set),
- * Lichess through genericOAuth (public PKCE client, no secret), and
- * email+password only when AUTH_TEST_MODE=1 (automated tests on preview/local).
+ * Lichess through genericOAuth (public PKCE client, no secret), and email
+ * (2026-12-03, modelled on FindLocal): email + password with a confirmed
+ * address, password reset and a one-time sign-in link (magicLink). The emails
+ * go out through the notifier Worker (./authEmail.ts). AUTH_TEST_MODE=1
+ * (automated tests on preview/local) skips the confirmation step, unless
+ * AUTH_EMAIL_VERIFY=1 asks for it.
  *
  * Users keep their Supabase uuids; new users get a uuid too. Lichess users have
  * no email, so they get the placeholder `<lichessId>@lichess.invalid`
@@ -154,10 +160,12 @@ export function defaultProfileRow(user: NewAuthUser): Record<string, unknown> {
     created_at: nowIso(),
     last_synced_lichess_at: null,
     last_synced_chesscom_at: null,
-    // Casual games are noise for training (2026-11-22 feedback): new accounts
-    // train on rated games only. Existing accounts keep their choice.
+    // Casual and bullet games are noise for training (2026-11-22 / 2026-12-03
+    // feedback): new accounts import rated blitz, rapid and classical only, and
+    // a first import with slim pickings widens itself (src/lib/importDefaults.ts,
+    // DEFAULT_TIME_CONTROLS). Existing accounts keep their choice.
     preferred_rated_only: true,
-    preferred_time_controls: ['bullet', 'blitz', 'rapid', 'classical'],
+    preferred_time_controls: ['blitz', 'rapid', 'classical'],
     current_streak_days: 0,
     longest_streak_days: 0,
     last_drill_local_date: null,
@@ -280,6 +288,7 @@ function buildAuth(env: AppEnv) {
   }
 
   const hosts = local ? [...PROD_HOSTS, ...LOCAL_HOSTS] : PROD_HOSTS;
+  const verifyEmails = env.AUTH_TEST_MODE !== '1' || env.AUTH_EMAIL_VERIFY === '1';
   const fallback = env.BETTER_AUTH_URL || 'https://patternchess.com';
 
   return betterAuth({
@@ -302,10 +311,42 @@ function buildAuth(env: AppEnv) {
       // cf-connecting-ip is set by the edge and not spoofable (x-forwarded-for is).
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
-    emailAndPassword:
-      env.AUTH_TEST_MODE === '1'
-        ? { enabled: true, requireEmailVerification: false, autoSignIn: true }
-        : { enabled: false },
+    // A password account gets no session until its address is confirmed:
+    // sign-up answers `token: null` (the same for an address that already has
+    // an account, so it never confirms one exists) and sign-in answers 403
+    // EMAIL_NOT_VERIFIED after sending a fresh link. That is also what keeps
+    // account linking safe: better-auth links a Google sign-in to an existing
+    // account only when the local address is confirmed (requireLocalEmailVerified).
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: verifyEmails,
+      minPasswordLength: 8,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => sendAuthLink(env, 'reset', user.email, url),
+    },
+    emailVerification: {
+      sendOnSignUp: verifyEmails,
+      sendOnSignIn: verifyEmails,
+      // The link in the email is the sign-in: it lands on its callbackURL with
+      // a session, in whatever browser opens it.
+      autoSignInAfterVerification: true,
+      sendVerificationEmail: async ({ user, url }) => sendAuthLink(env, 'verify', user.email, url),
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const emailRoute = ctx.path === '/sign-up/email' || ctx.path === '/sign-in/magic-link';
+        if (!emailRoute) return;
+        const email = (ctx.body as { email?: unknown } | undefined)?.email;
+        // Our placeholder domains are never anyone's address.
+        if (!isSignupEmail(email)) throw new APIError('BAD_REQUEST', { message: 'Enter a valid email address.' });
+        // A guest finishing sign-up from the email (maybe in another browser):
+        // park it under the address so that account's first session claims it.
+        if (ctx.path === '/sign-in/magic-link' || verifyEmails) {
+          const guest = await currentGuestId(env, ctx.headers);
+          if (guest) await parkGuest(env.AUTH_KV, email, guest);
+        }
+      }),
+    },
     socialProviders,
     // One account, several sign-ins (feedback round 2): a signed-in player can
     // connect Google or Lichess from /profile → Accounts (authClient.linkSocial),
@@ -346,6 +387,10 @@ function buildAuth(env: AppEnv) {
       // responses carry the token in `set-auth-token`; OAuth sign-ins reach the
       // app through the one-time code in functions/api/auth/mobile/[action].ts.
       bearer(),
+      // "Email me a sign-in link": one click, no password (5 minutes, once).
+      magicLink({
+        sendMagicLink: async ({ email, url }) => sendAuthLink(env, 'magic', email, url),
+      }),
       genericOAuth({
         config: [
           {
@@ -362,6 +407,20 @@ function buildAuth(env: AppEnv) {
       }),
     ],
     databaseHooks: {
+      session: {
+        create: {
+          // A guest parked under this address (hooks.before) joins the account.
+          after: async (session, ctx) => {
+            try {
+              const here = ctx ? await currentGuestId(env, ctx.headers ?? ctx.request?.headers) : null;
+              const merged = await claimParkedGuest(env, session.userId, here);
+              if (merged && ctx) await ctx.context.internalAdapter.deleteUser(merged);
+            } catch (e) {
+              console.error('[auth] parked guest claim failed', session.userId, e instanceof Error ? e.message : e);
+            }
+          },
+        },
+      },
       account: {
         create: {
           // Connecting Lichess to an existing account fills an empty
@@ -454,6 +513,19 @@ export function toSessionUser(u: {
     provider: guest ? 'guest' : isLichessPlaceholderEmail(u.email) ? 'lichess' : u.emailVerified ? 'google' : 'email',
     isGuest: guest,
   };
+}
+
+/** The guest (anonymous user) this request is signed in as, from its cookie or bearer token; null otherwise. */
+async function currentGuestId(env: AppEnv, headers: Headers | undefined): Promise<string | null> {
+  if (!headers) return null;
+  const hasCredential = /session_token=/.test(headers.get('cookie') ?? '') || /^bearer\s+\S/i.test(headers.get('authorization') ?? '');
+  if (!hasCredential) return null;
+  try {
+    const res = await getAuth(env).api.getSession({ headers });
+    return res?.user && toSessionUser(res.user).isGuest ? String(res.user.id) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The authenticated user behind the request's session cookie (or bearer token), or null. */

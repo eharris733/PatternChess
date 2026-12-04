@@ -35,7 +35,8 @@ test('the landing page links to /watch without loading the video', async ({ page
   expect(videoRequests.filter((u) => u.endsWith('.mp4'))).toEqual([]);
 });
 
-test('the sign-in page says Google sign-in turns on reminders', async ({ page }) => {
+test('the sign-in page offers email sign-in next to Google and Lichess', async ({ page }) => {
   await page.goto('/login');
-  await expect(page.getByTestId('google-email-notice')).toContainText('turns on training reminders by email');
+  await expect(page.getByTestId('email-auth-form')).toBeVisible();
+  await expect(page.getByTestId('email-auth-forgot')).toHaveAttribute('href', '/forgot-password');
 });

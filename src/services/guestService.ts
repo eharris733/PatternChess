@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_CONTROLS } from '../lib/importDefaults';
 import { authClient } from '../lib/authClient';
 import { updateOwnProfile } from './db/profiles';
 import type { DemoPlatform } from './landingDemoService';
@@ -34,8 +35,8 @@ export async function startGuestSession(platform: DemoPlatform, username: string
   }
   await updateOwnProfile(
     platform === 'lichess'
-      ? { lichess_username: username, chesscom_username: null, preferred_rated_only: true }
-      : { chesscom_username: username, lichess_username: null, preferred_rated_only: true },
+      ? { lichess_username: username, chesscom_username: null, preferred_rated_only: true, preferred_time_controls: DEFAULT_TIME_CONTROLS }
+      : { chesscom_username: username, lichess_username: null, preferred_rated_only: true, preferred_time_controls: DEFAULT_TIME_CONTROLS },
   );
   try {
     sessionStorage.setItem(STARTED_KEY, String(Date.now()));

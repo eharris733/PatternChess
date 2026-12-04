@@ -4,6 +4,7 @@ import '../styles/chessground.css';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
+import { shapesInSync } from './shapesSync';
 
 const SQUARE = /^[a-h][1-8]$/;
 
@@ -50,6 +51,22 @@ function sanitizeConfig(config: Config, sized: boolean): Config {
   if (d.shapes) drawable.shapes = clean(d.shapes);
   if (d.autoShapes) drawable.autoShapes = clean(d.autoShapes);
   return { ...config, drawable };
+}
+
+/** Past chessground's move animation (200 ms by default), with room to spare. */
+const SHAPES_SETTLE_MS = 400;
+
+/** Redraw the arrows when the SVG on screen isn't exactly the shapes in chessground's state. */
+export function healShapes(api: Api, el: HTMLElement): boolean {
+  if (api.state.dom.destroyed || !hasSize(el)) return false;
+  const d = api.state.drawable;
+  const layer = el.querySelector('svg.cg-shapes > g');
+  if (!layer) return false;
+  const drawn = Array.from(layer.children, (c) => c.getAttribute('cgHash') ?? '');
+  if (shapesInSync([...d.shapes, ...d.autoShapes], drawn)) return false;
+  d.prevSvgHash = '';
+  api.state.dom.redrawNow();
+  return true;
 }
 
 export interface ChessgroundReactProps {
@@ -164,7 +181,19 @@ export function ChessgroundReact({ config, contained = true, className, onReady 
     if (!api || !el) return;
     const sized = boundsReady(api, el);
     if (!sized) shapesPendingRef.current = true;
-    api.set(sanitizeConfig(config, sized));
+    const next = sanitizeConfig(config, sized);
+    // A flip (Black's position, then White's) makes chessground redraw the
+    // whole board before it applies the rest of the config, drawing whatever
+    // arrows are still in its state in the new orientation. Swap the arrows first.
+    if (next.orientation && next.orientation !== api.state.orientation && next.drawable) {
+      api.set({ drawable: next.drawable });
+    }
+    api.set(next);
+    // Chessground skips arrows while pieces animate and caches what it last
+    // drew; once this update settles, make sure the arrows on screen are the
+    // ones in its state (2026-12-03: one position's arrow showed on the next).
+    const heal = window.setTimeout(() => healShapes(api, el), SHAPES_SETTLE_MS);
+    return () => window.clearTimeout(heal);
   }, [config]);
 
   return (

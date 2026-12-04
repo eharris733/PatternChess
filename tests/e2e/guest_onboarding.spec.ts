@@ -49,13 +49,13 @@ const positions = Array.from({ length: 7 }, (_, i) => ({
   phase: 'middlegame',
 }));
 
-async function setup(page: Page) {
+async function setup(page: Page, extra: Record<string, unknown>[] = [], tactics = positions.length) {
   // Lichess: one game for the landing check (max=1), nothing for the import.
   await page.route('https://lichess.org/api/games/user/**', (route) => {
     const max = new URL(route.request().url()).searchParams.get('max');
     return route.fulfill({ status: 200, contentType: 'application/x-chess-pgn', body: max === '1' ? PGN : '' });
   });
-  const blunders = positions.map((p) => ({ ...p }));
+  const blunders = [...extra, ...positions.slice(0, tactics).map((p) => ({ ...p }))];
   return stubApp(page, {
     user: null,
     profile: {
@@ -136,7 +136,39 @@ test('username → guest training → the sign-up wall after five positions', as
   await expect(page.getByTestId('guest-wall-google')).toBeVisible();
   await expect(page.getByTestId('guest-wall-lichess')).toBeVisible();
   await expect(page.getByTestId('guest-wall-close')).toHaveCount(0); // no skip
-  await expect(page.getByTestId('guest-wall-login')).toHaveAttribute('href', '/login?next=%2Ftraining');
+  // Email sign-up right on the wall, sign-in one switch away.
+  const form = page.getByTestId('email-auth-form');
+  await expect(form).toHaveAttribute('data-mode', 'signup');
+  await page.getByTestId('email-auth-switch').click();
+  await expect(form).toHaveAttribute('data-mode', 'signin');
+});
+
+test('a guest drills blunders only: opening drills wait for an account', async ({ page }) => {
+  // An opening drill due first (and with the biggest swing) never shows up.
+  await setup(page, [
+    {
+      ...positions[0],
+      id: 'op1',
+      kind: 'opening',
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      side_to_move: 'black',
+      played_move: 'g8h6',
+      correct_moves: [{ move: 'e7e5', eval: 0 }],
+      eval_swing: 99,
+      solution_line: null,
+      drill_data: { source: 'book', openingFamily: "King's Pawn Game" },
+    },
+  ], 2);
+  await startAsGuest(page);
+  for (let i = 0; i < 2; i++) {
+    await expect(page.getByTestId('guest-progress')).toHaveText(`${i}/5`, { timeout: 15_000 });
+    await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 }); // gxh5
+    await expect(page.getByText('Solution correct').first()).toBeVisible();
+    await page.keyboard.press('Space');
+  }
+  // The two blunders are done and nothing else is offered: the wall, never the opening.
+  await expect(page.getByTestId('guest-wall')).toBeVisible();
+  await expect(page.getByText(/Play the move for/)).toHaveCount(0);
 });
 
 test('a guest only sees training: other app pages send it back', async ({ page }) => {

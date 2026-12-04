@@ -253,8 +253,10 @@ function TrainingSession({
     if (!sourceData) return null;
     let list = phaseFilter ? sourceData.filter((b) => b.phase === phaseFilter) : sourceData;
     if (kindFilter) list = list.filter((b) => b.kind === kindFilter);
-    // The plan's Train step leaves opening drills to the Openings step.
-    else if (planRun && !focusIds) list = list.filter((b) => b.kind !== 'opening');
+    // The plan's Train step leaves opening drills to the Openings step, and a
+    // guest's first session is blunders only (an opening drill mid-way read as
+    // a different exercise; 2026-12-03).
+    else if (isGuest || (planRun && !focusIds)) list = list.filter((b) => b.kind !== 'opening');
     // The Openings step counts distinct drills reviewed today, so a plan run
     // never spends its review on one already reviewed today.
     if (planRun && kindFilter === 'opening') {
@@ -281,6 +283,7 @@ function TrainingSession({
     if (showcase && !hasFilter(effectiveState)) list = showcaseOrder(list);
     return leadWith(list, leadIds);
   }, [
+    isGuest,
     showcase,
     leadIds,
     sourceData,
@@ -667,7 +670,7 @@ function TrainingSession({
         <GuestSignupWall
           attempted={attempted}
           solved={state.goalCorrect}
-          found={Math.max(0, (dueData?.length ?? 0) - state.attemptedBlunderIds.size)}
+          found={Math.max(0, (dueData?.filter((b) => b.kind !== 'opening').length ?? 0) - state.attemptedBlunderIds.size)}
           analyzing={firstImport}
           final
         />

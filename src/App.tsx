@@ -9,6 +9,8 @@ import { RequireAuth } from './auth/RequireAuth';
 // render over that markup immediately without a Suspense fallback flash.
 import { LandingRoute } from './routes/LandingRoute';
 import { LoginRoute } from './routes/LoginRoute';
+import { ForgotPasswordRoute } from './routes/ForgotPasswordRoute';
+import { ResetPasswordRoute } from './routes/ResetPasswordRoute';
 import { TermsRoute } from './routes/TermsRoute';
 import { PrivacyRoute } from './routes/PrivacyRoute';
 import { AboutRoute } from './routes/AboutRoute';
@@ -133,6 +135,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingRoute />} />
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
+      <Route path="/reset-password" element={<ResetPasswordRoute />} />
       <Route path="/terms" element={<TermsRoute />} />
       <Route path="/privacy" element={<PrivacyRoute />} />
       <Route path="/about" element={<AboutRoute />} />

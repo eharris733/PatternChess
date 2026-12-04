@@ -1,5 +1,5 @@
 import { createAuthClient } from 'better-auth/react';
-import { anonymousClient } from 'better-auth/client/plugins';
+import { anonymousClient, magicLinkClient } from 'better-auth/client/plugins';
 
 /**
  * better-auth client for /api/auth/* (same origin as the SPA, so the session
@@ -17,7 +17,8 @@ import { anonymousClient } from 'better-auth/client/plugins';
 export const authClient = createAuthClient({
   baseURL: typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
   fetchOptions: { credentials: 'same-origin' },
-  plugins: [anonymousClient()],
+  // magicLinkClient: "Email me a sign-in link" (EmailAuthForm, 2026-12-03).
+  plugins: [anonymousClient(), magicLinkClient()],
 });
 
 /** Lichess sign-ins have no email; better-auth stores `<lichessId>@lichess.invalid`. */
