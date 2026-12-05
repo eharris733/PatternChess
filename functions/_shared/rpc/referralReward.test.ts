@@ -4,6 +4,8 @@ import type { AppEnv } from '../db';
 import {
   REFERRAL_GRANT_MONTHS,
   REFERRAL_REWARD_POSITIONS,
+  REFERRAL_WELCOME_MONTHS,
+  grantReferralWelcome,
   addMonthsIso,
   grantReferralReward,
   hasSupporterPerks,
@@ -95,9 +97,37 @@ describe('referral reward (supporter_grants)', () => {
     expect(g[0].referee_id).toBe('u-bob');
     expect(g[0].ends_at).toBe(addMonthsIso(g[0].starts_at as string, 3));
     expect(await hasSupporterPerks(db, 'u-alice')).toBe(true);
-    // The friend gets nothing from it.
+    // The friend gets a month of their own, once.
+    const welcome = sql("SELECT source, referee_id, starts_at, ends_at FROM supporter_grants WHERE user_id = 'u-bob'");
+    expect(welcome).toHaveLength(1);
+    expect(welcome[0].source).toBe('referral_welcome');
+    expect(welcome[0].referee_id).toBe('u-bob');
+    expect(welcome[0].ends_at).toBe(addMonthsIso(welcome[0].starts_at as string, REFERRAL_WELCOME_MONTHS));
+    expect(await hasSupporterPerks(db, 'u-bob')).toBe(true);
+  });
+
+  it("the friend's month waits for their 20 positions and is given once", async () => {
+    await referBy(bob, alice);
+    await train(bob, REFERRAL_REWARD_POSITIONS - 1);
     expect(grants('u-bob')).toHaveLength(0);
-    expect(await hasSupporterPerks(db, 'u-bob')).toBe(false);
+    await train(bob, 1);
+    await train(bob, 40);
+    expect(await grantReferralWelcome(db, 'u-bob')).toBeNull(); // unique (source, referee_id)
+    expect(grants('u-bob')).toHaveLength(1);
+    // The friend's month never counts as a reward they earned by inviting.
+    expect((await call<{ rewardsEarned: number }>('referral.summary', bob)).rewardsEarned).toBe(0);
+  });
+
+  it('a friend who already has perks gets their month after them', async () => {
+    const compEnds = iso(-10 * DAY);
+    db.sqlite
+      .prepare("INSERT INTO supporter_grants (id, user_id, source, referee_id, starts_at, ends_at) VALUES ('g-comp', 'u-bob', 'comp', NULL, ?, ?)")
+      .run(iso(DAY), compEnds);
+    await referBy(bob, alice);
+    await train(bob, REFERRAL_REWARD_POSITIONS);
+    const w = sql("SELECT starts_at, ends_at FROM supporter_grants WHERE user_id = 'u-bob' AND source = 'referral_welcome'");
+    expect(w[0].starts_at).toBe(compEnds);
+    expect(w[0].ends_at).toBe(addMonthsIso(compEnds, REFERRAL_WELCOME_MONTHS));
   });
 
   it('is idempotent per friend', async () => {
@@ -170,7 +200,8 @@ describe('perks from grants', () => {
     const mine = await call<Record<string, unknown>>('supporters.mine', alice);
     expect(mine).toMatchObject({ status: 'none', first_supported_at: null });
     expect(typeof mine.grant_ends_at).toBe('string');
-    expect(await call('supporters.mine', bob)).toBeNull();
+    // The friend has their welcome month.
+    expect(typeof (await call<Record<string, unknown>>('supporters.mine', bob)).grant_ends_at).toBe('string');
   });
 
   it('keeps the Stripe row alongside the grant', async () => {
@@ -185,7 +216,10 @@ describe('perks from grants', () => {
 
   it('referral.summary counts rewards', async () => {
     expect(await call('referral.summary', alice)).toMatchObject({ rewardsEarned: 1, positionsNeeded: 20 });
-    expect(await call('referral.summary', bob)).toMatchObject({ rewardsEarned: 0, perksUntil: null });
+    // The friend earned no invite rewards; their perks are the welcome month.
+    const friend = await call<{ rewardsEarned: number; perksUntil: string | null }>('referral.summary', bob);
+    expect(friend.rewardsEarned).toBe(0);
+    expect(typeof friend.perksUntil).toBe('string');
   });
 
   it('shows the supporter mark on the leaderboard', async () => {

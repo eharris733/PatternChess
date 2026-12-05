@@ -7,8 +7,9 @@ import { all, first, insertStmt, nowIso, scalar, uuid } from './db';
  * joined through your invite link trains their first
  * `REFERRAL_REWARD_POSITIONS` positions (first attempts, the same count as the
  * daily goal: sum of `training_sessions.blunders_attempted`), you get
- * `REFERRAL_GRANT_MONTHS` of Supporter perks. Grants run back to back with
- * no cap (2026-12-05): every friend who trains adds a full 3 months.
+ * `REFERRAL_GRANT_MONTHS` of Supporter perks, and the friend gets
+ * `REFERRAL_WELCOME_MONTHS` (source 'referral_welcome', 2026-12-05). Grants
+ * run back to back with no cap: every friend who trains adds a full 3 months.
  *
  * Abuse rules: never on a self-referral (claimReferral already refuses it and
  * the grant re-checks), only friends whose account was under 7 days old when
@@ -23,6 +24,8 @@ import { all, first, insertStmt, nowIso, scalar, uuid } from './db';
 
 export const REFERRAL_REWARD_POSITIONS = 20;
 export const REFERRAL_GRANT_MONTHS = 3;
+/** The friend's own reward for training their first positions (source 'referral_welcome'). */
+export const REFERRAL_WELCOME_MONTHS = 1;
 
 /** Statuses that carry the perks (same list as supporters.ts PERK_STATUSES). */
 const PERK_STATUS_LIST = ['active', 'trialing', 'past_due'];
@@ -90,6 +93,35 @@ export interface GrantResult {
 }
 
 /**
+ * Inserts one grant that starts where the player's current run ends (or now)
+ * and runs `months`. Idempotent per `(source, refereeId)`; null when nothing
+ * was inserted.
+ */
+async function insertGrant(
+  db: D1Database,
+  userId: string,
+  source: 'referral' | 'referral_welcome',
+  refereeId: string,
+  months: number,
+  now: string,
+): Promise<GrantResult | null> {
+  const runEnd = await scalar<string>(
+    db,
+    'SELECT max(ends_at) FROM supporter_grants WHERE user_id = ? AND ends_at > ?',
+    [userId, now],
+  );
+  const startsAt = runEnd ?? now;
+  const endsAt = addMonthsIso(startsAt, months);
+  const meta = await insertStmt(
+    db,
+    'supporter_grants',
+    { id: uuid(), user_id: userId, source, referee_id: refereeId, starts_at: startsAt, ends_at: endsAt, created_at: now },
+    { onConflict: 'ignore' },
+  ).run();
+  return (meta.meta?.changes ?? 0) > 0 ? { startsAt, endsAt } : null;
+}
+
+/**
  * Gives `referrerId` the referral reward for `refereeId` (idempotent per
  * friend). The new grant starts where the current run ends (or now) and
  * runs a full REFERRAL_GRANT_MONTHS. Returns null when nothing was inserted.
@@ -101,20 +133,22 @@ export async function grantReferralReward(
   now = nowIso(),
 ): Promise<GrantResult | null> {
   if (!referrerId || referrerId === refereeId) return null;
-  const runEnd = await scalar<string>(
-    db,
-    'SELECT max(ends_at) FROM supporter_grants WHERE user_id = ? AND ends_at > ?',
-    [referrerId, now],
-  );
-  const startsAt = runEnd ?? now;
-  const endsAt = addMonthsIso(startsAt, REFERRAL_GRANT_MONTHS);
-  const meta = await insertStmt(
-    db,
-    'supporter_grants',
-    { id: uuid(), user_id: referrerId, source: 'referral', referee_id: refereeId, starts_at: startsAt, ends_at: endsAt, created_at: now },
-    { onConflict: 'ignore' },
-  ).run();
-  return (meta.meta?.changes ?? 0) > 0 ? { startsAt, endsAt } : null;
+  return insertGrant(db, referrerId, 'referral', refereeId, REFERRAL_GRANT_MONTHS, now);
+}
+
+/**
+ * The friend's side (2026-12-05): REFERRAL_WELCOME_MONTHS of perks for the
+ * referred player once they've trained, once per friend (referee_id = the
+ * friend). Never throws: a database without migration 0023 can't store the
+ * source yet, and the training write that called it must still succeed.
+ */
+export async function grantReferralWelcome(db: D1Database, refereeId: string, now = nowIso()): Promise<GrantResult | null> {
+  try {
+    return await insertGrant(db, refereeId, 'referral_welcome', refereeId, REFERRAL_WELCOME_MONTHS, now);
+  } catch (err) {
+    console.warn('[referral] welcome grant failed', err);
+    return null;
+  }
 }
 
 /**
@@ -133,7 +167,10 @@ export async function maybeGrantReferralReward(db: D1Database, refereeId: string
     [refereeId],
   );
   if (!row?.referred_by || row.granted || Number(row.trained) < REFERRAL_REWARD_POSITIONS) return null;
-  return grantReferralReward(db, row.referred_by, refereeId, now);
+  const reward = await grantReferralReward(db, row.referred_by, refereeId, now);
+  // Only alongside a real reward, so a self-referral or replay gives the friend nothing either.
+  if (reward) await grantReferralWelcome(db, refereeId, now);
+  return reward;
 }
 
 /** The caller's referral-reward progress for the InviteCard: grants earned and perks end. */

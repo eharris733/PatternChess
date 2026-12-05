@@ -175,7 +175,7 @@ export function TrainingShareModal({
             <HeartIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <span>
               <strong>3 months of Supporter free</strong> for each friend who joins from your link and trains{' '}
-              {REFERRAL_REWARD_POSITIONS} positions.
+              {REFERRAL_REWARD_POSITIONS} positions. They get a month too.
             </span>
           </p>
         )}

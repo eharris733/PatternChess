@@ -265,6 +265,7 @@ test('a shared puzzle link carries the invite code and says what a sign-up earns
   const share = page.getByRole('dialog', { name: 'Share this puzzle' });
   await expect(share.getByLabel('Share link')).toHaveValue(/\/p\?d=[^&]+&ref=abcd1234$/);
   await expect(share.getByTestId('share-referral-reward')).toContainText('3 months of Supporter free');
+  await expect(share.getByTestId('share-referral-reward')).toContainText('They get a month too.');
 
   // The friend opening it has the code saved for their sign-up.
   const link = await share.getByLabel('Share link').inputValue();
