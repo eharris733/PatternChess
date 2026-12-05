@@ -10,11 +10,11 @@ import Foundation
 ///   `effectiveGoals` (src/lib/dailyGoal.ts: a lapsed supporter's Obsessed plan
 ///   reads as Serious 20+2, a custom goal caps at 20).
 /// - Openings goal = `openingsGoal`, Endgames goal = `endgamesGoal`; the free
-///   limits are the fixed 3 / 2 (`FIXED_DAILY_LIMIT`, src/lib/dailyLimit.ts).
+///   limits are 3 on Casual (else 5) / 2 (`fixedDailyLimit`, src/lib/dailyLimit.ts).
 /// - Supporters have no limits (`SupporterStatus.isActive`).
 struct TodayCounts: Hashable, Sendable {
-    /// OPENINGS_PER_DAY / PLAYOUTS_PER_DAY (src/lib/dailyGoal.ts).
-    static let openingsPerDay = 3
+    /// PLAYOUTS_PER_DAY (src/lib/dailyGoal.ts); openings depend on the plan
+    /// (`DailyGoal.openingsPerDay(for:)`: 3 on Casual, else 5).
     static let playoutsPerDay = 2
 
     /// `YYYY-MM-DD` the counts are for.
@@ -57,15 +57,15 @@ struct TodayCounts: Hashable, Sendable {
 
     var hasOpeningDrills: Bool { openingDrillCount > 0 }
     var hasEndgameScenarios: Bool { endgameScenarioCount > 0 }
-    /// `openingsGoal = min(OPENINGS_PER_DAY, opening drills)`.
-    var openingsGoal: Int { min(Self.openingsPerDay, openingDrillCount) }
+    /// `openingsGoal = min(openingsPerDay(level), opening drills)`.
+    func openingsGoal(level: CommitmentLevel?) -> Int { min(DailyGoal.openingsPerDay(for: level), openingDrillCount) }
     /// `endgamesGoal = min(PLAYOUTS_PER_DAY, scenarios)`.
     var endgamesGoal: Int { min(Self.playoutsPerDay, endgameScenarioCount) }
     /// `trainIdle`: nothing due and nothing coming up, so the Train step can't block Play.
     var trainIdle: Bool { dueTrain == 0 && (upcomingTrain ?? 0) == 0 }
     /// `practiceNext`: queue clear but practice ahead available.
     var practiceAheadAvailable: Bool { dueTrain == 0 && (upcomingTrain ?? 0) > 0 }
-    var openingsDone: Bool { openingReviewsToday >= openingsGoal }
+    func openingsDone(level: CommitmentLevel?) -> Bool { openingReviewsToday >= openingsGoal(level: level) }
     var endgamesDone: Bool { endgamePlayoutsToday >= endgamesGoal }
     func trainDone(positionsGoal: Int) -> Bool { positionsToday >= positionsGoal }
     func playDone(gamesGoal: Int) -> Bool { gamesPlayedToday >= gamesGoal }

@@ -43,8 +43,20 @@ export const COMMITMENT_TAGLINE: Record<CommitmentPreset, string> = {
   obsessed: 'Your opponents should be worried. So should your family.',
 };
 
-/** Opening reviews the plan asks for per day (capped by the drills you have). */
-export const OPENINGS_PER_DAY = 3;
+/**
+ * Opening reviews the plan asks for per day (capped by the drills you have),
+ * which is also free players' daily openings limit (dailyLimit.ts). Casual
+ * keeps 3; every other plan, custom included, gets 5 (2026-12-05). Read it
+ * through `openingsPerDay(level)`.
+ */
+export const OPENINGS_PER_DAY = 5;
+/** Casual's opening reviews per day. */
+export const CASUAL_OPENINGS_PER_DAY = 3;
+
+/** The plan's opening reviews per day for a commitment level (missing = the default plan). */
+export function openingsPerDay(level: CommitmentLevel | null | undefined): number {
+  return level === 'casual' ? CASUAL_OPENINGS_PER_DAY : OPENINGS_PER_DAY;
+}
 /** Endgame play-outs the plan asks for per day (capped by the endgames you have). */
 export const PLAYOUTS_PER_DAY = 2;
 
@@ -55,11 +67,11 @@ function plural(n: number, one: string, many: string): string {
 /** The day's units in plan order, for a translated summary (`planSummary` is the English one). */
 export type PlanUnit = 'positions' | 'openings' | 'endgames' | 'games';
 export function planSummaryParts(
-  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'>,
+  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel },
 ): { unit: PlanUnit; count: number }[] {
   const parts: { unit: PlanUnit; count: number }[] = [
     { unit: 'positions', count: goals.positionsPerDay },
-    { unit: 'openings', count: OPENINGS_PER_DAY },
+    { unit: 'openings', count: openingsPerDay(goals.level) },
     { unit: 'endgames', count: PLAYOUTS_PER_DAY },
   ];
   if (goals.gamesPerDay > 0) parts.push({ unit: 'games', count: goals.gamesPerDay });
@@ -68,15 +80,17 @@ export function planSummaryParts(
 
 /**
  * The whole day in one line, in plan order (Train → Openings → Endgames →
- * Play): "10 blunders, 3 opening reviews, 2 endgames, 1 game". The picker
+ * Play): "10 blunders, 5 opening reviews, 2 endgames, 1 game". The picker
  * and the plan card use it so a level always says what it asks for. The Train
  * goal is named "blunders" in copy ("Fix 10 blunders"); identifiers keep
  * "positions".
  */
-export function planSummary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'>): string {
+export function planSummary(
+  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel },
+): string {
   const parts = [
     plural(goals.positionsPerDay, 'blunder', 'blunders'),
-    plural(OPENINGS_PER_DAY, 'opening review', 'opening reviews'),
+    plural(openingsPerDay(goals.level), 'opening review', 'opening reviews'),
     plural(PLAYOUTS_PER_DAY, 'endgame', 'endgames'),
   ];
   if (goals.gamesPerDay > 0) parts.push(plural(goals.gamesPerDay, 'game', 'games'));

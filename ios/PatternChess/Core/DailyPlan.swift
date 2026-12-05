@@ -314,7 +314,7 @@ enum DailyPlanner {
         let practiceNext = dueCount == 0 && upcomingCount > 0
 
         // Openings
-        let openingsGoal = min(DailyGoal.openingsPerDay, input.openingDrillCount)
+        let openingsGoal = min(DailyGoal.openingsPerDay(for: goals.level), input.openingDrillCount)
         let openingsIdle = !input.openingsPending && input.openingDrillCount == 0
         let openingsDone = input.openingsToday >= openingsGoal
 
@@ -365,6 +365,7 @@ enum DailyPlanner {
             drillsToday: input.drillsToday, drillsPending: input.drillsPending,
             positionsGoal: goals.positionsPerDay,
             openingsToday: input.openingsToday, openingsPending: input.openingsPending,
+            openingsLimit: DailyGoal.openingsPerDay(for: goals.level),
             playoutsToday: input.playoutsToday, scenariosPending: input.scenariosPending,
             isSupporter: input.isSupporter, supporterPending: input.supporterPending
         )
@@ -467,6 +468,7 @@ enum DailyPlanner {
     static func dailyQuota(
         drillsToday: Int, drillsPending: Bool, positionsGoal: Int,
         openingsToday: Int, openingsPending: Bool,
+        openingsLimit: Int = DailyGoal.openingsPerDay,
         playoutsToday: Int, scenariosPending: Bool,
         isSupporter: Bool, supporterPending: Bool
     ) -> DailyQuota {
@@ -485,7 +487,7 @@ enum DailyPlanner {
             unlimited: unlimited,
             ready: ready,
             positions: state(drillsToday, positionsGoal, drillsPending),
-            openings: state(openingsToday, DailyGoal.openingsPerDay, openingsPending),
+            openings: state(openingsToday, openingsLimit, openingsPending),
             endgames: state(playoutsToday, DailyGoal.playoutsPerDay, scenariosPending)
         )
     }

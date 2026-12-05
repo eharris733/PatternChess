@@ -9,7 +9,7 @@ import { TrophyIcon } from '../icons/TrophyIcon';
 import { PlanRunNext } from '../insights/PlanRunNext';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
-import { FIXED_DAILY_LIMIT } from '../../lib/dailyLimit';
+import { fixedDailyLimit } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
 import { KeepPlayingFree } from '../supporter/KeepPlayingFree';
 import { detectTimezone, localDate } from '../../services/streakService';
@@ -171,7 +171,7 @@ export function TrainingCompleteScreen({
   const streakToday = streak > 0 && profile?.lastDrillLocalDate === today;
 
   const limitKind = cappedKind ?? 'positions';
-  const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : FIXED_DAILY_LIMIT.openings;
+  const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : fixedDailyLimit('openings', plan.goals.level);
 
   const pct = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
   return (

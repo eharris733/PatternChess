@@ -174,7 +174,7 @@ test('picking a commitment on /profile saves it', async ({ page }) => {
   await expect(picker.getByRole('button', { name: /Obsessed/ })).toHaveAttribute('aria-pressed', 'true');
   // Every level describes the whole day, openings and endgames included.
   await expect(picker.getByTestId('commitment-summary')).toHaveText(
-    'Your day: 30 blunders, 3 opening reviews, 2 endgames, 3 games.',
+    'Your day: 30 blunders, 5 opening reviews, 2 endgames, 3 games.',
   );
   await expect
     .poll(() => profilePatches(rec).find((p) => p.commitment_level))

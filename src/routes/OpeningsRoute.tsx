@@ -509,7 +509,7 @@ export function OpeningsRoute() {
   const masteredCount = allDrills.filter((d) => srBucket(d) === 'mastered').length;
 
   const countReview = () => recordOpeningReview(() => void refreshProfile());
-  // Free players review OPENINGS_PER_DAY openings a day (dailyLimit.ts).
+  // Free players review openingsPerDay(level) openings a day: 3 on Casual, else 5 (dailyLimit.ts).
   const { quota, guard } = useQuotaGuard();
   const openingsLocked = quota.openings.locked;
   const drill = (ids: string[], label: string) => {

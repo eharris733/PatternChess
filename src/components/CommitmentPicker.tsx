@@ -23,7 +23,7 @@ import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { LockIcon } from './icons/LockIcon';
 import { track } from '../lib/analytics';
 
-function summary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'>, t: Translator): string {
+function summary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel }, t: Translator): string {
   return planSummaryParts(goals)
     .map((p) => t(`commitment.unit.${p.unit}`, { count: p.count }))
     .join(', ');
@@ -133,7 +133,7 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
                 {isLocked && <LockIcon className="h-3.5 w-3.5" />}
                 {label('commitment', level, COMMITMENT_LABEL[level])}
               </span>
-              <span className="text-xs text-text-primary">{summary(p, t)}</span>
+              <span className="text-xs text-text-primary">{summary({ ...p, level }, t)}</span>
               <span className="text-xs text-text-primary">{label('commitmentTagline', level, COMMITMENT_TAGLINE[level])}</span>
             </button>
           );

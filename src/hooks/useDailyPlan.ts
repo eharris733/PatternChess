@@ -8,7 +8,7 @@ import { useGamesPlayedToday } from './useGamesPlayedToday';
 import { useCourseProgress } from './useCourseProgress';
 import { useSupporter } from './useSupporter';
 import { isScenarioDue } from '../models/endgameScenario';
-import { DEFAULT_DAILY_GOALS, effectiveGoals, OPENINGS_PER_DAY, PLAYOUTS_PER_DAY } from '../lib/dailyGoal';
+import { DEFAULT_DAILY_GOALS, effectiveGoals, openingsPerDay, PLAYOUTS_PER_DAY } from '../lib/dailyGoal';
 import { availableCourse } from '../lib/courses';
 import { isSupporterDay } from '../lib/courseCatalog';
 import { completedOn, nextDay } from '../lib/coursePacing';
@@ -99,7 +99,7 @@ export function useDailyPlan() {
   // Same rule as the due queue: next_drill_at <= now (retired rows are
   // already excluded by useDrillsOfKind).
   const openingsDue = openingDrills.filter((b) => b.nextDrillAt && b.nextDrillAt.getTime() <= now).length;
-  const openingsGoal = Math.min(OPENINGS_PER_DAY, openingDrills.length);
+  const openingsGoal = Math.min(openingsPerDay(goals.level), openingDrills.length);
   const openingsIdle = !openingsPending && openingDrills.length === 0;
   const openingsDone = openingsToday >= openingsGoal;
 
