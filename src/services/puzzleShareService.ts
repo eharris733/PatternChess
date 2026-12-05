@@ -128,10 +128,15 @@ export function shareOpeningLabelFor(game: GameRecord | null | undefined): strin
   return game ? formatOpeningDisplay(resolveOpeningName(game.eco, game.openingName)) : null;
 }
 
-/** The public /p?d= link for a drill position. */
+/**
+ * The public /p?d= link for a drill position. With the sharer's invite code
+ * it also carries `&ref=`, so a friend who signs up from the puzzle counts as
+ * their referral (captured at boot by `captureReferralFromUrl`).
+ */
 export function buildPuzzleShareUrl(
   blunder: Blunder,
   labels: { players: string | null; opening: string | null; anonymous: boolean },
+  referralCode?: string | null,
 ): string {
   // globalThis: this module is also typechecked under functions/ (no DOM lib).
   const origin = (globalThis as unknown as { location: { origin: string } }).location.origin;
@@ -144,5 +149,5 @@ export function buildPuzzleShareUrl(
     stm: blunder.sideToMove === 'white' ? 'white' : 'black',
     lbl: labels.anonymous ? undefined : (labels.players ?? undefined),
     op: labels.opening ?? undefined,
-  })}`;
+  })}${referralCode ? `&ref=${encodeURIComponent(referralCode)}` : ''}`;
 }

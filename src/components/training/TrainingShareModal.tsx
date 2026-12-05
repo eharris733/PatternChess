@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import { BoardPanel } from '../BoardPanel';
 import { CloseIcon } from '../icons/CloseIcon';
 import { CheckIcon } from '../icons/CheckIcon';
+import { HeartIcon } from '../icons/HeartIcon';
+import { REFERRAL_REWARD_POSITIONS } from '../../hooks/useShareReferral';
 import { Blunder } from '../../models/blunder';
 import { ImageShareActions } from '../share/ImageShareActions';
 import { ShareImagePreview } from '../share/ShareImagePreview';
@@ -42,6 +44,7 @@ export function TrainingShareModal({
   onCopy,
   onShared,
   onClose,
+  referralReward = false,
 }: {
   blunder: Blunder;
   shareUrl: string;
@@ -54,6 +57,8 @@ export function TrainingShareModal({
   /** Image/GIF shared or downloaded (share counter). */
   onShared: () => void;
   onClose: () => void;
+  /** The link carries the sharer's invite code: say what a sign-up earns them. */
+  referralReward?: boolean;
 }) {
   const [format, setFormat] = useState<ShareFormat>('link');
   const orientation = blunder.sideToMove === 'white' ? 'white' : 'black';
@@ -161,6 +166,19 @@ export function TrainingShareModal({
               : `${shareOpeningLabel ? `${shareOpeningLabel} · ` : ''}${toPlay}`}
           </p>
         </div>
+
+        {referralReward && (
+          <p
+            className="flex items-start gap-2 border-2 border-accent bg-accent/10 px-3 py-2 text-sm text-text-primary"
+            data-testid="share-referral-reward"
+          >
+            <HeartIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+            <span>
+              <strong>3 months of Supporter free</strong> for each friend who joins from your link and trains{' '}
+              {REFERRAL_REWARD_POSITIONS} positions.
+            </span>
+          </p>
+        )}
 
         {format === 'link' ? (
           <div className="flex items-center gap-2">
