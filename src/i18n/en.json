@@ -753,6 +753,7 @@
   "vault.pos.vs": "vs {name}",
   "vault.pos.motifs": "Motifs",
   "vault.share": "Share",
+  "share.rewardTag": "Earn Supporter",
   "vault.export.label": "Export",
   "vault.export.menu": "Export positions",
   "vault.export.title_one": "Export {count} position",

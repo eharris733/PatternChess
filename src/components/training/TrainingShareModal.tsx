@@ -88,7 +88,7 @@ export function TrainingShareModal({
       onClick={onClose}
     >
       <div
-        className="card relative max-w-md w-full flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+        className="card relative max-w-md w-full flex flex-col gap-3 sm:gap-4 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -128,7 +128,7 @@ export function TrainingShareModal({
           ))}
         </div>
 
-        <div className="max-w-[300px] w-full mx-auto">
+        <div className="max-w-[250px] sm:max-w-[300px] w-full mx-auto">
           {format === 'link' ? (
             <ShareFrame caption={`${toPlay}. Find the best move.`}>
               <BoardPanel
@@ -169,7 +169,7 @@ export function TrainingShareModal({
 
         {referralReward && (
           <p
-            className="flex items-start gap-2 border-2 border-accent bg-accent/10 px-3 py-2 text-sm text-text-primary"
+            className="flex items-start gap-2 border-2 border-accent bg-accent/10 px-3 py-2 text-xs sm:text-sm text-text-primary"
             data-testid="share-referral-reward"
           >
             <HeartIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />

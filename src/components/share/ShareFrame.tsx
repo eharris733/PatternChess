@@ -12,7 +12,7 @@ export function ShareFrame({ caption, children }: { caption: string; children: R
   return (
     <div className="w-full border-2 border-text-primary shadow-card" data-testid="share-frame">
       <div
-        className="flex items-center justify-center px-3 py-2 text-center text-sm font-semibold"
+        className="flex items-center justify-center px-2 py-2 text-center text-xs sm:px-3 sm:text-sm font-semibold"
         style={{ backgroundColor: theme.ink, color: theme.paper }}
       >
         {caption}

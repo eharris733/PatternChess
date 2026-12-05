@@ -260,7 +260,8 @@ test('expanding a game shows blunder thumbnails and a position preview modal', a
 test('a shared puzzle link carries the invite code and says what a sign-up earns', async ({ page }) => {
   await stubVault(page, { profile: { referral_code: 'abcd1234' } });
   await page.goto('/vault');
-  await page.getByTestId('vault-position').first().getByRole('button', { name: 'Share' }).click();
+  await expect(page.getByTestId('share-reward-tag')).toHaveCount(3);
+  await page.getByTestId('vault-position').first().getByRole('button', { name: /Share/ }).click();
   const share = page.getByRole('dialog', { name: 'Share this puzzle' });
   await expect(share.getByLabel('Share link')).toHaveValue(/\/p\?d=[^&]+&ref=abcd1234$/);
   await expect(share.getByTestId('share-referral-reward')).toContainText('3 months of Supporter free');
@@ -277,8 +278,9 @@ test('a paying Supporter gets the invite code on the link but no reward pitch', 
     rpc: { 'supporters.mine': () => ({ status: 'active', current_period_end: null, cancel_at_period_end: false }) },
   });
   await page.goto('/vault');
-  await page.getByTestId('vault-position').first().getByRole('button', { name: 'Share' }).click();
+  await page.getByTestId('vault-position').first().getByRole('button', { name: /Share/ }).click();
   const share = page.getByRole('dialog', { name: 'Share this puzzle' });
   await expect(share.getByLabel('Share link')).toHaveValue(/&ref=abcd1234$/);
   await expect(share.getByTestId('share-referral-reward')).toHaveCount(0);
+  await expect(page.getByTestId('share-reward-tag')).toHaveCount(0);
 });

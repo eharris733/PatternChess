@@ -19,6 +19,7 @@ import {
 import type { GameRecord } from '../../models/gameRecord';
 import { MiniBoard } from '../MiniBoard';
 import { MasteryDots } from '../MasteryDots';
+import { ShareRewardTag } from '../share/ShareRewardTag';
 import { ShareIcon } from '../icons/ShareIcon';
 import { Skeleton } from '../Skeleton';
 import { SR_BUCKET_PILL } from '../training/PositionSrState';
@@ -268,9 +269,10 @@ function PositionCard({
         <button type="button" className="btn-primary flex-1" onClick={onTrain}>
           {t('common.train')}
         </button>
-        <button type="button" className="btn-outline inline-flex items-center gap-1.5" onClick={onShare}>
+        <button type="button" className="btn-outline relative inline-flex items-center gap-1.5" onClick={onShare}>
           <ShareIcon className="h-4 w-4" />
           {t('vault.share')}
+          <ShareRewardTag badge />
         </button>
       </div>
     </li>
