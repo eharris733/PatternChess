@@ -92,7 +92,7 @@ scripts/
 | send hour | streak_saved | 1–2 local days after a streak freeze was spent, streak alive | `streak_saved:<date>` |
 | send hour | streak_at_risk | streak ≥ 2, last trained local yesterday, < 6 unanswered | `day:<local date>` |
 | send hour | lesson_open | the followed course's next lesson is open, no lesson finished today, **a lesson finished or training within 14 local days** (`LESSON_RECENT_DAYS`), and **not past win-back** (last training ≤ 27 local days ago, `WINBACK_LAST_DAY`) | `lesson:<slug>:<day>` |
-| send hour | winback | lapsed (last training 2+ local days ago), positions due: steps at days 2, 5, 10, 21 | `winback:<last trained date>:<step>` |
+| send hour | winback | lapsed (last training 2+ local days ago), positions due: steps 1–4 in order from days 2, 5, 10, 21, ≥ 3 days apart | `winback:<last trained date>:<step>` |
 | send hour | daily_plan | positions due, not trained today, not lapsed, the reminder back-off | `day:<local date>` |
 
 **Every send carries a dedupe key**, so an overlapping run (the cron plus
@@ -314,7 +314,7 @@ still live; the reverse doesn't):
       are signed with a key derived from `ADMIN_SECRET`. Set it before the
       first v2 send if you want them independent; changing it later breaks
       the board images and click tracking of emails already sent.
-- [x] `HOLDOUT_PCT` (`wrangler.jsonc` var): "0" at launch (2026-12-02); raise it to start the control group.
+- [x] `HOLDOUT_PCT` (`wrangler.jsonc` var): "0" at launch (2026-12-02); "15" since 2026-12-05 (the control group).
 - [x] Weekly notes: repo variable `EMAIL_NOTES_MODE` (`write` since 2026-12-02) (`write` to store notes,
       anything else = 3-player dry run) and the workflow secrets
       `CLAUDE_CODE_OAUTH_TOKEN`, `CLOUDFLARE_API_TOKEN`,
@@ -426,9 +426,15 @@ reminders on get four emails, one per window, once per lapse
 | 3 | 10–20 | progress that's waiting: positions one review from mastered, mastered so far |
 | 4 | 21–27 | "Should I stop emailing you?" (plain style) with a one-click pause |
 
-A step goes out on the first send hour in its window that's free (a Sunday
-report takes its day; the step goes on Monday); a window that passes is
-skipped. Training again starts a new lapse. **daily_plan skips lapsed
+Steps go out **in order**, each on the first free send hour on or after its
+day (a Sunday report takes its day; the step goes on Monday) and at least
+`WINBACK_MIN_GAP_DAYS` (3) after the previous step (`nextWinbackStep`; the
+decision loader reads this lapse's sent steps and when the last one went out).
+A sequence starts (step 1) only by day 27 and a late one finishes by day 45
+(`WINBACK_SEQUENCE_END_DAY`). On time that is days 2, 5, 10, 21 as before; a
+late start no longer jumps into the step its day count lands on (at launch on
+2026-12-02, players already 5–27 days away got step 2 or 3 straight away, 20
+of them step 2 within ~3 days of step 1; fixed 2026-12-05). Training again starts a new lapse. **daily_plan skips lapsed
 players** (`isLapsed`), so the plan reminder is now the day-after nudge for
 players who trained yesterday (when streak_at_risk doesn't apply) plus the
 never-trained activation reminders (the 3-unanswered weekly back-off still

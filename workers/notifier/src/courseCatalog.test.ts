@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { nextDay } from '../../../src/lib/coursePacing';
 import { FREE_COURSE_DAYS as APP_FREE_DAYS } from '../../../src/lib/courseCatalog';
-import { FREE_MAX_POSITIONS as APP_FREE_MAX, OPENINGS_PER_DAY as APP_OPENINGS, PLAYOUTS_PER_DAY as APP_PLAYOUTS } from '../../../src/lib/dailyGoal';
+import { CASUAL_OPENINGS_PER_DAY as APP_CASUAL_OPENINGS, FREE_MAX_POSITIONS as APP_FREE_MAX, OPENINGS_PER_DAY as APP_OPENINGS, openingsPerDay as appOpeningsPerDay, PLAYOUTS_PER_DAY as APP_PLAYOUTS } from '../../../src/lib/dailyGoal';
 // @ts-expect-error plain .mjs script, no types
 import { projectCatalog } from '../scripts/gen-courses.mjs';
 import { COURSE_CATALOG } from './courseCatalog';
 import { FREE_COURSE_DAYS, mailableCourse, nextCourseDay } from './courses';
-import { FREE_MAX_POSITIONS, OPENINGS_PER_DAY, PLAYOUTS_PER_DAY } from './facts/plan';
+import { CASUAL_OPENINGS_PER_DAY, FREE_MAX_POSITIONS, OPENINGS_PER_DAY, openingsPerDay, PLAYOUTS_PER_DAY } from './facts/plan';
 
 describe('course catalog copy', () => {
   it('matches src/generated/courses-catalog.json (run: node workers/notifier/scripts/gen-courses.mjs)', () => {
@@ -41,6 +41,10 @@ describe('course catalog copy', () => {
 describe('daily plan constants', () => {
   it('match src/lib/dailyGoal.ts', () => {
     expect(OPENINGS_PER_DAY).toBe(APP_OPENINGS);
+    expect(CASUAL_OPENINGS_PER_DAY).toBe(APP_CASUAL_OPENINGS);
+    for (const level of ['casual', 'regular', 'serious', 'obsessed', 'custom', null] as const) {
+      expect(openingsPerDay(level)).toBe(appOpeningsPerDay(level));
+    }
     expect(PLAYOUTS_PER_DAY).toBe(APP_PLAYOUTS);
     expect(FREE_MAX_POSITIONS).toBe(APP_FREE_MAX);
   });

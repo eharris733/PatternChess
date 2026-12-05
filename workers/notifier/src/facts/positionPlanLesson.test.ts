@@ -216,11 +216,14 @@ describe('planLoader', () => {
     const out = await planLoader.load(db, [row(u, 'daily_plan', { due_now: 23 })], NOW);
     expect(out.get(u)).toEqual({
       positions: { goal: 10, due: 23, today: 7 },
-      openings: { goal: 3, due: 2, today: 1 },
+      openings: { goal: 5, due: 2, today: 1 },
       endgames: { goal: 1, due: 1, today: 1 },
       lesson: null,
       games: { goal: 1 },
     });
+    // Casual keeps 3 opening reviews a day.
+    const casual = await planLoader.load(db, [row(u, 'daily_plan', { due_now: 23, commitment_level: 'casual' })], NOW);
+    expect(casual.get(u)?.openings).toEqual({ goal: 3, due: 2, today: 1 });
   });
 
   it('caps a lapsed supporter goal at the free maximum, keeps it for supporters', async () => {

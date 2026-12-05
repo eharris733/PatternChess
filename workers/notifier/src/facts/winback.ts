@@ -9,13 +9,22 @@
 import { all } from '../db';
 import { daysBetween, localTime } from '../rules/time';
 import type { WinbackFacts } from '../templates/types';
-import { chunk } from './batch';
+import { allForUsers, chunk } from './batch';
 import type { CandidateFacts, ContentLoader, DecisionLoader } from './types';
 
 /** Days after the last training each step goes out (step 1 … 4). */
 export const WINBACK_STEP_DAYS = [2, 5, 10, 21] as const;
-/** The last day step 4 may still go out (a missed send hour moves a step a day or two). */
+/** The last day of a lapse a sequence may START (step 1); past it nothing new begins. */
 export const WINBACK_LAST_DAY = 27;
+/**
+ * Minimum local days between two steps of one lapse. Matters when a sequence
+ * starts late (a player who was already 5–27 days away when win-back shipped,
+ * or whose step 1 was delayed): steps then go out in order, this far apart,
+ * instead of jumping into the step their day count lands on.
+ */
+export const WINBACK_MIN_GAP_DAYS = 3;
+/** Steps 2–4 of a sequence that started late may run until this day of the lapse. */
+export const WINBACK_SEQUENCE_END_DAY = 45;
 
 /**
  * What rules/winback.ts and rules/daily_plan.ts need. Set for every player
@@ -26,6 +35,10 @@ export interface WinbackDecision {
   lastTrainedLocal: string | null;
   /** Local days since then (0 = trained today), null = never trained. */
   daysAway: number | null;
+  /** Highest win-back step already sent (or logged for the holdout) in THIS lapse, 0 = none. */
+  lastStep?: number;
+  /** When that step went out (ISO), null = none. */
+  lastStepAt?: string | null;
 }
 
 /**
@@ -49,6 +62,30 @@ export function winbackStepFor(daysAway: number | null): WinbackFacts['step'] | 
   return null;
 }
 
+/**
+ * The step to send now, null = none. Steps go out in order (1, 2, 3, 4), each
+ * on or after its day (WINBACK_STEP_DAYS) and WINBACK_MIN_GAP_DAYS after the
+ * previous one. A sequence starts (step 1) only within days 2–WINBACK_LAST_DAY
+ * and a started one finishes by WINBACK_SEQUENCE_END_DAY. On time, that is
+ * days 2, 5, 10, 21 as before; a late start gets step 1 first, never step 2–4
+ * out of the blue, and never two steps a day apart.
+ */
+export function nextWinbackStep(w: WinbackDecision, now: number): WinbackFacts['step'] | null {
+  if (w.daysAway == null) return null;
+  const prev = w.lastStep ?? 0;
+  if (prev >= WINBACK_STEP_DAYS.length) return null;
+  const next = prev + 1;
+  if (w.daysAway < WINBACK_STEP_DAYS[next - 1]) return null;
+  if (next === 1) return w.daysAway <= WINBACK_LAST_DAY ? 1 : null;
+  if (w.daysAway > WINBACK_SEQUENCE_END_DAY) return null;
+  if (w.lastStepAt) {
+    const since = now - Date.parse(w.lastStepAt);
+    // A day of slack below the gap: the send hour can drift by an hour or two.
+    if (Number.isFinite(since) && since < WINBACK_MIN_GAP_DAYS * 86_400_000 - 6 * 3_600_000) return null;
+  }
+  return next as WinbackFacts['step'];
+}
+
 export function winbackDecisionFor(f: CandidateFacts, now: Date): WinbackDecision {
   const last = lastTrainedLocal(f);
   return { lastTrainedLocal: last, daysAway: last ? daysBetween(last, localTime(now, f.timezone).today) : null };
@@ -56,11 +93,28 @@ export function winbackDecisionFor(f: CandidateFacts, now: Date): WinbackDecisio
 
 export const winbackDecisionLoader: DecisionLoader<'winback'> = {
   field: 'winback',
-  async load(_db, facts, now) {
+  async load(db, facts, now) {
     const out = new Map<string, WinbackDecision>();
     for (const f of facts) {
       const w = winbackDecisionFor(f, now);
-      if (w.lastTrainedLocal) out.set(f.id, w);
+      if (w.lastTrainedLocal) out.set(f.id, { ...w, lastStep: 0, lastStepAt: null });
+    }
+    // Steps already sent in the current lapse (dedupe key winback:<lapse date>:<step>).
+    const lapsed = [...out.entries()].filter(([, w]) => (w.daysAway ?? 0) >= WINBACK_STEP_DAYS[0]).map(([id]) => id);
+    if (lapsed.length === 0) return out;
+    const rows = await allForUsers<{ user_id: string; dedupe_key: string; sent_at: string }>(
+      db,
+      lapsed,
+      (ph) => `SELECT user_id, dedupe_key, sent_at FROM email_sends
+               WHERE kind = 'winback' AND dedupe_key IS NOT NULL AND user_id IN (${ph})`,
+    );
+    for (const r of rows) {
+      const w = out.get(r.user_id);
+      const m = /^winback:(\d{4}-\d{2}-\d{2}):([1-4])$/.exec(r.dedupe_key);
+      if (!w || !m || m[1] !== w.lastTrainedLocal) continue;
+      const step = Number(m[2]);
+      if (step > (w.lastStep ?? 0)) w.lastStep = step;
+      if (!w.lastStepAt || r.sent_at > w.lastStepAt) w.lastStepAt = r.sent_at;
     }
     return out;
   },

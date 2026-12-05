@@ -64,15 +64,28 @@ async function rowsFor(ids: string[], meta: Record<string, unknown> | null = nul
 }
 
 describe('winbackDecisionLoader', () => {
-  it('covers every player who has trained, without a query', async () => {
+  it('covers every player who has trained', async () => {
     const A = uid(1);
     const B = uid(2);
     addUser(A, { last_drill_local_date: '2026-11-07' });
     addUser(B);
     const facts = await candidateFacts(db, NOW, null);
     const m = await winbackDecisionLoader.load(db, facts, NOW);
-    expect(m.get(A)).toEqual({ lastTrainedLocal: '2026-11-07', daysAway: 5 });
+    expect(m.get(A)).toEqual({ lastTrainedLocal: '2026-11-07', daysAway: 5, lastStep: 0, lastStepAt: null });
     expect(m.has(B)).toBe(false);
+  });
+
+  it('reads the steps already sent in this lapse only, and when the last one went out', async () => {
+    const A = uid(1);
+    addUser(A, { last_drill_local_date: '2026-11-07' });
+    const send = (key: string, at: string) =>
+      db.sqlite
+        .prepare("INSERT INTO email_sends (user_id, kind, to_email, sent_at, dedupe_key) VALUES (?, 'winback', 'a@x.io', ?, ?)")
+        .run(A, at, key);
+    send('winback:2026-10-01:3', ago(40 * D)); // an older lapse: ignored
+    send('winback:2026-11-07:1', ago(2 * D));
+    const m = await winbackDecisionLoader.load(db, await candidateFacts(db, NOW, null), NOW);
+    expect(m.get(A)).toMatchObject({ lastStep: 1, lastStepAt: ago(2 * D) });
   });
 });
 
