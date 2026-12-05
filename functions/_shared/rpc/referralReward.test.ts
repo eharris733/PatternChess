@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
 import type { AppEnv } from '../db';
 import {
-  GRANT_STACK_MAX_MONTHS,
+  REFERRAL_GRANT_MONTHS,
   REFERRAL_REWARD_POSITIONS,
   addMonthsIso,
   grantReferralReward,
@@ -128,7 +128,7 @@ describe('referral reward (supporter_grants)', () => {
     expect(grants('u-alice')).toHaveLength(0);
   });
 
-  it('stacks back to back and caps at 12 months ahead', async () => {
+  it('stacks back to back with no cap: six friends make 18 months', async () => {
     const friends = ['u-f1', 'u-f2', 'u-f3', 'u-f4', 'u-f5', 'u-f6'].map((id) => {
       addAccount(id);
       return user(id);
@@ -140,13 +140,8 @@ describe('referral reward (supporter_grants)', () => {
     const g = grants('u-alice');
     expect(g).toHaveLength(6); // every friend's reward is used, none can be replayed
     for (let i = 1; i < g.length; i++) expect(g[i].starts_at).toBe(g[i - 1].ends_at); // contiguous
-    const last = g[g.length - 1].ends_at as string;
-    expect(last <= addMonthsIso(new Date().toISOString(), GRANT_STACK_MAX_MONTHS)).toBe(true);
-    // Four 3-month grants fill the year; the fifth and sixth add (next to) nothing.
-    expect(g[3].ends_at).toBe(addMonthsIso(g[0].starts_at as string, GRANT_STACK_MAX_MONTHS));
-    const len = (r: Record<string, unknown>) => Date.parse(r.ends_at as string) - Date.parse(r.starts_at as string);
-    expect(len(g[4])).toBeLessThan(60_000);
-    expect(len(g[5])).toBeLessThan(60_000);
+    for (const r of g) expect(r.ends_at).toBe(addMonthsIso(r.starts_at as string, REFERRAL_GRANT_MONTHS));
+    expect(g[5].ends_at).toBe(addMonthsIso(g[0].starts_at as string, 6 * REFERRAL_GRANT_MONTHS));
   });
 
   it('expired grants carry no perks; a new one starts from now', async () => {

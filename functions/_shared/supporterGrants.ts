@@ -7,8 +7,8 @@ import { all, first, insertStmt, nowIso, scalar, uuid } from './db';
  * joined through your invite link trains their first
  * `REFERRAL_REWARD_POSITIONS` positions (first attempts, the same count as the
  * daily goal: sum of `training_sessions.blunders_attempted`), you get
- * `REFERRAL_GRANT_MONTHS` of Supporter perks. Grants run back to back and
- * never reach more than `GRANT_STACK_MAX_MONTHS` past today.
+ * `REFERRAL_GRANT_MONTHS` of Supporter perks. Grants run back to back with
+ * no cap (2026-12-05): every friend who trains adds a full 3 months.
  *
  * Abuse rules: never on a self-referral (claimReferral already refuses it and
  * the grant re-checks), only friends whose account was under 7 days old when
@@ -23,7 +23,6 @@ import { all, first, insertStmt, nowIso, scalar, uuid } from './db';
 
 export const REFERRAL_REWARD_POSITIONS = 20;
 export const REFERRAL_GRANT_MONTHS = 3;
-export const GRANT_STACK_MAX_MONTHS = 12;
 
 /** Statuses that carry the perks (same list as supporters.ts PERK_STATUSES). */
 const PERK_STATUS_LIST = ['active', 'trialing', 'past_due'];
@@ -92,11 +91,8 @@ export interface GrantResult {
 
 /**
  * Gives `referrerId` the referral reward for `refereeId` (idempotent per
- * friend). The new grant starts where the current run ends (or now) and is
- * clipped so perks never run more than GRANT_STACK_MAX_MONTHS past `now`; a
- * friend who arrives while the bank is full still uses up their reward (a
- * zero-length row), so it can't be replayed later. Returns null when nothing
- * was inserted.
+ * friend). The new grant starts where the current run ends (or now) and
+ * runs a full REFERRAL_GRANT_MONTHS. Returns null when nothing was inserted.
  */
 export async function grantReferralReward(
   db: D1Database,
@@ -111,9 +107,7 @@ export async function grantReferralReward(
     [referrerId, now],
   );
   const startsAt = runEnd ?? now;
-  const cap = addMonthsIso(now, GRANT_STACK_MAX_MONTHS);
-  const full = addMonthsIso(startsAt, REFERRAL_GRANT_MONTHS);
-  const endsAt = full < cap ? full : cap > startsAt ? cap : startsAt;
+  const endsAt = addMonthsIso(startsAt, REFERRAL_GRANT_MONTHS);
   const meta = await insertStmt(
     db,
     'supporter_grants',
