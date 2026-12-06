@@ -22,7 +22,8 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { chromium, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { outreachMessage } from '../../src/content/outreachTemplates.ts';
+import { outreachDraft } from '../../src/content/outreachTemplates.ts';
+import type { OutreachFact } from '../../src/lib/outreachFacts.ts';
 
 type Segment = 'demo_only' | 'connected_no_games' | 'synced_never_trained';
 /** Segments whose leads can have a chess.com handle (signed_up_not_connected has none). */
@@ -33,6 +34,8 @@ interface Lead {
   platform: string | null;
   username: string | null;
   blunders: number | null;
+  /** Server-side fact (accounts that never trained); demo leads get the plain wording here. */
+  fact?: OutreachFact | null;
   contactedAt: string | null;
 }
 
@@ -40,6 +43,8 @@ interface Item {
   lead: Lead & { username: string };
   segment: Segment;
   message: string;
+  /** Message variant id (`outreachTemplates.ts`), stored with the send. */
+  variant: string;
 }
 
 function parseArgs(argv: string[]) {
@@ -78,8 +83,12 @@ export async function loadItems(ctx: BrowserContext, base: string, max: number):
     for (const lead of rows) {
       if (lead.platform !== 'chesscom' || !lead.username || lead.contactedAt || seen.has(lead.leadKey)) continue;
       seen.add(lead.leadKey);
-      const message = outreachMessage(segment, { username: lead.username, blunders: lead.blunders });
-      items.push({ lead: lead as Item['lead'], segment, message });
+      const draft = outreachDraft(
+        segment,
+        { username: lead.username, blunders: lead.blunders, fact: lead.fact ?? null },
+        lead.leadKey,
+      );
+      items.push({ lead: lead as Item['lead'], segment, message: draft.text, variant: draft.id });
     }
   }
   return items.slice(0, max);
@@ -190,6 +199,7 @@ async function main() {
           leadKey: it.lead.leadKey,
           segment: it.segment,
           note: 'chess.com (assisted)',
+          variant: it.variant,
         });
         sent++;
         console.log(`Marked ${who} contacted.`);

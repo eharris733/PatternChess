@@ -3,6 +3,7 @@ import { useAuth } from '../auth/useAuth';
 import { isAdminEmail } from '../auth/admin';
 import { rpc } from '../lib/api';
 import type { SignupChannelsReport } from '../lib/signupChannel';
+import { fetchOpeningFact, type OutreachFact } from '../lib/outreachFacts';
 
 /** Funnel segments of the `admin.outreachLeads` RPC (functions/_shared/rpc/admin.ts). */
 export type OutreachSegment =
@@ -31,8 +32,12 @@ export interface OutreachLead {
   lastSeen: string | null;
   attempts: number | null;
   blunders: number | null;
+  /** Their most repeated mistake (accounts that never trained); demo leads use `useLeadOpeningFact`. */
+  fact: OutreachFact | null;
   contactedAt: string | null;
   note: string | null;
+  /** Message variant id the send used (`outreachTemplates.ts`). */
+  variant: string | null;
   signedUp: boolean;
   trainedSinceContact: boolean;
   /** Set when the lead can't be messaged (`lead_unreachable`); left out of the counts, listed last. */
@@ -89,10 +94,17 @@ export function useMarkContacted() {
       leadKey: string;
       segment: OutreachSegment;
       note?: string;
+      variant?: string;
       undo?: boolean;
     }) => {
       if (input.undo) await rpc('admin.unmarkContacted', { leadKey: input.leadKey });
-      else await rpc('admin.markContacted', { leadKey: input.leadKey, segment: input.segment, note: input.note ?? '' });
+      else
+        await rpc('admin.markContacted', {
+          leadKey: input.leadKey,
+          segment: input.segment,
+          note: input.note ?? '',
+          variant: input.variant ?? null,
+        });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin', 'outreach'] }),
   });
@@ -117,15 +129,38 @@ export function useMarkUnreachable() {
 export function useSendLichessMessage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { leadKey: string; segment: OutreachSegment; text: string; note?: string }) => {
+    mutationFn: async (input: {
+      leadKey: string;
+      segment: OutreachSegment;
+      text: string;
+      note?: string;
+      variant?: string;
+    }) => {
       await rpc('admin.sendLichessMessage', {
         leadKey: input.leadKey,
         segment: input.segment,
         text: input.text,
         note: input.note ?? '',
+        variant: input.variant ?? null,
       });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['admin', 'outreach'] }),
+  });
+}
+
+/**
+ * An opening fact from a lead's recent public games (Lichess or chess.com),
+ * fetched only when `enabled` (one lead at a time, on demand, so the sites'
+ * rate limits are never hit). null = looked, nothing worth saying.
+ */
+export function useLeadOpeningFact(lead: Pick<OutreachLead, 'platform' | 'username'>, enabled: boolean) {
+  const platform = lead.platform === 'lichess' || lead.platform === 'chesscom' ? lead.platform : null;
+  return useQuery({
+    queryKey: ['admin', 'outreachFact', platform, lead.username?.toLowerCase()],
+    enabled: enabled && !!platform && !!lead.username,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => fetchOpeningFact(platform!, lead.username!),
   });
 }
 

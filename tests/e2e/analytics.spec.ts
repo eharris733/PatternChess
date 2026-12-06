@@ -87,8 +87,10 @@ const OUTREACH = {
       lastSeen: '2026-05-30T11:00:00Z',
       attempts: 2,
       blunders: null,
+      fact: null,
       contactedAt: null,
       note: null,
+      variant: null,
       signedUp: false,
       trainedSinceContact: false,
     },
@@ -430,18 +432,61 @@ test('admin edits and sends a win-back question to a Lichess lead', async ({ pag
   await page.goto('/analytics');
   const box = page.getByRole('textbox', { name: 'Outreach message' });
   await expect(box).toBeVisible({ timeout: 20_000 });
-  // A question, no link, no pitch.
-  await expect(box).toHaveValue(/^Hi magnus! I'm Elliot, I make PatternChess\..*\?$/);
+  // Grassroots voice: a small team writing to one player, no link.
+  await expect(box).toHaveValue(/^hey magnus[,!] .*PatternChess/);
+  await expect(box).toHaveValue(/two of us/);
   await expect(box).not.toHaveValue(/https?:/);
+  // "Other version" switches the wording (and the recorded variant).
+  const first = await box.inputValue();
+  await page.getByRole('button', { name: 'Other version' }).click();
+  await expect(box).not.toHaveValue(first);
+  await expect(page.getByTestId('lead-lichess:magnus')).toContainText(/demo_only\/plain\/[ab]/);
 
-  await box.fill('Hi magnus! Quick one: what made you close the tab?');
+  await box.fill('hey magnus, quick one: what made you close the tab?');
   await page.getByRole('button', { name: 'Send on Lichess' }).click();
   const call = await rec.waitFor('admin.sendLichessMessage');
   expect(call.args).toMatchObject({
     leadKey: 'lichess:magnus',
     segment: 'demo_only',
-    text: 'Hi magnus! Quick one: what made you close the tab?',
+    text: 'hey magnus, quick one: what made you close the tab?',
+    variant: expect.stringMatching(/^demo_only\/plain\/[ab]\+edited$/),
   });
+});
+
+// Five rated Caro-Kanns magnus lost as Black, as Lichess's PGN export streams them.
+function caroKannLosses(n: number): string {
+  return Array.from(
+    { length: n },
+    (_, i) => `[Event "Rated blitz game"]
+[Site "https://lichess.org/abcd123${i}"]
+[White "opp${i}"]
+[Black "magnus"]
+[Result "1-0"]
+[UTCDate "2026.12.0${i + 1}"]
+[UTCTime "10:00:00"]
+[TimeControl "300+0"]
+
+1. e4 c6 2. d4 d5 3. e5 Bf5 4. Nf3 e6 5. Be2 c5 1-0
+`,
+  ).join('\n');
+}
+
+test('admin looks at a demo lead\'s games and the message leads with what they found', async ({ page }) => {
+  const rec = await stub(page, ADMIN_EMAIL, { kpis: KPIS, outreach: OUTREACH });
+  await page.route('https://lichess.org/api/games/user/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/x-chess-pgn', body: caroKannLosses(5) }),
+  );
+  await page.goto('/analytics');
+  const box = page.getByRole('textbox', { name: 'Outreach message' });
+  await expect(box).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Look at their games' }).click();
+  await expect(box).toHaveValue(/you've lost 5 of your last 5 games as Black in the Caro-Kann Defense/, {
+    timeout: 20_000,
+  });
+  await expect(box).not.toHaveValue(/https?:/);
+  await page.getByRole('button', { name: 'Send on Lichess' }).click();
+  const call = await rec.waitFor('admin.sendLichessMessage');
+  expect(call.args).toMatchObject({ variant: expect.stringMatching(/^demo_only\/fact\/[ab]$/) });
 });
 
 test('admin runs the chess.com queue: copy + open, sent, next', async ({ page }) => {
@@ -466,6 +511,10 @@ test('admin runs the chess.com queue: copy + open, sent, next', async ({ page })
     });
   });
   const rec = await stub(page, ADMIN_EMAIL, { kpis: KPIS, outreach });
+  // Each step looks at the lead's public games first; these have none.
+  await page.route('https://api.chess.com/pub/player/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ archives: [] }) }),
+  );
   await page.goto('/analytics');
 
   const queue = page.getByTestId('chesscom-queue');
@@ -480,18 +529,24 @@ test('admin runs the chess.com queue: copy + open, sent, next', async ({ page })
     });
   let r = await recorded();
   expect(r.opened).toEqual(['https://www.chess.com/messages/compose/anna']);
-  expect(r.copied[0]).toMatch(/^Hi anna! I'm Elliot, I make PatternChess\./);
+  expect(r.copied[0]).toMatch(/^hey anna[,!] .*PatternChess/);
 
   await queue.getByRole('button', { name: 'Sent, next' }).click();
   const marked = await rec.waitFor('admin.markContacted');
-  expect(marked.args).toMatchObject({ leadKey: 'chesscom:anna', segment: 'demo_only' });
+  expect(marked.args).toMatchObject({
+    leadKey: 'chesscom:anna',
+    segment: 'demo_only',
+    variant: expect.stringMatching(/^demo_only\/plain\/[ab]$/),
+  });
+  // The next lead waits to be read: nothing opens until you click.
   await expect(queue).toContainText('chess.com 2 of 2: boris');
+  await queue.getByRole('button', { name: 'Copy + open chess.com' }).click();
   r = await recorded();
   expect(r.opened).toEqual([
     'https://www.chess.com/messages/compose/anna',
     'https://www.chess.com/messages/compose/boris',
   ]);
-  expect(r.copied[1]).toMatch(/^Hi boris!/);
+  expect(r.copied[1]).toMatch(/^hey boris/);
 
   await queue.getByRole('button', { name: 'Skip' }).click();
   await expect(queue).toContainText('Queue done: 1 sent.');

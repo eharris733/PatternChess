@@ -13,8 +13,8 @@ import {
   OUTREACH_SEGMENT_HINT,
   OUTREACH_SEGMENT_LABEL,
   UNREACHABLE_REASON_LABEL,
-  outreachMessage,
 } from '../../content/outreachTemplates';
+import { useOutreachDraft } from './useOutreachDraft';
 import { chessDmUrl, chessProfileLink } from '../../lib/chessProfileUrl';
 import { Skeleton } from '../Skeleton';
 import { StageBadge } from '../../routes/AnalyticsRoute';
@@ -100,13 +100,8 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
 
-  // In the Contacted tab the original segment isn't returned; the
-  // "never trained" copy is the generic nudge for anyone with an account.
-  const msgSegment: OutreachSegment =
-    segment === 'contacted' ? (lead.signedUp ? 'synced_never_trained' : 'demo_only') : segment;
-  const [message, setMessage] = useState(() =>
-    outreachMessage(msgSegment, { username: lead.username, blunders: lead.blunders }),
-  );
+  const draft = useOutreachDraft(lead, segment);
+  const message = draft.text;
   const contacted = !!lead.contactedAt;
   const closed = !!lead.unreachableAt;
   // Lichess leads are sent from here, so the message is open to read and edit first.
@@ -159,6 +154,9 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
           {lead.blunders != null && lead.blunders > 0 && (
             <span className="text-text-secondary text-[10px] tabular-nums">{lead.blunders} positions</span>
           )}
+          {segment === 'contacted' && lead.variant && (
+            <span className="text-text-secondary text-[10px]">{lead.variant}</span>
+          )}
           {segment === 'contacted' && (
             <>
               <StageBadge on={lead.signedUp} label={lead.signedUp ? 'Has account' : 'No account'} />
@@ -192,14 +190,32 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
       )}
 
       {!closed && open && (
-        <textarea
-          aria-label="Outreach message"
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          rows={4}
-          maxLength={1000}
-          className="w-full text-xs bg-bg border-2 border-text-primary/20 p-2 text-text-primary"
-        />
+        <>
+          <textarea
+            aria-label="Outreach message"
+            value={message}
+            onChange={(e) => draft.setText(e.target.value)}
+            rows={4}
+            maxLength={1000}
+            className="w-full text-xs bg-bg border-2 border-text-primary/20 p-2 text-text-primary"
+          />
+          {segment !== 'contacted' && !contacted && (
+            <div className="flex flex-wrap items-center gap-2">
+              <ActionButton onClick={draft.otherVersion}>Other version</ActionButton>
+              {draft.canLookUp && !draft.fact && (
+                <ActionButton disabled={draft.lookingUp} onClick={draft.lookUp}>
+                  {draft.lookingUp ? 'Looking…' : 'Look at their games'}
+                </ActionButton>
+              )}
+              {draft.lookUpFailed ? (
+                <span className="text-text-primary text-xs">Couldn't read their games</span>
+              ) : (
+                draft.lookedUpNothing && <span className="text-text-primary text-xs">Nothing stood out in their games</span>
+              )}
+              <span className="text-text-secondary text-[10px]">{draft.variantId}</span>
+            </div>
+          )}
+        </>
       )}
 
       {send.isError && !closed && (
@@ -214,7 +230,9 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
           <ActionButton
             primary
             disabled={send.isPending || !message.trim()}
-            onClick={() => send.mutate({ leadKey: lead.leadKey, segment, text: message, note })}
+            onClick={() =>
+              send.mutate({ leadKey: lead.leadKey, segment, text: message, note, variant: draft.variantId })
+            }
           >
             {send.isPending ? 'Sending…' : 'Send on Lichess'}
           </ActionButton>
@@ -251,7 +269,7 @@ function LeadRow({ lead, segment }: { lead: OutreachLead; segment: OutreachSegme
           disabled={mark.isPending}
           primary={!contacted && !canSend}
           onClick={() =>
-            mark.mutate({ leadKey: lead.leadKey, segment, note, undo: contacted })
+            mark.mutate({ leadKey: lead.leadKey, segment, note, undo: contacted, variant: draft.variantId })
           }
         >
           {contacted ? 'Undo contacted' : 'Mark contacted'}
