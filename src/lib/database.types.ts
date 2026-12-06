@@ -489,18 +489,21 @@ export type Database = {
           lead_key: string
           note: string | null
           segment: string
+          variant: string | null
         }
         Insert: {
           contacted_at?: string
           lead_key: string
           note?: string | null
           segment: string
+          variant?: string | null
         }
         Update: {
           contacted_at?: string
           lead_key?: string
           note?: string | null
           segment?: string
+          variant?: string | null
         }
         Relationships: []
       }
