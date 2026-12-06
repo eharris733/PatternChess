@@ -1,0 +1,22 @@
+# One-off: applies the pending app D1 migration (0024_outreach_variant, one
+# nullable column on lead_outreach). Deleted again right after it runs.
+name: apply-d1-0024
+on:
+  push:
+    paths: ['.github/workflows/apply-d1-0024.yml']
+permissions:
+  contents: read
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply pending migrations
+        run: |
+          npx -y wrangler@4.158.0 d1 migrations apply patternchess-app --remote --config d1/wrangler.jsonc > out.log 2>&1 \
+            || { cat out.log; echo "::error title=d1::$(tail -c 1500 out.log | tr '\n' ' ')"; exit 1; }
+          cat out.log
