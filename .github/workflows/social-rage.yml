@@ -1,0 +1,66 @@
+# Checkham City rage shorts: renders the videos in scripts/social/rage/ and
+# uploads them to R2 (patternchess-social, served at
+# https://social.patternchess.com/rage/<id>.mp4). Posting is done separately in
+# Buffer; this workflow never posts anything.
+name: social-rage
+
+on:
+  push:
+    paths:
+      - 'scripts/social/rage/**'
+      - '.github/workflows/social-rage.yml'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Render one video only (1-8); empty = all'
+        default: ''
+
+concurrency:
+  group: social-rage
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+
+      - run: npm ci
+
+      - name: Export villain portraits
+        run: node scripts/social/rage/portraits.mjs marketing/social/out/rage/portraits
+
+      - name: Render
+        run: node scripts/social/rage/render.ts ${{ inputs.only && format('--only {0}', inputs.only) || '' }}
+
+      - name: Upload to R2
+        run: |
+          for f in marketing/social/out/rage/*.mp4; do
+            n=$(basename "$f")
+            npx wrangler r2 object put "patternchess-social/rage/$n" --file "$f" --content-type video/mp4 --remote
+            echo "https://social.patternchess.com/rage/$n"
+          done
+
+      - name: Keep the renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: rage-videos
+          path: |
+            marketing/social/out/rage/*.mp4
+            marketing/social/out/rage/*-sheet.jpg
+          retention-days: 14
