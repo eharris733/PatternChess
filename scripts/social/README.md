@@ -1,3 +1,5 @@
+> **Retired 2026-12-06.** The `social-daily.yml` workflow is deleted; nothing runs this pipeline any more. The code is kept for reference.
+
 # Daily puzzle video (Instagram Reel + TikTok, through Buffer)
 
 Once a day a narrated, 20–35 second vertical video goes out. The formats alternate by day:
