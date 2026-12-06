@@ -20,6 +20,7 @@
     "social:plan": "node scripts/social/plan.ts",
     "social:publish": "node scripts/social/publish.ts",
     "social:render": "node scripts/social/render.ts",
+    "social:lists": "node scripts/social/lists/render.ts",
     "pages:dev": "npm run build && wrangler pages dev dist",
     "lint": "eslint src --ext .ts,.tsx",
     "format": "prettier --write src",

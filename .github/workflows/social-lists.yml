@@ -1,0 +1,80 @@
+# Voiced tier lists / top 5s: when a recording lands in scripts/social/lists/audio/,
+# transcribes it with Whisper (local, free), renders the video with captions and
+# graphics, and uploads it to R2 (https://social.patternchess.com/lists/<id>.mp4).
+# Posting is done separately in Buffer; this workflow never posts anything.
+name: social-lists
+
+on:
+  push:
+    paths:
+      - 'scripts/social/lists/**'
+      - '.github/workflows/social-lists.yml'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Render one list only (id prefix, e.g. tools); empty = every list with a recording'
+        default: ''
+
+concurrency:
+  group: social-lists
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+
+      - name: npm ci
+        run: |
+          { npm ci && npm i --no-save @huggingface/transformers; } > step.log 2>&1 \
+            || { cat step.log; echo "::error title=npm::$(tail -c 1500 step.log | tr '\n' ' ')"; exit 1; }
+
+      - name: Cache the Whisper model
+        uses: actions/cache@v4
+        with:
+          path: node_modules/@huggingface/transformers/.cache
+          key: whisper-${{ runner.os }}-base-timestamped
+
+      - name: Render
+        run: |
+          node scripts/social/lists/render.ts ${{ inputs.only && format('--only {0}', inputs.only) || '' }} > step.log 2>&1 \
+            || { cat step.log; echo "::error title=render::$(tail -c 1500 step.log | tr '\n' ' ')"; exit 1; }
+          cat step.log
+
+      - name: Upload to R2
+        run: |
+          shopt -s nullglob
+          for f in marketing/social/out/lists/*.mp4 marketing/social/out/lists/*-cover.jpg; do
+            case "$f" in *-preview.mp4) continue ;; esac
+            n=$(basename "$f")
+            type=video/mp4; [ "${n##*.}" = jpg ] && type=image/jpeg
+            npx wrangler r2 object put "patternchess-social/lists/$n" --file "$f" --content-type "$type" --remote > step.log 2>&1 \
+              || { cat step.log; echo "::error title=r2 upload::$(grep -v '^$' step.log | tail -c 1500 | tr '\n' ' ')"; exit 1; }
+            echo "https://social.patternchess.com/lists/$n"
+          done
+
+      - name: Keep the renders and transcripts
+        uses: actions/upload-artifact@v4
+        with:
+          name: list-videos
+          path: |
+            marketing/social/out/lists/*.mp4
+            marketing/social/out/lists/*-cover.jpg
+            scripts/social/lists/audio/*.words.json
+          retention-days: 14
