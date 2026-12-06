@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const root = '/home/user/PatternChess';
+const root = join(import.meta.dirname, '../../..');
 const tmp = join(root, 'node_modules/.cache/rage-portraits.mjs');
 await build({
   stdin: { contents: `
