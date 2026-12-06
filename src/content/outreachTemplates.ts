@@ -111,7 +111,7 @@ export function outreachVariants(segment: OutreachSegment, v: OutreachTemplateVa
         return [
           {
             id: 'demo_only/fact/a',
-            text: `${hey(u)}, you put your username into PatternChess a while back (${ORIGIN}). I got curious and looked at your games again: ${s}. want me to show you where they turned?`,
+            text: `${hey(u)}, you put your username into PatternChess a while back (${ORIGIN}). I got curious and looked at your games again: ${s}. want me to send you where you keep making a mistake?`,
           },
           {
             id: 'demo_only/fact/b',
