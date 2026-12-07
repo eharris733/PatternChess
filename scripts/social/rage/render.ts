@@ -8,7 +8,8 @@
 //
 // --hook renders an opening test instead of the Bishopman intro (writes
 // <id>-hook-<a|b>.mp4): a = start on the bait position with the POV caption;
-// b = flash the final checkmate, "HOW DID THIS HAPPEN?", rewind, then the game.
+// b = a close camera follows the mating piece in, the mate lands and holds with
+// "HOW DID THIS HAPPEN?", a shocked Bishopman, a rewind, then the game.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -258,10 +259,12 @@ interface Assets { pieces: Record<string, Image>; portraits: Record<string, Imag
 
 type Hook = 'a' | 'b';
 const GAME_AT = 3.4; // where the game starts in the source timeline
-// Hook B timeline (output seconds): checkmate flash, shocked react, rewind, game.
-const B_REACT = 0.55;
-const B_REWIND = 1.05;
-const B_GAME = 1.5;
+// Hook B timeline (output seconds): a close camera follows the mating piece in,
+// the mate lands and holds, shocked react, rewind, game.
+const B_FOLLOW = 1.3;
+const B_REACT = 2.3;
+const B_REWIND = 2.85;
+const B_GAME = 3.3;
 
 class Renderer {
   readonly v: Video;
@@ -271,9 +274,15 @@ class Renderer {
   readonly white: boolean;
   readonly evs: Ev[];
   readonly canvas = new Canvas(W, H);
+
+  matePly(): Ply {
+    return this.plies.find((p) => p.t === this.v.mateAt) ?? this.plies[this.plies.length - 1];
+  }
   readonly ctx: SKRSContext2D;
   readonly hook: Hook | null;
   readonly baitAt: number;
+  /** Hook B: progress (0–1) of the slow-motion mating move, or null. */
+  followK: number | null = null;
 
   constructor(v: Video, a: Assets, hook: Hook | null = null) {
     this.v = v;
@@ -291,6 +300,7 @@ class Renderer {
       if (v.baitSquares) extra.push({ t: this.baitAt - 0.1, k: 'glow', dur: 1.4, squares: v.baitSquares, color: GOLD });
       extra.push({ t: this.baitAt, k: 'sfx', sfx: ['whoosh', 'boom'] });
     }
+    if (hook === 'b') extra.push({ t: v.mateAt, k: 'sfx', sfx: ['airhorn'] });
     this.evs = [...v.events, ...extra].sort((x, y) => x.t - y.t);
     this.ctx = this.canvas.getContext('2d');
   }
@@ -316,6 +326,25 @@ class Renderer {
 
   // ---- camera
   camera(t: number): { s: number; fx: number; fy: number; dx: number; dy: number; rot: number } {
+    if (this.followK !== null) {
+      // Extreme close-up riding on the mating piece, pulling back as it lands.
+      const ply = this.matePly();
+      const k = this.followK;
+      const [x0, y0] = atXY(ply.from, this.L, this.white);
+      const [x1, y1] = atXY(ply.to, this.L, this.white);
+      const lift = Math.sin(easeOut(k) * Math.PI) * (this.L.bs / 8) * 0.25;
+      const s = lerp(3.0, 1.5, k * k);
+      const f = Math.floor(t * 60 + k * 90);
+      const jitter = 4 * k;
+      return {
+        s,
+        fx: lerp(x0, x1, easeOut(k)),
+        fy: lerp(y0, y1, easeOut(k)) - lift,
+        dx: (hash(f) - 0.5) * jitter,
+        dy: (hash(f + 5) - 0.5) * jitter,
+        rot: lerp(-0.08, 0, k),
+      };
+    }
     let s = 1, fx = W / 2, fy = H / 2;
     for (const z of this.of('zoom')) {
       if (t < z.t || t > z.t + z.dur + 0.15) continue;
@@ -361,11 +390,20 @@ class Renderer {
   /** Hook B: the final checkmate, a shocked Bishopman, a rewind, then the game. */
   paintHookB(t: number): void {
     const ctx = this.ctx;
-    const mateView = this.v.mateAt + 0.45;
+    const mate = this.v.mateAt;
+    if (t < B_FOLLOW) {
+      // the mating move in slow motion, camera glued to the piece
+      const k = t / B_FOLLOW;
+      this.followK = k * k * (3 - 2 * k);
+      this.paintSrc(mate, false, false);
+      this.followK = null;
+      return;
+    }
     if (t < B_REWIND) {
-      this.paintSrc(mateView, true);
+      // the mate lands in real time, then holds
+      this.paintSrc(Math.min(mate + (t - B_FOLLOW), mate + 0.75), true);
       if (t < B_REACT) {
-        const s = pop(t, 0.14);
+        const s = pop(t - B_FOLLOW - 0.3, 0.14);
         ctx.save();
         ctx.translate(W / 2, 300);
         ctx.scale(s, s);
@@ -409,7 +447,7 @@ class Renderer {
   }
 
   /** One frame of the source timeline (intro, VS, game, end card). */
-  paintSrc(t: number, withOverlays: boolean): void {
+  paintSrc(t: number, withOverlays: boolean, withPost = true): void {
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = INK;
@@ -426,7 +464,7 @@ class Renderer {
     else this.endCard(t);
     ctx.restore();
     if (withOverlays && t >= 3.4 && t < this.v.endAt) this.overlays(t);
-    this.post(t);
+    if (withPost) this.post(t);
   }
 
   intro(t: number): void {
@@ -543,7 +581,7 @@ class Renderer {
     let idx = -1;
     for (let i = 0; i < this.plies.length; i++) if (this.plies[i].t <= t) idx = i;
     const ply = idx >= 0 ? this.plies[idx] : null;
-    const anim = ply ? clamp((t - ply.t) / 0.16) : 1;
+    const anim = ply ? (this.followK !== null && ply === this.matePly() ? this.followK : clamp((t - ply.t) / 0.16)) : 1;
     if (ply) {
       ctx.fillStyle = 'rgba(255, 214, 0, 0.45)';
       for (const sq of [ply.from, ply.to]) {
@@ -1149,7 +1187,8 @@ function hookAudio(src: string, out: string, v: Video, r: Renderer): Promise<voi
   if (r.hook === 'a') {
     filter = `[0]atrim=start=${r.baitAt},asetpts=PTS-STARTPTS[out]`;
   } else {
-    const flash = `[0]atrim=start=${v.mateAt - 0.05}:duration=${B_REWIND},asetpts=PTS-STARTPTS[f]`;
+    // from the build-up into the mate (it lands at B_FOLLOW) through the react
+    const flash = `[0]atrim=start=${v.mateAt - B_FOLLOW}:duration=${B_REWIND},asetpts=PTS-STARTPTS[f]`;
     // the rewind: 4.05 s of the game, reversed and sped up 9x
     const rew = `[0]atrim=start=${GAME_AT + 2}:duration=${(B_GAME - B_REWIND) * 9},asetpts=PTS-STARTPTS,areverse,atempo=2,atempo=2,atempo=2.25[r]`;
     const game = `[0]atrim=start=${GAME_AT},asetpts=PTS-STARTPTS[g]`;
