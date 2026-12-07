@@ -401,7 +401,10 @@ class Renderer {
     }
     if (t < B_REWIND) {
       // the mate lands in real time, then holds
-      this.paintSrc(Math.min(mate + (t - B_FOLLOW), mate + 0.75), true);
+      // hold before the source's own post-mate reaction so it never covers the board
+      const next = this.evs.find((e) => (e.k === 'react' || e.k === 'bubble') && e.t > mate);
+      const hold = Math.min(mate + 0.75, next ? next.t - 0.02 : Infinity);
+      this.paintSrc(Math.min(mate + (t - B_FOLLOW), hold), true);
       if (t < B_REACT) {
         const s = pop(t - B_FOLLOW - 0.3, 0.14);
         ctx.save();
