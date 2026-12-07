@@ -4,7 +4,11 @@
 // src/components/bots/BotPortrait.tsx.
 //
 //   node scripts/social/rage/portraits.mjs marketing/social/out/rage/portraits
-//   node scripts/social/rage/render.ts [--only 1-free-pawn] [--sheet]
+//   node scripts/social/rage/render.ts [--only 1-free-pawn] [--sheet] [--hook a|b]
+//
+// --hook renders an opening test instead of the Bishopman intro (writes
+// <id>-hook-<a|b>.mp4): a = start on the bait position with the POV caption;
+// b = flash the final checkmate, "HOW DID THIS HAPPEN?", rewind, then the game.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -252,6 +256,13 @@ function portrait(ctx: SKRSContext2D, img: Image, cx: number, cy: number, size: 
 
 interface Assets { pieces: Record<string, Image>; portraits: Record<string, Image>; wordmark: Image }
 
+type Hook = 'a' | 'b';
+const GAME_AT = 3.4; // where the game starts in the source timeline
+// Hook B timeline (output seconds): checkmate flash, shocked react, rewind, game.
+const B_REACT = 0.55;
+const B_REWIND = 1.05;
+const B_GAME = 1.5;
+
 class Renderer {
   readonly v: Video;
   readonly a: Assets;
@@ -261,15 +272,34 @@ class Renderer {
   readonly evs: Ev[];
   readonly canvas = new Canvas(W, H);
   readonly ctx: SKRSContext2D;
+  readonly hook: Hook | null;
+  readonly baitAt: number;
 
-  constructor(v: Video, a: Assets) {
+  constructor(v: Video, a: Assets, hook: Hook | null = null) {
     this.v = v;
     this.a = a;
+    this.hook = hook;
     this.plies = buildPlies(v);
     this.L = v.layout === 'chat' ? CHAT_LAYOUT : BOARD_LAYOUT;
     this.white = v.orientation === 'white';
-    this.evs = [...v.events].sort((x, y) => x.t - y.t);
+    this.baitAt = v.baitAt ?? GAME_AT;
+    const extra: Ev[] = [];
+    if (hook === 'a') {
+      // The video's first caption, already on screen at frame 0.
+      const cap = v.events.find((e) => e.k === 'caption') as Extract<Ev, { k: 'caption' }> | undefined;
+      if (cap) extra.push({ t: this.baitAt - 0.2, k: 'caption', dur: 1.5, text: cap.text });
+      if (v.baitSquares) extra.push({ t: this.baitAt - 0.1, k: 'glow', dur: 1.4, squares: v.baitSquares, color: GOLD });
+      extra.push({ t: this.baitAt, k: 'sfx', sfx: ['whoosh', 'boom'] });
+    }
+    this.evs = [...v.events, ...extra].sort((x, y) => x.t - y.t);
     this.ctx = this.canvas.getContext('2d');
+  }
+
+  /** Output length in seconds. */
+  get duration(): number {
+    if (this.hook === 'a') return this.v.duration - this.baitAt;
+    if (this.hook === 'b') return B_GAME + this.v.duration - GAME_AT;
+    return this.v.duration;
   }
 
   of<K extends Ev['k']>(k: K): Extract<Ev, { k: K }>[] {
@@ -323,6 +353,63 @@ class Renderer {
 
   // ---- frame
   paint(t: number): void {
+    if (this.hook === 'a') return this.paintSrc(this.baitAt + t, true);
+    if (this.hook === 'b') return this.paintHookB(t);
+    this.paintSrc(t, true);
+  }
+
+  /** Hook B: the final checkmate, a shocked Bishopman, a rewind, then the game. */
+  paintHookB(t: number): void {
+    const ctx = this.ctx;
+    const mateView = this.v.mateAt + 0.45;
+    if (t < B_REWIND) {
+      this.paintSrc(mateView, true);
+      if (t < B_REACT) {
+        const s = pop(t, 0.14);
+        ctx.save();
+        ctx.translate(W / 2, 300);
+        ctx.scale(s, s);
+        memeText(ctx, 'HOW DID THIS *HAPPEN?*', 0, 0, 110, 980);
+        ctx.restore();
+      } else {
+        const twist = this.v.introTwist.replace(/[()]/g, '').toUpperCase();
+        this.react(t, { t: B_REACT, k: 'react', dur: B_REWIND - B_REACT, who: 'hero', expr: 'shocked', text: twist });
+      }
+      return;
+    }
+    if (t < B_GAME) {
+      // Rewind: run the game backwards from the mate to the first move.
+      const k = (t - B_REWIND) / (B_GAME - B_REWIND);
+      this.paintSrc(lerp(this.v.mateAt, GAME_AT + 0.05, k * k), false);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = 'rgba(10, 12, 40, 0.35)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      for (let y = Math.floor(t * 900) % 12; y < H; y += 12) ctx.fillRect(0, y, W, 3);
+      const band = (Math.floor(t * 40) * 137) % H;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.fillRect(0, band, W, 26);
+      // two left-pointing triangles + REWIND
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 8;
+      for (const x0 of [300, 400]) {
+        ctx.beginPath();
+        ctx.moveTo(x0, 300);
+        ctx.lineTo(x0 + 100, 240);
+        ctx.lineTo(x0 + 100, 360);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fill();
+      }
+      memeText(ctx, 'REWIND', 690, 300, 110, 600, { font: 'Bangers', fill: '#FFFFFF', lw: 14 });
+      return;
+    }
+    this.paintSrc(GAME_AT + (t - B_GAME), true);
+  }
+
+  /** One frame of the source timeline (intro, VS, game, end card). */
+  paintSrc(t: number, withOverlays: boolean): void {
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = INK;
@@ -338,7 +425,7 @@ class Renderer {
     else if (t < this.v.endAt) this.game(t);
     else this.endCard(t);
     ctx.restore();
-    if (t >= 3.4 && t < this.v.endAt) this.overlays(t);
+    if (withOverlays && t >= 3.4 && t < this.v.endAt) this.overlays(t);
     this.post(t);
   }
 
@@ -1056,12 +1143,34 @@ function hexA(hex: string, a: number): string {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-async function renderVideo(v: Video, a: Assets, sheet: boolean): Promise<string> {
-  const r = new Renderer(v, a);
+/** Cuts the source soundtrack to a hook variant's timeline. */
+function hookAudio(src: string, out: string, v: Video, r: Renderer): Promise<void> {
+  let filter: string;
+  if (r.hook === 'a') {
+    filter = `[0]atrim=start=${r.baitAt},asetpts=PTS-STARTPTS[out]`;
+  } else {
+    const flash = `[0]atrim=start=${v.mateAt - 0.05}:duration=${B_REWIND},asetpts=PTS-STARTPTS[f]`;
+    // the rewind: 4.05 s of the game, reversed and sped up 9x
+    const rew = `[0]atrim=start=${GAME_AT + 2}:duration=${(B_GAME - B_REWIND) * 9},asetpts=PTS-STARTPTS,areverse,atempo=2,atempo=2,atempo=2.25[r]`;
+    const game = `[0]atrim=start=${GAME_AT},asetpts=PTS-STARTPTS[g]`;
+    filter = `${flash};${rew};${game};[f][r][g]concat=n=3:v=0:a=1[out]`;
+  }
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, '-filter_complex', filter, '-map', '[out]', out], { stdio: 'inherit' });
+  return new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg audio ${c}`)))));
+}
+
+async function renderVideo(v: Video, a: Assets, sheet: boolean, hook: Hook | null = null): Promise<string> {
+  const r = new Renderer(v, a, hook);
   mkdirSync(OUT, { recursive: true });
-  const wav = join(OUT, `${v.id}.wav`);
+  const name = hook ? `${v.id}-hook-${hook}` : v.id;
+  let wav = join(OUT, `${v.id}.wav`);
   writeFileSync(wav, renderSoundtrack(r.soundtrack(), v.duration));
-  const mp4 = join(OUT, `${v.id}.mp4`);
+  if (hook) {
+    const cut = join(OUT, `${name}.wav`);
+    await hookAudio(wav, cut, v, r);
+    wav = cut;
+  }
+  const mp4 = join(OUT, `${name}.mp4`);
   const ff = spawn('ffmpeg', [
     '-y', '-loglevel', 'error',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', 'pipe:0',
@@ -1070,7 +1179,7 @@ async function renderVideo(v: Video, a: Assets, sheet: boolean): Promise<string>
     '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', mp4,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise<void>((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg ${c}`)))));
-  const n = Math.round(v.duration * FPS);
+  const n = Math.round(r.duration * FPS);
   const thumbs: Buffer[] = [];
   for (let i = 0; i < n; i++) {
     const t = i / FPS;
@@ -1095,7 +1204,7 @@ async function renderVideo(v: Video, a: Assets, sheet: boolean): Promise<string>
       cx.font = '700 20px Inter';
       cx.fillText(`${(i / 2).toFixed(1)}s`, (i % cols) * tw + 6, Math.floor(i / cols) * (th + 30) + th + 22);
     }
-    writeFileSync(join(OUT, `${v.id}-sheet.jpg`), await c.encode('jpeg', 80));
+    writeFileSync(join(OUT, `${name}-sheet.jpg`), await c.encode('jpeg', 80));
   }
   return mp4;
 }
@@ -1105,6 +1214,9 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
   const sheet = args.includes('--sheet');
+  const hookArg = args.includes('--hook') ? args[args.indexOf('--hook') + 1] : null;
+  if (hookArg !== null && hookArg !== 'a' && hookArg !== 'b') throw new Error(`--hook must be a or b, got ${hookArg}`);
+  const hook = hookArg as Hook | null;
   const vids = VIDEOS.filter((v) => !only || v.id.startsWith(only));
   const assets: Assets = {
     pieces: await loadPieces(),
@@ -1113,7 +1225,7 @@ async function main(): Promise<void> {
   };
   for (const v of vids) {
     const t0 = Date.now();
-    const out = await renderVideo(v, assets, sheet);
+    const out = await renderVideo(v, assets, sheet, hook);
     console.log(`${out} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
 }

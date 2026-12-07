@@ -40,6 +40,10 @@ export interface Video {
   color: string;
   orientation: 'white' | 'black';
   introTwist: string;
+  /** Hook test A: where the bait position is on the board (the video starts here). */
+  baitAt?: number;
+  /** Hook test A: squares to light up on the bait position. */
+  baitSquares?: string[];
   layout: 'board' | 'chat';
   meter?: boolean;
   counterLabel?: string;
@@ -66,6 +70,8 @@ const freePawn: Video = {
   color: '#2F7A3A',
   orientation: 'white',
   introTwist: '(he took the free pawn)',
+  baitAt: 5.1,
+  baitSquares: ['e5'],
   layout: 'board',
   meter: true,
   mateAt: 14.2,
