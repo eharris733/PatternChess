@@ -10,6 +10,7 @@
 // <id>-hook-<a|b>.mp4): a = start on the bait position with the POV caption;
 // b = a close camera follows the mating piece in, the mate lands and holds with
 // "HOW DID THIS HAPPEN?", a shocked Bishopman, a rewind, then the game.
+// --speed 0.88 plays the game after the opening 12% slower (audio kept in pitch).
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -281,11 +282,14 @@ class Renderer {
   readonly ctx: SKRSContext2D;
   readonly hook: Hook | null;
   readonly baitAt: number;
+  /** Playback rate of the game after a hook opening (1 = as written, 0.88 = 12% slower). */
+  readonly speed: number;
   /** Hook B: progress (0–1) of the slow-motion mating move, or null. */
   followK: number | null = null;
 
-  constructor(v: Video, a: Assets, hook: Hook | null = null) {
+  constructor(v: Video, a: Assets, hook: Hook | null = null, speed = 1) {
     this.v = v;
+    this.speed = hook ? speed : 1;
     this.a = a;
     this.hook = hook;
     this.plies = buildPlies(v);
@@ -307,8 +311,8 @@ class Renderer {
 
   /** Output length in seconds. */
   get duration(): number {
-    if (this.hook === 'a') return this.v.duration - this.baitAt;
-    if (this.hook === 'b') return B_GAME + this.v.duration - GAME_AT;
+    if (this.hook === 'a') return (this.v.duration - this.baitAt) / this.speed;
+    if (this.hook === 'b') return B_GAME + (this.v.duration - GAME_AT) / this.speed;
     return this.v.duration;
   }
 
@@ -382,7 +386,7 @@ class Renderer {
 
   // ---- frame
   paint(t: number): void {
-    if (this.hook === 'a') return this.paintSrc(this.baitAt + t, true);
+    if (this.hook === 'a') return this.paintSrc(this.baitAt + t * this.speed, true);
     if (this.hook === 'b') return this.paintHookB(t);
     this.paintSrc(t, true);
   }
@@ -446,7 +450,7 @@ class Renderer {
       memeText(ctx, 'REWIND', 690, 300, 110, 600, { font: 'Bangers', fill: '#FFFFFF', lw: 14 });
       return;
     }
-    this.paintSrc(GAME_AT + (t - B_GAME), true);
+    this.paintSrc(GAME_AT + (t - B_GAME) * this.speed, true);
   }
 
   /** One frame of the source timeline (intro, VS, game, end card). */
@@ -1188,23 +1192,23 @@ function hexA(hex: string, a: number): string {
 function hookAudio(src: string, out: string, v: Video, r: Renderer): Promise<void> {
   let filter: string;
   if (r.hook === 'a') {
-    filter = `[0]atrim=start=${r.baitAt},asetpts=PTS-STARTPTS[out]`;
+    filter = `[0]atrim=start=${r.baitAt},asetpts=PTS-STARTPTS,atempo=${r.speed}[out]`;
   } else {
     // from the build-up into the mate (it lands at B_FOLLOW) through the react
     const flash = `[0]atrim=start=${v.mateAt - B_FOLLOW}:duration=${B_REWIND},asetpts=PTS-STARTPTS[f]`;
     // the rewind: 4.05 s of the game, reversed and sped up 9x
     const rew = `[0]atrim=start=${GAME_AT + 2}:duration=${(B_GAME - B_REWIND) * 9},asetpts=PTS-STARTPTS,areverse,atempo=2,atempo=2,atempo=2.25[r]`;
-    const game = `[0]atrim=start=${GAME_AT},asetpts=PTS-STARTPTS[g]`;
+    const game = `[0]atrim=start=${GAME_AT},asetpts=PTS-STARTPTS,atempo=${r.speed}[g]`;
     filter = `${flash};${rew};${game};[f][r][g]concat=n=3:v=0:a=1[out]`;
   }
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, '-filter_complex', filter, '-map', '[out]', out], { stdio: 'inherit' });
   return new Promise((res, rej) => ff.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg audio ${c}`)))));
 }
 
-async function renderVideo(v: Video, a: Assets, sheet: boolean, hook: Hook | null = null): Promise<string> {
-  const r = new Renderer(v, a, hook);
+async function renderVideo(v: Video, a: Assets, sheet: boolean, hook: Hook | null = null, speed = 1): Promise<string> {
+  const r = new Renderer(v, a, hook, speed);
   mkdirSync(OUT, { recursive: true });
-  const name = hook ? `${v.id}-hook-${hook}` : v.id;
+  const name = hook ? `${v.id}-hook-${hook}${speed !== 1 ? `-x${speed}` : ''}` : v.id;
   let wav = join(OUT, `${v.id}.wav`);
   writeFileSync(wav, renderSoundtrack(r.soundtrack(), v.duration));
   if (hook) {
@@ -1259,6 +1263,9 @@ async function main(): Promise<void> {
   const hookArg = args.includes('--hook') ? args[args.indexOf('--hook') + 1] : null;
   if (hookArg !== null && hookArg !== 'a' && hookArg !== 'b') throw new Error(`--hook must be a or b, got ${hookArg}`);
   const hook = hookArg as Hook | null;
+  // --speed slows (or speeds) the game after a hook opening, e.g. 0.88 = 12% slower
+  const speed = args.includes('--speed') ? Number(args[args.indexOf('--speed') + 1]) : 1;
+  if (!(speed >= 0.5 && speed <= 2)) throw new Error(`--speed must be between 0.5 and 2`);
   const vids = VIDEOS.filter((v) => !only || v.id.startsWith(only));
   const assets: Assets = {
     pieces: await loadPieces(),
@@ -1267,7 +1274,7 @@ async function main(): Promise<void> {
   };
   for (const v of vids) {
     const t0 = Date.now();
-    const out = await renderVideo(v, assets, sheet, hook);
+    const out = await renderVideo(v, assets, sheet, hook, speed);
     console.log(`${out} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
 }
