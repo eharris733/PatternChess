@@ -286,6 +286,8 @@ class Renderer {
   readonly speed: number;
   /** Hook B: progress (0–1) of the slow-motion mating move, or null. */
   followK: number | null = null;
+  /** Hook B hold: the video's own captions give way to the hook caption. */
+  hideCaptions = false;
 
   constructor(v: Video, a: Assets, hook: Hook | null = null, speed = 1) {
     this.v = v;
@@ -408,7 +410,9 @@ class Renderer {
       // hold before the source's own post-mate reaction so it never covers the board
       const next = this.evs.find((e) => (e.k === 'react' || e.k === 'bubble') && e.t > mate);
       const hold = Math.min(mate + 0.75, next ? next.t - 0.02 : Infinity);
+      this.hideCaptions = true;
       this.paintSrc(Math.min(mate + (t - B_FOLLOW), hold), true);
+      this.hideCaptions = false;
       if (t < B_REACT) {
         const s = pop(t - B_FOLLOW - 0.3, 0.14);
         ctx.save();
@@ -770,7 +774,7 @@ class Renderer {
     if (this.v.meter) this.meter(t);
     if (this.v.counterLabel) this.counter(t);
     // caption
-    const cap = this.active('caption', t).at(-1);
+    const cap = this.hideCaptions ? undefined : this.active('caption', t).at(-1);
     if (cap) {
       const s = pop(t - cap.t, 0.14);
       const wob = Math.sin((t - cap.t) * 20) * 0.015 * Math.exp(-(t - cap.t) * 4);
@@ -798,6 +802,7 @@ class Renderer {
     if (b) this.bubble(t, b);
     // stamps
     for (const st of this.active('stamp', t)) {
+      if (this.hideCaptions && st.y !== undefined && st.y < 600) continue; // top stamps act as captions
       const age = t - st.t;
       const s = lerp(3.2, 1, pop(age, 0.16));
       const y = st.y ?? this.L.by + this.L.bs / 2;

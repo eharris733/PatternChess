@@ -1,6 +1,6 @@
 # Checkham City rage shorts: renders the videos in scripts/social/rage/ and
 # uploads them to R2 (patternchess-social, served at
-# https://social.patternchess.com/rage/<id>.mp4, plus <id>-hook-b.mp4 for the
+# https://social.patternchess.com/rage/<id>.mp4, plus <id>-hook-b-x0.88.mp4 for the
 # opening test). Posting is done separately in
 # Buffer; this workflow never posts anything.
 name: social-rage
@@ -61,7 +61,7 @@ jobs:
       # Opening test B (follow the mating piece in, mate, rewind): <id>-hook-b.mp4
       - name: Render opening B
         run: |
-          node scripts/social/rage/render.ts --hook b ${{ inputs.only && format('--only {0}', inputs.only) || '' }} > step.log 2>&1 \
+          node scripts/social/rage/render.ts --hook b --speed 0.88 ${{ inputs.only && format('--only {0}', inputs.only) || '' }} > step.log 2>&1 \
             || { cat step.log; echo "::error title=render hook b::$(tail -c 1500 step.log | tr '\n' ' ')"; exit 1; }
           cat step.log
 
