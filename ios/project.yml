@@ -33,6 +33,8 @@ targets:
     platform: iOS
     sources:
       - path: PatternChess
+        # Test prices for the scheme and unit tests; never in the app itself.
+        excludes: [Supporter.storekit]
       # The web's opening book (EPD → "eco|name"), shared rather than copied.
       - path: ../src/generated/openingBook.json
         buildPhase: resources

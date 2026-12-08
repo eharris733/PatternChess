@@ -151,7 +151,7 @@ xcodebuild test -project ios/PatternChess.xcodeproj -scheme PatternChess \
 
 ## Sign-in
 
-- **Email/password** (local + preview only): `POST /api/auth/sign-in/email`;
+- **Email/password**: `POST /api/auth/sign-in/email`;
   the token comes back in `set-auth-token`.
 - **Google / Lichess**: `ASWebAuthenticationSession` (ephemeral) opens
   `/api/auth/mobile/start?provider=…&challenge=<S256>`; the backend runs
@@ -204,9 +204,18 @@ screens, so delete the app to see a change.
 ## Store listing
 
 `store/listing.md` is the App Store Connect text (listing, subscriptions, privacy
-answers, review notes). `store/screenshots/` comes from
-`node scripts/ios/make-store-shots.mjs <PC_SHOT_DIR>` after running
-`WalkthroughUITests` on an iPhone Pro Max simulator.
+answers, review notes). `store/testflight.md` has the TestFlight text and every
+step to a build, in order.
+
+`store/screenshots/` comes from `node scripts/ios/make-store-shots.mjs <PC_SHOT_DIR>`
+after running `WalkthroughUITests` and `GuestOnboardingUITests` on an iPhone Pro
+Max simulator (`PC_RESULTS_WAIT=100` lets the results screen count more games
+first). Never use the Games list in a store image: it shows real opponents' usernames.
+
+`store/review/subscription.jpg` is the paywall for the subscription review: open
+it with `PC_DEBUG_SHEET=paywall PC_DEBUG_PRICES=1` as a free account. The Simulator
+has no App Store prices without a team, so that variable (Debug builds only) fills
+in the two US prices from `listing.md`.
 
 ## Before TestFlight
 
@@ -229,6 +238,8 @@ answers, review notes). `store/screenshots/` comes from
    authorization (functions/_shared/appleRevoke.ts). Try it on a real phone.
 6. Privacy: App Store Connect's privacy answers must match
    `PrivacyInfo.xcprivacy` and /privacy.
-7. Size: the app is ~92 MB, 71 MB of it the big Stockfish network. If that
+7. Size: SVGs in the asset catalog need a small natural size (64pt). Xcode also
+   bakes each one to a bitmap at that size, and 933pt piece SVGs once added 55 MB.
+   The app is ~107 MB, 71 MB of it the big Stockfish network. If that
    matters, ship only the small network for on-device analysis (depth 12 is
    fine with it) and check the accept rule's results against the web.

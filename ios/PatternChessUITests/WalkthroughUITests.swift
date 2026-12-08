@@ -108,6 +108,8 @@ final class WalkthroughUITests: XCTestCase {
         shot("52-bot-game")
         app.buttons["bot-resign"].tap()
         wait(app.buttons["confirm-action"], 5)
+        sleep(1)
+        XCTAssertTrue(app.buttons["confirm-action"].isHittable, "the confirmation closed itself")
         shot("52b-bot-resign")
         app.buttons["confirm-action"].tap()
         wait(app.staticTexts["bot-result"], 10)

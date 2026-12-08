@@ -95,51 +95,60 @@ private struct PCConfirmModifier: ViewModifier {
     @State private var height: CGFloat = 280
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $isPresented, onDismiss: {
-            guard confirmed else { return }
-            confirmed = false
-            action()
-        }) {
-            VStack(spacing: 14) {
-                if let icon { Icon(icon, size: 64) }
-                Text(title).font(PCFont.headingLG).multilineTextAlignment(.center)
-                if let message { Text(message).font(PCFont.body).multilineTextAlignment(.center) }
-                VStack(spacing: 10) {
-                    if destructive {
-                        Button(cancel) { isPresented = false }
-                            .buttonStyle(.pcPrimary)
-                            .accessibilityIdentifier("confirm-cancel")
-                        Button(confirm) { confirmed = true; isPresented = false }
-                            .buttonStyle(.pc(.danger))
-                            .accessibilityIdentifier("confirm-action")
-                    } else {
-                        Button(confirm) { confirmed = true; isPresented = false }
-                            .buttonStyle(.pcPrimary)
-                            .accessibilityIdentifier("confirm-action")
-                        Button(cancel) { isPresented = false }
-                            .buttonStyle(.pcSecondary)
-                            .accessibilityIdentifier("confirm-cancel")
-                    }
-                }
-                .padding(.top, 6)
+        content
+            // Measured before it's shown: a sheet whose height changes while it
+            // slides in can close itself.
+            .background {
+                card.hidden().background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { height = geo.size.height }
+                        .onChange(of: geo.size.height) { _, h in if !isPresented { height = h } }
+                })
             }
-            .foregroundStyle(PC.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 20)
-            .padding(.top, 26)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity)
-            .background(GeometryReader { geo in
-                Color.clear
-                    .onAppear { height = geo.size.height }
-                    .onChange(of: geo.size.height) { _, h in height = h }
-            })
-            .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .presentationDetents([.height(height)])
-            .presentationCornerRadius(0)
-            .presentationBackground(PC.bg)
+            .sheet(isPresented: $isPresented, onDismiss: {
+                guard confirmed else { return }
+                confirmed = false
+                action()
+            }) {
+                card
+                    .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .presentationDetents([.height(height)])
+                    .presentationCornerRadius(0)
+                    .presentationBackground(PC.bg)
+            }
+    }
+
+    private var card: some View {
+        VStack(spacing: 14) {
+            if let icon { Icon(icon, size: 64) }
+            Text(title).font(PCFont.headingLG).multilineTextAlignment(.center)
+            if let message { Text(message).font(PCFont.body).multilineTextAlignment(.center) }
+            VStack(spacing: 10) {
+                if destructive {
+                    Button(cancel) { isPresented = false }
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("confirm-cancel")
+                    Button(confirm) { confirmed = true; isPresented = false }
+                        .buttonStyle(.pc(.danger))
+                        .accessibilityIdentifier("confirm-action")
+                } else {
+                    Button(confirm) { confirmed = true; isPresented = false }
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("confirm-action")
+                    Button(cancel) { isPresented = false }
+                        .buttonStyle(.pcSecondary)
+                        .accessibilityIdentifier("confirm-cancel")
+                }
+            }
+            .padding(.top, 6)
         }
+        .foregroundStyle(PC.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 20)
+        .padding(.top, 26)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity)
     }
 }
 

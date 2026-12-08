@@ -32,7 +32,7 @@ struct PaywallView: View {
 
     private static let perks: [(PCIcon, String, String)] = [
         (.train, "Unlimited training", "No daily limit on blunders, opening reviews or endgames."),
-        (.today, "Bigger daily plans", "The Obsessed plan, or your own goal past 20 positions."),
+        (.today, "Bigger daily plans", "The Obsessed plan: 30 blunders a day."),
         (.play, "Every villain", "Play any of them now, in any order."),
         (.theme, "Every look", "All board themes and piece sets."),
         (.supporter, "Supporter heart", "Next to your name on the leaderboards."),
@@ -51,7 +51,7 @@ struct PaywallView: View {
                 .padding(16)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !app.isSupporter, !store.products.isEmpty { buyBar }
+                if !app.isSupporter, !store.offers.isEmpty { buyBar }
             }
         }
         .pcScreen()
@@ -77,8 +77,8 @@ struct PaywallView: View {
             .buttonStyle(.pcPrimary)
             .disabled(store.purchasing)
             .accessibilityIdentifier("paywall-continue")
-            if let product = store.products.first(where: { $0.id == selected }) {
-                Text("\(product.displayPrice) \(product.id == SupporterStore.annualId ? "a year" : "a month"), renewing until you cancel in your App Store settings.")
+            if let offer = store.offers.first(where: { $0.id == selected }) {
+                Text("\(offer.displayPrice) \(offer.id == SupporterStore.annualId ? "a year" : "a month"), renewing until you cancel in your App Store settings.")
                     .font(PCFont.small)
                     .foregroundStyle(PC.ink)
                     .multilineTextAlignment(.center)
@@ -104,7 +104,7 @@ struct PaywallView: View {
     }
 
     @ViewBuilder private var plans: some View {
-        if store.products.isEmpty {
+        if store.offers.isEmpty {
             if store.loadingProducts {
                 SkeletonCards(count: 2, height: 28)
             } else {
@@ -113,15 +113,15 @@ struct PaywallView: View {
                 }
             }
         } else {
-            VStack(spacing: 10) { ForEach(store.products, id: \.id) { planCard($0) } }
+            VStack(spacing: 10) { ForEach(store.offers) { planCard($0) } }
         }
     }
 
-    private func planCard(_ product: Product) -> some View {
-        let isAnnual = product.id == SupporterStore.annualId
-        let active = selected == product.id
+    private func planCard(_ offer: SupporterStore.Offer) -> some View {
+        let isAnnual = offer.id == SupporterStore.annualId
+        let active = selected == offer.id
         return Button {
-            selected = product.id
+            selected = offer.id
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 ZStack {
@@ -133,17 +133,13 @@ struct PaywallView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(isAnnual ? "Yearly" : "Monthly").font(PCFont.headingMD)
-                        if isAnnual, let saving = annualSaving { Pill(text: "Save \(saving)%", fill: PC.action, fg: PC.onAction) }
+                        if isAnnual, let saving = SupporterStore.annualSaving(store.offers) { Pill(text: "Save \(saving)%", fill: PC.action, fg: PC.onAction) }
                     }
-                    if isAnnual, let perMonth = perMonth(product) {
-                        Text("\(perMonth)/month, billed annually").font(PCFont.small)
-                    } else {
-                        Text("Billed monthly").font(PCFont.small)
-                    }
+                    Text(isAnnual ? "\(offer.perMonth)/month, billed annually" : "Billed monthly").font(PCFont.small)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(product.displayPrice).font(PCFont.mono(18, .semibold))
+                    Text(offer.displayPrice).font(PCFont.mono(18, .semibold))
                     Text(isAnnual ? "/year" : "/month").font(PCFont.mono(13))
                 }
             }
@@ -156,17 +152,6 @@ struct PaywallView: View {
         .buttonStyle(PCRowButtonStyle())
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("plan-\(isAnnual ? "annual" : "monthly")")
-    }
-
-    private func perMonth(_ product: Product) -> String? {
-        let monthly = product.price / 12
-        return monthly.formatted(product.priceFormatStyle)
-    }
-
-    private var annualSaving: Int? {
-        guard let a = store.annual?.price, let m = store.monthly?.price, m > 0 else { return nil }
-        let pct = (1 - (NSDecimalNumber(decimal: a).doubleValue / (NSDecimalNumber(decimal: m).doubleValue * 12))) * 100
-        return pct > 0 ? Int(pct.rounded()) : nil
     }
 
     private var thanks: some View {

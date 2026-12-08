@@ -175,7 +175,7 @@ private struct VillainCard: View {
                              fill: isNext ? PC.action : PC.incorrect, fg: isNext ? PC.onAction : .white)
                     }
                     Text(bot.name).font(PCFont.headingMD).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(bot.tagline).font(PCFont.small).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(bot.tagline).font(PCFont.small).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if !unlocked, let previous {
                         Text("Beat \(previous) to unlock").font(PCFont.label).multilineTextAlignment(.leading)
                     } else {

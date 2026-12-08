@@ -107,7 +107,8 @@ final class GuestOnboardingUITests: XCTestCase {
             done.tap()
         }
         wait(app.buttons["results-start"], 30)
-        sleep(1)
+        // Store screenshots wait for the scan to get through more games.
+        sleep(env["PC_RESULTS_WAIT"].flatMap(UInt32.init) ?? 1)
         shot("72-results")
         app.buttons["results-start"].tap()
         wait(app.otherElements["drill-board"].firstMatch, 60)

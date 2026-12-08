@@ -325,6 +325,8 @@ private struct PlanStepView: View {
                 }
                 .foregroundStyle(PC.ink)
             }
+            // Only shows at large text sizes, where the words outgrow the icon.
+            .padding(.vertical, 6)
             Spacer(minLength: 4)
             trailing
         }

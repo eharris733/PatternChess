@@ -1,6 +1,6 @@
 # App Store listing (version 1.0.0)
 
-Draft for App Store Connect. Never put the review account's password in this file: the repo is public.
+Text for App Store Connect. The TestFlight text and the steps in order are in [testflight.md](testflight.md). Never put the review account's password in this file: the repo is public.
 
 ## App information
 
@@ -32,7 +32,7 @@ tactics,puzzles,openings,endgame,analysis,trainer,elo,repertoire,blitz,strategy,
 
 Your games already show what you need to fix. PatternChess finds the mistakes you made and drills them until they stick.
 
-Type your Chess.com or Lichess username. PatternChess reads your public games, finds your blunders with Stockfish on your phone, and gives you the positions to solve. You can train the first five before you make an account.
+Type your Chess.com or Lichess username. PatternChess reads your public games and finds your blunders with Stockfish, right on your phone. You see how many there are, where they happen and which one cost the most. Then you start fixing them. You can train the first five before you make an account.
 
 TRAIN YOUR OWN BLUNDERS
 Every position comes from a game you played. Solve it and it comes back after 1, 3, 7 and 21 days. Miss it and it starts over tomorrow.
@@ -47,13 +47,13 @@ RESCUE DROPPED POINTS
 Go back to endgames you should have won or drawn, and play them out against the engine.
 
 SEE WHAT COSTS YOU GAMES
-Find out which mistakes you repeat, which phase they happen in, and where you leave opening theory.
+Find out which mistakes you repeat, which phase they happen in, and where you leave opening theory. (Opening reports are prepared on patternchess.com with the same account.)
 
-PLAY BOTS THAT MOVE LIKE PEOPLE
-Climb a ladder of characters powered by Maia, a chess engine trained on human games.
+PLAY VILLAINS WHO MOVE LIKE PEOPLE
+You are Bishopman. Eight villains stand between you and a quiet city, and they play with Maia, a chess engine trained on human games.
 
 FREE, WITH AN OPTIONAL SUPPORTER PLAN
-Training is free up to a daily limit. Supporters get unlimited training, every board theme and piece set, and a heart next to their name.
+Training is free up to a daily limit. Supporters get unlimited training, bigger daily plans, every villain in any order, every board theme and piece set, and a heart next to their name.
 
 Supporter is a yearly or monthly subscription. Payment is charged to your Apple Account when you confirm. It renews automatically unless you cancel at least 24 hours before the current period ends. Manage or cancel it in your Apple Account settings.
 
@@ -76,6 +76,8 @@ Group: PatternChess Supporter. Both plans give the same perks, so both are level
 | Display name | Supporter (yearly) | Supporter (monthly) |
 | Description | Unlimited training, every theme and piece set | Unlimited training, every theme and piece set |
 
+Review screenshot for both: `review/subscription.jpg`. If you change the US prices, take it again (ios/README.md "Store listing"), because it shows these two.
+
 Server notifications (V2), production and sandbox: `https://patternchess.com/api/iap/apple/notifications`
 
 ## App privacy
@@ -95,9 +97,14 @@ Tracking: no. Everything below is linked to the user. Keep it the same as `Patte
 
 PatternChess trains players on mistakes from their own public Chess.com or Lichess games.
 
-To try it without an account: choose Lichess, type `maia1` (a public bot account), and tap "Train my blunders". The first position appears in about a minute, because the analysis runs on the phone. After five positions the app asks you to sign up.
+To try it without an account:
 
-The review account already has games imported, so every tab has content. Sign in with the email form at the bottom of the sign-in screen.
+1. Tap "Get started", choose Lichess and type `maia1` (a public bot account).
+2. Tap "Find my blunders". The analysis runs on the phone, so the first results take up to a minute.
+3. Tap "See my blunders", then "Fix my first blunder".
+4. After five positions the app asks you to sign up.
+
+The review account already has games imported, so every tab has content. To sign in: "I have an account" on the first screen, then "Continue with email".
 
 - Subscriptions: Account (top right) → Become a supporter.
 - Delete account: Account → bottom of the screen.
