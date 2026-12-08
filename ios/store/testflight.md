@@ -4,8 +4,8 @@ The steps to a build, in order, then the text to paste. Listing text, subscripti
 
 ## Before the first build
 
-1. **Decide the licence question.** The app bundles Stockfish and Maia, both GPLv3, and this repo has no LICENSE file. The app already credits both and links to the source (Account → Open-source licences).
-2. **Merge the pull requests in order:** #81, then #88, then the polish one. #88 changes the website's privacy page and terms, and the account deletion endpoint, so let that deploy finish.
+1. **Settle the GPL conflict before anyone else gets a build.** Our code is noncommercial-only (`LICENSE`), but the app compiles in Stockfish and ships the Maia nets, both GPLv3. The GPL doesn't allow extra limits such as "noncommercial only" on a combined program. See `THIRD_PARTY.md`.
+2. **Pull requests #81, #88 and #89** need to be merged and deployed.
 3. **Apple Developer:**
    - Register the App ID `com.patternchess.app` with Sign in with Apple and In-App Purchase.
    - Make a Sign in with Apple key and download its `.p8` file. Apple lets you download it once.
