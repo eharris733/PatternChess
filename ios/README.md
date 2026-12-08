@@ -188,6 +188,13 @@ nav bar, `PCLoader`, `PCEmptyState`, `BurstView`, `ConfettiView`, `CountUp`,
 synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs`
 (light, dark and tinted).
 
+## Store listing
+
+`store/listing.md` is the App Store Connect text (listing, subscriptions, privacy
+answers, review notes). `store/screenshots/` comes from
+`node scripts/ios/make-store-shots.mjs <PC_SHOT_DIR>` after running
+`WalkthroughUITests` on an iPhone Pro Max simulator.
+
 ## Before TestFlight
 
 1. Apple Developer team: set `DEVELOPMENT_TEAM` in `project.yml`, enable
