@@ -20,6 +20,20 @@ final class EngineTests: XCTestCase {
         XCTAssertLessThan(e.scoreCp, -5000)
     }
 
+    /// A search's last score line used to be read after the next search began,
+    /// so a position could get the score of the one before it.
+    func testBackToBackSearchesKeepTheirOwnScores() async throws {
+        let positions = GameAnalyzer.positions(pgn: "1. e4 e5 2. Nf3 Qh4 3. Nxh4 Nc6 *")
+        for round in 0..<10 {
+            var evals: [EngineEval] = []
+            for p in positions { evals.append(try await StockfishEngine.shared.evaluate(fen: p.fen, depth: 12)) }
+            XCTAssertLessThan(abs(evals[3].scoreCp), 150, "round \(round): level before 2...Qh4")
+            XCTAssertGreaterThan(evals[4].scoreCp, 300, "round \(round): White wins the queen")
+            XCTAssertLessThan(evals[5].scoreCp, -300, "round \(round): Black is a queen down")
+            XCTAssertTrue(evals.allSatisfy { $0.depth == 12 }, "round \(round): depths \(evals.map(\.depth))")
+        }
+    }
+
     func testAnalyzerFlagsAHangingQueen() async throws {
         // 1.e4 e5 2.Qh5 Nc6 3.Qxe5+?? hangs nothing — use a clear blunder instead:
         // 1.e4 e5 2.Nf3 Qh4?? 3.Nxh4 — Black hangs the queen on move 2.
