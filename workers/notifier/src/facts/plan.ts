@@ -4,7 +4,8 @@
 //              goal reads as its free cap, effectiveGoals), due = tactic +
 //              endgame positions due (openings excluded), today = first
 //              attempts in today's training sessions
-//   openings   goal = min(OPENINGS_PER_DAY, live opening drills), due = those
+//   openings   goal = min(openingsPerDay(level), live opening drills): 3 on
+//              Casual, else OPENINGS_PER_DAY (5); due = those
 //              due, today = drills reviewed on the player's local today
 //   endgames   goal = min(PLAYOUTS_PER_DAY, live scenarios), due = scenarios
 //              due, today = play-outs finished today
@@ -20,8 +21,14 @@ import { allForUsers } from './batch';
 import { loadLessonStates, playersWithPerks } from './lesson';
 import type { ContentLoader, LoaderRow } from './types';
 
-/** src/lib/dailyGoal.ts OPENINGS_PER_DAY. */
-export const OPENINGS_PER_DAY = 3;
+/** src/lib/dailyGoal.ts OPENINGS_PER_DAY (every plan but Casual). */
+export const OPENINGS_PER_DAY = 5;
+/** src/lib/dailyGoal.ts CASUAL_OPENINGS_PER_DAY. */
+export const CASUAL_OPENINGS_PER_DAY = 3;
+/** src/lib/dailyGoal.ts openingsPerDay. */
+export function openingsPerDay(level: string | null | undefined): number {
+  return level === 'casual' ? CASUAL_OPENINGS_PER_DAY : OPENINGS_PER_DAY;
+}
 /** src/lib/dailyGoal.ts PLAYOUTS_PER_DAY. */
 export const PLAYOUTS_PER_DAY = 2;
 /** src/lib/dailyGoal.ts FREE_MAX_POSITIONS: bigger goals are Supporter plans. */
@@ -99,7 +106,7 @@ export function planFor(
   const positionsGoal = !opts.perks && stored > FREE_MAX_POSITIONS ? FREE_MAX_POSITIONS : stored;
   return {
     positions: { goal: positionsGoal, due: Number(f.due_now) || 0, today: posToday },
-    openings: { goal: Math.min(OPENINGS_PER_DAY, openTotal), due: openDue, today: openToday },
+    openings: { goal: Math.min(openingsPerDay(f.commitment_level), openTotal), due: openDue, today: openToday },
     endgames: { goal: Math.min(PLAYOUTS_PER_DAY, egTotal), due: egDue, today: egToday },
     lesson: opts.lesson,
     games: { goal: Number(f.games_goal) || 0 },

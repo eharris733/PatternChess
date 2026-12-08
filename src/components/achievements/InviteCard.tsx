@@ -57,7 +57,7 @@ export function InviteCard() {
         <h2 className="heading-md">Invite a friend to compete</h2>
         <p className="text-text-primary text-sm" data-testid="invite-reward">
           Send your link. When a friend joins and trains their first {needed} positions, you get 3
-          months of Supporter perks, up to a year ahead.
+          months of Supporter perks and they get a month.
           {joined > 0 && (
             <span className="font-semibold">
               {' '}

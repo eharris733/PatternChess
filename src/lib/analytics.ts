@@ -23,6 +23,7 @@
  * players and admins aren't recorded (admin pages show other players).
  */
 
+import { isBrowserNoiseException, type ExceptionLike } from './errorNoise';
 import { onSessionEnd } from './sessionEnd';
 
 /** The typed day-1 events (names `object_verb`, snake_case props; matched by the D1 backfill). */
@@ -65,6 +66,7 @@ const MAX_QUEUE = 200;
 /** The slice of the posthog-js client this module uses. */
 export interface AnalyticsClient {
   capture(event: string, props?: Props): void;
+  captureException(error: unknown, props?: Props): void;
   identify(id: string, props?: Props): void;
   get_distinct_id(): string;
   get_property(key: string): unknown;
@@ -174,6 +176,9 @@ export function createAnalytics(opts: {
     capture(event: string, props?: Props) {
       run((c) => c.capture(event, props));
     },
+    captureException(error: unknown, props?: Props) {
+      run((c) => c.captureException(error, props));
+    },
     setPersonProps(props: Props) {
       run((c) => c.setPersonProperties(props));
     },
@@ -216,6 +221,8 @@ const analytics = createAnalytics({
       defaults: '2026-08-30',
       person_profiles: 'identified_only',
       session_recording: { maskAllInputs: true },
+      // Browser-injected and opaque cross-origin errors aren't ours (errorNoise.ts).
+      before_send: (event) => (isBrowserNoiseException(event as ExceptionLike) ? null : event),
     });
     return posthog as unknown as AnalyticsClient;
   },
@@ -245,6 +252,11 @@ export function setPersonProps(props: Props): void {
 /** A typed day-1 event (see AnalyticsEvent). */
 export function track(event: AnalyticsEvent, props?: Props): void {
   analytics.capture(event, props);
+}
+
+/** An error the app caught itself (ErrorBoundary): reported as a PostHog exception. */
+export function captureException(error: unknown, props?: Props): void {
+  analytics.captureException(error, props);
 }
 
 /** Any custom event. Keep names snake_case, `object_verb` (e.g. `drill_completed`). */

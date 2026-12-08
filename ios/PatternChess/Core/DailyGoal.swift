@@ -70,8 +70,16 @@ enum DailyGoal {
     /// `COMMITMENT_PRESET_ORDER`.
     static let commitmentPresetOrder: [CommitmentLevel] = [.casual, .regular, .serious, .obsessed]
 
-    /// `OPENINGS_PER_DAY`: opening reviews per day (capped by the drills you have).
-    static let openingsPerDay = 3
+    /// `OPENINGS_PER_DAY`: opening reviews per day on every plan but Casual
+    /// (capped by the drills you have). Also free players' openings limit.
+    static let openingsPerDay = 5
+    /// `CASUAL_OPENINGS_PER_DAY`: Casual keeps 3.
+    static let casualOpeningsPerDay = 3
+
+    /// `openingsPerDay(level)`: 3 on Casual, else 5 (nil = the default plan).
+    static func openingsPerDay(for level: CommitmentLevel?) -> Int {
+        level == .casual ? casualOpeningsPerDay : openingsPerDay
+    }
     /// `PLAYOUTS_PER_DAY`: endgame play-outs per day (capped by the endgames you have).
     static let playoutsPerDay = 2
     /// `FREE_MAX_POSITIONS`: the biggest free plan (Serious's 20).
@@ -89,21 +97,21 @@ enum DailyGoal {
     }
 
     /// `planSummaryParts`: the day's units in plan order.
-    static func planSummaryParts(positionsPerDay: Int, gamesPerDay: Int) -> [(unit: PlanUnit, count: Int)] {
+    static func planSummaryParts(positionsPerDay: Int, gamesPerDay: Int, level: CommitmentLevel? = nil) -> [(unit: PlanUnit, count: Int)] {
         var parts: [(unit: PlanUnit, count: Int)] = [
             (.positions, positionsPerDay),
-            (.openings, openingsPerDay),
+            (.openings, openingsPerDay(for: level)),
             (.endgames, playoutsPerDay),
         ]
         if gamesPerDay > 0 { parts.append((.games, gamesPerDay)) }
         return parts
     }
 
-    /// `planSummary`: "10 blunders, 3 opening reviews, 2 endgames, 1 game".
-    static func planSummary(positionsPerDay: Int, gamesPerDay: Int) -> String {
+    /// `planSummary`: "10 blunders, 5 opening reviews, 2 endgames, 1 game".
+    static func planSummary(positionsPerDay: Int, gamesPerDay: Int, level: CommitmentLevel? = nil) -> String {
         var parts = [
             plural(positionsPerDay, "blunder", "blunders"),
-            plural(openingsPerDay, "opening review", "opening reviews"),
+            plural(openingsPerDay(for: level), "opening review", "opening reviews"),
             plural(playoutsPerDay, "endgame", "endgames"),
         ]
         if gamesPerDay > 0 { parts.append(plural(gamesPerDay, "game", "games")) }
@@ -111,7 +119,7 @@ enum DailyGoal {
     }
 
     static func planSummary(_ goals: DailyGoals) -> String {
-        planSummary(positionsPerDay: goals.positionsPerDay, gamesPerDay: goals.gamesPerDay)
+        planSummary(positionsPerDay: goals.positionsPerDay, gamesPerDay: goals.gamesPerDay, level: goals.level)
     }
 
     /// `needsSupporter`: Obsessed, or more than 20 positions a day.
@@ -172,17 +180,17 @@ enum DailyGoal {
 enum QuotaKind: String, Codable, CaseIterable, Sendable { case positions, openings, endgames }
 
 /// Free players' daily limits. Ports src/lib/dailyLimit.ts: positions = the
-/// plan's Train goal (`effectiveGoals`), openings = 3, endgames = 2; reset at
+/// plan's Train goal (`effectiveGoals`), openings = 3 on Casual else 5, endgames = 2; reset at
 /// local midnight. Supporters have none.
 enum DailyLimit {
     /// `GUEST_FREE_POSITIONS`: a guest account trains this many positions, then
     /// meets the sign-up wall (src/lib/dailyLimit.ts).
     static let guestFreePositions = 5
 
-    /// `FIXED_DAILY_LIMIT` (positions come from the plan's Train goal).
-    static func fixedDailyLimit(_ kind: QuotaKind) -> Int? {
+    /// `fixedDailyLimit(kind, level)` (positions come from the plan's Train goal).
+    static func fixedDailyLimit(_ kind: QuotaKind, level: CommitmentLevel? = nil) -> Int? {
         switch kind {
-        case .openings: return DailyGoal.openingsPerDay
+        case .openings: return DailyGoal.openingsPerDay(for: level)
         case .endgames: return DailyGoal.playoutsPerDay
         case .positions: return nil
         }

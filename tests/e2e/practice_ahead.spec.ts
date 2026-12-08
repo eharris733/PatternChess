@@ -489,9 +489,11 @@ test('supporters get no meter, just the heart by their name', async ({ page }) =
 const NOW = new Date().toISOString();
 const reviewedToday = (id: string) => opening({ id, last_drilled_at: NOW, next_drill_at: SOON, cycle_number: 1, times_attempted: 1, times_correct: 1 });
 
-test('opening reviews stop at 3 a day for free players, mid-session too', async ({ page }) => {
+const CASUAL = { profile: { commitment_level: 'casual', daily_positions_goal: 5, daily_games_goal: 1 } };
+
+test('opening reviews stop at 3 a day for free players on Casual, mid-session too', async ({ page }) => {
   // Two reviewed today, two due (the same position twice, so either order solves the same way).
-  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' })]);
+  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' })], CASUAL);
   await page.goto('/openings');
   await page.getByTestId('review-due').click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 2 positions');
@@ -514,8 +516,8 @@ test('opening reviews stop at 3 a day for free players, mid-session too', async 
   await expect(page.getByTestId('daily-limit')).toContainText("Today's opening reviews: done");
 });
 
-test('with 3 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
-  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
+test('on Casual, with 3 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
+  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()], CASUAL);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
   await page.getByTestId('review-due').click();
@@ -525,6 +527,24 @@ test('with 3 openings reviewed today, Review on /openings opens the daily-limit 
   await page.getByTestId('daily-limit').getByTestId('keep-playing-bot').click();
   await expect(page.getByTestId('daily-limit')).toHaveCount(0);
   await expect(page).toHaveURL(/\/play$/);
+});
+
+test('every other plan reviews 5 openings a day: 3 done is still open, 5 done locks', async ({ page }) => {
+  // Default profile = Regular.
+  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
+  await page.goto('/openings');
+  await expect(page.getByTestId('openings-unlocks')).toHaveCount(0);
+  await page.getByTestId('review-due').click();
+  await expect(page).toHaveURL(/\/training$/);
+  await expect(page.getByTestId('daily-limit')).toHaveCount(0);
+});
+
+test('on Regular, with 5 openings reviewed today, the sheet says 5', async ({ page }) => {
+  await stub(page, ['od1', 'od2', 'od3', 'od4', 'od5'].map(reviewedToday).concat([opening()]));
+  await page.goto('/openings');
+  await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
+  await page.getByTestId('review-due').click();
+  await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 5 openings for today.');
 });
 
 test('a focus with no positions at all says "None yet" and leads to its page', async ({ page }) => {
@@ -548,7 +568,7 @@ async function solveOpening(page: Page) {
 
 test('Keep training after an openings session never hands out a fresh 3 reviews', async ({ page }) => {
   const upcoming = (id: string) => opening({ id, next_drill_at: SOON });
-  await stub(page, [opening(), opening({ id: 'o3' }), upcoming('u1'), upcoming('u2'), upcoming('u3')]);
+  await stub(page, [opening(), opening({ id: 'o3' }), upcoming('u1'), upcoming('u2'), upcoming('u3')], CASUAL);
   // Today's opening count refetches slower than the next queue, as on a slow
   // network: the next session must wait for it instead of using the cached one.
   let countLoads = 0;
@@ -578,10 +598,12 @@ test('a plan run finishes the Openings step, then moves on to the next step by i
   await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' }), tactic()]);
   await page.goto('/dashboard');
   const step = page.getByTestId('plan-step-openings');
-  await expect(step).toContainText('2/3');
+  // Regular: 5 a day, capped by the 4 opening drills there are.
+  await expect(step).toContainText('2/4');
   await step.getByRole('button', { name: 'Review' }).click();
 
-  // Only the one review the step still needs, then the step is done.
+  // Only the two reviews the step still needs, then the step is done.
+  await solveOpening(page);
   await solveOpening(page);
   const done = page.getByTestId('training-complete');
   await expect(done.getByRole('heading', { name: "Today's opening reviews: done" })).toBeVisible();

@@ -9,6 +9,7 @@ import { PositionSrState } from './PositionSrState';
 import { BlunderContextBadges } from './BlunderContextBadges';
 import { OpeningTheoryNote } from './OpeningTheoryNote';
 import { OpeningVerdictPanel, openingVerdictHeadline } from './OpeningVerdictPanel';
+import { ShareRewardTag } from '../share/ShareRewardTag';
 import { ShareIcon } from '../icons/ShareIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { orderedPlayers } from '../../models/gameRecord';
@@ -479,6 +480,7 @@ export function TrainingAnalysisPanel({
             >
               <ShareIcon className="h-3.5 w-3.5" />
               {t('train.panel.share')}
+              <ShareRewardTag />
             </button>
             <button
               type="button"

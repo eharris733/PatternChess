@@ -21,6 +21,8 @@ export interface CandidateFacts {
   streak_freezes: number;
   positions_goal: number;
   games_goal: number;
+  /** profiles.commitment_level (casual / regular / … / custom); null = the default plan. Optional for older fixtures. */
+  commitment_level?: string | null;
   /** better-auth user.email (placeholder for Lichess = no address). */
   auth_email: string | null;
   display_name: string | null;

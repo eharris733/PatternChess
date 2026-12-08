@@ -132,13 +132,14 @@ const REPERTOIRE = [
   },
 ];
 
-async function stubVault(page: Page) {
+async function stubVault(page: Page, opts: { profile?: Record<string, unknown>; rpc?: NonNullable<Parameters<typeof stubApp>[1]>['rpc'] } = {}) {
   // Seeded rows answer games.list, blunders.allLive / forGames / countsByGame
   // and repertoire.list with the server's filters.
   await stubApp(page, {
     games: GAMES,
     blunders: [...BLUNDERS, MASTERED],
     repertoire: REPERTOIRE,
+    ...opts,
   });
 }
 
@@ -254,4 +255,33 @@ test('expanding a game shows blunder thumbnails and a position preview modal', a
   await expect(page.locator('cg-board')).toHaveCount(0);
 
   expect(errors).toEqual([]);
+});
+
+test('a shared puzzle link carries the invite code and says what a sign-up earns', async ({ page }) => {
+  await stubVault(page, { profile: { referral_code: 'abcd1234' } });
+  await page.goto('/vault');
+  await expect(page.getByTestId('share-reward-tag')).toHaveCount(3);
+  await page.getByTestId('vault-position').first().getByRole('button', { name: /Share/ }).click();
+  const share = page.getByRole('dialog', { name: 'Share this puzzle' });
+  await expect(share.getByLabel('Share link')).toHaveValue(/\/p\?d=[^&]+&ref=abcd1234$/);
+  await expect(share.getByTestId('share-referral-reward')).toContainText('3 months of Supporter free');
+  await expect(share.getByTestId('share-referral-reward')).toContainText('They get a month too.');
+
+  // The friend opening it has the code saved for their sign-up.
+  const link = await share.getByLabel('Share link').inputValue();
+  await page.goto(new URL(link).pathname + new URL(link).search);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('pc:ref'))).toBe('abcd1234');
+});
+
+test('a paying Supporter gets the invite code on the link but no reward pitch', async ({ page }) => {
+  await stubVault(page, {
+    profile: { referral_code: 'abcd1234' },
+    rpc: { 'supporters.mine': () => ({ status: 'active', current_period_end: null, cancel_at_period_end: false }) },
+  });
+  await page.goto('/vault');
+  await page.getByTestId('vault-position').first().getByRole('button', { name: /Share/ }).click();
+  const share = page.getByRole('dialog', { name: 'Share this puzzle' });
+  await expect(share.getByLabel('Share link')).toHaveValue(/&ref=abcd1234$/);
+  await expect(share.getByTestId('share-referral-reward')).toHaveCount(0);
+  await expect(page.getByTestId('share-reward-tag')).toHaveCount(0);
 });

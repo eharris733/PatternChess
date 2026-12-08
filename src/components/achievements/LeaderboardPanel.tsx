@@ -114,10 +114,17 @@ export function LeaderboardPanel() {
             ))}
           </div>
         ) : query.isError ? (
-          <p className="text-incorrect text-sm">
-            Couldn&rsquo;t load the leaderboard. If this keeps happening, the leaderboard migration
-            may not be applied yet.
-          </p>
+          <div className="flex flex-wrap items-center gap-3" data-testid="leaderboard-error">
+            <p className="text-incorrect text-sm">Couldn&rsquo;t load the leaderboard.</p>
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => void query.refetch()}
+              disabled={query.isFetching}
+            >
+              {query.isFetching ? 'Loading…' : 'Try again'}
+            </button>
+          </div>
         ) : !board || board.rows.length === 0 ? (
           <p className="text-text-secondary text-sm">
             Nobody has a score here yet{window === 'week' ? ' this week' : ''}. Train a few positions

@@ -1,4 +1,4 @@
-import { OPENINGS_PER_DAY, PLAYOUTS_PER_DAY } from './dailyGoal';
+import { openingsPerDay, PLAYOUTS_PER_DAY, type CommitmentLevel } from './dailyGoal';
 
 /**
  * Free players' daily limits (feedback round 3): once a day's plan step is
@@ -15,10 +15,10 @@ export type QuotaKind = 'positions' | 'openings' | 'endgames';
  */
 export const GUEST_FREE_POSITIONS = 5;
 
-export const FIXED_DAILY_LIMIT: Record<Exclude<QuotaKind, 'positions'>, number> = {
-  openings: OPENINGS_PER_DAY,
-  endgames: PLAYOUTS_PER_DAY,
-};
+/** The openings and endgames limits for a plan (openings: 3 on Casual, else 5). */
+export function fixedDailyLimit(kind: Exclude<QuotaKind, 'positions'>, level: CommitmentLevel | null | undefined): number {
+  return kind === 'openings' ? openingsPerDay(level) : PLAYOUTS_PER_DAY;
+}
 
 /** Wall-clock parts of `now` in `tz` (falls back to UTC for an unknown zone). */
 function wallClock(tz: string, now: Date): { h: number; m: number; s: number } {

@@ -1,5 +1,6 @@
 import { isTrainable, winningChancesLost } from '../chess/winningChances';
 import type { ParsedPosition } from '../services/pgnParserService';
+import { captureEvent } from '../lib/analytics';
 import {
   parseBestMove,
   parseDepth,
@@ -64,6 +65,29 @@ export interface SmartEvalOptions {
   pvMoves?: number;
 }
 
+/** Wait before the single ST retry, so a transient network blip can clear. */
+const ST_RETRY_DELAY_MS = 1_000;
+
+/** True when this page can run the multi-threaded engine. */
+export function canUseThreads(): boolean {
+  return (
+    typeof SharedArrayBuffer === 'function' &&
+    (typeof crossOriginIsolated === 'undefined' || crossOriginIsolated === true)
+  );
+}
+
+let engineLoadFailureReported = false;
+
+/** One PostHog event per page when no engine could load at all (the worker errors themselves are handled). */
+function reportEngineLoadFailed(err: unknown): void {
+  if (engineLoadFailureReported) return;
+  engineLoadFailureReported = true;
+  captureEvent('engine_load_failed', {
+    message: err instanceof Error ? err.message : String(err),
+    isolated: typeof crossOriginIsolated === 'boolean' ? crossOriginIsolated : null,
+  });
+}
+
 /** After a timed-out search is told to `stop`, how long to wait for its `bestmove` before giving up on the worker. */
 const STOP_GRACE_MS = 1_000;
 
@@ -84,11 +108,15 @@ export class StockfishWorkerClient {
 
   async init(opts: { preferST?: boolean } = {}): Promise<void> {
     if (this.ready) return;
-    if (opts.preferST) {
-      this.worker = await this.tryLoad(ENGINE_ST);
+    // The MT build needs SharedArrayBuffer, which only a cross-origin-isolated
+    // page has (COEP/COOP). Without it the MT worker can only throw, so go
+    // straight to ST (PostHog triage 2026-12-07: Firefox/Android visitors whose
+    // page wasn't isolated logged a ReferenceError on every engine start).
+    if (opts.preferST || !canUseThreads()) {
+      this.worker = await this.loadSingleThreaded();
       this.mode = 'st';
       // eslint-disable-next-line no-console
-      console.log('Stockfish Lite ST ready (analysis worker)');
+      console.log(opts.preferST ? 'Stockfish Lite ST ready (analysis worker)' : 'Stockfish Lite ST ready (page not cross-origin isolated)');
     } else {
       try {
         this.worker = await this.tryLoad(ENGINE_MT);
@@ -98,7 +126,7 @@ export class StockfishWorkerClient {
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn('Stockfish Lite MT failed, falling back to single-threaded:', err);
-        this.worker = await this.tryLoad(ENGINE_ST);
+        this.worker = await this.loadSingleThreaded();
         this.mode = 'st';
         // eslint-disable-next-line no-console
         console.log('Stockfish Lite ST ready (single-threaded fallback)');
@@ -107,6 +135,28 @@ export class StockfishWorkerClient {
     this.attachPersistentHandler();
     await this.send('isready', (line) => line.includes('readyok'));
     this.ready = true;
+  }
+
+  /**
+   * The ST engine, with one retry: its wasm fetch can fail transiently (iOS
+   * resuming a backgrounded tab answers `TypeError: Load failed`), and without
+   * the engine every drill on the page silently loses its checks. A second
+   * failure is reported once per page (`engine_load_failed`) and rethrown.
+   */
+  private async loadSingleThreaded(): Promise<Worker> {
+    try {
+      return await this.tryLoad(ENGINE_ST);
+    } catch (first) {
+      // eslint-disable-next-line no-console
+      console.warn('Stockfish Lite ST failed to load, retrying once:', first);
+      await new Promise((r) => setTimeout(r, ST_RETRY_DELAY_MS));
+      try {
+        return await this.tryLoad(ENGINE_ST);
+      } catch (err) {
+        reportEngineLoadFailed(err);
+        throw err;
+      }
+    }
   }
 
   destroy(): void {
@@ -140,6 +190,9 @@ export class StockfishWorkerClient {
         }
       };
       const onError = (e: ErrorEvent) => {
+        // Handled here (fallback / retry): keep it from being re-reported on
+        // `window` as an uncaught error.
+        e.preventDefault();
         if (resolved) return;
         resolved = true;
         clearTimeout(timeout);
@@ -175,6 +228,7 @@ export class StockfishWorkerClient {
       }
     };
     this.worker.onerror = (e: ErrorEvent) => {
+      e.preventDefault(); // the pending request rejects with it; no second, uncaught report
       const req = this.pending;
       if (req) {
         this.pending = null;

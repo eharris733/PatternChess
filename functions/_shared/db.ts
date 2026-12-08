@@ -53,6 +53,8 @@ export interface NotifierRpc {
   sendConfirm(userId: string): Promise<{ sent: boolean; reason?: string }>;
   /** A sign-in email (verify / reset / magic link), workers/notifier/src/authEmail.ts. */
   sendAuthLink(input: { kind: string; to: string; url: string }): Promise<{ sent: boolean; reason?: string }>;
+  /** The Supporter thank-you, once per player (workers/notifier/src/supporterThanks.ts). */
+  sendSupporterThanks?(userId: string): Promise<{ sent: boolean; reason?: string }>;
 }
 
 export type SqlParam = string | number | boolean | null | undefined | Date | readonly unknown[] | object;

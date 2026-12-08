@@ -39,7 +39,7 @@
     "ALERT_TO": "elliot@patternchess.com",
     // Percent of players held out of reminder emails, logged but never sent,
     // to measure what reminders do (src/holdout.ts). "0" turns it off.
-    "HOLDOUT_PCT": "0",
+    "HOLDOUT_PCT": "15",
     // Reply-To on every email but confirm (src/send.ts); a Google Workspace inbox.
     "REPLY_TO": "elliot@patternchess.com"
   },

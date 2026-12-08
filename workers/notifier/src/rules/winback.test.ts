@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { winbackDecisionFor, winbackStepFor } from '../facts/winback';
+import { nextWinbackStep, winbackDecisionFor, winbackStepFor } from '../facts/winback';
 import type { CandidateFacts } from '../facts/types';
 import { REMINDER_KINDS, decide, ruleContext } from './index';
 import { isLapsed, winbackRule } from './winback';
@@ -94,11 +94,38 @@ describe('winbackDecisionFor', () => {
 });
 
 describe('winback rule', () => {
-  it('fires on step days with the lapse date and step in the key', () => {
+  it('fires on step days with the lapse date and step in the key, in order', () => {
+    const upTo = (n: number) => new Set(Array.from({ length: n }, (_, i) => `winback:2026-11-02:${i + 1}`));
     expect(kindOn('2026-11-04')).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:1', meta: { step: 1 } });
-    expect(kindOn('2026-11-07')).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:2', meta: { step: 2 } });
-    expect(kindOn('2026-11-12')).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:3', meta: { step: 3 } });
-    expect(kindOn('2026-11-23')).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:4', meta: { step: 4 } });
+    expect(kindOn('2026-11-07', {}, upTo(1))).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:2', meta: { step: 2 } });
+    expect(kindOn('2026-11-12', {}, upTo(2))).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:3', meta: { step: 3 } });
+    expect(kindOn('2026-11-23', {}, upTo(3))).toMatchObject({ kind: 'winback', dedupeKey: 'winback:2026-11-02:4', meta: { step: 4 } });
+  });
+
+  it('a late start begins at step 1, never in the middle (the 2026-12-02 backlog)', () => {
+    // Nothing sent yet and already 10 or 20 days away: step 1, not 3 or 4.
+    expect(kindOn('2026-11-12')).toMatchObject({ meta: { step: 1 } });
+    expect(kindOn('2026-11-22')).toMatchObject({ meta: { step: 1 } });
+    // Past day 27 with nothing sent: no sequence starts.
+    expect(kindOn('2026-11-30').kind).toBeNull();
+  });
+
+  it('keeps WINBACK_MIN_GAP_DAYS between steps, and a started sequence finishes by day 45', () => {
+    const now = at('2026-11-12').getTime();
+    const w = { lastTrainedLocal: '2026-11-02', daysAway: 10, lastStep: 1 };
+    // Step 1 went out yesterday (day 9): step 2 waits.
+    expect(nextWinbackStep({ ...w, lastStepAt: new Date(now - D).toISOString() }, now)).toBeNull();
+    expect(nextWinbackStep({ ...w, lastStepAt: new Date(now - 3 * D).toISOString() }, now)).toBe(2);
+    // An hour or two of drift in the send hour still counts as 3 days.
+    expect(nextWinbackStep({ ...w, lastStepAt: new Date(now - 3 * D + 2 * H).toISOString() }, now)).toBe(2);
+    expect(nextWinbackStep({ ...w, daysAway: 40, lastStep: 3, lastStepAt: new Date(now - 5 * D).toISOString() }, now)).toBe(4);
+    expect(nextWinbackStep({ ...w, daysAway: 46, lastStep: 3, lastStepAt: new Date(now - 5 * D).toISOString() }, now)).toBeNull();
+    expect(nextWinbackStep({ ...w, lastStep: 4, lastStepAt: null }, now)).toBeNull();
+  });
+
+  it('a player who got step 2 or 3 before step 1 (launch backlog) carries on from there', () => {
+    expect(kindOn('2026-11-15', {}, new Set(['winback:2026-11-02:2']))).toMatchObject({ meta: { step: 3 } });
+    expect(kindOn('2026-11-25', {}, new Set(['winback:2026-11-02:3']))).toMatchObject({ meta: { step: 4 } });
   });
 
   it('sends each step once per lapse, and a late step inside its window', () => {
@@ -106,6 +133,7 @@ describe('winback rule', () => {
     expect(kindOn('2026-11-05', {}, sent).kind).toBeNull(); // step 1 done, step 2 not yet
     expect(kindOn('2026-11-04', {}, new Set()).kind).toBe('winback');
     expect(kindOn('2026-11-08', {}, sent)).toMatchObject({ meta: { step: 2 } }); // day 6: step 2 still
+    expect(kindOn('2026-11-15', {}, sent)).toMatchObject({ meta: { step: 2 } }); // day 13: still step 2, never skipped
   });
 
   it('stops after step 4 until they train again, and a new lapse starts over', () => {

@@ -27,6 +27,7 @@ import {
 import { all, first, nowIso, run, uuid } from '../db';
 import { sendLichessDm } from '../lichessInbox';
 import { signupChannelsReport } from './signupChannels';
+import { blunderFact, type BlunderFact } from '../../../src/lib/outreachFacts';
 
 /** The owner's own account stays out of the KPI funnel / retention (as in Postgres). */
 const KPI_EXCLUDED_EMAIL = 'elliotmharris@gmail.com';
@@ -741,6 +742,8 @@ export interface OutreachProfile {
   has_games: boolean;
   trained: boolean;
   blunders: number;
+  /** Their most repeated mistake (only computed for accounts that never trained). */
+  fact?: BlunderFact | null;
 }
 
 export interface OutreachDemoEvent {
@@ -753,7 +756,7 @@ export interface OutreachDemoEvent {
 export interface OutreachInput {
   profiles: readonly OutreachProfile[];
   demoEvents: readonly OutreachDemoEvent[];
-  outreach: readonly { lead_key: string; segment: string; contacted_at: string; note: string | null }[];
+  outreach: readonly { lead_key: string; segment: string; contacted_at: string; note: string | null; variant?: string | null }[];
   /** user id → session start times (only needed for the contacted segment). */
   sessionStarts: ReadonlyMap<string, readonly string[]>;
   /** lead_unreachable rows: leads that can't be messaged (Lichess closed, or marked by hand). */
@@ -772,8 +775,12 @@ export interface OutreachRow {
   lastSeen: string | null;
   attempts: number | null;
   blunders: number | null;
+  /** One fact from their games for the message's opening line (accounts only; demo leads get theirs in the browser). */
+  fact: BlunderFact | null;
   contactedAt: string | null;
   note: string | null;
+  /** Message variant id the send used (`outreachTemplates.ts`), null before variants. */
+  variant: string | null;
   signedUp: boolean;
   trainedSinceContact: boolean;
   /** Set when the lead can't be messaged; such leads leave the counts and sort last. */
@@ -846,6 +853,7 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
     last_seen: string | null;
     attempts: number | null;
     blunders: number | null;
+    fact: BlunderFact | null;
     seg: OutreachSegment | null;
     user_id: string | null;
   };
@@ -861,6 +869,7 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
       last_seen: d.last_seen,
       attempts: d.attempts,
       blunders: null,
+      fact: null,
       seg: 'demo_only',
       user_id: null,
     });
@@ -876,6 +885,7 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
       last_seen: p.created_at,
       attempts: null,
       blunders: p.blunders,
+      fact: p.fact ?? null,
       seg:
         !hasHandle && !p.has_games
           ? 'signed_up_not_connected'
@@ -922,8 +932,10 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
           lastSeen: c.last_seen,
           attempts: c.attempts,
           blunders: c.blunders,
+          fact: c.fact,
           contactedAt: o?.contacted_at ?? null,
           note: o?.note ?? null,
+          variant: o?.variant ?? null,
           signedUp: c.user_id !== null,
           trainedSinceContact: false,
           ...unreachableFields(c.lead_key),
@@ -947,8 +959,10 @@ export function computeOutreach(segment: OutreachSegment, input: OutreachInput) 
           lastSeen: null,
           attempts: null,
           blunders: p ? p.blunders : null,
+          fact: p?.fact ?? null,
           contactedAt: o.contacted_at,
           note: o.note,
+          variant: o.variant ?? null,
           signedUp: userId !== null,
           trainedSinceContact: !!userId && (input.sessionStarts.get(userId) ?? []).some((s) => s >= o.contacted_at),
           ...unreachableFields(o.lead_key),
@@ -991,9 +1005,9 @@ async function adminOutreachLeads(db: D1Database, segment: OutreachSegment) {
       `SELECT anon_id, platform, username, created_at FROM funnel_events
        WHERE type = 'demo_submit' AND username IS NOT NULL AND platform IN ('lichess', 'chesscom')`,
     ),
-    all<{ lead_key: string; segment: string; contacted_at: string; note: string | null }>(
+    all<{ lead_key: string; segment: string; contacted_at: string; note: string | null; variant: string | null }>(
       db,
-      `SELECT lead_key, segment, contacted_at, note FROM lead_outreach`,
+      `SELECT lead_key, segment, contacted_at, note, variant FROM lead_outreach`,
     ),
     all<{ lead_key: string; reason: string; marked_at: string }>(
       db,
@@ -1008,13 +1022,46 @@ async function adminOutreachLeads(db: D1Database, segment: OutreachSegment) {
       sessionStarts.get(r.user_id)!.push(r.started_at);
     }
   }
+  // The fact line is only for accounts that never trained (the "never trained"
+  // and "contacted" tabs): one read of their live tactic rows that carry motifs.
+  const factRows = new Map<string, { motifs: string[]; eval_before: number }[]>();
+  if (segment === 'synced_never_trained' || segment === 'contacted') {
+    const rows = await all<{ user_id: string; motifs: string; eval_before: number }>(
+      db,
+      `SELECT b.user_id, b.motifs, b.eval_before FROM blunders b
+       WHERE b.kind = 'tactic' AND b.retired_at IS NULL AND b.motifs != '[]'
+         AND b.user_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM training_sessions t WHERE t.user_id = b.user_id)`,
+    );
+    for (const r of rows) {
+      if (!factRows.has(r.user_id)) factRows.set(r.user_id, []);
+      factRows.get(r.user_id)!.push({ motifs: parseMotifs(r.motifs), eval_before: r.eval_before });
+    }
+  }
   return computeOutreach(segment, {
-    profiles: profiles.map((p) => ({ ...p, has_games: !!p.has_games, trained: !!p.trained })),
+    profiles: profiles.map((p) => ({
+      ...p,
+      has_games: !!p.has_games,
+      trained: !!p.trained,
+      fact: factRows.has(p.id) ? blunderFact(factRows.get(p.id)!) : null,
+    })),
     demoEvents,
     outreach,
     sessionStarts,
     unreachable,
   });
+}
+
+/** `blunders.motifs` (a JSON array as TEXT) → motif ids; malformed → none. */
+function parseMotifs(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((m): m is string => typeof m === 'string');
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((m): m is string => typeof m === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 async function markUnreachable(db: D1Database, leadKey: string, reason: UnreachableReason): Promise<void> {
@@ -1092,9 +1139,10 @@ export const handlers: RpcRegistry = {
     const note = clip(args.note, 2000);
     await run(
       ctx.db,
-      `INSERT INTO lead_outreach (lead_key, segment, contacted_at, note) VALUES (?, ?, ?, ?)
-       ON CONFLICT (lead_key) DO UPDATE SET note = coalesce(excluded.note, lead_outreach.note)`,
-      [leadKey, segment, nowIso(), note],
+      `INSERT INTO lead_outreach (lead_key, segment, contacted_at, note, variant) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (lead_key) DO UPDATE SET note = coalesce(excluded.note, lead_outreach.note),
+         variant = coalesce(excluded.variant, lead_outreach.variant)`,
+      [leadKey, segment, nowIso(), note, clip(args.variant, 64)],
     );
     return null;
   }),
@@ -1148,9 +1196,9 @@ export const handlers: RpcRegistry = {
     }
     await run(
       ctx.db,
-      `INSERT INTO lead_outreach (lead_key, segment, contacted_at, note) VALUES (?, ?, ?, ?)
+      `INSERT INTO lead_outreach (lead_key, segment, contacted_at, note, variant) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (lead_key) DO NOTHING`,
-      [leadKey, segment, nowIso(), clip(args.note, 2000)],
+      [leadKey, segment, nowIso(), clip(args.note, 2000), clip(args.variant, 64)],
     );
     return { sent: true };
   }),

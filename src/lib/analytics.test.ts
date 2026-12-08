@@ -16,6 +16,7 @@ function fakeClient(persisted: { distinctId: string; identified: boolean } = { d
   const state = { ...persisted };
   const client: AnalyticsClient = {
     capture: vi.fn((e: string) => void calls.push(`capture:${e}`)),
+    captureException: vi.fn(() => void calls.push('exception')),
     identify: vi.fn((id: string) => {
       calls.push(`identify:${id}`);
       state.distinctId = id;

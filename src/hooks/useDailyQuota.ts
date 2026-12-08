@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDailyPlan } from './useDailyPlan';
 import { useSupporter } from './useSupporter';
-import { FIXED_DAILY_LIMIT, GUEST_FREE_POSITIONS, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
+import { fixedDailyLimit, GUEST_FREE_POSITIONS, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { useGuestWallStore } from '../state/guestWallStore';
 import { useAuth } from '../auth/useAuth';
@@ -74,8 +74,8 @@ export function useDailyQuota() {
       plan.drillsPending,
       plan.drillsLoaded,
     ),
-    openings: state(plan.openingsToday, FIXED_DAILY_LIMIT.openings, plan.openingsPending, plan.openingsLoaded),
-    endgames: state(plan.playoutsToday, FIXED_DAILY_LIMIT.endgames, plan.scenariosPending, !plan.scenariosPending),
+    openings: state(plan.openingsToday, fixedDailyLimit('openings', plan.goals.level), plan.openingsPending, plan.openingsLoaded),
+    endgames: state(plan.playoutsToday, fixedDailyLimit('endgames', plan.goals.level), plan.scenariosPending, !plan.scenariosPending),
   };
 }
 

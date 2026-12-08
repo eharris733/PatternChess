@@ -34,6 +34,7 @@ import { TrainingAnalysisPanel } from '../components/training/TrainingAnalysisPa
 import { TrainingCompleteScreen } from '../components/training/TrainingCompleteScreen';
 import { TrainingDeleteModal } from '../components/training/TrainingDeleteModal';
 import { TrainingShareModal } from '../components/training/TrainingShareModal';
+import { useShareReferral } from '../hooks/useShareReferral';
 import { DRILL_KIND_LABEL, PHASE_LABEL } from '../models/blunder';
 import { MOTIF_LABEL } from '../chess/motifs';
 import {
@@ -142,6 +143,7 @@ function TrainingSession({
   const t = useT();
   const location = useLocation() as { state?: TrainingFocus | null };
   const { profile, refreshProfile, user } = useAuth();
+  const shareReferral = useShareReferral();
   const { quota, guard } = useQuotaGuard();
   // A landing guest, or anyone whose first import is still running
   // (2026-12-03): no picker, the session starts on its own once a good first
@@ -853,7 +855,7 @@ function TrainingSession({
         players: sharePlayersLabel,
         opening: shareOpeningLabel,
         anonymous: shareAnonymous,
-      })
+      }, shareReferral.code)
     : null;
 
   const onCopyShareLink = async () => {
@@ -1042,6 +1044,7 @@ function TrainingSession({
           onCopy={() => void onCopyShareLink()}
           onShared={() => recordShare(true, refreshProfile)}
           onClose={() => setShareOpen(false)}
+          referralReward={shareReferral.showReward}
         />
       )}
     </div>

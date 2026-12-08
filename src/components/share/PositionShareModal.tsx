@@ -10,6 +10,7 @@ import {
   sharePlayersLabelFor,
 } from '../../services/puzzleShareService';
 import { TrainingShareModal } from '../training/TrainingShareModal';
+import { useShareReferral } from '../../hooks/useShareReferral';
 
 const ANONYMOUS_KEY = 'pc:share-anonymous';
 
@@ -36,6 +37,7 @@ export function PositionShareModal({
   onClose: () => void;
 }) {
   const { refreshProfile } = useAuth();
+  const referral = useShareReferral();
   const [anonymous, setAnonymous] = useState(readAnonymous);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -48,7 +50,7 @@ export function PositionShareModal({
 
   const players = sharePlayersLabelFor(blunder, game);
   const opening = shareOpeningLabelFor(game);
-  const shareUrl = buildPuzzleShareUrl(blunder, { players, opening, anonymous });
+  const shareUrl = buildPuzzleShareUrl(blunder, { players, opening, anonymous }, referral.code);
 
   const onCopy = async () => {
     if (!(await copyText(shareUrl))) return;
@@ -69,6 +71,7 @@ export function PositionShareModal({
       onCopy={() => void onCopy()}
       onShared={() => recordShare(true, refreshProfile)}
       onClose={onClose}
+      referralReward={referral.showReward}
     />
   );
 }

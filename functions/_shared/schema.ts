@@ -118,6 +118,8 @@ export const TABLES: Record<string, TableSpec> = {
   // report's personal note (workers/notifier).
   email_clicks: spec({ ts: ['clicked_at'] }),
   email_notes: spec({ ts: ['created_at'] }),
+  // D1-native (0022_supporter_thanks.sql): who was sent the Supporter thank-you (workers/notifier).
+  supporter_thanks: spec({ ts: ['sent_at'] }),
   // better-auth tables (camelCase columns; better-auth's own adapter handles
   // them, these entries exist for admin queries and the importer).
   user: spec({ bool: ['emailVerified', 'isAnonymous'], ts: ['createdAt', 'updatedAt'] }),
@@ -152,6 +154,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'lead_unreachable',
       'email_clicks',
       'email_notes',
+      'supporter_thanks',
     ].includes(t),
 );
 

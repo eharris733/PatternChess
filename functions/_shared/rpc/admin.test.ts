@@ -162,11 +162,23 @@ describe('computeOutreach', () => {
     ]);
     expect(r.rows[0]).toMatchObject({ since: '2026-11-05T00:00:00.000Z', lastSeen: '2026-11-06T00:00:00.000Z', signedUp: false });
   });
+  it('carries the fact for accounts and the variant each send used', () => {
+    const fact = { kind: 'motif' as const, motif: 'missedFork' as const, count: 5, whileWinning: 1 };
+    const withFact = {
+      ...input,
+      profiles: input.profiles.map((p) => (p.id === 'p3' ? { ...p, fact } : p)),
+      outreach: [{ ...input.outreach[0], variant: 'demo_only/plain/a' }, input.outreach[1]],
+    };
+    expect(computeOutreach('synced_never_trained', withFact).rows[0]).toMatchObject({ leadKey: 'chesscom:carl', fact });
+    expect(computeOutreach('contacted', withFact).rows.find((r) => r.leadKey === 'chesscom:yan')?.variant).toBe(
+      'demo_only/plain/a',
+    );
+  });
   it('lists contacted leads with sign-up and training since contact', () => {
     const r = computeOutreach('contacted', input);
     expect(r.rows).toEqual([
-      { leadKey: 'user:p2', platform: 'user', username: null, email: 'b@x.com', since: null, lastSeen: null, attempts: null, blunders: 0, contactedAt: '2026-11-11T00:00:00.000Z', note: null, signedUp: true, trainedSinceContact: true, unreachableAt: null, unreachableReason: null },
-      { leadKey: 'chesscom:yan', platform: 'chesscom', username: 'yan', email: null, since: null, lastSeen: null, attempts: null, blunders: null, contactedAt: '2026-11-10T00:00:00.000Z', note: 'hi', signedUp: false, trainedSinceContact: false, unreachableAt: null, unreachableReason: null },
+      { leadKey: 'user:p2', platform: 'user', username: null, email: 'b@x.com', since: null, lastSeen: null, attempts: null, blunders: 0, fact: null, contactedAt: '2026-11-11T00:00:00.000Z', note: null, variant: null, signedUp: true, trainedSinceContact: true, unreachableAt: null, unreachableReason: null },
+      { leadKey: 'chesscom:yan', platform: 'chesscom', username: 'yan', email: null, since: null, lastSeen: null, attempts: null, blunders: null, fact: null, contactedAt: '2026-11-10T00:00:00.000Z', note: 'hi', variant: null, signedUp: false, trainedSinceContact: false, unreachableAt: null, unreachableReason: null },
     ]);
   });
   it("leaves can't-message leads out of the counts and lists them last", () => {
