@@ -46,5 +46,18 @@ final class AccountScreenUITests: XCTestCase {
         }
         // The top bar keeps its close button above the content.
         XCTAssertTrue(app.buttons["top-close"].firstMatch.isHittable)
+
+        // The GPL text is readable in the app.
+        let licences = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Open-source licences'")).firstMatch
+        for _ in 0..<12 where !(licences.exists && licences.isHittable) { scroll.swipeUp() }
+        licences.tap()
+        let read = app.buttons["licence-text"]
+        XCTAssertTrue(read.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("72-licences")
+        read.tap()
+        XCTAssertTrue(app.staticTexts["GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("73-licence-text")
     }
 }
