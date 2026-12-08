@@ -227,10 +227,9 @@ in the two US prices from `listing.md`.
    Sign in with Apple; `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the
    Sign in with Apple key's .p8 contents) let account deletion revoke it. Never set
    `APPLE_IAP_ALLOW_XCODE` in production.
-4. Licences: our code is PolyForm Noncommercial (`LICENSE`), while the app
-   compiles in Stockfish (GPLv3, through chesskit-engine) and ships the Maia
-   nets (GPLv3). Those terms conflict in one binary; settle it before giving
-   anyone else a build (`store/testflight.md`, `THIRD_PARTY.md`).
+4. Licences: the app is GPL-3.0, like the Stockfish and Maia code inside it
+   (`LICENSING.md`). It bundles the licence text (`../LICENSE`) and links to the
+   source, so push and tag the commit behind every build you give out.
 5. Account deletion (App Store rule 5.1.1(v)) is in the Account sheet:
    `POST /api/account/delete` cancels a billing Stripe subscription first,
    deletes the user (every table cascades) and ends the sessions. An account

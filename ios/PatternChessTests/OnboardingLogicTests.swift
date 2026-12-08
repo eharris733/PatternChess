@@ -142,3 +142,12 @@ private final class StubProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
+
+/// The GPL has to ship with the app, whole.
+final class LicenceTextTests: XCTestCase {
+    func testTheWholeLicenceShips() {
+        let text = LicenceTextView.load()
+        XCTAssertEqual(text.first, "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007")
+        XCTAssertTrue(text.contains { $0.contains("END OF TERMS AND CONDITIONS") })
+    }
+}

@@ -498,8 +498,10 @@ struct CommitmentPicker: View {
 
 struct LicencesView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var showGPL = false
     private let entries: [(String, String)] = [
-        ("Stockfish", "Stockfish 17 by the Stockfish developers, GNU General Public License v3, with its NNUE networks. Source: github.com/official-stockfish/Stockfish. PatternChess's own source: github.com/eharris733/PatternChess."),
+        ("Stockfish", "Stockfish 17 by the Stockfish developers, GNU General Public License v3, with its NNUE networks. Source: github.com/official-stockfish/Stockfish."),
         ("ChessKitEngine", "chesskit-engine by the chesskit-app authors, MIT licence. Runs Stockfish on the device."),
         ("Maia", "The bots' Maia chess nets by the CSSLab (McIlroy-Young, Sen, Kleinberg and Anderson), GNU General Public License v3, converted to Core ML for this app. Source: github.com/CSSLab/maia-chess."),
         ("ChessKit", "chesskit-swift by the chesskit-app authors, MIT licence. Chess rules, FEN and SAN."),
@@ -514,6 +516,19 @@ struct LicencesView: View {
             PCTopBar(title: "Open-source licences", leading: .close) { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("PatternChess").font(PCFont.headingMD)
+                        Text("Copyright 2026 EH Solutions LLC. This app is free software: you can share and change it under the GNU General Public License, version 3. It comes with no warranty.").font(PCFont.small)
+                        Button("Read the licence") { showGPL = true }
+                            .buttonStyle(.pcSecondary)
+                            .accessibilityIdentifier("licence-text")
+                        Button("Get the source code") {
+                            if let url = URL(string: "https://github.com/eharris733/PatternChess") { openURL(url) }
+                        }
+                        .buttonStyle(.pcSecondary)
+                    }
+                    .foregroundStyle(PC.ink)
+                    .pcCard()
                     ForEach(entries, id: \.0) { e in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(e.0).font(PCFont.headingMD)
@@ -523,6 +538,37 @@ struct LicencesView: View {
                         .pcCard()
                     }
                 }
+                .padding(16)
+            }
+        }
+        .pcScreen()
+        .sheet(isPresented: $showGPL) { LicenceTextView() }
+    }
+}
+
+/// The full GPL (public/LICENSE.txt), its fixed-width lines joined to fit the screen.
+struct LicenceTextView: View {
+    @Environment(\.dismiss) private var dismiss
+    private let paragraphs = Self.load()
+
+    static func load() -> [String] {
+        guard let url = Bundle.main.url(forResource: "LICENSE", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return text.components(separatedBy: "\n\n")
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PCTopBar(title: "GNU GPL, version 3", leading: .close) { dismiss() }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, text in
+                        Text(text).font(PCFont.small).textSelection(.enabled)
+                    }
+                }
+                .foregroundStyle(PC.ink)
                 .padding(16)
             }
         }
