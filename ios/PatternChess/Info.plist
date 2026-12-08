@@ -55,6 +55,7 @@
 		<string>jetbrains-mono-latin-400-normal.ttf</string>
 		<string>jetbrains-mono-latin-500-normal.ttf</string>
 		<string>jetbrains-mono-latin-600-normal.ttf</string>
+		<string>jetbrains-mono-latin-700-normal.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

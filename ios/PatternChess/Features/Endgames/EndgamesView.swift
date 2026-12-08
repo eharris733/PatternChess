@@ -67,7 +67,7 @@ struct EndgamesView: View {
     @Environment(AppRouter.self) private var router
     @State private var planStarted = false
     @State private var rows: [EndgameScenarioRow]?
-    @State private var loadError: String?
+    @State private var loadError: Error?
     @State private var filter: ListFilter = .all
     @State private var typeFilter: EndgameType?
     @State private var visit = EndgameVisit()
@@ -94,13 +94,15 @@ struct EndgamesView: View {
             if let rows {
                 list(rows)
             } else if let loadError {
-                VStack(spacing: 12) {
-                    PCEmptyState(title: "Couldn't load endgames", message: loadError, systemImage: "wifi.exclamationmark")
-                    Button("Try again") { Task { await load() } }
-                        .buttonStyle(.pc(.secondary, fullWidth: false))
+                PCErrorState(title: "Couldn't load your endgames", error: loadError) {
+                    self.loadError = nil
+                    Task {
+                        await load()
+                        startPlanRun()
+                    }
                 }
             } else {
-                PCLoadingFill()
+                ScrollView { SkeletonCards(count: 5, height: 90).padding(16) }
             }
         }
         .pcScreen()
@@ -124,7 +126,7 @@ struct EndgamesView: View {
             rows = try await API.endgameScenarios()
             loadError = nil
         } catch {
-            if rows == nil { loadError = (error as? APIError)?.message ?? error.localizedDescription }
+            if rows == nil { loadError = error }
         }
     }
 
@@ -201,13 +203,14 @@ struct EndgamesView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Endgames").font(PCFont.headingXL).foregroundStyle(PC.ink)
-                    Text("Endgames where you dropped points. Play them out against the engine until you keep the point; each one comes back on the same schedule as your other drills.")
+                    Text("Win back the points you dropped").font(PCFont.headingXL).foregroundStyle(PC.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Endgames from your own games. Play each one out against the engine.")
                         .font(PCFont.body).foregroundStyle(PC.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if !all.isEmpty {
                         Text("\(mastered) of \(all.count) mastered")
-                            .font(PCFont.label).foregroundStyle(PC.ink)
+                            .font(PCFont.mono(14, .semibold)).foregroundStyle(PC.ink)
                             .accessibilityIdentifier("endgame-stats")
                     }
                 }
@@ -215,7 +218,7 @@ struct EndgamesView: View {
                 if !due.isEmpty {
                     Button { begin(due) } label: {
                         HStack(spacing: 6) {
-                            if locked { Image(systemName: "lock.fill") }
+                            if locked { Glyph(.lock, size: 14) }
                             Text("Review \(due.count) due" + (typeFilter.map { " · \($0.label)" } ?? ""))
                         }
                     }
@@ -251,7 +254,7 @@ struct EndgamesView: View {
                         return items.isEmpty ? nil : TypeSection(type: t, items: items)
                     }
                     if sections.isEmpty {
-                        Text("Nothing here yet.").font(PCFont.body).foregroundStyle(PC.ink).pcCard()
+                        PCEmptyState(title: "None here", icon: .endgames)
                     }
                     ForEach(sections) { section in
                         HStack(spacing: 4) {
@@ -274,28 +277,28 @@ struct EndgamesView: View {
 
     private var emptyCard: some View {
         let noGames = (app.gameCount ?? 1) == 0
-        return Text(noGames
-            ? "No games yet. Once your chess.com or Lichess games are synced and analyzed, this screen finds the endgames where you dropped points so you can replay them."
-            : "No dropped endgames found. You converted your winning endgames, and the endgame slips we found came in games you weren't winning. Nice.")
-            .font(PCFont.body)
-            .foregroundStyle(PC.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .pcCard()
+        return PCEmptyState(
+            title: noGames ? "No games yet" : "No dropped endgames",
+            message: noGames
+                ? "Once your games are in, the endgames where you dropped points show up here."
+                : "When a won or drawn endgame slips away, it shows up here.",
+            icon: noGames ? .games : .clean
+        )
     }
 
     private var limitBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "lock.fill")
-                Text("Today's endgames: done").font(PCFont.headingMD)
+        HStack(spacing: 12) {
+            Icon(.lock, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Today's endgames: done").font(PCFont.bodyStrong)
+                if let resets = app.counts?.resetsAt { CountdownText(until: resets).font(PCFont.mono(13)) }
             }
-            .foregroundStyle(PC.ink)
-            Text("Unlocks at midnight. Supporters play as many as they like.")
-                .font(PCFont.body).foregroundStyle(PC.ink)
+            Spacer(minLength: 0)
             Button("Go unlimited") { showPaywall = true }
-                .buttonStyle(.pc(.ink, fullWidth: false))
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
         }
-        .pcCard(padding: 14)
+        .foregroundStyle(PC.ink)
+        .pcCard(padding: 12)
     }
 
     private func chips<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -309,12 +312,12 @@ struct EndgamesView: View {
             Text("\(label) · \(count)")
                 .font(PCFont.pill)
                 .foregroundStyle(on ? PC.paper : PC.ink)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .frame(minHeight: PC.tap)
                 .background(on ? PC.ink : PC.surface)
-                .overlay(Rectangle().strokeBorder(PC.ink.opacity(on ? 1 : 0.4), lineWidth: PC.border))
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PCRowButtonStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -331,17 +334,17 @@ private struct ScenarioCard: View {
             ChessBoardView(
                 fen: scenario.startFen,
                 orientation: scenario.userColor == "black" ? .black : .white,
-                showCoordinates: false
+                showCoordinates: false,
+                sounds: false
             )
-            .frame(width: 96, height: 96)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+            .frame(width: 120, height: 120)
             .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(EGCopy.headline(scenario)).font(PCFont.label).foregroundStyle(PC.ink)
+                Text(EGCopy.headline(scenario)).font(PCFont.headingMD).foregroundStyle(PC.ink)
                 FlowRow(spacing: 6) {
                     Pill(text: bucket.label)
-                    if scenario.isDue() { Pill(text: "Due", fill: PC.accentLight) }
+                    if scenario.isDue() { Pill(text: "Due", fill: PC.action, fg: PC.onAction) }
                     if EndgameType.isOppositeColoredBishops(fen: scenario.startFen) {
                         Pill(text: "Opposite-coloured bishops", fill: PC.surface)
                     }
@@ -349,16 +352,16 @@ private struct ScenarioCard: View {
                 HStack(spacing: 8) {
                     MasteryDots(filled: min(scenario.cycle, SpacedRepetition.ladderLength), failed: scenario.lastDrillFailed ?? false)
                     if let n = scenario.attempts, n > 0 {
-                        Text(n == 1 ? "1 attempt" : "\(n) attempts").font(PCFont.mono(12)).foregroundStyle(PC.ink)
+                        Text(n == 1 ? "1 attempt" : "\(n) attempts").font(PCFont.mono(13)).foregroundStyle(PC.ink)
                     }
                 }
                 Button(action: onPlay) {
                     HStack(spacing: 6) {
-                        if locked { Image(systemName: "lock.fill") }
+                        if locked { Glyph(.lock, size: 14) }
                         Text("Play")
                     }
                 }
-                .buttonStyle(.pc(.ink, fullWidth: false))
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                 .accessibilityIdentifier("endgame-play")
             }
             Spacer(minLength: 0)
@@ -396,6 +399,7 @@ struct EndgamePlayoutView: View {
     @State private var practiceDueAt: Date?
     @State private var ownVisit = EndgameVisit()
     @State private var confirmResign = false
+    @State private var confetti = 0
     @State private var showPaywall = false
     @State private var blocked = false
 
@@ -437,56 +441,34 @@ struct EndgamePlayoutView: View {
                 PlayoutBody(scenario: scenario, session: session, practiceDueAt: practiceDueAt)
                     .safeAreaInset(edge: .bottom) { actionBar(session) }
             } else if blocked {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Text("Today's endgames: done").font(PCFont.headingMD).foregroundStyle(PC.ink)
-                    Button("Go unlimited") { showPaywall = true }.buttonStyle(.pc(.primary, fullWidth: false))
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+                PCEmptyState(title: "Today's endgames: done", icon: .lock, actionTitle: "Go unlimited") { showPaywall = true }
             } else {
-                Spacer()
-                PCLoader()
-                Spacer()
+                PCLoadingFill()
             }
         }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { if session == nil && !blocked { begin(at: 0) } }
         .onDisappear { session?.cancel() }
-        .confirmationDialog("Resign this play-out?", isPresented: $confirmResign, titleVisibility: .visible) {
-            Button("Resign", role: .destructive) { session?.resign() }
-        } message: {
-            Text("It counts as a miss.")
-        }
+        .pcConfirm(
+            isPresented: $confirmResign, title: "Resign this endgame?", message: "It counts as a miss.",
+            confirm: "Resign", cancel: "Keep playing"
+        ) { session?.resign() }
+        .overlay { ConfettiView(trigger: confetti) }
         .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.endgames)) }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(PC.ink)
-                    .frame(width: 36, height: 36)
-            }
-            .accessibilityLabel("Close")
-            .accessibilityIdentifier("endgame-close")
-            Spacer()
-            HStack(spacing: 6) {
-                Image(systemName: "crown")
-                Text("Endgame play-out").font(PCFont.headingMD)
-            }
-            .foregroundStyle(PC.ink)
-            Spacer()
-            Text(scenarios.count > 1 ? "\(min(index + 1, scenarios.count))/\(scenarios.count)" : "")
-                .font(PCFont.mono(13, .semibold))
+        PCTopBar(title: "Endgame", icon: .endgames, leading: .close, leadingID: "endgame-close", onLeading: close) {
+            Text(scenarios.count > 1 && !planHandoff ? "\(min(index + 1, total))/\(total)" : "")
+                .font(PCFont.mono(14, .semibold))
                 .foregroundStyle(PC.ink)
-                .frame(width: 44, alignment: .trailing)
+                .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
+
+    /// A plan run counts what today's step needs; a review counts the run.
+    private var total: Int { planNeeded.map { max(index + 1, min($0, scenarios.count)) } ?? scenarios.count }
 
     // MARK: Flow
 
@@ -538,6 +520,7 @@ struct EndgamePlayoutView: View {
             PlanInterstitialView(
                 doneLine: PlanRun.doneLine(.endgames, plan: plan),
                 nextTitle: copy.title,
+                icon: step.icon,
                 action: copy.action,
                 auto: step != .lesson,
                 onGo: {
@@ -559,19 +542,26 @@ struct EndgamePlayoutView: View {
         } else {
             VStack(spacing: 16) {
                 Spacer()
+                Icon(.medal, size: 120)
                 Text("Today's plan: done")
-                    .font(PCFont.headingXL)
+                    .font(PCFont.display)
                     .foregroundStyle(PC.ink)
+                    .multilineTextAlignment(.center)
                     .accessibilityIdentifier("plan-run-done")
+                Spacer()
                 Button("Done") {
                     close()
                     router.showEndgames = false
                 }
                 .buttonStyle(.pcPrimary)
-                Spacer()
             }
             .padding(16)
-            .onAppear { Haptics.success() }
+            .frame(maxWidth: .infinity)
+            .onAppear {
+                confetti += 1
+                Haptics.unlock()
+                Sounds.play(.achievement)
+            }
         }
     }
 
@@ -604,7 +594,7 @@ struct EndgamePlayoutView: View {
                     .accessibilityIdentifier("endgame-resign")
                 }
             case .passed:
-                Button(remaining > 0 ? "Next due (\(remaining) left)" : "Done") {
+                Button(remaining > 0 ? "Next (\(remaining) left)" : planGoalMet ? "Next" : "Done") {
                     remaining > 0 || planGoalMet ? next() : close()
                 }
                 .buttonStyle(.pcPrimary)
@@ -619,7 +609,7 @@ struct EndgamePlayoutView: View {
                     Button("Restart") { practiceDueAt = nil; session.retry(from: .start) }
                         .buttonStyle(.pc(session.slip == nil ? .primary : .secondary))
                         .accessibilityIdentifier("endgame-restart")
-                    Button(remaining > 0 ? "Next (\(remaining) left)" : "Done") {
+                    Button(remaining > 0 ? "Next (\(remaining) left)" : planGoalMet ? "Next" : "Done") {
                         remaining > 0 || planGoalMet ? next() : close()
                     }
                     .buttonStyle(.pc(.secondary))
@@ -630,8 +620,8 @@ struct EndgamePlayoutView: View {
         .padding(.horizontal, 12)
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .background(PC.bg)
-        .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: 1) }
+        .background(PC.bg.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
     }
 }
 
@@ -644,28 +634,34 @@ private struct PlayoutBody: View {
     private var side: BoardSide { session.userColor }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                sideRow
-                ChessBoardView(
-                    fen: session.fen,
-                    orientation: side,
-                    lastMove: session.lastMove,
-                    movable: session.phase == .solving ? side : nil,
-                    arrows: arrows,
-                    marks: marks,
-                    onMove: { session.play($0) }
-                )
-                .aspectRatio(1, contentMode: .fit)
-                .accessibilityIdentifier("endgame-board")
-                messageCard
-                if session.phase == .failed, let slip = session.slip {
-                    SlipCard(slip: slip, session: session)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    sideRow
+                    ChessBoardView(
+                        fen: session.fen,
+                        orientation: side,
+                        lastMove: session.lastMove,
+                        movable: session.phase == .solving ? side : nil,
+                        arrows: arrows,
+                        marks: marks,
+                        onMove: { session.play($0) }
+                    )
+                    // The message always shows under it without scrolling.
+                    .frame(width: min(geo.size.width - 24, max(200, geo.size.height - 170)))
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("endgame-board")
+                    messageCard
+                    if session.phase == .failed, let slip = session.slip {
+                        SlipCard(slip: slip, session: session)
+                    }
+                    if session.isPlaying { detailsCard }
                 }
-                detailsCard
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 16)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -673,11 +669,13 @@ private struct PlayoutBody: View {
         HStack(spacing: 8) {
             Rectangle()
                 .fill(side == .white ? Color.white : Color.black)
-                .frame(width: 14, height: 14)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+                .frame(width: 18, height: 18)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
             Text("You play \(side.label)" + (session.isPlaying ? (session.phase == .thinking ? ", opponent to move" : ", your move") : ""))
-                .font(PCFont.label)
+                .font(PCFont.bodyStrong)
                 .foregroundStyle(PC.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("endgame-side")
             Spacer()
             Pill(text: scenario.deservedResult == "win" ? "Win" : "Draw")
@@ -695,23 +693,19 @@ private struct PlayoutBody: View {
     }
 
     private var messageCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            BrandMark(size: 30)
-            VStack(alignment: .leading, spacing: 6) {
+        CoachCard(tone: session.phase == .passed ? .correct : session.phase == .failed ? .wrong : .neutral) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(headline)
                     .font(PCFont.headingMD)
                     .foregroundStyle(color)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("endgame-feedback")
                 if let detail {
-                    Text(detail)
-                        .font(PCFont.body)
-                        .foregroundStyle(PC.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
         }
-        .pcCard(padding: 14)
         .animation(.easeOut(duration: 0.15), value: session.phase)
     }
 
@@ -719,8 +713,8 @@ private struct PlayoutBody: View {
         switch session.phase {
         case .idle: return "Loading position…"
         case .solving: return session.settingUp ? "Setting up the position…" : EGCopy.task(scenario)
-        case .judging: return session.confirming ? "Double-checking with a longer search…" : "Judging your move…"
-        case .thinking: return "Opponent thinking…"
+        case .judging: return session.confirming ? "Double-checking…" : "Checking your move…"
+        case .thinking: return "The engine is thinking…"
         case .passed: return EGCopy.passed(scenario, session)
         case .failed: return EGCopy.failed(scenario, session)
         }
@@ -729,7 +723,7 @@ private struct PlayoutBody: View {
     private var detail: String? {
         switch session.phase {
         case .solving:
-            if session.engineError != nil { return "Engine hiccup. Keep playing." }
+            if session.engineError != nil { return "The engine stumbled. Keep playing." }
             if session.hintLevel == 1 { return "The highlighted piece makes the move." }
             if session.hintLevel == 2 { return "Hint shown." }
             return session.history.isEmpty ? EGCopy.inGame(scenario) : nil
@@ -745,58 +739,33 @@ private struct PlayoutBody: View {
 
     private var color: Color {
         switch session.phase {
-        case .passed: PC.correct
-        case .failed: PC.incorrect
+        case .passed: PC.correctText
+        case .failed: PC.incorrectText
         default: PC.ink
         }
     }
 
-    /// Progress (eval, quiet moves or "deliver checkmate", depth) and the SR state.
+    /// What's left to do, and how the position stands.
     private var detailsCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if session.isPlaying {
-                HStack {
-                    Text("Progress").font(PCFont.label)
-                    Spacer()
-                    Text(session.userMovesPlayed == 1 ? "1 move played" : "\(session.userMovesPlayed) moves played")
-                        .font(PCFont.mono(12))
-                }
-                .foregroundStyle(PC.ink)
-                Text(evalText).font(PCFont.mono(14, .medium)).foregroundStyle(PC.ink)
-                Text(progressLine).font(PCFont.small).foregroundStyle(PC.ink)
-                if let depth = session.refEval?.depth, depth > 0 {
-                    Text("Engine depth \(depth)").font(PCFont.mono(12)).foregroundStyle(PC.ink)
-                }
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(progressLine).font(PCFont.label).fixedSize(horizontal: false, vertical: true)
+                Text(EndgameType.classify(fen: scenario.startFen).label).font(PCFont.small)
             }
-            HStack(spacing: 8) {
-                let bucket = SpacedRepetition.srBucket(
-                    timesAttempted: scenario.timesAttempted ?? 0,
-                    lastDrillFailed: scenario.lastDrillFailed ?? false,
-                    cycleNumber: scenario.cycle
-                )
-                MasteryDots(filled: min(scenario.cycle, SpacedRepetition.ladderLength), failed: scenario.lastDrillFailed ?? false)
-                Text(bucket.label).font(PCFont.label).foregroundStyle(PC.ink)
-                Spacer()
-                Text(EndgameType.classify(fen: scenario.startFen).label).font(PCFont.small).foregroundStyle(PC.ink)
-            }
+            Spacer(minLength: 4)
+            if let evalText { Text(evalText).font(PCFont.mono(18, .semibold)).accessibilityLabel("Evaluation \(evalText)") }
         }
-        .pcCard(padding: 14, shadow: false)
+        .foregroundStyle(PC.ink)
+        .pcCard(padding: 12)
     }
 
-    private var evalText: String {
-        guard let cp = session.refEval?.scoreCp, session.phase == .solving else {
-            return session.refPending || session.phase != .solving ? "Engine thinking…" : "No eval"
-        }
-        if session.target == .win && cp >= Adjudication.resignCp { return "\(EGCopy.pawns(cp)) · engine would resign" }
-        if session.target == .draw && abs(cp) <= Adjudication.drawAcceptCp { return "\(EGCopy.pawns(cp)) · level" }
-        return EGCopy.pawns(cp)
-    }
+    private var evalText: String? { session.refEval.map { EGCopy.pawns($0.scoreCp) } }
 
     private var progressLine: String {
-        if session.target == .win { return "Deliver checkmate to rescue the point." }
+        if session.target == .win { return "Deliver checkmate to win the point back." }
         let total = Adjudication.drawAcceptQuietPlies / 2
         let done = min(FenMaterial.halfmoveClock(session.fen) / 2, total)
-        return "\(done)/\(total) quiet moves toward an accepted draw."
+        return "\(done) of \(total) quiet moves until the engine takes a draw."
     }
 }
 
@@ -830,7 +799,7 @@ private struct SlipCard: View {
             }
             logButton
         }
-        .pcCard(padding: 14, shadow: false)
+        .pcCard(padding: 14)
     }
 
     private var refutation: String? {
@@ -845,12 +814,12 @@ private struct SlipCard: View {
         case .unavailable:
             EmptyView()
         case .saved:
-            Text("Added to your training queue.").font(PCFont.label).foregroundStyle(PC.correct)
+            Text("Added to your training queue.").font(PCFont.label).foregroundStyle(PC.correctText)
         case .idle, .saving, .error:
             Button(session.slipLog == .saving ? "Adding…" : session.slipLog == .error ? "Couldn't save. Try again" : "Add to training queue") {
                 Task { await session.logSlip() }
             }
-            .buttonStyle(.pc(.secondary, fullWidth: false))
+            .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
             .disabled(session.slipLog == .saving)
             .accessibilityIdentifier("endgame-log-slip")
         }

@@ -123,6 +123,25 @@ struct RGBA {
     var a: CGFloat = 1
     init(_ r: Int, _ g: Int, _ b: Int, _ a: CGFloat = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
     var ui: UIColor { PC.rgb(r, g, b, a) }
+
+    func mixed(with o: RGBA, _ t: Double) -> RGBA {
+        func m(_ x: Int, _ y: Int) -> Int { Int((Double(x) * (1 - t) + Double(y) * t).rounded()) }
+        return RGBA(m(r, o.r), m(g, o.g), m(b, o.b), a)
+    }
+
+    /// WCAG relative luminance.
+    var luminance: Double {
+        func lin(_ v: Int) -> Double {
+            let c = Double(v) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
+    func contrast(with o: RGBA) -> Double {
+        let hi = max(luminance, o.luminance), lo = min(luminance, o.luminance)
+        return (hi + 0.05) / (lo + 0.05)
+    }
 }
 
 struct PCPalette {
@@ -131,6 +150,16 @@ struct PCPalette {
     var accent: RGBA, accentLight: RGBA
     var boardLight: RGBA, boardDark: RGBA
     var lastMove: RGBA, selected: RGBA, moveDest: RGBA
+
+    /// The edge a primary button stands on: the accent darkened on dark pages,
+    /// where `accent` itself is bright.
+    var actionEdge: RGBA { bg.luminance < 0.2 ? accentLight.mixed(with: RGBA(0, 0, 0), 0.45) : accent }
+    var surfaceEdge: RGBA { surface.mixed(with: ink, 0.2) }
+    /// Dark or white, whichever has more contrast on the primary button.
+    var onAction: RGBA {
+        let dark = RGBA(26, 26, 26), white = RGBA(255, 255, 255)
+        return accentLight.contrast(with: dark) >= accentLight.contrast(with: white) ? dark : white
+    }
 }
 
 /// Piece sets bundled as `piece-<set>-wK` image sets (cburnett is the plain
@@ -224,5 +253,13 @@ enum Appearance {
     static func unlocked(_ s: PCPieceSet, positions: Int, supporter: Bool, current: String?) -> Bool {
         if s == .cburnett || supporter || s.rawValue == current { return true }
         return s.unlockRung.map { positions >= $0 } ?? false
+    }
+}
+
+extension Color {
+    /// "#2B4C7E" (the villains' own colours in roster.json).
+    init(hex: String) {
+        let v = UInt32(hex.drop { $0 == "#" }, radix: 16) ?? 0
+        self.init(.sRGB, red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
     }
 }

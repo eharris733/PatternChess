@@ -45,6 +45,12 @@ struct BoardMark: Hashable {
     var color: Color
 }
 
+/// An icon on the corner of a square: the verdict on the piece that moved.
+struct BoardBadge: Hashable {
+    var square: String
+    var icon: PCIcon
+}
+
 /// The SwiftUI chess board used on every screen: tap-tap or drag to move,
 /// last-move / check / selection highlights, legal-move dots, arrows,
 /// promotion picker, coordinates and haptics.
@@ -59,6 +65,7 @@ struct ChessBoardView: View {
     var showCoordinates = true
     /// Move / capture / check sounds when `fen` changes with a `lastMove` (static boards pass false).
     var sounds = true
+    var badge: BoardBadge? = nil
     /// Return true to keep the move on the board (the caller then updates `fen`).
     var onMove: ((UCIMove) -> Void)? = nil
 
@@ -92,6 +99,7 @@ struct ChessBoardView: View {
                         .allowsHitTesting(false)
                 }
                 arrowLayer(sq: sq)
+                if let badge { badgeView(badge, sq: sq) }
                 if let promo = pendingPromotion, let pos {
                     promotionPicker(sq: sq, to: promo.to, color: pos.sideToMove)
                 }
@@ -171,19 +179,22 @@ struct ChessBoardView: View {
         }
     }
 
+    /// Dark on every board: the opposite square's colour is only 1.6:1.
+    private var coordinateInk: Color { PC.inkFixed.opacity(0.72) }
+
     private func coordinates(sq: CGFloat) -> some View {
         let files = Array("abcdefgh")
         return ZStack(alignment: .topLeading) {
             ForEach(0..<8, id: \.self) { i in
                 let rank = orientation == .white ? 8 - i : i + 1
                 Text("\(rank)")
-                    .font(PCFont.mono(max(8, sq * 0.17), .semibold))
-                    .foregroundStyle(i % 2 == 0 ? PC.boardDark : PC.boardLight)
+                    .font(PCFont.mono(max(9, sq * 0.19), .semibold))
+                    .foregroundStyle(coordinateInk)
                     .position(x: sq * 0.11, y: CGFloat(i) * sq + sq * 0.14)
                 let file = files[orientation == .white ? i : 7 - i]
                 Text(String(file))
-                    .font(PCFont.mono(max(8, sq * 0.17), .semibold))
-                    .foregroundStyle(i % 2 == 0 ? PC.boardLight : PC.boardDark)
+                    .font(PCFont.mono(max(9, sq * 0.19), .semibold))
+                    .foregroundStyle(coordinateInk)
                     .position(x: CGFloat(i) * sq + sq * 0.88, y: 8 * sq - sq * 0.13)
             }
         }
@@ -205,6 +216,16 @@ struct ChessBoardView: View {
             }
         }
         .allowsHitTesting(false)
+    }
+
+    /// On the square's top-right corner, kept inside the board's edges.
+    private func badgeView(_ b: BoardBadge, sq: CGFloat) -> some View {
+        let c = center(of: b.square, sq: sq), size = sq * 0.5
+        return Icon(b.icon, size: size)
+            .position(x: min(c.x + sq * 0.42, sq * 8 - size / 2), y: max(c.y - sq * 0.42, size / 2))
+            .transition(.scale.combined(with: .opacity))
+            .zIndex(20)
+            .id(b)
     }
 
     private func arrowLayer(sq: CGFloat) -> some View {

@@ -27,15 +27,33 @@ struct RootView: View {
     @State private var router = AppRouter()
 
     var body: some View {
+        #if DEBUG
+        if DebugLaunch.gallery { GalleryView() } else { root }
+        #else
+        root
+        #endif
+    }
+
+    private var root: some View {
         Group {
             switch auth.phase {
             case .loading:
                 SplashView()
             case .signedOut:
-                // Signed out: the username screen (type it, train your own
-                // blunders as a guest). "Just play a bot" opens the tab shell,
+                // Signed out: the welcome screen, then a username (train your
+                // own blunders as a guest). "Just play a bot" opens the tab shell,
                 // with account walls on everything that needs your games.
-                if router.browseBots { GuestRoot() } else { GuestStartView() }
+                if router.browseBots { GuestRoot() } else { StartFlow() }
+            case .offline:
+                VStack(spacing: 0) {
+                    PCErrorState(title: "Can't reach PatternChess", error: URLError(.notConnectedToInternet)) {
+                        Task { await auth.retrySession() }
+                    }
+                    Button("Sign out") { Task { await auth.signOut() } }
+                        .buttonStyle(.pcSecondary)
+                        .padding(20)
+                }
+                .pcScreen()
             case .signedIn:
                 // A new user (a guest who signed up, an account switch) gets a
                 // fresh root: its own AppModel, sync and onboarding state.
@@ -64,7 +82,7 @@ struct RootView: View {
                 router = AppRouter()
                 // Guests get the default look (a signed-in theme came from the profile).
                 LookModel.shared.apply(theme: DebugLaunch.theme, pieceSet: nil)
-            case .loading:
+            case .loading, .offline:
                 break
             }
         }
@@ -104,13 +122,15 @@ struct WindowStyleSetter: UIViewRepresentable {
 /// Debug-only launch hooks for simulator screenshots and UI tests (launch
 /// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
 /// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
-/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin` opens a screen, and
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery`
+/// opens a screen, and
 /// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
 /// Release builds ignore all of it.
 enum DebugLaunch {
     #if DEBUG
-    private static var env: [String: String] { ProcessInfo.processInfo.environment }
+    static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var theme: String? { env["PC_DEBUG_THEME"] }
+    static var gallery: Bool { env["PC_DEBUG_SHEET"] == "gallery" }
     static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
     #else
     static let theme: String? = nil
@@ -125,6 +145,8 @@ enum DebugLaunch {
         case "account": router.showAccount = true
         case "drill": router.drill = AppRouter.DrillRequest(focus: .practiceAhead)
         case "signin": router.askToSignIn()
+        case "paywall": router.paywall = .general
+        case "endgames": router.openEndgames()
         default: break
         }
         #endif
@@ -132,9 +154,11 @@ enum DebugLaunch {
 }
 
 /// Launch: the brand mark builds itself square by square (the knight's path
-/// last), then the lockup name settles in under it.
+/// last), then the lockup name settles in under it. Once per launch: later
+/// waits show it finished.
 struct SplashView: View {
-    @State private var step = 0
+    @MainActor private static var played = false
+    @State private var step = SplashView.played ? 5 : 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -148,6 +172,8 @@ struct SplashView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .pcScreen()
         .task {
+            guard !Self.played else { return }
+            Self.played = true
             if reduceMotion { step = 5; return }
             for s in 1...5 {
                 try? await Task.sleep(for: .milliseconds(s == 1 ? 60 : 130))

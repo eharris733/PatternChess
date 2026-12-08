@@ -16,7 +16,10 @@ final class AppModel {
     private(set) var gameCount: Int?
     /// Villains beaten on the bot ladder (the plan's Play step names the next one).
     private(set) var botsBeaten: Set<String> = []
-    private(set) var loadError: String?
+    /// The profile didn't load.
+    private(set) var loadFailure: Error?
+    /// Today's counts didn't load, and there are none from before.
+    private(set) var countsFailure: Error?
     private(set) var loading = false
     /// Stale reads never undo a local profile change (ProfileFreshness).
     private var freshness = ProfileFreshness()
@@ -93,13 +96,14 @@ final class AppModel {
     func load() async {
         guard !isSignedOut else { return }
         loading = true
+        loadFailure = nil
         defer { loading = false }
         do {
             let p = try await API.getOrCreateProfile()
             profile = p
-            loadError = nil
+            loadFailure = nil
         } catch {
-            loadError = (error as? APIError)?.message ?? error.localizedDescription
+            loadFailure = error
             return
         }
         // Stamp the device timezone once, like the web's AuthProvider.
@@ -121,8 +125,9 @@ final class AppModel {
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
             counts = try await API.todayCounts(tz: tz)
+            countsFailure = nil
         } catch {
-            if counts == nil { loadError = (error as? APIError)?.message ?? error.localizedDescription }
+            if counts == nil { countsFailure = error }
         }
     }
 
@@ -156,14 +161,19 @@ final class AppModel {
         guard !isSignedOut else { return }
         let before = profile
         profile = profile?.applying(patch)
+        updateFailed = false
         freshness.beginWrite()
         defer { freshness.endWrite() }
         do {
             if let p = try await API.updateProfile(patch) { profile = p }
         } catch {
             profile = before
+            updateFailed = true
         }
     }
+
+    /// The last settings write didn't go through (Account says so).
+    private(set) var updateFailed = false
 
     // MARK: Streak (recordStreakActivity, src/services/streakUpdate.ts)
 

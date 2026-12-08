@@ -12,9 +12,12 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 18) {
                 TopBar(title: greeting)
                 SyncPill()
+                if let error = app.countsFailure {
+                    PCErrorCard(title: "Couldn't load today's plan", error: error) { Task { await app.refresh() } }
+                }
+                PlanCard()
                 FreshBlundersCard()
                 if !app.isSupporter { UsageMeter() }
-                PlanCard()
                 ReviewBonusCard()
                 StatsStrip()
             }
@@ -44,21 +47,24 @@ struct TopBar: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Text(title)
-                .font(PCFont.headingLG)
+                .font(PCFont.headingXL)
                 .foregroundStyle(PC.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer()
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
             if app.isSignedOut {
                 // Guest mode: the account button is the way to sign in.
                 Button("Sign in") { router.askToSignIn() }
-                    .buttonStyle(.pc(.ink, fullWidth: false))
+                    .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                     .accessibilityIdentifier("guest-sign-in")
             } else {
                 StreakBadge()
                 Button { router.showAccount = true } label: {
-                    AccountGlyph(name: app.profile?.displayName)
+                    AccountGlyph(name: app.profile?.displayName, size: 42)
+                        .frame(width: PC.tap, height: PC.tap)
                 }
+                .buttonStyle(PCRowButtonStyle())
                 .accessibilityLabel("Account")
                 .accessibilityIdentifier("account-button")
             }
@@ -84,36 +90,25 @@ struct AccountGlyph: View {
 
 struct StreakBadge: View {
     @Environment(AppModel.self) private var app
-    @State private var flicker = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let status = app.streakStatus
         let days = status.alive ? (app.profile?.currentStreakDays ?? 0) : 0
+        let freezes = app.profile?.streakFreezes ?? 0
         HStack(spacing: 4) {
-            Image(systemName: "flame.fill")
-                .foregroundStyle(status.trainedToday ? PC.incorrect : PC.ink.opacity(0.35))
-                .symbolEffect(.bounce, value: days)
-                .scaleEffect(status.trainedToday && flicker ? 1.12 : 1, anchor: .bottom)
-                .onAppear {
-                    guard status.trainedToday, !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { flicker = true }
-                }
+            // Lit once you've trained today.
+            Icon(status.trainedToday ? .streak : .streakOff, size: 26)
             Text("\(days)")
-                .font(PCFont.mono(15, .semibold))
+                .font(PCFont.mono(18, .semibold))
                 .foregroundStyle(PC.ink)
-            if let freezes = app.profile?.streakFreezes, freezes > 0 {
-                Image(systemName: "snowflake")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(PC.inaccuracy)
-                if freezes > 1 { Text("\(freezes)").font(PCFont.mono(12)).foregroundStyle(PC.ink) }
+            if freezes > 0 {
+                Icon(.freeze, size: 22)
+                if freezes > 1 { Text("\(freezes)").font(PCFont.mono(14, .semibold)).foregroundStyle(PC.ink) }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(days) day streak")
+        .accessibilityLabel("\(days) day streak" + (freezes > 0 ? ", \(freezes) streak freeze\(freezes == 1 ? "" : "s")" : ""))
     }
 }
 
@@ -121,27 +116,45 @@ struct StreakBadge: View {
 /// analyzing, then "N new games synced" once, hidden when nothing happened.
 private struct SyncPill: View {
     @Environment(SyncCoordinator.self) private var sync
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         if sync.running || (sync.phase == .done && sync.newGames > 0) || sync.phase == .failed {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 if sync.running {
-                    PCLoader(size: 16)
+                    PCLoader(size: 20)
                 } else {
-                    Image(systemName: sync.phase == .failed ? "exclamationmark.triangle" : "checkmark.circle.fill")
-                        .foregroundStyle(sync.phase == .failed ? PC.incorrect : PC.correct)
+                    Icon(sync.phase == .failed ? .offline : .correct, size: 24)
                 }
-                Text(sync.statusLine).font(PCFont.mono(12, .medium)).lineLimit(1)
-                Spacer()
-                if sync.blundersFound > 0 {
-                    Text("+\(sync.blundersFound) positions").font(PCFont.mono(12, .semibold))
+                Text(sync.statusLine).font(PCFont.label).lineLimit(2)
+                Spacer(minLength: 4)
+                if sync.phase == .failed {
+                    Button("Retry") { sync.start(app: app, analyzeLimit: 20) }
+                        .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                        .accessibilityIdentifier("sync-retry")
+                } else if sync.blundersFound > 0 {
+                    Text("+\(sync.blundersFound) position\(sync.blundersFound == 1 ? "" : "s")").font(PCFont.mono(13, .semibold))
                 }
             }
             .foregroundStyle(PC.ink)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(PC.surface3)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("sync-pill")
+        }
+    }
+}
+
+/// "Unlocks in 4h 12m", counting down while it's on screen.
+struct CountdownText: View {
+    var until: Date
+    var prefix = "Unlocks in "
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            Text(prefix + DailyLimit.formatCountdown(until: until)).monospacedDigit()
         }
     }
 }
@@ -159,23 +172,21 @@ private struct UsageMeter: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Today's blunders: done").font(PCFont.label)
                     if let resets = app.counts?.resetsAt {
-                        Text("Unlocks in \(DailyLimit.formatCountdown(until: resets))").font(PCFont.mono(12))
+                        CountdownText(until: resets).font(PCFont.mono(13))
                     }
                 }
                 Spacer()
                 Button("Go unlimited") { router.paywall = .dailyLimit(.positions) }
-                    .buttonStyle(.pc(.ink, fullWidth: false))
+                    .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
             } else {
                 Text("Blunders today").font(PCFont.label)
-                Spacer()
+                PCProgressBar(value: q.limit > 0 ? Double(q.used) / Double(q.limit) : 0, height: 12)
                 Text("\(q.used)/\(q.limit)").font(PCFont.mono(14, .semibold))
             }
         }
         .foregroundStyle(PC.ink)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(PC.surface3)
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        .pcCard(padding: 12)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("usage-meter")
     }
 }
@@ -192,11 +203,13 @@ private struct PlanCard: View {
             HStack {
                 Text("Today's plan").font(PCFont.headingLG)
                 Spacer()
-                Text(plan.allDone ? "Plan done" : "\(plan.stepsDone)/\(plan.stepsTotal) done")
-                    .font(PCFont.mono(13, .semibold))
+                // Nothing until the counts are in: never a made-up "2/4".
+                if let progress = plan.progressText, app.countsFailure == nil {
+                    Text(progress).font(PCFont.mono(14, .semibold))
+                }
             }
             .foregroundStyle(PC.ink)
-            PCProgressBar(value: plan.stepsTotal > 0 ? Double(plan.stepsDone) / Double(plan.stepsTotal) : 0)
+            PCProgressBar(value: plan.stepsTotal > 0 && app.countsFailure == nil ? Double(plan.stepsDone) / Double(plan.stepsTotal) : 0)
                 .animation(.spring(duration: 0.5), value: plan.stepsDone)
 
             VStack(spacing: 0) {
@@ -211,7 +224,7 @@ private struct PlanCard: View {
                 }
             }
 
-            if !plan.allDone, !plan.restPending, let next = plan.nextStep, next != .lesson {
+            if !plan.allDone, !plan.restPending, app.countsFailure == nil, let next = plan.nextStep, next != .lesson {
                 Button(plan.stepsDone == 0 ? "Start today's plan" : "Continue today's plan") {
                     router.openPlanStep(next, app: app)
                 }
@@ -221,13 +234,13 @@ private struct PlanCard: View {
 
             if plan.allDone {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Plan done. Keep going?").font(PCFont.headingMD).foregroundStyle(PC.ink)
-                    Button("Practice ahead") { router.startDrill(.practiceAhead, app: app) }
+                    Text(PlanCopy.allDone).font(PCFont.headingMD).foregroundStyle(PC.ink)
+                    Button(plan.keepGoingAction) { router.startDrill(plan.practiceNext ? .practiceAhead : .due, app: app) }
                         .buttonStyle(.pcSecondary)
                 }
             }
         }
-        .pcCard()
+        .pcCard(shadow: true)
         .overlay { ConfettiView(trigger: confetti) }
         .onChange(of: plan.allDone) { was, done in
             if done && !was {
@@ -265,8 +278,8 @@ private struct PlanCard: View {
     }
 }
 
-/// One stop on the plan path: a node (done = green check, current = gold and
-/// pulsing) joined to the next by a line that fills once both are done.
+/// One stop on the plan path: the step's icon (a check once done), joined to
+/// the next by a line that fills once both are done. The current one sits on gold.
 private struct PlanStepView: View {
     let row: PlanStepRow
     var isCurrent = false
@@ -281,22 +294,17 @@ private struct PlanStepView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                Rectangle().fill(done ? PC.correct : isCurrent ? PC.accentLight : PC.surface3)
-                Image(systemName: done ? "checkmark" : icon)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(done ? Color.white : PC.ink)
-            }
-            .frame(width: 42, height: 42)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-            .background(Rectangle().fill(PC.ink).offset(x: isCurrent ? 2 : 0, y: isCurrent ? 2 : 0))
+            Icon(done ? .correct : row.id.icon, size: 40)
+                .frame(width: 52, height: 52)
+                .background(isCurrent ? PC.action.opacity(0.35) : PC.surface)
+                .overlay { if isCurrent { Rectangle().strokeBorder(PC.ink, lineWidth: PC.border) } }
             .scaleEffect(isCurrent && pulse ? 1.06 : 1)
-            .padding(.vertical, 8)
+            .padding(.vertical, 5)
             .background(alignment: .center) {
                 // The path: a segment above (from the previous node) and below (to the next).
                 VStack(spacing: 0) {
                     Rectangle().fill(isFirst ? Color.clear : (done ? PC.correct : PC.ink.opacity(0.25)))
-                    Color.clear.frame(height: 42)
+                    Color.clear.frame(height: 52)
                     Rectangle().fill(isLast ? Color.clear : (done && nextDone ? PC.correct : PC.ink.opacity(0.25)))
                 }
                 .frame(width: 4)
@@ -312,7 +320,7 @@ private struct PlanStepView: View {
                     .foregroundStyle(PC.ink)
                     .strikethrough(row.state == .done, color: PC.ink.opacity(0.5))
                 HStack(spacing: 8) {
-                    if let count = row.count { Text(count).font(PCFont.mono(12, .semibold)) }
+                    if let count = row.count { Text(count).font(PCFont.mono(13, .semibold)) }
                     if let detail = row.detail { Text(detail).font(PCFont.small).lineLimit(2) }
                 }
                 .foregroundStyle(PC.ink)
@@ -320,7 +328,7 @@ private struct PlanStepView: View {
             Spacer(minLength: 4)
             trailing
         }
-        .opacity(row.state == .locked || row.state == .idle ? 0.6 : 1)
+        .saturation(row.state == .locked || row.state == .idle ? 0.2 : 1)
         .redacted(reason: row.state == .loading ? .placeholder : [])
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("plan-step-\(row.id.rawValue)")
@@ -329,30 +337,20 @@ private struct PlanStepView: View {
     @ViewBuilder private var trailing: some View {
         switch row.state {
         case .locked:
-            Image(systemName: "lock.fill").foregroundStyle(PC.ink)
+            Glyph(.lock, size: 18).foregroundStyle(PC.ink).frame(width: 40)
         case .loading:
             EmptyView()
         default:
             if !row.action.isEmpty, row.state != .idle {
                 Button(action: action) {
                     HStack(spacing: 4) {
-                        if row.limitLocked { Image(systemName: "lock.fill").font(.system(size: 10)) }
+                        if row.limitLocked { Glyph(.lock, size: 12) }
                         Text(row.actionShort ?? row.action)
                     }
                 }
-                .buttonStyle(.pc(row.state == .done ? .secondary : .primary, fullWidth: false))
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                 .accessibilityIdentifier("plan-action-\(row.id.rawValue)")
             }
-        }
-    }
-
-    private var icon: String {
-        switch row.id {
-        case .lesson: "play.rectangle"
-        case .train: "target"
-        case .openings: "book.closed"
-        case .endgames: "crown"
-        case .play: "figure.play"
         }
     }
 }
@@ -363,24 +361,13 @@ private struct StatsStrip: View {
 
     var body: some View {
         if let totals = app.totals, totals.positions > 0 {
-            // Equal-height tiles, top-aligned, when one label wraps.
-            HStack(alignment: .top, spacing: 10) {
-                stat(totals.positions, "positions trained")
-                stat(totals.activeDays, "active days")
-                stat(app.profile?.longestStreakDays ?? 0, "best streak")
+            HStack(spacing: 10) {
+                StatTile(icon: .train, value: totals.positions.formatted(), label: "Positions trained")
+                StatTile(icon: .today, value: totals.activeDays.formatted(), label: "Active days")
+                StatTile(icon: .streak, value: (app.profile?.longestStreakDays ?? 0).formatted(), label: "Best streak")
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func stat(_ value: Int, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            CountUp(value: value, font: PCFont.mono(20, .semibold))
-            Text(label).font(PCFont.small)
-        }
-        .foregroundStyle(PC.ink)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .pcCard(padding: 12, shadow: false)
     }
 }
 
@@ -396,21 +383,18 @@ private struct ReviewBonusCard: View {
         Group {
             if let candidate {
                 HStack(spacing: 12) {
-                    Image(systemName: "questionmark.circle")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(PC.ink)
+                    Icon(.review, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Bonus: review a game").font(PCFont.label)
+                        Text("Bonus: review a game").font(PCFont.bodyStrong)
                         Text("Your game vs \(candidate.opponent)").font(PCFont.small).lineLimit(1)
                     }
                     .foregroundStyle(PC.ink)
                     Spacer()
                     Button("Review") { open = candidate.gameId }
-                        .buttonStyle(.pc(.secondary, fullWidth: false))
+                        .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                         .accessibilityIdentifier("plan-review")
                 }
-                .padding(12)
-                .overlay(Rectangle().strokeBorder(PC.ink.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                .pcCard(padding: 12)
             }
         }
         .task(id: app.counts?.gamesPlayedToday) { candidate = try? await API.reviewCandidate() }

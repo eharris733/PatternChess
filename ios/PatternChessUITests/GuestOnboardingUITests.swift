@@ -74,22 +74,45 @@ final class GuestOnboardingUITests: XCTestCase {
         guard let user = env["PC_LICHESS_USER"] else { throw XCTSkip("set PC_LICHESS_USER") }
         app.launch()
 
-        let field = app.textFields["guest-username"]
+        wait(app.buttons["start-begin"], 30)
+        sleep(2)
+        shot("68-welcome")
+        app.buttons["start-begin"].tap()
+        let field = app.textFields["username-field"]
         wait(field, 30)
-        app.buttons["guest-platform-lichess"].tap()
+        // A name nobody has says so, and offers no way on.
+        app.buttons["platform-lichess"].tap()
         field.tap()
+        field.typeText("zz-no-such-player-zz")
+        wait(any("lookup-missing"), 20)
+        XCTAssertFalse(app.buttons["username-continue"].isEnabled)
+        shot("69-username-missing")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24))
         field.typeText(user)
-        wait(any("guest-found"), 20)
-        shot("70-guest-start")
-        app.buttons["guest-start"].tap()
-
-        // The import screen, then the first position (games analyze on the phone).
-        wait(any("first-import-progress"), 30)
-        sleep(3)
-        shot("71-guest-first-import")
-        wait(app.otherElements["drill-board"].firstMatch, 300)
+        wait(any("lookup-found"), 20)
         sleep(1)
-        shot("72-guest-first-position")
+        shot("70-username-found")
+        app.buttons["username-continue"].tap()
+
+        // The scan (games analyze on the phone), then what it found.
+        wait(any("import-progress"), 60)
+        sleep(6)
+        shot("71-scan")
+        let done = app.buttons["scan-continue"]
+        wait(done, 300)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: done)
+        _ = XCTWaiter().wait(for: [enabled], timeout: 300)
+        if done.exists {
+            shot("71b-scan-ready")
+            done.tap()
+        }
+        wait(app.buttons["results-start"], 30)
+        sleep(1)
+        shot("72-results")
+        app.buttons["results-start"].tap()
+        wait(app.otherElements["drill-board"].firstMatch, 60)
+        sleep(1)
+        shot("72b-guest-first-position")
 
         // Five positions, then the wall (no way past it but signing up).
         for i in 0..<5 {
@@ -101,12 +124,15 @@ final class GuestOnboardingUITests: XCTestCase {
             if any("guest-wall-final").waitForExistence(timeout: 3) { break }
         }
         wait(any("guest-wall-final"), 60)
-        XCTAssertEqual(any("guest-count").label.contains("5"), true)
         sleep(1)
         shot("74-guest-wall")
 
         // Sign up (test-mode email) from the wall.
         let email = "guest-ios-\(Int(Date().timeIntervalSince1970))@patternchess.test"
+        let more = app.buttons["email-continue"]
+        wait(more, 10)
+        for _ in 0..<5 where !more.isHittable { app.swipeUp() }
+        more.tap()
         let devEmail = app.textFields["dev-email"]
         wait(devEmail, 10)
         for _ in 0..<5 where !devEmail.isHittable { app.swipeUp() }
@@ -116,12 +142,12 @@ final class GuestOnboardingUITests: XCTestCase {
         secure.tap()
         secure.typeText("guest-ios-password-1")
         // The wall's email form starts on "Create account".
-        XCTAssertEqual(app.switches["dev-create"].value as? String, "1")
+        XCTAssertEqual(any("dev-create").value as? String, "1")
         app.buttons["dev-submit"].tap()
 
-        // Back in training on the real account: the guest bar is gone.
+        // On the real account: the wall is gone, and the next stop is the app itself.
         let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: any("guest-count"))
+        expectation(for: gone, evaluatedWith: any("guest-wall-final"))
         waitForExpectations(timeout: 30)
         XCTAssertTrue(app.buttons["tab-train"].waitForExistence(timeout: 30) || any("drill-board").exists)
         sleep(2)

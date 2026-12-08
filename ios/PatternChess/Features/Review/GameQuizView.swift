@@ -55,13 +55,15 @@ struct GameQuizView: View {
     @State private var inTraining: Set<String> = []
     @State private var savingFen: String?
     @State private var mistakeIds: [String] = []
-    @State private var loadError: String?
+    @State private var drillAfterClosing: [String] = []
+    @State private var loadError: Error?
+    @State private var saveFailed = false
     @State private var confetti = 0
     @State private var shakes = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            PCTopBar(title: "Review", systemImage: "questionmark.circle", leading: .close) { dismiss() }
+            PCTopBar(title: "Review", icon: .review, leading: .close) { dismiss() }
             switch stage {
             case .preparing: preparing
             case .summary: summary
@@ -71,6 +73,17 @@ struct GameQuizView: View {
         .pcScreen()
         .overlay { ConfettiView(trigger: confetti) }
         .task { await load() }
+        .onDisappear {
+            // Only once this screen is gone can another one open.
+            guard !drillAfterClosing.isEmpty else { return }
+            router.botGame = nil
+            let ids = drillAfterClosing
+            drillAfterClosing = []
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                router.startDrill(.positions(ids), app: app)
+            }
+        }
         .task(id: engineKey) { await runEngine() }
     }
 
@@ -128,7 +141,7 @@ struct GameQuizView: View {
             await refreshTraining()
             stage = saved != nil || keys.isEmpty ? .summary : .question
         } catch {
-            loadError = (error as? APIError)?.message ?? "Couldn't analyse this game."
+            if !Task.isCancelled { loadError = error }
         }
     }
 
@@ -157,20 +170,25 @@ struct GameQuizView: View {
 
     private var preparing: some View {
         VStack(spacing: 18) {
-            Spacer()
             if let loadError {
-                PCEmptyState(title: "Couldn't load the review", message: loadError, systemImage: "wifi.exclamationmark")
+                PCErrorState(title: "Couldn't load the review", error: loadError) {
+                    self.loadError = nil
+                    Task { await load() }
+                }
             } else {
-                PCLoader(size: 44)
-                Text("Getting your review ready").font(PCFont.headingLG).foregroundStyle(PC.ink)
-                Text("Five moves from this game, and your call on each before the engine says a word.")
-                    .font(PCFont.body).foregroundStyle(PC.ink).multilineTextAlignment(.center)
+                Spacer()
+                Icon(.review, size: 104)
+                Text("Reading your game").font(PCFont.headingXL)
+                Text("Next: make your call on the key moves, before you see the engine's.")
+                    .font(PCFont.body).multilineTextAlignment(.center)
                 PCProgressBar(value: progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0)
-                Text("\(progress.done)/\(progress.total) positions").font(PCFont.mono(12)).foregroundStyle(PC.ink)
+                    .accessibilityLabel("Checking the game")
+                Spacer()
             }
-            Spacer()
         }
+        .foregroundStyle(PC.ink)
         .padding(24)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review-preparing")
     }
 
@@ -181,39 +199,34 @@ struct GameQuizView: View {
     @ViewBuilder private var question: some View {
         if let key {
             let p = key.ply
-            ZStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 5) {
-                        ForEach(0..<keys.count, id: \.self) { i in
-                            Rectangle()
-                                .fill(i < qi ? PC.accent : i == qi ? PC.accentLight : PC.surface3)
-                                .frame(height: 8)
-                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
-                        }
-                    }
-                    Text("\(key.mine ? "You played" : "Your opponent played") \(moveLabel(p))")
-                        .font(PCFont.label).foregroundStyle(PC.ink)
-                    if stage == .reveal {
-                        analysisBoard(arrows: cursor == MoveTree.mainNodeId(p.index) ? revealArrows(key) : []).layoutPriority(1)
-                        ScrollView {
-                            moveList.padding(.bottom, sheetCollapsed ? 60 : 230)
-                        }
-                    } else {
-                        ChessBoardView(
-                            fen: stage == .better ? (betterFen ?? p.fenBefore) : p.fenAfter,
-                            orientation: userColor,
-                            lastMove: stage == .question ? UCIMove(p.uci) : nil,
-                            movable: stage == .better && !judging ? p.mover : nil,
-                            arrows: stage == .question ? UCIMove(p.uci).map { [BoardArrow(from: $0.from, to: $0.to, color: PC.inaccuracy.opacity(0.8))] } ?? [] : [],
-                            onMove: { move in Task { await tryBetter(move, key) } }
-                        )
-                        .shake(shakes)
-                        .accessibilityIdentifier("review-board")
-                        if stage == .question { answerButtons(key) } else { betterPrompt(key) }
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 10) {
+                StepProgress(done: qi + (stage == .reveal ? 1 : 0), total: keys.count, results: results)
+                Text("\(key.mine ? "You played" : "Your opponent played") \(moveLabel(p))")
+                    .font(PCFont.bodyStrong).foregroundStyle(PC.ink)
+                if stage == .reveal {
+                    analysisBoard(arrows: cursor == MoveTree.mainNodeId(p.index) ? revealArrows(key) : []).layoutPriority(1)
+                    ScrollView { moveList }
+                } else {
+                    ChessBoardView(
+                        fen: stage == .better ? (betterFen ?? p.fenBefore) : p.fenAfter,
+                        orientation: userColor,
+                        lastMove: stage == .question ? UCIMove(p.uci) : nil,
+                        movable: stage == .better && !judging ? p.mover : nil,
+                        arrows: stage == .question ? UCIMove(p.uci).map { [BoardArrow(from: $0.from, to: $0.to, color: PC.inaccuracy.opacity(0.8))] } ?? [] : [],
+                        onMove: { move in Task { await tryBetter(move, key) } }
+                    )
+                    .shake(shakes)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("review-board")
+                    Group { if stage == .question { answerButtons(key) } else { betterPrompt(key) } }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(2)
                 }
-                .padding(12)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            // Under the board, never over it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if stage == .reveal, let answer = answers.first(where: { $0.ply == p.index }) {
                     revealSheet(key, answer)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -223,14 +236,25 @@ struct GameQuizView: View {
         }
     }
 
+    /// Right or wrong per question so far, for the progress boxes.
+    private var results: [Bool] {
+        keys.prefix(qi + 1).compactMap { k in answers.first { $0.ply == k.ply.index }.map { $0.answer == $0.verdict } }
+    }
+
     private func answerButtons(_ key: ReviewLogic.KeyMove) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Brilliant or blunder?").font(PCFont.headingMD).foregroundStyle(PC.ink)
+            Text("Brilliant or blunder?").font(PCFont.headingLG).foregroundStyle(PC.ink)
                 .accessibilityIdentifier("review-prompt")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(ReviewClass.allCases, id: \.self) { c in
-                    Button(c.label) { pick(c, key) }
-                        .buttonStyle(.pcSecondary)
+                    Button { pick(c, key) } label: {
+                        HStack(spacing: 8) {
+                            Rectangle().fill(color(c)).frame(width: 14, height: 14)
+                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
+                            Text(c.label)
+                        }
+                    }
+                    .buttonStyle(.pcSecondary)
                         .accessibilityIdentifier("answer-\(c.rawValue)")
                 }
             }
@@ -239,11 +263,11 @@ struct GameQuizView: View {
 
     private func betterPrompt(_ key: ReviewLogic.KeyMove) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("What would you play instead?").font(PCFont.headingMD).foregroundStyle(PC.ink)
+            Text("What would you play instead?").font(PCFont.headingLG).foregroundStyle(PC.ink)
                 .accessibilityIdentifier("review-better")
-            Text("Play it on the board.").font(PCFont.small).foregroundStyle(PC.ink)
-            if judging { PCLoader(size: 20, label: "Checking") }
-            Button("Skip") { openReveal(key) }.buttonStyle(.pcSecondary).disabled(judging)
+            Text("Play it on the board.").font(PCFont.body).foregroundStyle(PC.ink)
+            if judging { HStack(spacing: 8) { PCLoader(size: 20); Text("Checking your move").font(PCFont.label) } }
+            Button("Skip") { openReveal(key) }.buttonStyle(.pcSecondary).disabled(judging).accessibilityIdentifier("review-skip")
         }
     }
 
@@ -254,7 +278,7 @@ struct GameQuizView: View {
             HStack(spacing: 8) {
                 verdictChip(key.verdict).accessibilityIdentifier("review-verdict")
                 if answer.answer == key.verdict {
-                    Label("You called it", systemImage: "checkmark").font(PCFont.headingMD).foregroundStyle(PC.correct)
+                    GlyphLabel("You called it", .check).font(PCFont.headingMD).foregroundStyle(PC.correctText)
                 } else {
                     Text("You said \(answer.answer.label)").font(PCFont.body).foregroundStyle(PC.ink)
                 }
@@ -262,9 +286,11 @@ struct GameQuizView: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) { sheetCollapsed.toggle() }
                 } label: {
-                    Label(sheetCollapsed ? "Show" : "Hide", systemImage: sheetCollapsed ? "chevron.up" : "chevron.down")
+                    GlyphLabel(sheetCollapsed ? "Show" : "Hide", sheetCollapsed ? .up : .down, size: 12)
                         .font(PCFont.pill).foregroundStyle(PC.ink)
+                        .frame(minWidth: PC.tap, minHeight: PC.tap)
                 }
+                .buttonStyle(PCRowButtonStyle())
                 .accessibilityIdentifier("sheet-toggle")
             }
             if !sheetCollapsed {
@@ -272,13 +298,13 @@ struct GameQuizView: View {
                     .font(PCFont.body).foregroundStyle(PC.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if let b = betterResult {
-                    Text(b.text).font(PCFont.small).foregroundStyle(b.ok ? PC.correct : PC.ink)
+                    Text(b.text).font(PCFont.small).foregroundStyle(b.ok ? PC.correctText : PC.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("review-better-result")
                 }
                 HStack(spacing: 8) {
                     if key.mine && ReviewLogic.canSaveToTraining(p, userColor: userColor) { saveButton(p) }
-                    Button(qi + 1 < keys.count ? "Next move" : "See the full review") { next() }
+                    Button(qi + 1 < keys.count ? "Next move" : "Full review") { next() }
                         .buttonStyle(.pcPrimary)
                         .accessibilityIdentifier("review-next")
                 }
@@ -286,22 +312,21 @@ struct GameQuizView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PC.surface)
+        .background(PC.surface.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
-        .shadow(color: PC.ink.opacity(0.18), radius: 8, y: -2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review-reveal")
     }
 
     @ViewBuilder private func saveButton(_ p: ReviewPly) -> some View {
         if inTraining.contains(p.fenBefore) {
-            Label("Saved", systemImage: "checkmark")
-                .font(PCFont.button).foregroundStyle(PC.correct)
-                .padding(.vertical, 13).frame(maxWidth: .infinity)
-                .overlay(Rectangle().strokeBorder(PC.correct, lineWidth: PC.border))
+            GlyphLabel("Saved", .check)
+                .font(PCFont.button).foregroundStyle(PC.correctText)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .overlay(Rectangle().strokeBorder(PC.correctText, lineWidth: PC.border))
                 .accessibilityIdentifier("review-saved")
         } else {
-            Button(savingFen == p.fenBefore ? "Saving…" : "Save to training") { Task { await save(p) } }
+            Button(savingFen == p.fenBefore ? "Saving…" : saveFailed ? "Save again" : "Train this") { Task { await save(p) } }
                 .buttonStyle(.pcSecondary)
                 .disabled(savingFen != nil)
                 .accessibilityIdentifier("review-save")
@@ -364,8 +389,11 @@ struct GameQuizView: View {
         } else {
             stage = .summary
             cursor = MoveTree.mainNodeId(plies.count)
-            confetti += 1
-            Sounds.play(.achievement)
+            // A good eye is worth confetti; a rough one isn't.
+            if answers.filter({ $0.answer == $0.verdict }).count * 2 >= keys.count {
+                confetti += 1
+                Sounds.play(.achievement)
+            }
             let score = answers.reduce(0) { $0 + ReviewLogic.scoreAnswer($1.answer, verdict: $1.verdict) }
             Task { try? await API.saveReview(gameId: gameId, answers: answers, score: score, maxScore: keys.count * 2) }
         }
@@ -374,6 +402,7 @@ struct GameQuizView: View {
     private func save(_ p: ReviewPly) async {
         guard savingFen == nil else { return }
         savingFen = p.fenBefore
+        saveFailed = false
         defer { savingFen = nil }
         let row = ReviewLogic.trainingRow(p, gameId: gameId, depth: GameAnalyzer.initialDepth, now: ISODate.format(Date()))
         do {
@@ -383,6 +412,7 @@ struct GameQuizView: View {
             Sounds.play(.correct)
             await refreshTraining()
         } catch {
+            saveFailed = true
             Haptics.error()
         }
     }
@@ -419,51 +449,52 @@ struct GameQuizView: View {
         let t = tree
         let hasNext = t?.next(cursor) != nil
         return HStack(spacing: 6) {
-            navButton("backward.end.fill", id: "nav-first", label: "First move", enabled: cursor != MoveTree.rootId) { cursor = MoveTree.rootId }
-            navButton("chevron.left", id: "nav-prev", label: "Previous move", enabled: cursor != MoveTree.rootId) {
+            navButton(.first, id: "nav-first", label: "First move", enabled: cursor != MoveTree.rootId) { cursor = MoveTree.rootId }
+            navButton(.back, id: "nav-prev", label: "Previous move", enabled: cursor != MoveTree.rootId) {
                 if let p = t?.prev(cursor) { cursor = p }
             }
-            navButton("chevron.right", id: "nav-next", label: "Next move", enabled: hasNext) {
+            navButton(.forward, id: "nav-next", label: "Next move", enabled: hasNext) {
                 if let n = t?.next(cursor) { cursor = n }
             }
-            navButton("forward.end.fill", id: "nav-last", label: "Last move", enabled: hasNext) {
+            navButton(.last, id: "nav-last", label: "Last move", enabled: hasNext) {
                 if let t { cursor = t.lineEnd(cursor) }
             }
             Button {
                 engineOn.toggle()
             } label: {
-                Text("Engine").font(PCFont.pill).foregroundStyle(PC.ink)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(engineOn ? PC.accent.opacity(0.18) : PC.surface)
+                Text("Engine").font(PCFont.pill).foregroundStyle(engineOn ? PC.onAction : PC.ink)
+                    .frame(maxWidth: .infinity, minHeight: PC.tap)
+                    .background(engineOn ? PC.action : PC.surface)
                     .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
             }
+            .buttonStyle(PCRowButtonStyle())
             .accessibilityIdentifier("engine-toggle")
             .accessibilityAddTraits(engineOn ? .isSelected : [])
         }
     }
 
-    private func navButton(_ symbol: String, id: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func navButton(_ glyph: PCGlyph, id: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(PC.ink)
-                .frame(maxWidth: .infinity, minHeight: 40)
+            Glyph(glyph, size: 17).foregroundStyle(PC.ink.opacity(enabled ? 1 : 0.3))
+                .frame(maxWidth: .infinity, minHeight: PC.tap)
                 .background(PC.surface)
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
         }
+        .buttonStyle(PCRowButtonStyle())
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
     }
 
     private func engineLine(fen: String, ev: EngineEval?) -> some View {
         let side = ChessLogic.sideToMove(fen)
-        let line = ev.map { ChessLogic.playLine(Array($0.pv.prefix(6)), from: fen).map(\.san).joined(separator: " ") } ?? "Depth \(Self.exploreDepth)…"
+        let line = ev.map { ChessLogic.playLine(Array($0.pv.prefix(6)), from: fen).map(\.san).joined(separator: " ") } ?? "Looking at the position"
         return HStack(spacing: 8) {
             Text(ev.map { ReviewLogic.formatEval($0.scoreCp, sideToMove: side) } ?? "…")
                 .font(PCFont.mono(14, .semibold)).foregroundStyle(PC.ink)
                 .frame(width: 56, alignment: .leading)
                 .accessibilityIdentifier("engine-eval")
-            Text(line).font(PCFont.mono(12)).foregroundStyle(PC.ink).lineLimit(1)
+            Text(line).font(PCFont.mono(13)).foregroundStyle(PC.ink).lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
@@ -500,41 +531,56 @@ struct GameQuizView: View {
         } ?? []
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !keys.isEmpty {
+                    HStack(spacing: 14) {
+                        Icon(exact * 2 >= keys.count ? .medal : .review, size: 60)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("You read \(exact) of \(keys.count) right").font(PCFont.headingLG)
+                                .accessibilityIdentifier("review-score")
+                            Text(verbatim: "\(score)/\(saved?.maxScore ?? keys.count * 2) points").font(PCFont.mono(14))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(PC.ink)
+                    .pcCard(padding: 12)
+                }
                 analysisBoard(arrows: bestArrow)
                 if let shown { moveCard(shown) }
                 EvalGraph(series: ReviewLogic.evalSeries(plies), cursor: mainIndex) { cursor = MoveTree.mainNodeId($0 + 1) }
                     .frame(height: 90)
-                if !keys.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Your reads").font(PCFont.label)
-                        Text("You read \(exact) of \(keys.count) moves right").font(PCFont.headingLG)
-                            .accessibilityIdentifier("review-score")
-                        Text(verbatim: "\(score)/\(saved?.maxScore ?? keys.count * 2) points").font(PCFont.mono(13))
-                    }
-                    .foregroundStyle(PC.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .pcCard()
-                }
                 HStack(spacing: 10) {
                     accuracyTile("White accuracy", ReviewLogic.gameAccuracy(plies, side: .white))
                     accuracyTile("Black accuracy", ReviewLogic.gameAccuracy(plies, side: .black))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Every move").font(PCFont.label).foregroundStyle(PC.ink)
+                    Text("Every move").font(PCFont.headingMD).foregroundStyle(PC.ink)
                     moveList
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .pcCard(shadow: false)
-                if !mistakeIds.isEmpty {
-                    Button("Drill this game's \(mistakeIds.count) mistake\(mistakeIds.count == 1 ? "" : "s")") {
-                        let ids = mistakeIds
-                        dismiss()
-                        router.startDrill(.positions(ids), app: app)
-                    }
-                    .buttonStyle(.pcPrimary)
-                }
+                .pcCard()
             }
             .padding(12)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PCBottomBar {
+                HStack(spacing: 10) {
+                    if !mistakeIds.isEmpty {
+                        Button("Done") { dismiss() }
+                            .buttonStyle(.pcSecondary)
+                            .accessibilityIdentifier("review-done")
+                        Button("Drill \(mistakeIds.count) mistake\(mistakeIds.count == 1 ? "" : "s")") {
+                            drillAfterClosing = mistakeIds
+                            dismiss()
+                        }
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("review-drill")
+                    } else {
+                        Button("Done") { dismiss() }
+                            .buttonStyle(.pcPrimary)
+                            .accessibilityIdentifier("review-done")
+                    }
+                }
+            }
         }
         .accessibilityIdentifier("review-summary")
     }
@@ -544,7 +590,7 @@ struct GameQuizView: View {
         let verdict = p.index < verdicts.count ? verdicts[p.index] : nil
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(moveLabel(p)).font(PCFont.mono(14, .semibold)).foregroundStyle(PC.ink)
+                Text(moveLabel(p)).font(PCFont.mono(16, .semibold)).foregroundStyle(PC.ink)
                 if let verdict { verdictChip(verdict) } else { Text("Book").font(PCFont.pill).foregroundStyle(PC.ink) }
                 Spacer()
                 Text(p.mover == userColor ? "You" : "Opponent").font(PCFont.small).foregroundStyle(PC.ink)
@@ -557,7 +603,7 @@ struct GameQuizView: View {
             if ReviewLogic.canSaveToTraining(p, userColor: userColor) { saveButton(p) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .pcCard(padding: 12, shadow: false)
+        .pcCard(padding: 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review-move-card")
     }
@@ -568,16 +614,17 @@ struct GameQuizView: View {
             .foregroundStyle(c == .inaccuracy ? PC.ink : Color.white)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(color(c))
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
     }
 
     private func accuracyTile(_ label: String, _ value: Double?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(PCFont.label)
-            if let value { CountUp(value: Int(value.rounded()), font: PCFont.mono(26, .semibold), suffix: "%") } else { Text("–") }
+            if let value { CountUp(value: Int(value.rounded()), font: PCFont.mono(30, .semibold), suffix: "%") } else { Text("–") }
         }
         .foregroundStyle(PC.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .pcCard(padding: 12, shadow: false)
+        .pcCard(padding: 12)
     }
 
     private func moveLabel(_ p: ReviewPly) -> String {
@@ -620,8 +667,9 @@ private struct ReviewMoveList: View {
             }
             if tree[cursor]?.main == false {
                 Button(action: onDelete) {
-                    Label("Delete this line", systemImage: "trash").font(PCFont.pill).foregroundStyle(PC.ink)
+                    GlyphLabel("Delete this line", .trash).font(PCFont.pill).foregroundStyle(PC.ink).frame(minHeight: PC.tap)
                 }
+                .buttonStyle(PCRowButtonStyle())
                 .padding(.top, 4)
                 .accessibilityIdentifier("delete-line")
             }
@@ -637,13 +685,13 @@ private struct ReviewMoveList: View {
             onPick(item.id)
         } label: {
             Text(verbatim: item.text)
-                .font(item.main ? PCFont.mono(12) : PCFont.mono(11).italic())
+                .font(item.main ? PCFont.mono(14) : PCFont.mono(13).italic())
                 .foregroundStyle(colored && c != .inaccuracy ? Color.white : PC.ink)
-                .padding(.horizontal, 6).padding(.vertical, 4)
+                .padding(.horizontal, 7).padding(.vertical, 7)
                 .background(colored ? color(c!) : PC.surface)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: cursor == item.id ? 2 : 0.5))
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: cursor == item.id ? 3 : 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PCRowButtonStyle())
         .accessibilityIdentifier(item.main ? "move-main" : "move-side")
     }
 }
@@ -681,7 +729,7 @@ private struct EvalGraph: View {
                 }
                 .stroke(PC.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 if let cursor, cursor < series.count {
-                    Rectangle().fill(PC.accent).frame(width: 2).position(x: pt(cursor).x, y: h / 2)
+                    Rectangle().fill(PC.action).frame(width: 4).overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1)).position(x: pt(cursor).x, y: h / 2)
                 }
             }
             .contentShape(Rectangle())

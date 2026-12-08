@@ -13,8 +13,9 @@ struct DrillCompleteView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
-    @State private var showPaywall = false
     @State private var planStopped = false
+    /// Asking for the daily plan: once, on the first day's first summary.
+    @State private var asking = false
     @State private var confetti = 0
     /// Today's counts have caught up with this run (judging the next step needs them).
     @State private var countsFresh = false
@@ -48,6 +49,7 @@ struct DrillCompleteView: View {
         return PlanInterstitialView(
             doneLine: PlanRun.doneLine(focus == .openings ? .openings : .train, plan: plan),
             nextTitle: copy.title,
+            icon: next.icon,
             action: copy.action,
             // Lessons leave the app: wait for the tap.
             auto: next != .lesson,
@@ -68,97 +70,72 @@ struct DrillCompleteView: View {
     private func summary(_ plan: DailyPlan) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(plan.allDone ? "Today's plan: done" : "Session done")
-                        .font(PCFont.headingXL)
-                        .foregroundStyle(PC.ink)
-                        .accessibilityIdentifier("complete-title")
-                    if session.totalAttempted > 0 {
-                        let pct = Int((Double(session.totalCorrect) / Double(session.totalAttempted) * 100).rounded())
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            CountUp(value: pct, font: PCFont.mono(40, .semibold), suffix: "%")
-                            Text("recall").font(PCFont.label)
-                        }
-                        .foregroundStyle(PC.ink)
-                        Text("\(session.totalCorrect)/\(session.totalAttempted) correct")
-                            .font(PCFont.mono(15, .medium))
-                            .foregroundStyle(PC.ink)
-                    } else {
-                        Text(emptyCopy)
-                            .font(PCFont.body)
-                            .foregroundStyle(PC.ink)
-                    }
-                }
-                .pcCard()
+                score(plan)
 
                 if let streak = app.profile?.currentStreakDays, streak > 0, session.totalAttempted > 0 {
-                    HStack(spacing: 10) {
-                        Image(systemName: "flame.fill").foregroundStyle(PC.accent)
-                        Text("Day \(streak) in the books.").font(PCFont.headingMD).foregroundStyle(PC.ink)
+                    HStack(spacing: 12) {
+                        Icon(.streak, size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(streak) day\(streak == 1 ? "" : "s") in a row").font(PCFont.headingMD)
+                            if let notice = app.streakNotice { Text(notice).font(PCFont.small) }
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .pcCard(shadow: false)
-                }
-                if let notice = app.streakNotice {
-                    Text(notice).font(PCFont.body).foregroundStyle(PC.ink).pcCard(shadow: false)
+                    .foregroundStyle(PC.ink)
+                    .pcCard(padding: 12)
                 }
 
                 // The account's first day: the daily commitment, asked once the
                 // player has felt a session (web TrainingCompleteScreen.firstDay).
-                if firstDay {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("How many positions a day?").font(PCFont.headingMD)
-                        Text("Your daily plan follows this. Change it any time in your account.").font(PCFont.small)
+                if asking {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("How much do you want to train?").font(PCFont.headingLG)
+                        Text("Your daily plan follows this. You can change it in your account.").font(PCFont.small)
                         CommitmentPicker()
                     }
                     .foregroundStyle(PC.ink)
-                    .pcCard(shadow: false)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("first-day-commitment")
-                }
-
-                if limitReached {
+                } else if limitReached {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Today's blunders: done").font(PCFont.headingMD)
                         if let resets = app.counts?.resetsAt {
-                            Text("Unlocks in \(DailyLimit.formatCountdown(until: resets))")
-                                .font(PCFont.mono(13))
+                            CountdownText(until: resets).font(PCFont.mono(14))
                         }
-                        Button("Train unlimited") { showPaywall = true }
-                            .buttonStyle(.pcPrimary)
+                        Button("Train unlimited") { router.paywall = .dailyLimit(.positions) }
+                            .buttonStyle(.pc(.secondary, compact: true))
                     }
                     .foregroundStyle(PC.ink)
                     .pcCard()
-                } else if !planRun, !plan.allDone, let next = plan.rows.first(where: { $0.state == .open }) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Next in today's plan").font(PCFont.label)
-                        Text(next.title).font(PCFont.headingMD)
-                        if let count = next.count { Text(count).font(PCFont.mono(13)) }
-                    }
-                    .foregroundStyle(PC.ink)
-                    .pcCard(shadow: false)
                 }
-
-                if !limitReached {
-                    // A focus is sticky: keep going with the same kind of
-                    // positions; an empty run always offers practice ahead.
-                    if session.totalAttempted > 0 {
-                        Button("Keep training") { onRestart(focus) }
-                            .buttonStyle(.pcPrimary)
-                            .accessibilityIdentifier("complete-keep")
+                if !asking, let next = nextRow(plan) {
+                    Button { onPlanStep(next.id) } label: {
+                        HStack(spacing: 12) {
+                            Icon(next.id.icon, size: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Next in today's plan").font(PCFont.label)
+                                Text(next.title).font(PCFont.headingMD)
+                            }
+                            Spacer(minLength: 0)
+                            Glyph(.forward, size: 16)
+                        }
+                        .foregroundStyle(PC.ink)
                     }
-                    if focus == .due || session.totalAttempted == 0, focus != .practiceAhead {
-                        Button("Practice ahead") { onRestart(focus == .openings ? .openings : .practiceAhead) }
-                            .buttonStyle(.pcSecondary)
-                            .accessibilityIdentifier("complete-practice")
-                    }
+                    .buttonStyle(.pcCard(padding: 12))
+                    .accessibilityIdentifier("complete-next-step")
                 }
-                Button("Done", action: onClose)
-                    .buttonStyle(session.totalAttempted > 0 && !limitReached ? .pcSecondary : .pcPrimary)
-                    .accessibilityIdentifier("complete-done")
             }
             .padding(16)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PCBottomBar { actions }
+        }
         .overlay { ConfettiView(trigger: confetti) }
         .onAppear {
+            if firstDay, !UserDefaults.standard.bool(forKey: commitmentKey) {
+                asking = true
+                UserDefaults.standard.set(true, forKey: commitmentKey)
+            }
             Analytics.capture("training_session_completed", [
                 "positions_attempted": session.totalAttempted,
                 "positions_correct": session.totalCorrect,
@@ -171,15 +148,86 @@ struct DrillCompleteView: View {
             Haptics.unlock()
             Sounds.play(.achievement)
         }
-        .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.positions)) }
         .onDisappear { app.clearStreakNotice() }
+    }
+
+    private func score(_ plan: DailyPlan) -> some View {
+        VStack(spacing: 10) {
+            Icon(session.totalAttempted == 0 ? .clean : plan.allDone ? .medal : .correct, size: 96)
+            Text(session.totalAttempted == 0 ? "Nothing to train here" : plan.allDone ? "Today's plan: done" : "Session done")
+                .font(PCFont.display)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("complete-title")
+            if session.totalAttempted > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    CountUp(value: session.totalCorrect, font: PCFont.mono(44, .semibold))
+                    Text("of \(session.totalAttempted) solved").font(PCFont.headingMD)
+                }
+                PCProgressBar(value: Double(session.totalCorrect) / Double(session.totalAttempted), tint: PC.correct, height: 18)
+            } else {
+                Text(emptyCopy).font(PCFont.body).multilineTextAlignment(.center)
+            }
+        }
+        .foregroundStyle(PC.ink)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+    }
+
+    /// A focus is sticky: keep going with the same kind of positions; an empty
+    /// run always offers practice ahead.
+    @ViewBuilder private var actions: some View {
+        let trained = session.totalAttempted > 0
+        let canGoOn = !limitReached
+        if asking {
+            Button("Save my plan") { onClose() }
+                .buttonStyle(.pcPrimary)
+                .accessibilityIdentifier("complete-done")
+            if canGoOn {
+                Button("Keep training") { onRestart(keepFocus) }
+                    .buttonStyle(.pcSecondary)
+                    .accessibilityIdentifier("complete-keep")
+            }
+        } else if canGoOn {
+            if trained {
+                Button("Keep training") { onRestart(keepFocus) }
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("complete-keep")
+            } else if focus != .practiceAhead, focus != .openings {
+                Button("Practice ahead") { onRestart(.practiceAhead) }
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("complete-practice")
+            }
+            Button("Done", action: onClose)
+                .buttonStyle(trained || (focus != .practiceAhead && focus != .openings) ? .pcSecondary : .pcPrimary)
+                .accessibilityIdentifier("complete-done")
+        } else {
+            Button("Done", action: onClose)
+                .buttonStyle(.pcPrimary)
+                .accessibilityIdentifier("complete-done")
+        }
+    }
+
+    /// What "Keep training" opens. A fixed set of positions is finished, so it
+    /// goes on with the queue; an emptied queue goes on with what's due next.
+    private var keepFocus: DrillFocus {
+        switch focus {
+        case .due, .positions: (app.counts?.dueTrain ?? 0) > 0 ? .due : .practiceAhead
+        default: focus
+        }
+    }
+
+    private func nextRow(_ plan: DailyPlan) -> PlanStepRow? {
+        guard !planRun || planStopped, !plan.allDone, !plan.restPending else { return nil }
+        return plan.rows.first { $0.state == .open && !$0.limitLocked && $0.id != .lesson }
     }
 
     /// The account was made today and this session trained something.
     private var firstDay: Bool {
-        guard session.totalAttempted > 0, !planRun, let created = auth.user?.createdAt else { return false }
+        guard session.totalAttempted > 0, let created = auth.user?.createdAt else { return false }
         return Calendar.current.isDateInToday(created)
     }
+
+    private var commitmentKey: String { "pc:commitment-asked:\(auth.user?.id ?? "")" }
 
     /// A free player's positions are used up. In a plan run the Train goal is
     /// the step's own stop, not a limit to upsell (it equals the free limit).

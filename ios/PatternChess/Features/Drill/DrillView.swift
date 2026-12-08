@@ -8,6 +8,14 @@ enum DrillFocus: Hashable {
     case positions([String]) // specific ids (Vault, a game's mistakes)
     case motif(String)       // live tactic positions with this motif
 
+    var icon: PCIcon {
+        switch self {
+        case .openings: .openings
+        case .practiceAhead: .ahead
+        default: .train
+        }
+    }
+
     var title: String {
         switch self {
         case .due: "Train"
@@ -29,6 +37,8 @@ struct DrillView: View {
     /// bar has it), new positions join while the first import runs, and the end
     /// of the session is the sign-up wall instead of the summary.
     private let guest: GuestHooks?
+    /// Open on this position (the one the results screen showed).
+    private let lead: String?
 
     struct GuestHooks {
         /// Positions tried / solved so far, for the top bar and the wall.
@@ -37,9 +47,10 @@ struct DrillView: View {
         var onWall: () -> Void
     }
 
-    init(focus: DrillFocus, planRun: Bool = false, guest: GuestHooks? = nil) {
+    init(focus: DrillFocus, planRun: Bool = false, lead: String? = nil, guest: GuestHooks? = nil) {
         _focus = State(initialValue: focus)
         _planRun = State(initialValue: planRun)
+        self.lead = lead
         self.guest = guest
     }
     @Environment(SyncCoordinator.self) private var sync
@@ -49,8 +60,9 @@ struct DrillView: View {
     @Environment(\.openURL) private var openURL
     @State private var session: DrillSession?
     @State private var recorder: LiveDrillRecorder?
-    @State private var loadError: String?
-    @State private var showPaywall = false
+    @State private var loadError: Error?
+    /// Positions drilled since this screen opened, so "Keep training" moves on.
+    @State private var seen = Set<String>()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -71,11 +83,12 @@ struct DrillView: View {
                     DrillBody(session: session)
                 }
             } else if let loadError {
-                PCEmptyState(title: "Couldn't load positions", message: loadError, systemImage: "wifi.exclamationmark")
+                PCErrorState(title: "Couldn't load your positions", error: loadError) {
+                    self.loadError = nil
+                    Task { await start() }
+                }
             } else {
-                Spacer()
-                PCLoader()
-                Spacer()
+                PCLoadingFill()
             }
         }
         .pcScreen()
@@ -92,7 +105,6 @@ struct DrillView: View {
             guard let guest, let session, !running, session.phase == .complete else { return }
             guest.onWall()
         }
-        .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.positions)) }
     }
 
     /// Positions the guest tried before this session (today's count when it
@@ -121,29 +133,13 @@ struct DrillView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(PC.ink)
-                    .frame(width: 36, height: 36)
-            }
-            .accessibilityLabel("Close")
-            .accessibilityIdentifier("drill-close")
-            Spacer()
-            HStack(spacing: 6) {
-                Image(systemName: focus == .openings ? "book.closed" : "target")
-                Text(focus.title).font(PCFont.headingMD)
-            }
-            .foregroundStyle(PC.ink)
-            Spacer()
+        PCTopBar(title: focus.title, icon: focus.icon, leading: .close, leadingID: "drill-close", onLeading: close) {
             Text(session.map { $0.phase == .complete ? "" : $0.progressText } ?? "")
-                .font(PCFont.mono(13, .semibold))
+                .font(PCFont.mono(14, .semibold))
                 .foregroundStyle(PC.ink)
-                .frame(width: 44, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     private func close() {
@@ -176,6 +172,7 @@ struct DrillView: View {
     private func restart(_ next: DrillFocus, planRun nextPlanRun: Bool) {
         Task {
             await recorder?.finish()
+            seen.formUnion(session?.attemptedIds ?? [])
             planRun = nextPlanRun
             focus = next
             session = nil
@@ -218,8 +215,17 @@ struct DrillView: View {
             self.recorder = recorder
             self.session = s
         } catch {
-            loadError = (error as? APIError)?.message ?? error.localizedDescription
+            loadError = error
         }
+    }
+
+    /// The next positions due, skipping the ones just practiced (practice
+    /// doesn't move a position's date, so they'd come straight back). Once all
+    /// of them have been seen, around again.
+    private func upcoming(kind: DrillKind? = nil, excludeKind: DrillKind? = nil) async throws -> [BlunderRow] {
+        let rows = try await API.upcomingBlunders(kind: kind, excludeKind: excludeKind, limit: min(200, 10 + seen.count))
+        let fresh = rows.filter { !seen.contains($0.id) }
+        return Array((fresh.isEmpty ? rows : fresh).prefix(10))
     }
 
     private func loadItems() async throws -> [BlunderRow] {
@@ -235,14 +241,15 @@ struct DrillView: View {
             if Showcase.inShowcase(positionsTrained: app.totals?.positions) {
                 items = Showcase.order(items)
             }
+            if let lead, seen.isEmpty { items = Showcase.leadWith(items, ids: [lead]) }
         case .openings:
             items = try await API.drillsOfKind(.opening).filter { $0.isDue() }
             if items.isEmpty {
                 // Nothing due: practice the soonest ones (never a dead end).
-                items = try await API.upcomingBlunders(kind: .opening, limit: 10)
+                items = try await upcoming(kind: .opening)
             }
         case .practiceAhead:
-            items = try await API.upcomingBlunders(excludeKind: .opening, limit: 10).filter { $0.drillKind == .tactic }
+            items = try await upcoming(excludeKind: .opening).filter { $0.drillKind == .tactic }
         case .positions(let ids):
             items = try await API.blundersByIds(ids).filter { $0.drillKind != .endgame }
         case .motif(let motif):
@@ -274,35 +281,46 @@ struct DrillView: View {
 }
 
 /// Board + feedback panel + action bar for the current position. Nothing
-/// scrolls: the panel (the result popup after an attempt) takes the height it
-/// needs first and the board shrinks to what is left, so Correct / the
-/// mistake, the line and the buttons are on screen on every iPhone, SE included.
+/// scrolls and the board never changes size: the panel below it has the same
+/// room while solving and for the result, on every iPhone.
 private struct DrillBody: View {
     @Bindable var session: DrillSession
     @State private var bursts = 0
     @State private var misses = 0
+    /// The verdict on the piece that just moved, while it stands there.
+    @State private var verdict: (fen: String, badge: BoardBadge)?
 
-    /// Room kept for the panel even while solving, so the board barely moves
-    /// when the result appears.
-    private static let panelReserve: CGFloat = 128
+    /// Room the panel always has under the board.
+    private static let panelReserve: CGFloat = 178
+    private static let sideRowHeight: CGFloat = 30
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sideRow
-            ChessBoardView(
-                fen: session.fen,
-                orientation: session.playerSide,
-                lastMove: session.lastMove,
-                movable: session.phase == .solving ? session.playerSide : nil,
-                arrows: session.arrows,
-                marks: session.marks,
-                onMove: { session.play($0) }
-            )
-            .overlay { BurstView(trigger: bursts) }
-            .overlay(alignment: .top) { PlusOne(trigger: bursts) }
-            .shake(misses)
-            .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("drill-board")
+        GeometryReader { geo in
+            let gaps: CGFloat = 8 + 8 + 12
+            let side = max(180, min(geo.size.width - 24, geo.size.height - Self.sideRowHeight - Self.panelReserve - gaps))
+            VStack(spacing: 8) {
+                sideRow.frame(height: Self.sideRowHeight)
+                ChessBoardView(
+                    fen: session.fen,
+                    orientation: session.playerSide,
+                    lastMove: session.lastMove,
+                    movable: session.phase == .solving ? session.playerSide : nil,
+                    arrows: session.arrows,
+                    marks: session.marks,
+                    badge: verdict.flatMap { $0.fen == session.fen ? $0.badge : nil },
+                    onMove: { session.play($0) }
+                )
+                .overlay { BurstView(trigger: bursts) }
+                .shake(misses)
+                .frame(width: side, height: side)
+                .accessibilityIdentifier("drill-board")
+                MessageCard(session: session)
+                    .padding(.top, 4)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             #if DEBUG
             Text(session.debugAnswer)
                 .font(.system(size: 2))
@@ -310,31 +328,36 @@ private struct DrillBody: View {
                 .frame(height: 2)
                 .accessibilityIdentifier("debug-answer")
             #endif
-            MessageCard(session: session)
-                .frame(minHeight: Self.panelReserve, alignment: .top)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-                .onChange(of: session.phase) { _, phase in
-                    if phase == .correct { bursts += 1 }
-                    if phase == .incorrect { misses += 1 }
-                }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 2)
-        .safeAreaInset(edge: .bottom) { actionBar }
+        .onChange(of: session.phase) { _, phase in
+            switch phase {
+            case .correct:
+                bursts += 1
+                verdict = session.lastMove.map { (session.fen, BoardBadge(square: $0.to, icon: .correct)) }
+            case .incorrect:
+                misses += 1
+                verdict = session.lastMove.map {
+                    (session.fen, BoardBadge(square: $0.to, icon: session.feedback?.tone == .success ? .correct : .wrong))
+                }
+            default:
+                verdict = nil
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
     }
 
     private var sideRow: some View {
         HStack(spacing: 8) {
             Rectangle()
                 .fill(session.playerSide == .white ? Color.white : Color.black)
-                .frame(width: 14, height: 14)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+                .frame(width: 18, height: 18)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
             Text("\(session.playerSide.label) to move")
-                .font(PCFont.label)
+                .font(PCFont.bodyStrong)
                 .foregroundStyle(PC.ink)
-            Spacer()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
             if let item = session.current {
                 // Tactic/endgame items hide their kind until the first move
                 // (you don't know what kind of position you're in during a
@@ -358,7 +381,7 @@ private struct DrillBody: View {
                 Button {
                     session.hint()
                 } label: {
-                    Label(session.hintLevel == 0 ? "Hint" : session.hintLevel == 1 ? "Show move" : "Hint used", systemImage: "lightbulb")
+                    GlyphLabel(session.hintLevel == 0 ? "Hint" : session.hintLevel == 1 ? "Show move" : "Hint used", .bulb)
                 }
                 .buttonStyle(.pc(.secondary))
                 .disabled(session.phase != .solving || session.hintLevel >= 2)
@@ -390,80 +413,63 @@ private struct DrillBody: View {
         .padding(.horizontal, 12)
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .background(PC.bg)
-        .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: 1) }
+        .background(PC.bg.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
     }
 }
 
-/// The coach bubble under the board while solving; after an attempt it turns
-/// into the result popup (verdict, the line, where the position came from,
-/// Add to repertoire), always compact enough to show without scrolling.
+/// The coach under the board: the prompt while solving, then the verdict, the
+/// line, where the position came from and Add to repertoire. Scrolls inside
+/// its own space only when very large text needs it.
 private struct MessageCard: View {
     let session: DrillSession
 
     private var isResult: Bool { session.phase == .correct || session.phase == .incorrect }
 
+    private var tone: CoachCard<AnyView>.Tone {
+        switch session.phase {
+        case .correct, .stepCorrect: .correct
+        case .incorrect: session.feedback?.tone == .success ? .good : .wrong
+        default: .neutral
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                badge
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(headline)
-                        .font(PCFont.headingMD)
-                        .foregroundStyle(color)
-                        .lineLimit(2)
-                        .accessibilityIdentifier("drill-feedback")
-                    if let detail {
-                        Text(detail)
-                            .font(PCFont.small)
-                            .foregroundStyle(PC.ink)
-                            .lineLimit(2)
-                    }
-                    if let line = session.solutionText {
-                        Text(line)
-                            .font(PCFont.mono(13, .medium))
-                            .foregroundStyle(PC.ink)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-                            .accessibilityIdentifier("drill-solution-line")
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            if let item = session.current, isResult || (session.revealBeforeSolve && session.phase == .solving && item.drillKind != .opening) {
-                GameLine(item: item)
-            }
-            if let item = session.current, item.drillKind == .opening, session.phase == .correct, let solved = session.solvedMove {
-                AddToRepertoireButton(item: item, side: session.playerSide, uci: solved.uci, san: solved.san)
-                    .id(item.id)
-            }
+        ViewThatFits(in: .vertical) {
+            card
+            ScrollView { card }.scrollBounceBehavior(.basedOnSize)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PC.surface)
-        .overlay(alignment: .top) {
-            if isResult { Rectangle().fill(color).frame(height: 4) }
-        }
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: isResult ? 2 : PC.border))
-        .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
-        .padding(.trailing, PC.shadowOffset)
-        .padding(.bottom, PC.shadowOffset)
-        .scaleEffect(isResult ? 1 : 0.995)
         .animation(.spring(duration: 0.25), value: isResult)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(isResult ? "drill-result" : "drill-message")
     }
 
-    @ViewBuilder private var badge: some View {
-        if isResult {
-            let ok = session.phase == .correct || session.feedback?.tone == .success
-            Image(systemName: ok ? "checkmark" : "xmark")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color.white)
-                .frame(width: 28, height: 28)
-                .background(color)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
-        } else {
-            BrandMark(size: 28)
+    private var card: some View {
+        CoachCard(tone: tone) {
+            AnyView(VStack(alignment: .leading, spacing: 6) {
+                Text(headline)
+                    .font(PCFont.headingMD)
+                    .foregroundStyle(color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("drill-feedback")
+                if let detail {
+                    Text(detail).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
+                }
+                if let line = session.solutionText {
+                    Text(line)
+                        .font(PCFont.mono(14, .medium))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .accessibilityIdentifier("drill-solution-line")
+                }
+                if let item = session.current, isResult || (session.revealBeforeSolve && session.phase == .solving && item.drillKind != .opening) {
+                    GameLine(item: item)
+                }
+                if let item = session.current, item.drillKind == .opening, session.phase == .correct, let solved = session.solvedMove {
+                    AddToRepertoireButton(item: item, side: session.playerSide, uci: solved.uci, san: solved.san)
+                        .id(item.id)
+                }
+            })
         }
     }
 
@@ -498,8 +504,8 @@ private struct MessageCard: View {
 
     private var color: Color {
         switch session.phase {
-        case .correct, .stepCorrect: PC.correct
-        case .incorrect: session.feedback?.tone == .success ? PC.accent : PC.incorrect
+        case .correct, .stepCorrect: PC.correctText
+        case .incorrect: session.feedback?.tone == .success ? PC.ink : PC.incorrectText
         default: PC.ink
         }
     }
@@ -561,31 +567,6 @@ struct FlowRow: Layout {
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
-    }
-}
-
-/// "+1" floating up off the board on a solve.
-private struct PlusOne: View {
-    var trigger: Int
-    @State private var rise: CGFloat = 1
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Text("+1")
-            .font(PCFont.mono(26, .semibold))
-            .foregroundStyle(PC.paper)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(PC.correct)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-            .offset(y: 120 - rise * 90)
-            .opacity(rise >= 1 ? 0 : 1)
-            .allowsHitTesting(false)
-            .onChange(of: trigger) {
-                guard !reduceMotion else { return }
-                rise = 0
-                withAnimation(.easeOut(duration: 0.9)) { rise = 1 }
-            }
     }
 }
 

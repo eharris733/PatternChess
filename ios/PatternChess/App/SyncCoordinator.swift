@@ -31,10 +31,17 @@ final class SyncCoordinator {
     private(set) var recentBlunders: [GameAnalyzer.FoundBlunder] = []
     /// Games analyzed this run (every round), for the first-position gate.
     private(set) var gamesAnalyzed = 0
+    /// Where this run's blunders happened (the onboarding tiles).
+    private(set) var tally = ScanTally()
+    /// The rest of a first import is still downloading: the total isn't known yet.
+    private(set) var backlogPending = false
     /// This run is a first import (pipelined, see `run`).
     private(set) var firstImport = false
     /// When the run started, for `guest_first_position_ready`.
     private(set) var startedAt: Date?
+    /// Counts finished runs, so screens reload what a sync may have changed.
+    private(set) var finishedRuns = 0
+    private var backlogs: [Task<[String], Never>] = []
     private var task: Task<Void, Never>?
     private var reportedFound = 0
 
@@ -48,8 +55,8 @@ final class SyncCoordinator {
         case .importing:
             return importProgress.line
         case .analyzing:
-            guard let a = analysis else { return "Hunting for blunders" }
-            return "Analyzing game \(min(a.gameIndex + 1, a.gamesTotal)) of \(a.gamesTotal)"
+            guard let a = analysis else { return "Looking for blunders" }
+            return "Checking game \(min(a.gameIndex + 1, a.gamesTotal)) of \(a.gamesTotal)"
         case .failed:
             return errorMessage ?? "Sync failed."
         }
@@ -59,14 +66,59 @@ final class SyncCoordinator {
         guard task == nil, let profile = app.profile else { return }
         task = Task { [weak self] in
             await self?.run(profile: profile, app: app, analyzeLimit: analyzeLimit)
+            self?.finishedRuns += 1
             self?.task = nil
         }
     }
 
-    func cancel() {
+    /// Games this run has to check; nil while a first import still downloads.
+    var expectedGames: Int? { backlogPending || newGames == 0 ? nil : max(newGames, gamesAnalyzed) }
+
+    /// How far the check is, 0...1. Until the total is known it's measured
+    /// against a full first import, so the bar only ever moves forward.
+    var scanFraction: Double {
+        if phase == .done { return 1 }
+        guard phase == .analyzing else { return 0 }
+        let total = expectedGames ?? max(Self.firstSyncGames, newGames)
+        var checked = Double(gamesAnalyzed)
+        if let a = analysis, a.positionsTotal > 0 { checked += Double(a.positionIndex) / Double(a.positionsTotal) }
+        return min(1, checked / Double(max(1, total)))
+    }
+
+    /// Stops the run and waits for it, then returns the ids of the games it
+    /// added (the wrong username: the caller deletes them).
+    func stop() async -> [String] {
+        let running = task
         task?.cancel()
+        backlogs.forEach { $0.cancel() }
+        for b in backlogs { newGameIds += await b.value }
+        backlogs = []
+        await running?.value
         task = nil
-        if running { phase = .idle }
+        let ids = newGameIds
+        newGameIds = []
+        phase = .idle
+        resetRun()
+        return Array(Set(ids))
+    }
+
+    private func resetRun() {
+        errorMessage = nil
+        gamesAnalyzed = 0
+        blundersFound = 0
+        newGames = 0
+        newGameIds = []
+        freshBlunderIds = []
+        firstBlunderId = nil
+        scanFen = nil
+        scanLastMove = nil
+        fetchedPgns = []
+        recentBlunders = []
+        tally = ScanTally()
+        analysis = nil
+        importProgress = .idle
+        backlogs = []
+        backlogPending = false
     }
 
     /// A first import (`FIRST_SYNC_GAMES` in src/services/syncService.ts) reads
@@ -78,18 +130,8 @@ final class SyncCoordinator {
     static let maxRounds = 4
 
     private func run(profile: ProfileRow, app: AppModel, analyzeLimit: Int) async {
-        errorMessage = nil
-        gamesAnalyzed = 0
+        resetRun()
         startedAt = Date()
-        blundersFound = 0
-        newGames = 0
-        newGameIds = []
-        freshBlunderIds = []
-        firstBlunderId = nil
-        scanFen = nil
-        scanLastMove = nil
-        fetchedPgns = []
-        recentBlunders = []
         var platforms: [(ChessPlatform, String)] = []
         if let u = profile.chesscomUsername, !u.isEmpty { platforms.append((.chesscom, u)) }
         if let u = profile.lichessUsername, !u.isEmpty { platforms.append((.lichess, u)) }
@@ -99,7 +141,6 @@ final class SyncCoordinator {
         phase = .importing
         let importer = GameImporter()
         var latestProfile = profile
-        var backlogs: [Task<[String], Never>] = []
         firstImport = false
         for (platform, _) in platforms {
             let stamp = platform == .lichess ? latestProfile.lastSyncedLichessAt : latestProfile.lastSyncedChesscomAt
@@ -136,6 +177,7 @@ final class SyncCoordinator {
                 if first {
                     // The rest of the first import downloads while analysis runs.
                     let snapshot = latestProfile
+                    backlogPending = true
                     backlogs.append(Task { [weak self] in
                         let more = try? await importer.importGames(
                             profile: snapshot,
@@ -170,7 +212,7 @@ final class SyncCoordinator {
             ids = Array(ids.prefix(analyzeLimit))
             if ids.isEmpty {
                 guard !backlogs.isEmpty else { break }
-                await collect(&backlogs, app: app)
+                await collect(app: app)
                 continue
             }
             phase = .analyzing
@@ -186,7 +228,7 @@ final class SyncCoordinator {
                 return
             }
             guard !backlogs.isEmpty else { break }
-            await collect(&backlogs, app: app)
+            await collect(app: app)
         }
         if !analyzedAny {
             phase = errorMessage == nil ? .done : .failed
@@ -200,10 +242,13 @@ final class SyncCoordinator {
     }
 
     /// Waits for a first import's backlog downloads and counts what they added.
-    private func collect(_ backlogs: inout [Task<[String], Never>], app: AppModel) async {
+    private func collect(app: AppModel) async {
         var added: [String] = []
-        for t in backlogs { added += await t.value }
+        let waiting = backlogs
+        for t in waiting { added += await t.value }
+        if Task.isCancelled { return }
         backlogs = []
+        backlogPending = false
         newGames += added.count
         newGameIds += added
         if !added.isEmpty { await app.refresh() }
@@ -227,6 +272,7 @@ final class SyncCoordinator {
                     }
                     if !progress.newBlunders.isEmpty {
                         self.recentBlunders = Array((progress.newBlunders.reversed() + self.recentBlunders).prefix(12))
+                        for b in progress.newBlunders { self.tally.add(phase: b.phase, evalBefore: b.evalBefore) }
                     }
                     if progress.positionsTotal == 0, progress.blundersFound > self.reportedFound {
                         self.reportedFound = progress.blundersFound

@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// Between two steps of a plan run: "10 blunders fixed. Next: Review 3
-/// openings", a 3-second countdown ring, "Go now" and "Stop here". Ports
+/// Between two steps of a plan run: "10 positions trained. Next: Review 3
+/// openings", a 3-second countdown bar, "Go now" and "Stop here". Ports
 /// src/components/plan/PlanInterstitial.tsx. With `auto` off (a step that
 /// links out, or one the daily limit locks) it waits for the button.
 struct PlanInterstitialView: View {
     let doneLine: String
     let nextTitle: String
+    var icon: PCIcon? = nil
     let action: String
     var auto: Bool = true
     var locked: Bool = false
@@ -23,42 +24,41 @@ struct PlanInterstitialView: View {
     var body: some View {
         VStack(spacing: 18) {
             Spacer(minLength: 12)
-            ZStack {
-                Rectangle().fill(PC.correct)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(PC.paper)
-            }
-            .frame(width: 64, height: 64)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-            .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
+            Icon(.correct, size: 104)
 
             Text(doneLine)
-                .font(PCFont.headingXL)
+                .font(PCFont.display)
                 .foregroundStyle(PC.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("plan-interstitial-done")
 
-            VStack(spacing: 4) {
-                Text("Next").font(PCFont.label)
-                Text(nextTitle)
-                    .font(PCFont.headingMD)
-                    .accessibilityIdentifier("plan-interstitial-next")
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    if let icon { Icon(icon, size: 48) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Next").font(PCFont.label)
+                        Text(nextTitle)
+                            .font(PCFont.headingMD)
+                            .accessibilityIdentifier("plan-interstitial-next")
+                    }
+                    Spacer(minLength: 0)
+                    if counting { Text("\(left)").font(PCFont.number).monospacedDigit() }
+                }
+                if counting {
+                    // Full, then empty over the countdown.
+                    GeometryReader { geo in
+                        Rectangle().fill(PC.action).frame(width: geo.size.width * ring)
+                    }
+                    .frame(height: 12)
+                    .background(PC.surface3)
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                    .accessibilityElement()
+                    .accessibilityLabel("Starts in \(left) seconds")
+                    .accessibilityIdentifier("plan-countdown")
+                }
             }
             .foregroundStyle(PC.ink)
-
-            if counting {
-                ZStack {
-                    Circle().stroke(PC.ink.opacity(0.15), lineWidth: 5)
-                    Circle()
-                        .trim(from: 0, to: ring)
-                        .stroke(PC.goldDark, style: StrokeStyle(lineWidth: 5, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                    Text("\(left)").font(PCFont.mono(22, .semibold)).foregroundStyle(PC.ink)
-                }
-                .frame(width: 64, height: 64)
-                .accessibilityIdentifier("plan-countdown")
-            }
+            .pcCard()
 
             Spacer(minLength: 12)
 
@@ -67,7 +67,7 @@ struct PlanInterstitialView: View {
                     go()
                 } label: {
                     HStack(spacing: 6) {
-                        if locked { Image(systemName: "lock.fill") }
+                        if locked { Glyph(.lock, size: 14) }
                         Text(counting ? "Go now" : action)
                     }
                 }

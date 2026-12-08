@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// A guest account (typed a username on GuestStartView, no sign-up yet): set
-/// the username, import + analyze on the phone (pipelined first import), show
-/// the first position as soon as a good one is in (FirstPosition), drill, and
-/// after `DailyLimit.guestFreePositions` the sign-up wall. Signing up moves
+/// A guest account (typed a username, no sign-up yet): set the username, scan
+/// on the phone, show what we found, drill, and after
+/// `DailyLimit.guestFreePositions` the sign-up wall. Signing up moves
 /// everything onto the real account (functions/_shared/guestMerge.ts).
 struct GuestTrainingRoot: View {
     @Environment(AppModel.self) private var app
@@ -11,14 +10,17 @@ struct GuestTrainingRoot: View {
     @Environment(SyncCoordinator.self) private var sync
     @Environment(AuthStore.self) private var auth
 
-    enum Stage: Equatable { case settingUp, importing, training, empty, failed(String) }
+    enum Stage: Equatable { case settingUp, scanning, training, failed }
 
     @State private var stage: Stage = .settingUp
-    @State private var firstSeenAt: Date?
+    @State private var setupError: Error?
+    @State private var leadId: String?
+    /// How each free position went, first to last. Kept on the phone, so a
+    /// relaunched guest's score still adds up.
+    @State private var results: [Bool] = []
     @State private var attempted = 0
-    @State private var solved = 0
+    @State private var solvedThisSession = 0
     @State private var wall: Wall?
-    @State private var confirmEnd = false
 
     struct Wall: Identifiable, Equatable {
         /// The session is over: no close button.
@@ -26,79 +28,86 @@ struct GuestTrainingRoot: View {
         var id: Bool { final }
     }
 
+    private var solved: Int { results.filter { $0 }.count }
+    private var resultsKey: String { "pc:guest-results:\(auth.user?.id ?? "")" }
+
     var body: some View {
         VStack(spacing: 0) {
-            GuestTopBar(
-                used: attempted,
-                onSave: { wall = Wall(final: false) },
-                onNotYou: { confirmEnd = true }
-            )
             switch stage {
-            case .settingUp, .importing:
-                FirstImportScreen()
+            case .settingUp:
+                OnboardingHeader(step: 2)
+                ScanStep(ready: false, onContinue: {})
+            case .scanning:
+                FirstScanFlow(
+                    onStart: { id in
+                        leadId = id
+                        stage = .training
+                    },
+                    onSkip: { wall = Wall(final: false) },
+                    skipTitle: "Sign up free",
+                    cleanMessage: "We didn't find a big enough mistake in your recent games. Sign up free and new games are checked as you play them.",
+                    onChangeUsername: startOver
+                )
             case .training:
+                GuestTopBar(results: results, attempted: attempted, onSave: { wall = Wall(final: false) })
                 NavigationStack {
-                    DrillView(focus: .due, guest: .init(
-                        onProgress: { a, s in
-                            attempted = a
-                            solved = s
-                            auth.guestProgress = (a, s)
-                        },
+                    DrillView(focus: .due, lead: leadId, guest: .init(
+                        onProgress: record,
                         onWall: { if wall?.final != true { wall = Wall(final: true) } }
                     ))
                 }
-            case .empty:
-                PCEmptyState(
-                    title: "No positions to train yet",
-                    message: "We didn't find a big enough mistake in your recent games. Sign up free and new games are checked as you play them.",
-                    systemImage: "magnifyingglass"
-                )
-                Button("Sign up free") { wall = Wall(final: false) }
-                    .buttonStyle(.pcPrimary)
-                    .padding(20)
-            case .failed(let message):
-                VStack(spacing: 14) {
-                    Spacer()
-                    Text(message).font(PCFont.body).multilineTextAlignment(.center)
-                    Button("Try again") { Task { await setUp() } }.buttonStyle(.pcPrimary)
-                    Spacer()
-                }
-                .foregroundStyle(PC.ink)
-                .padding(24)
+            case .failed:
+                PCErrorState(title: "We couldn't save your username", error: setupError) { Task { await setUp() } }
             }
         }
         .pcScreen()
         .task { await setUp() }
-        .task(id: stage) { await watchForFirstPosition() }
         .sheet(item: $wall) { w in
-            GuestSignupWall(final: w.final, attempted: attempted, solved: solved, found: sync.blundersFound)
-                .environment(auth)
-                .interactiveDismissDisabled(w.final)
-        }
-        .confirmationDialog("Start over with another username?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("Start over", role: .destructive) { Task { await auth.endGuest() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The games and positions found so far are deleted.")
+            GuestSignupWall(
+                final: w.final, results: results, attempted: attempted,
+                found: max(sync.blundersFound, app.counts?.dueTrain ?? 0), onStartOver: startOver
+            )
+            .environment(auth)
+            .interactiveDismissDisabled(w.final)
         }
     }
 
-    /// The username from GuestStartView goes on the guest's profile, then the
-    /// first import starts. A guest that already has one (app relaunched) just syncs.
-    private func setUp() async {
-        switch stage {
-        case .settingUp, .failed: stage = .settingUp
-        default: return
+    private func startOver() {
+        wall = nil
+        Task {
+            _ = await sync.stop()
+            UserDefaults.standard.removeObject(forKey: resultsKey)
+            router.askUsername = true
+            await auth.endGuest()
         }
+    }
+
+    /// Called as a position is answered: one more box, green or red.
+    private func record(_ nowAttempted: Int, _ sessionSolved: Int) {
+        if nowAttempted > max(attempted, results.count) {
+            results.append(sessionSolved > solvedThisSession)
+            UserDefaults.standard.set(results, forKey: resultsKey)
+        }
+        attempted = nowAttempted
+        solvedThisSession = sessionSolved
+        auth.guestProgress = (attempted, solved)
+    }
+
+    /// The username goes on the guest's profile, then the first import starts.
+    /// A guest that already has one (app relaunched) just scans on.
+    private func setUp() async {
+        guard stage == .settingUp || stage == .failed else { return }
+        stage = .settingUp
+        results = (UserDefaults.standard.array(forKey: resultsKey) as? [Bool]) ?? []
         if !app.hasLinkedAccount {
             guard let start = router.guestStart else {
                 // A guest with no username (the app quit mid-way): start over.
                 await auth.endGuest()
                 return
             }
-            let field: ProfileField = start.platform == .chesscom ? .chesscomUsername : .lichessUsername
-            let other: ProfileField = start.platform == .chesscom ? .lichessUsername : .chesscomUsername
-            var patch: [ProfileField: RPCValue?] = [field: .string(start.username), other: nil]
+            var patch: [ProfileField: RPCValue?] = [
+                start.platform.profileField: .string(start.username), start.platform.other.profileField: nil,
+            ]
             patch.merge(ImportDefaults.guestPatch) { _, new in new }
             if let rating = FeedbackDefaults.rating(fromPerfs: start.perfs), let id = app.profile?.id {
                 patch.merge(FeedbackDefaults.forRating(rating).patch) { _, new in new }
@@ -107,74 +116,47 @@ struct GuestTrainingRoot: View {
             do {
                 if let updated = try await API.updateProfile(patch) { app.apply(profile: updated) } else { await app.refresh() }
             } catch {
-                stage = .failed("We couldn't save your username. Check your connection and try again.")
+                setupError = error
+                stage = .failed
                 return
             }
         }
-        stage = .importing
-        if sync.phase == .idle { sync.start(app: app, analyzeLimit: SyncCoordinator.firstSyncGames) }
-    }
-
-    /// Polls the due queue while importing until `FirstPosition.ready`.
-    private func watchForFirstPosition() async {
-        guard stage == .importing else { return }
-        while !Task.isCancelled, stage == .importing {
-            if let rows = try? await API.dueBlunders() {
-                let tactics = rows.filter { $0.drillKind == .tactic }
-                if !tactics.isEmpty, firstSeenAt == nil { firstSeenAt = Date() }
-                let importDone = sync.phase == .done || sync.phase == .failed
-                let input = FirstPosition.Input(
-                    positions: tactics.count,
-                    maxSwing: tactics.compactMap(\.evalSwing).max() ?? 0,
-                    gamesAnalyzed: sync.gamesAnalyzed,
-                    importDone: importDone,
-                    sinceFirst: firstSeenAt.map { Date().timeIntervalSince($0) }
-                )
-                if FirstPosition.ready(input) {
-                    let since = router.guestStart?.startedAt ?? sync.startedAt
-                    Analytics.capture("guest_first_position_ready", [
-                        "ms_since_start": since.map { Int(Date().timeIntervalSince($0) * 1000) } ?? -1,
-                        "games_analyzed": sync.gamesAnalyzed,
-                        "top_swing": input.maxSwing,
-                    ])
-                    stage = .training
-                    return
-                }
-                if importDone, tactics.isEmpty {
-                    stage = .empty
-                    return
-                }
-            }
-            try? await Task.sleep(for: .seconds(2))
+        // Already drilling before the app was closed: pick up there.
+        if let used = app.counts?.positionsToday, used > 0 || !results.isEmpty {
+            attempted = max(used, results.count)
+            auth.guestProgress = (attempted, solved)
+            if sync.phase == .idle { sync.start(app: app, analyzeLimit: SyncCoordinator.firstSyncGames) }
+            stage = .training
+            return
         }
+        stage = .scanning
     }
 }
 
-/// The guest's top bar: brand, "N/5", Save progress, Not you?.
+/// Over a guest's drill: five boxes that fill as they go, and Save.
 private struct GuestTopBar: View {
-    var used: Int
+    var results: [Bool]
+    var attempted: Int
     var onSave: () -> Void
-    var onNotYou: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            BrandMark(size: 26)
-            Text("\(min(used, DailyLimit.guestFreePositions))/\(DailyLimit.guestFreePositions)")
-                .font(PCFont.mono(14, .semibold))
-                .accessibilityLabel("\(used) of \(DailyLimit.guestFreePositions) free positions")
-                .accessibilityIdentifier("guest-count")
-            Spacer()
-            Button("Not you?", action: onNotYou)
-                .font(PCFont.mono(12, .medium))
-                .accessibilityIdentifier("guest-not-you")
-            Button("Save progress", action: onSave)
-                .buttonStyle(.pc(.ink))
-                .fixedSize()
+        HStack(spacing: 14) {
+            BrandMark(size: 28)
+            StepProgress(
+                done: max(attempted, results.count), total: DailyLimit.guestFreePositions,
+                // Without a result for each one, plain gold.
+                results: results.count >= attempted ? results : nil
+            )
+            .accessibilityElement()
+            .accessibilityLabel("\(attempted) of \(DailyLimit.guestFreePositions) free positions")
+            .accessibilityIdentifier("guest-count")
+            Button("Save", action: onSave)
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                .accessibilityLabel("Save progress")
                 .accessibilityIdentifier("guest-save")
         }
-        .foregroundStyle(PC.ink)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: PC.border) }
     }
 }

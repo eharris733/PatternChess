@@ -105,7 +105,7 @@ final class DrillSession {
     var prompt: String {
         guard let item = current else { return "" }
         if item.drillKind == .opening { return "Play the move for \(playerSide.label)" }
-        return "\(playerSide.label) to move. Find the best move."
+        return "Find the best move"
     }
 
     // MARK: Flow

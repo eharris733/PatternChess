@@ -7,7 +7,9 @@ struct LeaderboardChapter: View {
     @State private var metric: LeaderboardMetric = .solved
     @State private var window: LeaderboardWindow = .week
     @State private var board: Leaderboard?
-    @State private var error: String?
+    @State private var error: Error?
+    /// Switching boards: the old one stays, dimmed, until the new one is in.
+    @State private var switching = false
 
     private static let metricLabel: [LeaderboardMetric: String] = [
         .solved: "Positions", .mastered: "Mastered", .openings: "Openings",
@@ -21,27 +23,23 @@ struct LeaderboardChapter: View {
                     ForEach(LeaderboardMetric.allCases, id: \.self) { m in
                         Button { metric = m } label: {
                             Text(Self.metricLabel[m] ?? m.rawValue)
-                                .font(PCFont.mono(12, m == metric ? .semibold : .regular))
-                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .font(PCFont.mono(14, .semibold))
+                                .padding(.horizontal, 12).frame(minHeight: PC.tap)
                                 .background(m == metric ? PC.ink : PC.surface)
                                 .foregroundStyle(m == metric ? PC.paper : PC.ink)
-                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PCRowButtonStyle())
                     }
                 }
             }
-            Picker("Window", selection: $window) {
-                Text("This week").tag(LeaderboardWindow.week)
-                Text("All time").tag(LeaderboardWindow.all)
-            }
-            .pickerStyle(.segmented)
+            PCSegmented(options: [LeaderboardWindow.week, .all], selection: $window) { $0 == .week ? "This week" : "All time" }
 
             if let board {
                 VStack(spacing: 0) {
                     ForEach(board.rows, id: \.rank) { row in rowView(row) }
                     if let me = board.me, !board.rows.contains(where: { $0.isMe }) {
-                        Rectangle().fill(PC.ink).frame(height: 1)
+                        Rectangle().fill(PC.ink).frame(height: PC.border)
                         rowView(me)
                     }
                     if board.rows.isEmpty {
@@ -51,10 +49,11 @@ struct LeaderboardChapter: View {
                 }
                 .foregroundStyle(PC.ink)
                 .pcCard(padding: 0)
+                .opacity(switching ? 0.45 : 1)
             } else if let error {
-                Text(error).font(PCFont.body).pcCard(shadow: false)
+                PCErrorCard(title: "Couldn't load the leaderboard", error: error) { Task { await load() } }
             } else {
-                PCLoader().frame(maxWidth: .infinity, minHeight: 160)
+                SkeletonCards(count: 6, height: 24)
             }
         }
         .task(id: "\(metric.rawValue)-\(window.rawValue)") { await load() }
@@ -63,18 +62,21 @@ struct LeaderboardChapter: View {
     private func rowView(_ row: LeaderboardRow) -> some View {
         HStack(spacing: 12) {
             Text("\(row.rank)")
-                .font(PCFont.mono(14, .semibold))
-                .frame(width: 30, alignment: .leading)
+                .font(PCFont.mono(15, .semibold))
+                .foregroundStyle(row.rank <= 3 ? PC.onAction : PC.ink)
+                .frame(width: 34, height: 28)
+                .background(row.rank <= 3 ? PC.action : .clear)
+                .overlay { if row.rank <= 3 { Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline) } }
             Text(row.label).font(PCFont.body).lineLimit(1)
             if row.supporter != nil {
-                Image(systemName: "heart.fill").font(.system(size: 10)).foregroundStyle(PC.accent)
+                Icon(.supporter, size: 18)
             }
             Spacer()
-            Text(value(row)).font(PCFont.mono(14, .semibold))
+            Text(value(row)).font(PCFont.mono(15, .semibold))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(row.isMe ? PC.accentLight.opacity(0.35) : .clear)
+        .background(row.isMe ? PC.action.opacity(0.25) : .clear)
         .accessibilityElement(children: .combine)
     }
 
@@ -88,12 +90,17 @@ struct LeaderboardChapter: View {
     }
 
     private func load() async {
-        board = nil
+        switching = true
         error = nil
         do {
             board = try await API.leaderboard(metric: metric, window: window, limit: 20)
+            switching = false
         } catch {
-            self.error = (error as? APIError)?.message ?? "Couldn't load the leaderboard."
+            // Cancelled: another board was picked and is loading.
+            guard !Task.isCancelled else { return }
+            board = nil
+            switching = false
+            self.error = error
         }
     }
 }

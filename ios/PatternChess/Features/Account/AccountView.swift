@@ -21,6 +21,7 @@ struct AccountView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @Environment(SupporterStore.self) private var store
+    @Environment(SyncCoordinator.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @AppStorage("pc:appearance") private var appearance: AppearanceSetting = .system
@@ -32,6 +33,8 @@ struct AccountView: View {
     @State private var appleStillActive = false
     @State private var deleteError: String?
     @State private var showLicences = false
+    @State private var deleting = false
+    @State private var editing: ChessPlatform?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +42,18 @@ struct AccountView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
+                    if app.updateFailed {
+                        Text("That change didn't save. Check your connection and try again.")
+                            .font(PCFont.bodyStrong)
+                            .foregroundStyle(PC.incorrectText)
+                            .pcCard(padding: 12)
+                            .accessibilityIdentifier("settings-error")
+                    }
+                    section("Chess accounts") {
+                        ForEach(ChessPlatform.allCases) { p in
+                            ChessAccountRow(platform: p, username: username(p)) { editing = p }
+                        }
+                    }
                     section("Supporter") { supporter }
                     section("Daily plan", card: false) { CommitmentPicker() }
                     section("Look") { lookPicker }
@@ -60,27 +75,34 @@ struct AccountView: View {
                         PCToggleRow(title: "Haptics", isOn: $haptics)
                     }
                     section("Support") {
-                        PCLinkRow(title: "Send feedback", systemImage: "envelope") {
+                        PCLinkRow(title: "Send feedback", glyph: .mail) {
                             if let url = URL(string: "mailto:elliot@patternchess.com?subject=PatternChess%20iOS") { openURL(url) }
                         }
-                        PCLinkRow(title: "Open PatternChess on the web", systemImage: "safari") { openURL(APIConfig.siteURL) }
+                        PCLinkRow(title: "Open PatternChess on the web", glyph: .globe) { openURL(APIConfig.siteURL) }
                     }
                     section("Legal") {
-                        PCLinkRow(title: "Privacy policy", systemImage: "hand.raised") { openURL(APIConfig.siteURL.appendingPathComponent("privacy")) }
-                        PCLinkRow(title: "Terms of service", systemImage: "doc.text") { openURL(APIConfig.siteURL.appendingPathComponent("terms")) }
-                        PCLinkRow(title: "Open-source licences", systemImage: "chevron.left.forwardslash.chevron.right") { showLicences = true }
+                        PCLinkRow(title: "Privacy policy", glyph: .shield) { openURL(APIConfig.siteURL.appendingPathComponent("privacy")) }
+                        PCLinkRow(title: "Terms of service", glyph: .doc) { openURL(APIConfig.siteURL.appendingPathComponent("terms")) }
+                        PCLinkRow(title: "Open-source licences", glyph: .code) { showLicences = true }
                     }
                     VStack(spacing: 10) {
                         Button("Sign out") { confirmSignOut = true }
                             .buttonStyle(.pcSecondary)
                             .accessibilityIdentifier("sign-out")
-                        Button("Delete account") { confirmDelete = true }
-                            .font(PCFont.mono(13, .semibold))
-                            .foregroundStyle(PC.incorrect)
-                            .padding(.vertical, 6)
-                            .accessibilityIdentifier("delete-account")
-                        if let deleteError { Text(deleteError).font(PCFont.small).foregroundStyle(PC.incorrect) }
-                        Text(versionLine).font(PCFont.mono(11)).foregroundStyle(PC.ink)
+                        Button { confirmDelete = true } label: {
+                            HStack(spacing: 8) {
+                                if deleting { PCLoader(size: 18) }
+                                Text(deleting ? "Deleting your account…" : "Delete account")
+                            }
+                            .font(PCFont.label)
+                            .foregroundStyle(PC.incorrectText)
+                            .frame(minHeight: PC.tap)
+                        }
+                        .buttonStyle(PCRowButtonStyle())
+                        .disabled(deleting)
+                        .accessibilityIdentifier("delete-account")
+                        if let deleteError { Text(deleteError).font(PCFont.small).foregroundStyle(PC.incorrectText) }
+                        Text(versionLine).font(PCFont.mono(12)).foregroundStyle(PC.ink)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -90,25 +112,50 @@ struct AccountView: View {
         }
         .pcScreen()
         .sheet(isPresented: $showLicences) { LicencesView() }
-        .confirmationDialog("Sign out of PatternChess?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) {
-                dismiss()
-                Task { await auth.signOut() }
+        .sheet(item: $editing) { p in
+            VStack(spacing: 0) {
+                PCTopBar(title: p.label, leading: .close) { editing = nil }
+                UsernameStep(
+                    title: username(p) == nil ? "Add your \(p.label) account" : "Change your \(p.label) account",
+                    subtitle: username(p) == nil ? "We only read your public games." : "Games you already have stay here.",
+                    cta: "Save", only: p,
+                    initial: username(p).map { .init(platform: p, name: $0) },
+                    onSubmit: { platform, player in
+                        if let message = await ChessAccounts.save(platform, player, app: app) { return message }
+                        editing = nil
+                        // Fetch the new account's games now; it shows on Today.
+                        sync.start(app: app, analyzeLimit: 20)
+                        return nil
+                    }
+                )
             }
+            .pcScreen()
         }
-        .alert("Delete your account?", isPresented: $confirmDelete) {
-            Button("Delete everything", role: .destructive) { Task { await deleteAccount() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes your games, positions, progress and settings for good. A web Supporter subscription is canceled. This can't be undone.")
+        .pcConfirm(isPresented: $confirmSignOut, title: "Sign out of PatternChess?", confirm: "Sign out", cancel: "Stay") {
+            dismiss()
+            Task { await auth.signOut() }
         }
-        .alert("Account deleted", isPresented: $showDeleted) {
-            Button("OK") { auth.finishDeletion() }
-        } message: {
-            Text(appleStillActive
-                 ? "Your App Store subscription keeps renewing until you cancel it in Settings → Apple ID → Subscriptions."
-                 : "Thanks for training with PatternChess.")
+        .pcConfirm(
+            isPresented: $confirmDelete, title: "Delete your account?",
+            message: "This deletes your games, positions, progress and settings for good. A web Supporter subscription is canceled. This can't be undone.",
+            confirm: "Delete everything", cancel: "Keep my account"
+        ) { Task { await deleteAccount() } }
+        .fullScreenCover(isPresented: $showDeleted) {
+            PCEmptyState(
+                title: "Account deleted",
+                message: appleStillActive
+                    ? "Your App Store subscription keeps renewing until you cancel it in Settings → Apple ID → Subscriptions."
+                    : "Thanks for training with PatternChess.",
+                icon: .correct, actionTitle: "Done", action: { auth.finishDeletion() }
+            )
+            .pcScreen()
         }
+        .onDisappear { store.clearMessage() }
+    }
+
+    private func username(_ p: ChessPlatform) -> String? {
+        let name = p == .chesscom ? app.profile?.chesscomUsername : app.profile?.lichessUsername
+        return name?.isEmpty == false ? name : nil
     }
 
     private var versionLine: String {
@@ -126,14 +173,10 @@ struct AccountView: View {
                 HStack(spacing: 6) {
                     Text(app.profile?.displayName ?? "Player").font(PCFont.headingLG)
                     if app.isSupporter {
-                        Image(systemName: "heart.fill").font(.system(size: 14)).foregroundStyle(PC.incorrect)
+                        Icon(.supporter, size: 22)
                     }
                 }
                 if let email = auth.user?.email { Text(email).font(PCFont.small) }
-                HStack(spacing: 6) {
-                    if let l = app.profile?.lichessUsername, !l.isEmpty { AccountChip(logo: "logo-lichess", template: true, name: l) }
-                    if let c = app.profile?.chesscomUsername, !c.isEmpty { AccountChip(logo: "logo-chesscom", template: false, name: c) }
-                }
             }
             Spacer(minLength: 0)
         }
@@ -144,20 +187,23 @@ struct AccountView: View {
     @ViewBuilder private var supporter: some View {
         if app.isSupporter {
             HStack(spacing: 10) {
-                Image(systemName: "heart.fill").foregroundStyle(PC.incorrect)
-                Text("You're a supporter. Thank you.").font(PCFont.body)
+                Icon(.supporter, size: 34)
+                Text("You're a supporter. Thank you.").font(PCFont.bodyStrong)
             }
             .foregroundStyle(PC.ink)
         } else {
             Button {
-                router.showAccount = false
                 router.paywall = .general
             } label: {
-                Label("Become a supporter", systemImage: "heart")
+                HStack(spacing: 8) {
+                    Icon(.supporter, size: 26)
+                    Text("Become a supporter")
+                }
             }
             .buttonStyle(.pcPrimary)
+            .accessibilityIdentifier("become-supporter")
         }
-        PCLinkRow(title: "Restore purchases", systemImage: "arrow.clockwise") { Task { await store.restore() } }
+        PCLinkRow(title: "Restore purchases", glyph: .retry, busy: store.restoring) { Task { await store.restore() } }
         if let msg = store.message { Text(msg).font(PCFont.small).foregroundStyle(PC.ink) }
     }
 
@@ -172,7 +218,7 @@ struct AccountView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
                 ForEach(PCTheme.allCases) { t in
                     let open = Appearance.unlocked(t, positions: positions, supporter: app.isSupporter, current: current)
-                    ThemeSwatch(theme: t, selected: Appearance.theme == t, locked: !open) {
+                    ThemeSwatch(theme: t, selected: Appearance.theme == t, locked: !open, earnAt: t.unlockRung) {
                         if open { Task { await setTheme(t) } } else { lockedTapped("The \(t.label) theme") }
                     }
                 }
@@ -182,7 +228,7 @@ struct AccountView: View {
                 HStack(spacing: 10) {
                     ForEach(PCPieceSet.allCases) { set in
                         let open = Appearance.unlocked(set, positions: positions, supporter: app.isSupporter, current: currentPieces)
-                        PieceSetSwatch(set: set, selected: Appearance.pieceSet == set, locked: !open) {
+                        PieceSetSwatch(set: set, selected: Appearance.pieceSet == set, locked: !open, earnAt: set.unlockRung) {
                             if open {
                                 Task { await app.update([.pieceSet: set == .cburnett ? nil : .string(set.rawValue)]) }
                             } else {
@@ -192,6 +238,12 @@ struct AccountView: View {
                     }
                 }
                 .padding(.bottom, 4)
+            }
+            if !app.isSupporter {
+                Text("The number beside a lock is how many positions earn it. You've trained \(positions).")
+                    .font(PCFont.small)
+                    .foregroundStyle(PC.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -206,16 +258,15 @@ struct AccountView: View {
 
     /// Every lock leads to checkout (CLAUDE.md "Supporter tier").
     private func lockedTapped(_ item: String) {
-        router.showAccount = false
         router.paywall = .item(item)
     }
 
     private func section<Content: View>(_ title: String, card: Bool = true, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(PCFont.label).foregroundStyle(PC.ink)
+            SectionLabel(text: title)
             if card {
                 VStack(alignment: .leading, spacing: 14) { content() }
-                    .pcCard(shadow: false)
+                    .pcCard()
             } else {
                 content()
             }
@@ -224,12 +275,14 @@ struct AccountView: View {
 
     private func deleteAccount() async {
         deleteError = nil
+        deleting = true
+        defer { deleting = false }
         do {
             let result = try await auth.deleteAccount()
             appleStillActive = result.appleSubscriptionActive
             showDeleted = true
         } catch {
-            deleteError = (error as? APIError)?.message ?? "We couldn't delete your account. Try again."
+            deleteError = "We couldn't delete your account. \(PCErrorState.message(error))"
         }
     }
 
@@ -247,82 +300,32 @@ struct AccountView: View {
 struct PCToggleRow: View {
     var title: String
     @Binding var isOn: Bool
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-            Haptics.select()
-        } label: {
-            HStack {
-                Text(title).font(PCFont.body).foregroundStyle(PC.ink).multilineTextAlignment(.leading)
-                Spacer()
-                ZStack(alignment: isOn ? .trailing : .leading) {
-                    Rectangle().fill(isOn ? PC.accent : PC.surface3)
-                    Rectangle()
-                        .fill(PC.surface)
-                        .frame(width: 18, height: 18)
-                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
-                        .padding(3)
-                }
-                .frame(width: 46, height: 26)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                .animation(.spring(duration: 0.2), value: isOn)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isButton)
-    }
+    var body: some View { Toggle(title, isOn: $isOn).toggleStyle(.pc) }
 }
 
-/// A tappable row that leads somewhere (a link, a sheet).
-struct PCLinkRow: View {
-    var title: String
-    var systemImage: String
+/// One linked (or missing) chess account.
+private struct ChessAccountRow: View {
+    var platform: ChessPlatform
+    var username: String?
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage).frame(width: 20)
-                Text(title).font(PCFont.body)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+        HStack(spacing: 12) {
+            Image(platform.logo)
+                .renderingMode(platform.templateLogo ? .template : .original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(platform.label).font(PCFont.label)
+                Text(username ?? "Not connected").font(PCFont.body).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(PC.ink)
-            .contentShape(Rectangle())
+            Spacer(minLength: 4)
+            Button(username == nil ? "Add" : "Change", action: action)
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                .accessibilityIdentifier("chess-account-\(platform.rawValue)")
         }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Mono segmented control in the site look.
-struct PCSegmented<T: Hashable>: View {
-    let options: [T]
-    @Binding var selection: T
-    let label: (T) -> String
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.self) { o in
-                Button {
-                    selection = o
-                    Haptics.select()
-                } label: {
-                    Text(label(o))
-                        .font(PCFont.mono(13, .semibold))
-                        .foregroundStyle(selection == o ? PC.paper : PC.ink)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(selection == o ? PC.ink : PC.surface)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+        .foregroundStyle(PC.ink)
     }
 }
 
@@ -334,6 +337,8 @@ private struct ThemeSwatch: View {
     let theme: PCTheme
     let selected: Bool
     let locked: Bool
+    /// Positions trained that unlock it.
+    var earnAt: Int? = nil
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
 
@@ -367,9 +372,9 @@ private struct ThemeSwatch: View {
                 .frame(height: 48)
                 .opacity(locked ? 0.5 : 1)
                 HStack(spacing: 3) {
-                    if locked { Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold)) }
-                    Text(theme.label)
-                        .font(PCFont.mono(10, .semibold))
+                    if locked { Glyph(.lock, size: 12) }
+                    Text(locked ? earnAt.map { "\(theme.label) · \($0)" } ?? theme.label : theme.label)
+                        .font(PCFont.mono(13, .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -377,14 +382,14 @@ private struct ThemeSwatch: View {
             }
             .padding(7)
             .background(Color(p.surface.ui))
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 3 : 1))
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 3 : PC.hairline))
             .overlay(alignment: .topTrailing) {
                 if selected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 8, weight: .heavy))
-                        .foregroundStyle(PC.paper)
-                        .frame(width: 15, height: 15)
-                        .background(PC.ink)
+                    Glyph(.check, size: 14)
+                        .foregroundStyle(PC.onAction)
+                        .frame(width: 24, height: 24)
+                        .background(PC.action)
+                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
                 }
             }
         }
@@ -399,6 +404,8 @@ private struct PieceSetSwatch: View {
     let set: PCPieceSet
     let selected: Bool
     let locked: Bool
+    /// Positions trained that unlock it.
+    var earnAt: Int? = nil
     let action: () -> Void
 
     var body: some View {
@@ -409,19 +416,19 @@ private struct PieceSetSwatch: View {
                     Image(set.imageName("bK")).resizable().scaledToFit()
                 }
                 .padding(4)
-                .frame(width: 76, height: 42)
+                .frame(width: 96, height: 52)
                 .background(PC.boardLight)
                 .overlay(alignment: .topTrailing) {
                     if locked {
-                        Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(PC.ink).padding(3)
+                        Glyph(.lock, size: 13).foregroundStyle(PC.inkFixed).padding(4)
                     }
                 }
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 3 : 1))
-                .opacity(locked ? 0.55 : 1)
-                Text(set.label).font(PCFont.mono(10, .medium)).foregroundStyle(PC.ink)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 4 : PC.hairline))
+                Text(locked ? earnAt.map { "\(set.label) · \($0)" } ?? set.label : set.label)
+                    .font(PCFont.mono(12, .semibold)).foregroundStyle(PC.ink)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PCRowButtonStyle())
         .accessibilityLabel("\(set.label) pieces\(locked ? ", locked" : "")\(selected ? ", selected" : "")")
         .accessibilityIdentifier("pieces-\(set.rawValue)")
     }
@@ -444,11 +451,9 @@ struct CommitmentPicker: View {
                 let selected = level == current
                 Button {
                     if locked {
-                        router.showAccount = false
                         router.paywall = .item("The \(level.label) plan")
                         return
                     }
-                    Haptics.select()
                     Task {
                         await app.update([
                             .commitmentLevel: .string(level.rawValue),
@@ -460,14 +465,10 @@ struct CommitmentPicker: View {
                 } label: {
                     HStack(spacing: 12) {
                         Rectangle()
-                            .fill(selected ? PC.accent : PC.surface)
-                            .frame(width: 18, height: 18)
+                            .fill(selected ? PC.action : PC.surface)
+                            .frame(width: 28, height: 28)
                             .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                            .overlay {
-                                if selected {
-                                    Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(PC.paper)
-                                }
-                            }
+                            .overlay { if selected { Glyph(.check, size: 16).foregroundStyle(PC.onAction) } }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(level.label)
                                 .font(PCFont.headingMD)
@@ -485,23 +486,13 @@ struct CommitmentPicker: View {
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(selected ? PC.surface3 : PC.surface)
-                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 2.5 : 1))
-                    .contentShape(Rectangle())
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 3 : PC.hairline))
                 }
                 .buttonStyle(PCRowButtonStyle())
                 .accessibilityIdentifier("commitment-\(level.rawValue)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-    }
-}
-
-/// A tappable row that nudges on press and never fades (`.plain` dims its
-/// label while pressed or disabled, which read as washed-out text).
-struct PCRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .offset(x: configuration.isPressed ? 1 : 0, y: configuration.isPressed ? 1 : 0)
     }
 }
 
@@ -529,7 +520,7 @@ struct LicencesView: View {
                             Text(e.1).font(PCFont.small)
                         }
                         .foregroundStyle(PC.ink)
-                        .pcCard(shadow: false)
+                        .pcCard()
                     }
                 }
                 .padding(16)

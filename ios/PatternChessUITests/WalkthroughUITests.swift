@@ -107,6 +107,9 @@ final class WalkthroughUITests: XCTestCase {
         sleep(1)
         shot("52-bot-game")
         app.buttons["bot-resign"].tap()
+        wait(app.buttons["confirm-action"], 5)
+        shot("52b-bot-resign")
+        app.buttons["confirm-action"].tap()
         wait(app.staticTexts["bot-result"], 10)
         wait(app.buttons["bot-review"], 20)
         shot("53-bot-result")
@@ -126,7 +129,7 @@ final class WalkthroughUITests: XCTestCase {
         wait(tab, 40)
         tab.tap()
         sleep(3)
-        app.segmentedControls.buttons["With mistakes"].tap()
+        app.buttons["segment-With mistakes"].tap()
         sleep(1)
         // A game reviewed before opens on its summary: try games from the third
         // on until one asks questions (the summary's analysis board is checked too).
@@ -145,7 +148,7 @@ final class WalkthroughUITests: XCTestCase {
             wait(quiz, 20)
             quiz.tap()
             if attempt == 0 { shot("60-review-preparing") }
-            let readyExp = expectation(for: ready, evaluatedWith: nil)
+            let readyExp = XCTNSPredicateExpectation(predicate: ready, object: nil)
             if XCTWaiter().wait(for: [readyExp], timeout: 180) != .completed {
                 shot("61-review-timeout")
                 XCTFail("review never became ready")
@@ -174,7 +177,7 @@ final class WalkthroughUITests: XCTestCase {
             app.buttons["answer-mistake"].tap()
             // Calling your own move a mistake asks for your alternative; never the opponent's.
             XCTAssertEqual(app.staticTexts["review-better"].waitForExistence(timeout: 2), mine)
-            if mine { app.buttons["Skip"].tap() }
+            if mine { app.buttons["review-skip"].tap() }
             wait(app.staticTexts["review-verdict"], 30)
             // The verdict pops up on screen, with its button, without scrolling.
             XCTAssertTrue(app.buttons["review-next"].isHittable)
@@ -213,7 +216,7 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["engine-toggle"].tap()
         let eval = app.staticTexts["engine-eval"]
         wait(eval, 5)
-        let ready = expectation(for: NSPredicate(format: "label != '…'"), evaluatedWith: eval)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != '…'"), object: eval)
         _ = XCTWaiter().wait(for: [ready], timeout: 15)
         shot("62b-review-line-engine")
         app.buttons["engine-toggle"].tap()
@@ -239,8 +242,7 @@ final class WalkthroughUITests: XCTestCase {
         if let resign = hittable("endgame-resign") {
             resign.tap()
             sleep(1)
-            let confirm = app.buttons.matching(NSPredicate(format: "label == 'Resign'")).allElementsBoundByIndex.last
-            confirm?.tap()
+            app.buttons["confirm-action"].tap()
             sleep(3)
             shot("43-endgame-resigned")
         }
@@ -299,7 +301,7 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["tab-train"].tap()
         sleep(2)
         shot("06-train")
-        app.segmentedControls.buttons["Themes"].tap()
+        app.buttons["segment-Themes"].tap()
         sleep(2)
         shot("07-train-themes")
 
@@ -323,7 +325,7 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["tab-games"].tap()
         sleep(4)
         shot("11-games")
-        app.segmentedControls.buttons["With mistakes"].tap()
+        app.buttons["segment-With mistakes"].tap()
         sleep(1)
         shot("11b-games-mistakes")
         if let firstGame = hittable("game-row") {
@@ -343,6 +345,10 @@ final class WalkthroughUITests: XCTestCase {
                 app.buttons["drill-close"].tap()
                 sleep(1)
             }
+            // An open game covers the tab bar.
+            XCTAssertFalse(app.buttons["tab-today"].exists)
+            app.buttons["top-back"].firstMatch.tap()
+            sleep(1)
         }
 
         // Account + paywall
@@ -352,8 +358,8 @@ final class WalkthroughUITests: XCTestCase {
         sleep(2)
         shot("14-account")
         // Supporters see their thank-you instead of the upgrade button.
-        if app.buttons["Become a supporter"].exists {
-            app.buttons["Become a supporter"].tap()
+        if let upgrade = hittable("become-supporter") {
+            upgrade.tap()
             sleep(3)
             shot("15-paywall")
         }

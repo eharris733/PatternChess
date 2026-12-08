@@ -1,143 +1,147 @@
-import AuthenticationServices
 import SwiftUI
 
-/// The sign-in screen (a sheet from GuestStartView, the walls and the guest
-/// sign-up wall): the hero line, then Apple / Google / Lichess and email.
+/// Sign in or up: a headline, then Apple / Google / Lichess as three matching
+/// buttons, and email behind one more.
 struct SignInView: View {
-    /// Why the sheet opened (an account wall's line), shown above the hero.
+    /// Why the sheet opened (an account wall's line).
     var reason: String? = nil
-    /// The sheet skips the hero board so the sign-in buttons show at once.
-    var showsHero = true
-    /// Replaces the hero line and its tagline (the guest wall's "You solved 4 of 5.").
-    var headline: String? = nil
-    /// The line under `headline` (the guest wall's "3 more… Create a free account…").
+    var headline = "Welcome back"
     var subline: String? = nil
-    /// The email form starts on "Create account" (the guest wall).
+    /// The guest's five answers, drawn as boxes over the headline.
+    var score: [Bool]? = nil
+    /// The email form starts on "Create account".
     var startWithSignUp = false
     /// A sign-in button was tapped: "apple" | "google" | "lichess" | "email" (analytics).
     var onProviderTap: ((String) -> Void)? = nil
+    /// A text button under everything.
+    var footer: (title: String, action: () -> Void)? = nil
     @Environment(AuthStore.self) private var auth
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
+    @State private var showEmail = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                BrandLockup(size: 24)
-                    .padding(.top, reason == nil ? 24 : 4)
-
-                if let reason {
-                    Text(reason)
-                        .font(PCFont.label)
-                        .foregroundStyle(PC.ink)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(PC.surface3)
-                        .overlay(Rectangle().strokeBorder(PC.accent, lineWidth: PC.border))
-                        .accessibilityIdentifier("sign-in-reason")
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(headline ?? "Stop procrastinating your improvement")
-                        .font(PCFont.headingXL)
-                        .foregroundStyle(PC.ink)
+            VStack(spacing: 22) {
+                VStack(spacing: 12) {
+                    if let score {
+                        StepProgress(done: score.count, total: max(score.count, DailyLimit.guestFreePositions), results: score)
+                            .frame(maxWidth: 260)
+                            .padding(.bottom, 4)
+                    } else {
+                        BrandMark(size: 64)
+                    }
+                    Text(headline)
+                        .font(PCFont.display)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(headline == nil ? "PatternChess finds the mistakes in your own games and drills them until they stick." : (subline ?? ""))
-                        .font(PCFont.body)
-                        .foregroundStyle(PC.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("sign-in-headline")
+                    if let line = subline ?? reason {
+                        Text(line)
+                            .font(PCFont.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("sign-in-reason")
+                    }
                 }
+                .multilineTextAlignment(.center)
+                .padding(.top, 28)
 
-                if showsHero { HeroBoard() }
+                if let error = auth.errorMessage {
+                    CoachCard(tone: .wrong) { Text(error).font(PCFont.bodyStrong) }
+                        .accessibilityIdentifier("sign-in-error")
+                }
 
                 VStack(spacing: 12) {
-                    SignInWithAppleButton(.continue) { request in
+                    ProviderButton(title: "Continue with Apple", kind: .ink) {
+                        Image(systemName: "apple.logo").font(.system(size: 20))
+                    } action: {
                         onProviderTap?("apple")
-                        auth.prepareAppleRequest(request)
-                    } onCompletion: { result in
-                        Task { await auth.completeApple(result) }
+                        Task { await auth.signInWithApple() }
                     }
-                    .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-                    .frame(height: 50)
-                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-
-                    Button {
+                    ProviderButton(title: "Continue with Google") {
+                        Image("logo-google").resizable().scaledToFit().frame(width: 20, height: 20)
+                    } action: {
                         onProviderTap?("google")
                         Task { await auth.signIn(with: .google) }
-                    } label: {
-                        Label("Continue with Google", systemImage: "g.circle.fill")
                     }
-                    .buttonStyle(.pcPrimary)
-
-                    Button {
+                    ProviderButton(title: "Continue with Lichess") {
+                        Image("logo-lichess").renderingMode(.template).resizable().scaledToFit().frame(width: 22, height: 22)
+                    } action: {
                         onProviderTap?("lichess")
                         Task { await auth.signIn(with: .lichess) }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image("logo-lichess").renderingMode(.template).resizable().frame(width: 18, height: 18)
-                            Text("Continue with Lichess")
-                        }
                     }
-                    .buttonStyle(.pcSecondary)
+                    if showEmail {
+                        EmailSignInForm(create: startWithSignUp, onSubmit: { onProviderTap?("email") })
+                            .padding(.top, 8)
+                    } else {
+                        ProviderButton(title: "Continue with email") {
+                            Glyph(.mail, size: 20)
+                        } action: { withAnimation(.easeOut(duration: 0.2)) { showEmail = true } }
+                        .accessibilityIdentifier("email-continue")
+                    }
                 }
                 .disabled(auth.busy)
-
-                HStack(spacing: 10) {
-                    Rectangle().fill(PC.ink.opacity(0.3)).frame(height: 1)
-                    Text("or").font(PCFont.small)
-                    Rectangle().fill(PC.ink.opacity(0.3)).frame(height: 1)
+                .overlay {
+                    if auth.busy {
+                        PCLoader()
+                            .padding(22)
+                            .background(PC.bg)
+                            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                    }
                 }
-                .foregroundStyle(PC.ink)
-                .accessibilityHidden(true)
-                EmailSignInForm(create: startWithSignUp, onSubmit: { onProviderTap?("email") })
 
-                if auth.busy {
-                    PCLoader().frame(maxWidth: .infinity)
-                }
-                if let error = auth.errorMessage {
-                    Text(error)
+                VStack(spacing: 4) {
+                    Text("By continuing, you agree to our terms and privacy policy.")
                         .font(PCFont.small)
-                        .foregroundStyle(PC.incorrect)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 20) {
+                        link("Terms") { openURL(APIConfig.siteURL.appendingPathComponent("terms")) }
+                        link("Privacy policy") { openURL(APIConfig.siteURL.appendingPathComponent("privacy")) }
+                    }
+                    if let footer { link(footer.title, footer.action).accessibilityIdentifier("sign-in-footer") }
                 }
-
-                Text("By continuing, you agree to our terms and privacy policy.")
-                    .font(PCFont.small)
-                    .foregroundStyle(PC.ink)
-
-                HStack(spacing: 16) {
-                    Button("Terms") { openURL(APIConfig.siteURL.appendingPathComponent("terms")) }
-                    Button("Privacy Policy") { openURL(APIConfig.siteURL.appendingPathComponent("privacy")) }
-                }
-                .font(PCFont.mono(12, .medium))
-                .foregroundStyle(PC.accent)
             }
-            .padding(20)
+            .foregroundStyle(PC.ink)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
         }
+        .scrollDismissesKeyboard(.interactively)
         .pcScreen()
+        .onAppear { auth.errorMessage = nil }
+    }
+
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(PCRowButtonStyle())
+            .font(PCFont.label)
+            .underline()
+            .frame(minHeight: PC.tap)
     }
 }
 
-/// A static board for the welcome screen: a classic fork, the kind of moment
-/// PatternChess finds in your games.
-private struct HeroBoard: View {
+/// Same size, same type, logo first. Titles stay in sentence case: Apple and
+/// Google both ask for that.
+private struct ProviderButton<Logo: View>: View {
+    var title: String
+    var kind: PCButtonStyle.Kind = .secondary
+    @ViewBuilder var logo: () -> Logo
+    var action: () -> Void
+
     var body: some View {
-        ChessBoardView(
-            fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 6 5",
-            lastMove: UCIMove("f8c5"),
-            arrows: [BoardArrow(from: "g5", to: "f7", color: PC.accent.opacity(0.85))]
-        )
-        .frame(maxWidth: 360)
-        .frame(maxWidth: .infinity)
-        .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
+        Button(action: action) {
+            HStack(spacing: 10) {
+                logo().frame(width: 24)
+                Text(title).font(PCFont.bodyStrong).textCase(nil)
+            }
+        }
+        .buttonStyle(.pc(kind))
+        .accessibilityLabel(title)
     }
 }
 
-/// Email sign-in (2026-12-03, the web's EmailAuthForm): log in or create an
-/// account with email + password. A new address is confirmed from the email
-/// (it opens in the browser), then the player logs in here. "Forgot password?"
-/// emails a reset link to the web's /reset-password. Accessibility ids keep the
-/// old debug form's names (UI tests).
+/// Email sign-in (the web's EmailAuthForm): log in or create an account with
+/// email + password. A new address is confirmed from the email (it opens in
+/// the browser), then the player logs in here. "Forgot password?" emails a
+/// reset link to the web's /reset-password. Accessibility ids keep the old
+/// debug form's names (UI tests).
 private struct EmailSignInForm: View {
     @State var create = false
     var onSubmit: () -> Void = {}
@@ -145,15 +149,14 @@ private struct EmailSignInForm: View {
     @State private var email = ""
     @State private var password = ""
     @State private var resetSentTo: String?
+    @State private var resetFailed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if let address = auth.emailAwaitingConfirmation {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Check your inbox").font(PCFont.label)
-                    Text("We sent a link to \(address). Open it to confirm your email, then log in here.")
-                        .font(PCFont.small)
-                        .fixedSize(horizontal: false, vertical: true)
+                CoachCard {
+                    Text("Check your inbox").font(PCFont.headingMD)
+                    Text("We sent a link to \(address). Open it to confirm your email, then log in here.").font(PCFont.body)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("email-check-inbox")
@@ -163,49 +166,66 @@ private struct EmailSignInForm: View {
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .padding(10)
-                .background(PC.surface)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+                .modifier(FormField())
                 .accessibilityIdentifier("dev-email")
-            SecureField("Password", text: $password)
+            SecureField("Password (8 characters or more)", text: $password)
                 .textContentType(create ? .newPassword : .password)
-                .padding(10)
-                .background(PC.surface)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+                .modifier(FormField())
                 .accessibilityIdentifier("dev-password")
             Toggle("New here? Create an account", isOn: $create)
-                .font(PCFont.small)
-                .tint(PC.accent)
+                .toggleStyle(.pc)
                 .accessibilityIdentifier("dev-create")
             Button(create ? "Create account" : "Log in") {
                 onSubmit()
                 resetSentTo = nil
                 Task { await auth.signInWithEmail(email: email, password: password, createAccount: create) }
             }
-            .buttonStyle(.pcSecondary)
+            .buttonStyle(.pcPrimary)
             .disabled(!email.contains("@") || password.count < 8 || auth.busy)
             .accessibilityIdentifier("dev-submit")
             if !create {
                 Button("Forgot password?") {
                     let address = email
-                    Task { if await auth.requestPasswordReset(email: address) { resetSentTo = address } }
+                    Task {
+                        let sent = await auth.requestPasswordReset(email: address)
+                        resetSentTo = sent ? address : nil
+                        resetFailed = !sent
+                    }
                 }
-                .font(PCFont.mono(12, .medium))
-                .foregroundStyle(PC.accent)
+                .buttonStyle(PCRowButtonStyle())
+                .font(PCFont.label)
+                .underline()
+                .frame(maxWidth: .infinity, minHeight: PC.tap)
+                .opacity(email.contains("@") ? 1 : 0.5)
                 .disabled(!email.contains("@"))
                 .accessibilityIdentifier("email-forgot")
                 if let resetSentTo {
                     Text("If \(resetSentTo) has an account, a reset link is on its way. It works for an hour.")
                         .font(PCFont.small)
                         .accessibilityIdentifier("email-reset-sent")
+                } else if resetFailed {
+                    Text("We couldn't send the link. Check your connection and try again.")
+                        .font(PCFont.small)
+                        .foregroundStyle(PC.incorrectText)
                 }
             }
             #if DEBUG
-            Text(APIConfig.baseURL.absoluteString)
-                .font(PCFont.mono(11))
-                .foregroundStyle(PC.textSecondary)
+            Text(APIConfig.baseURL.absoluteString).font(PCFont.mono(12)).foregroundStyle(PC.textSecondary)
             #endif
         }
         .foregroundStyle(PC.ink)
+        // The account exists now: the next step here is logging in.
+        .onChange(of: auth.emailAwaitingConfirmation) { _, address in if address != nil { create = false } }
+    }
+}
+
+private struct FormField: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(PCFont.body)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 52)
+            .background(PC.surface)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
     }
 }

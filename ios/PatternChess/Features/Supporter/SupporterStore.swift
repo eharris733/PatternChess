@@ -21,7 +21,9 @@ final class SupporterStore {
     private(set) var products: [Product] = []
     private(set) var loadingProducts = false
     private(set) var purchasing = false
+    private(set) var restoring = false
     private(set) var message: String?
+    func clearMessage() { message = nil }
     private var updatesTask: Task<Void, Never>?
 
     var annual: Product? { products.first { $0.id == Self.annualId } }
@@ -45,9 +47,8 @@ final class SupporterStore {
         do {
             products = try await Product.products(for: Self.productIds)
                 .sorted { $0.id == Self.annualId && $1.id != Self.annualId }
-            if products.isEmpty { message = "Supporter plans aren't available right now." }
         } catch {
-            message = "Couldn't load Supporter plans. Check your connection."
+            // The sheet shows "Couldn't load the prices" with a retry.
         }
     }
 
@@ -75,14 +76,16 @@ final class SupporterStore {
 
     /// "Restore purchases": re-send every current entitlement to the server.
     func restore() async {
-        purchasing = true
-        defer { purchasing = false }
+        restoring = true
+        message = nil
+        defer { restoring = false }
         try? await AppStore.sync()
         var found = false
         for await entitlement in Transaction.currentEntitlements {
             found = true
             await handle(entitlement)
         }
+        if found, message == nil { message = "Your subscription is restored." }
         if !found { message = "No App Store subscription found for this Apple ID." }
     }
 
