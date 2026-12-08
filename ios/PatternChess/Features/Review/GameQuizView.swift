@@ -205,7 +205,8 @@ struct GameQuizView: View {
                     .font(PCFont.bodyStrong).foregroundStyle(PC.ink)
                 if stage == .reveal {
                     analysisBoard(arrows: cursor == MoveTree.mainNodeId(p.index) ? revealArrows(key) : []).layoutPriority(1)
-                    ScrollView { moveList }
+                    // The verdict needs the room; "Hide" trades it for the moves.
+                    if sheetCollapsed { ScrollView { moveList } }
                 } else {
                     ChessBoardView(
                         fen: stage == .better ? (betterFen ?? p.fenBefore) : p.fenAfter,

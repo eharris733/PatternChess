@@ -38,6 +38,8 @@ struct DrillCompleteView: View {
         .task {
             guard planRun else { return }
             await app.refreshCounts()
+            // The first day asks for a plan before moving on to the next step.
+            if shouldAsk { planStopped = true }
             countsFresh = true
         }
     }
@@ -70,13 +72,13 @@ struct DrillCompleteView: View {
     private func summary(_ plan: DailyPlan) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                score(plan)
+                if asking { shortScore(plan) } else { score(plan) }
 
-                if let streak = app.profile?.currentStreakDays, streak > 0, session.totalAttempted > 0 {
+                if !asking, let streak = app.profile?.currentStreakDays, streak > 0, session.totalAttempted > 0 {
                     HStack(spacing: 12) {
                         Icon(.streak, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(streak) day\(streak == 1 ? "" : "s") in a row").font(PCFont.headingMD)
+                            Text(streak == 1 ? "Your streak starts today" : "\(streak) days in a row").font(PCFont.headingMD)
                             if let notice = app.streakNotice { Text(notice).font(PCFont.small) }
                         }
                         Spacer(minLength: 0)
@@ -90,7 +92,7 @@ struct DrillCompleteView: View {
                 if asking {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("How much do you want to train?").font(PCFont.headingLG)
-                        Text("Your daily plan follows this. You can change it in your account.").font(PCFont.small)
+                        Text("This sets your daily plan. Change it any time.").font(PCFont.body)
                         CommitmentPicker()
                     }
                     .foregroundStyle(PC.ink)
@@ -132,7 +134,9 @@ struct DrillCompleteView: View {
         }
         .overlay { ConfettiView(trigger: confetti) }
         .onAppear {
-            if firstDay, !UserDefaults.standard.bool(forKey: commitmentKey) {
+            // Stay here: a bigger plan picked below mustn't restart the run.
+            planStopped = true
+            if shouldAsk {
                 asking = true
                 UserDefaults.standard.set(true, forKey: commitmentKey)
             }
@@ -149,6 +153,21 @@ struct DrillCompleteView: View {
             Sounds.play(.achievement)
         }
         .onDisappear { app.clearStreakNotice() }
+    }
+
+    /// The first day's score in one row: the plan picker needs the space.
+    private func shortScore(_ plan: DailyPlan) -> some View {
+        HStack(spacing: 14) {
+            Icon(plan.allDone ? .medal : .correct, size: 60)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plan.allDone ? "Today's plan: done" : "Session done")
+                    .font(PCFont.headingLG)
+                    .accessibilityIdentifier("complete-title")
+                Text("\(session.totalCorrect) of \(session.totalAttempted) solved").font(PCFont.mono(16, .semibold))
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(PC.ink)
     }
 
     private func score(_ plan: DailyPlan) -> some View {
@@ -182,11 +201,6 @@ struct DrillCompleteView: View {
             Button("Save my plan") { onClose() }
                 .buttonStyle(.pcPrimary)
                 .accessibilityIdentifier("complete-done")
-            if canGoOn {
-                Button("Keep training") { onRestart(keepFocus) }
-                    .buttonStyle(.pcSecondary)
-                    .accessibilityIdentifier("complete-keep")
-            }
         } else if canGoOn {
             if trained {
                 Button("Keep training") { onRestart(keepFocus) }
@@ -226,6 +240,8 @@ struct DrillCompleteView: View {
         guard session.totalAttempted > 0, let created = auth.user?.createdAt else { return false }
         return Calendar.current.isDateInToday(created)
     }
+
+    private var shouldAsk: Bool { firstDay && !UserDefaults.standard.bool(forKey: commitmentKey) }
 
     private var commitmentKey: String { "pc:commitment-asked:\(auth.user?.id ?? "")" }
 

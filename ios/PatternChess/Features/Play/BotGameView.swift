@@ -161,6 +161,9 @@ struct BotGameView: View {
                 .truncationMode(.head)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("bot-moves")
+            // The board gets its space first; what's left goes here, so the
+            // buttons stay under the thumb.
+            Spacer(minLength: 0).layoutPriority(-2)
             if s.phase == .over {
                 HStack(spacing: 10) {
                     Button("Result") { showResult = true }

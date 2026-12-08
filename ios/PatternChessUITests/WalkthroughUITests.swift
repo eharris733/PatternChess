@@ -200,6 +200,11 @@ final class WalkthroughUITests: XCTestCase {
 
     /// On the reveal's analysis board: back to the start, branch 1. a3, engine on.
     private func exploreLine() {
+        // The verdict folds away to show the moves.
+        let toggle = app.buttons["sheet-toggle"]
+        let folded = toggle.exists
+        if folded { toggle.tap(); sleep(1) }
+        defer { if folded { toggle.tap(); sleep(1) } }
         app.buttons["nav-first"].tap()
         let board = app.otherElements["review-board"].firstMatch
         wait(board, 5)

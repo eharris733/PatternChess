@@ -573,6 +573,12 @@ struct EndgamePlayoutView: View {
 
     // MARK: Action bar
 
+    /// A plan run has its own count in the top bar.
+    private var nextTitle: String {
+        if planNeeded != nil { return remaining > 0 || planGoalMet ? "Next" : "Done" }
+        return remaining > 0 ? "Next (\(remaining) left)" : "Done"
+    }
+
     @ViewBuilder private func actionBar(_ session: EndgamePlayoutSession) -> some View {
         VStack(spacing: 10) {
             switch session.phase {
@@ -594,7 +600,7 @@ struct EndgamePlayoutView: View {
                     .accessibilityIdentifier("endgame-resign")
                 }
             case .passed:
-                Button(remaining > 0 ? "Next (\(remaining) left)" : planGoalMet ? "Next" : "Done") {
+                Button(nextTitle) {
                     remaining > 0 || planGoalMet ? next() : close()
                 }
                 .buttonStyle(.pcPrimary)
@@ -609,7 +615,7 @@ struct EndgamePlayoutView: View {
                     Button("Restart") { practiceDueAt = nil; session.retry(from: .start) }
                         .buttonStyle(.pc(session.slip == nil ? .primary : .secondary))
                         .accessibilityIdentifier("endgame-restart")
-                    Button(remaining > 0 ? "Next (\(remaining) left)" : planGoalMet ? "Next" : "Done") {
+                    Button(nextTitle) {
                         remaining > 0 || planGoalMet ? next() : close()
                     }
                     .buttonStyle(.pc(.secondary))

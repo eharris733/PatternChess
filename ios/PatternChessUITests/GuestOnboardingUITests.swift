@@ -152,5 +152,29 @@ final class GuestOnboardingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-train"].waitForExistence(timeout: 30) || any("drill-board").exists)
         sleep(2)
         shot("75-after-sign-up")
+
+        // The rest of today's plan, then the summary: pick a plan, land on Today.
+        let summary = any("complete-title")
+        for _ in 0..<10 where !summary.exists {
+            solve()
+            let next = app.buttons["drill-next"]
+            if next.exists { next.tap() }
+            _ = summary.waitForExistence(timeout: 2)
+        }
+        wait(summary, 20)
+        sleep(2)
+        shot("76-first-summary")
+        wait(any("first-day-commitment"), 5)
+        // The free plans fit on screen with the button that saves them.
+        XCTAssertTrue(app.buttons["commitment-serious"].isHittable)
+        app.buttons["commitment-serious"].tap()
+        sleep(1)
+        let finish = app.buttons["complete-done"].firstMatch
+        for _ in 0..<4 where !finish.isHittable { app.swipeUp() }
+        shot("77-first-summary-picked")
+        finish.tap()
+        wait(any("plan-card"), 30)
+        sleep(2)
+        shot("78-today")
     }
 }
