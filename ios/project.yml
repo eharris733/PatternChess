@@ -41,6 +41,9 @@ targets:
       # The bot ladder (villains, styles, quotes), shared with the web and server.
       - path: ../src/bots/roster.json
         buildPhase: resources
+      # The GPL text, shown under Account → Open-source licences.
+      - path: ../public/LICENSE.txt
+        buildPhase: resources
     dependencies:
       - package: ChessKit
       - package: ChessKitEngine

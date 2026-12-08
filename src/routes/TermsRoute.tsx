@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
 import { useHead } from '../seo/useHead';
 
-const EFFECTIVE_DATE = 'December 7, 2026';
+const EFFECTIVE_DATE = 'December 8, 2026';
 const CONTACT_EMAIL = 'elliot@patternchess.com';
 
 export function TermsRoute() {
@@ -49,16 +49,24 @@ export function TermsRoute() {
       <LegalSection heading="4. Acceptable use">
         <p>
           You agree not to misuse the Service, including by attempting to disrupt it, access it
-          through automated means beyond normal use, reverse-engineer it for a competing product, or
-          use it to violate any law or the rights of others.
+          through automated means beyond normal use, or use it to violate any law or the rights of
+          others.
         </p>
       </LegalSection>
 
       <LegalSection heading="5. Intellectual property">
         <p>
-          The Service, including its design, code, and branding, is owned by EH Solutions LLC. Your
-          game data and training history remain yours. Chess engine analysis is generated using
-          Stockfish, an open-source engine licensed under the GNU GPL.
+          The Service, including its design, code, and branding, is owned by EH Solutions LLC, except
+          for the open-source parts it includes. Your game data and training history remain yours.
+        </p>
+        <p>
+          The website and the iOS app are free software under the{' '}
+          <a href="/LICENSE.txt">GNU General Public License, version 3</a>, and come with no warranty.
+          They include Stockfish, the Maia chess nets and, on the website, the chessground board, which
+          are also under the GPL. The{' '}
+          <a href="https://github.com/eharris733/PatternChess">source code</a> is public. Nothing in
+          these terms limits your rights under that license. It doesn&apos;t cover the PatternChess name
+          and logo, our server, or course and article text.
         </p>
       </LegalSection>
 

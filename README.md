@@ -29,4 +29,4 @@ See [`CLAUDE.md`](./CLAUDE.md) for the full layout and conventions.
 
 ## Licence
 
-[PolyForm Noncommercial 1.0.0](LICENSE). Fork it, change it and have fun with it, but not for commercial use. Stockfish, Maia, chessground and other third-party parts keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md).
+The website and iOS app are [GPL-3.0](LICENSE). The server (`functions/`, `workers/`, `d1/`) is [PolyForm Noncommercial](functions/LICENSE). Details and third-party parts: [LICENSING.md](LICENSING.md).

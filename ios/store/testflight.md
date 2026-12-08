@@ -4,7 +4,7 @@ The steps to a build, in order, then the text to paste. Listing text, subscripti
 
 ## Before the first build
 
-1. **Settle the GPL conflict before anyone else gets a build.** Our code is noncommercial-only (`LICENSE`), but the app compiles in Stockfish and ships the Maia nets, both GPLv3. The GPL doesn't allow extra limits such as "noncommercial only" on a combined program. See `THIRD_PARTY.md`.
+1. **Licence: GPL-3.0** (`LICENSING.md`). The app shows the licence and links to the source (Account → Open-source licences). So every build you give anyone must match public source: push the commit first and tag it, for example `ios-1.0.0-1`.
 2. **Pull requests #81, #88 and #89** need to be merged and deployed.
 3. **Apple Developer:**
    - Register the App ID `com.patternchess.app` with Sign in with Apple and In-App Purchase.
