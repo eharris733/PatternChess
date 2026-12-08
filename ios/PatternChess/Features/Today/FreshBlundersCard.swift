@@ -40,10 +40,14 @@ struct FreshBlundersCard: View {
         let ids = sync.freshBlunderIds
         if !ids.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
+                HStack(spacing: 10) {
+                    Icon(.blunder, size: 34)
                     Text("Fresh from your games").font(PCFont.label)
                     Spacer()
-                    Button { sync.dismissFresh() } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)) }
+                    Button { sync.dismissFresh() } label: {
+                        Glyph(.close, size: 14).frame(width: PC.tap, height: PC.tap)
+                    }
+                    .buttonStyle(PCRowButtonStyle())
                         .accessibilityLabel("Dismiss")
                 }
                 Text(Self.line(n: ids.count, games: max(1, sync.newGames), seed: ids.count * 31 + sync.newGames))
@@ -53,7 +57,7 @@ struct FreshBlundersCard: View {
                     router.startDrill(.positions(Array(ids.prefix(20))), app: app)
                     sync.dismissFresh()
                 }
-                .buttonStyle(.pcPrimary)
+                .buttonStyle(.pcSecondary)
             }
             .foregroundStyle(PC.ink)
             .pcCard()

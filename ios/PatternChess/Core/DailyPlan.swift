@@ -442,7 +442,7 @@ enum DailyPlanner {
         if showPlay {
             var play = row(
                 .play, title: PlanCopy.playTitle(goals.gamesPerDay),
-                detail: playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : (input.nextVillain.map(PlanCopy.playVs) ?? PlanCopy.playCheck),
+                detail: playDone ? nil : playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : (input.nextVillain.map(PlanCopy.playVs) ?? PlanCopy.playCheck),
                 done: input.gamesToday, goal: goals.gamesPerDay,
                 locked: playLocked, action: PlanCopy.play
             )

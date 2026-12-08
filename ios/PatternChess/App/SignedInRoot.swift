@@ -5,6 +5,9 @@ import SwiftUI
 @MainActor
 @Observable
 final class AppRouter {
+    /// A game is open on the Games tab: it gets the tab bar's space too.
+    var gameOpen = false
+
     struct BotGameRequest: Identifiable {
         let id = UUID()
         let botId: String
@@ -15,6 +18,8 @@ final class AppRouter {
         let focus: DrillFocus
         /// Part of a plan run: stop at the step's goal, then move on (PlanRun).
         var planRun = false
+        /// Open on this position (the one onboarding showed).
+        var lead: String? = nil
     }
 
     var tab: AppTab = .today
@@ -25,13 +30,19 @@ final class AppRouter {
     /// Guest mode: the sign-in sheet, with the line that asked for it.
     var showSignIn = false
     var signInReason: String?
+    /// The sheet's email form starts on "Create account".
+    var signInCreates = false
     var showEndgames = false
     /// The endgames screen opened as a plan-run step.
     var endgamesPlanRun = false
 
     /// Signed out: the bot tab shell instead of the username screen ("Just play a bot").
     var browseBots = false
-    /// "Train my blunders" was tapped: the account to set on the new guest.
+    /// StartFlow opens on the username step (from a bot tab's account wall).
+    var askUsername = false
+    /// What the player typed before logging in, so the next username step has it.
+    var typedUsername: UsernameStep.TypedUsername?
+    /// "Find my blunders" was tapped: the account to set on the new guest.
     var guestStart: GuestStartRequest?
     /// A guest just signed up: open training on the real account once it loads.
     var resumeTraining = false
@@ -45,7 +56,7 @@ final class AppRouter {
 
     /// Start a drill run, unless the free daily limit for its kind is used up
     /// (then the daily-limit sheet, like `useQuotaGuard`).
-    func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false) {
+    func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false, lead: String? = nil) {
         let q = app.quota
         if !q.unlimited {
             let kind: QuotaKind = focus == .openings ? .openings : .positions
@@ -55,12 +66,13 @@ final class AppRouter {
                 return
             }
         }
-        drill = DrillRequest(focus: focus, planRun: planRun)
+        drill = DrillRequest(focus: focus, planRun: planRun, lead: lead)
     }
 
     /// Guest mode: anything that needs an account opens the sign-in sheet.
-    func askToSignIn(_ reason: String? = nil) {
+    func askToSignIn(_ reason: String? = nil, create: Bool = false) {
         signInReason = reason
+        signInCreates = create
         showSignIn = true
     }
 
@@ -122,24 +134,36 @@ struct SignedInRoot: View {
     @State private var store = SupporterStore()
     @State private var sync = SyncCoordinator()
     /// Latched when the profile first loads with no games (the web's
-    /// useOnboardingGate): stays until the player taps "Start today's plan".
+    /// useOnboardingGate): stays until the player leaves the results screen.
     @State private var onboarding: Bool?
+
+    /// New players only. An unknown count (it failed to load) never sends
+    /// someone with a linked account back to the start.
+    static func needsOnboarding(gameCount: Int?, hasLinkedAccount: Bool) -> Bool {
+        gameCount.map { $0 == 0 } ?? !hasLinkedAccount
+    }
 
     var body: some View {
         @Bindable var router = router
         Group {
             if app.profile == nil {
-                if let error = app.loadError {
-                    VStack(spacing: 14) {
-                        Text("Couldn't load your account").font(PCFont.headingMD)
-                        Text(error).font(PCFont.small)
-                        Button("Try again") { Task { await app.load() } }.buttonStyle(.pcPrimary)
-                        Button("Sign out") { Task { await auth.signOut() } }.buttonStyle(.pcSecondary)
+                if let error = app.loadFailure {
+                    VStack(spacing: 0) {
+                        PCErrorState(title: "Couldn't load your account", error: error) { Task { await bootstrap() } }
+                        Button("Sign out") { Task { await auth.signOut() } }
+                            .buttonStyle(.pcSecondary)
+                            .padding(20)
                     }
-                    .foregroundStyle(PC.ink)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .pcScreen()
+                } else if auth.isGuest, router.guestStart != nil {
+                    // Straight from the username into the scan, no splash between.
+                    VStack(spacing: 0) {
+                        OnboardingHeader(step: 2)
+                        ScanStep(ready: false, onContinue: {})
+                    }
+                    .pcScreen()
+                } else if router.resumeTraining {
+                    PCLoadingFill(label: "Saving your progress…").pcScreen()
                 } else {
                     SplashView()
                 }
@@ -150,7 +174,7 @@ struct SignedInRoot: View {
             } else if onboarding == true {
                 OnboardingFlow(onFinish: finishOnboarding)
             } else if onboarding == nil {
-                SplashView()
+                if router.resumeTraining { PCLoadingFill(label: "Saving your progress…").pcScreen() } else { SplashView() }
             } else {
                 MainTabs(selection: $router.tab) { tab in
                     switch tab {
@@ -169,6 +193,8 @@ struct SignedInRoot: View {
             LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet)
         }
         .onChange(of: app.profile?.soundsEnabled ?? true, initial: true) { _, on in Sounds.enabled = on }
+        // Inside the environment below: the sheet reads `app` and `store`.
+        .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount)
         .environment(app)
         .environment(router)
         .environment(store)
@@ -176,25 +202,11 @@ struct SignedInRoot: View {
         .task {
             app.isGuestAccount = auth.isGuest
             store.onVerified = { [app] in await app.reloadSupporter() }
-            await app.load()
-            if auth.isGuest { return }
-            if onboarding == nil, app.profile != nil {
-                onboarding = (app.gameCount ?? 0) == 0
-                // Returning players: pick up new games quietly, like the web on each visit.
-                if onboarding == false, app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
-                if onboarding == false { DebugLaunch.openScreens(router) }
-                // Signed up from the guest wall: back into training, on this account.
-                if router.resumeTraining {
-                    router.resumeTraining = false
-                    if onboarding == false {
-                        router.tab = .train
-                        router.startDrill(.due, app: app)
-                    }
-                }
-            }
+            await bootstrap()
         }
         .fullScreenCover(item: $router.drill) { request in
-            NavigationStack { DrillView(focus: request.focus, planRun: request.planRun) }
+            NavigationStack { DrillView(focus: request.focus, planRun: request.planRun, lead: request.lead) }
+                .paywallSheet()
                 .environment(sync)
                 .environment(app)
                 .environment(router)
@@ -204,6 +216,7 @@ struct SignedInRoot: View {
         .fullScreenCover(item: $router.botGame) { request in
             if let bot = BotRoster.shared.bot(request.botId) {
                 BotGameView(bot: bot)
+                    .paywallSheet()
                     .environment(app)
                     .environment(router)
                     .environment(store)
@@ -211,14 +224,10 @@ struct SignedInRoot: View {
                     .environment(sync)
             }
         }
-        .sheet(item: $router.paywall) { reason in
-            PaywallView(reason: reason)
-                .environment(app)
-                .environment(store)
-                .environment(auth)
-        }
         .sheet(isPresented: $router.showAccount) {
             AccountView()
+                .paywallSheet()
+                .environment(sync)
                 .environment(app)
                 .environment(router)
                 .environment(store)
@@ -226,10 +235,11 @@ struct SignedInRoot: View {
         }
         .fullScreenCover(isPresented: $router.showEndgames) {
             VStack(spacing: 0) {
-                PCTopBar(title: "", leading: .close) { router.showEndgames = false }
+                PCTopBar(title: "Endgames", icon: .endgames, leading: .close) { router.showEndgames = false }
                 EndgamesView(planRun: router.endgamesPlanRun)
             }
             .pcScreen()
+            .paywallSheet()
             .environment(app)
             .environment(router)
             .environment(store)
@@ -242,8 +252,56 @@ struct SignedInRoot: View {
         }
     }
 
-    private func finishOnboarding() {
-        onboarding = false
-        Task { await app.refresh() }
+    /// Loads the account and decides where it opens. Also "Try again".
+    private func bootstrap() async {
+        await app.load()
+        guard !auth.isGuest, onboarding == nil, app.profile != nil else { return }
+        let new = Self.needsOnboarding(gameCount: app.gameCount, hasLinkedAccount: app.hasLinkedAccount)
+        onboarding = new
+        let resume = router.resumeTraining
+        router.resumeTraining = false
+        guard !new else { return }
+        // Returning players: pick up new games quietly, like the web on each visit.
+        if app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
+        DebugLaunch.openScreens(router)
+        // Signed up from the guest wall: back into training on this account,
+        // with Today underneath.
+        if resume {
+            router.tab = .today
+            router.startDrill(.due, app: app, planRun: true)
+        }
     }
+
+    private func finishOnboarding(_ leadId: String?) {
+        onboarding = false
+        router.typedUsername = nil
+        router.tab = .today
+        Task {
+            await app.refresh()
+            if let leadId { router.startDrill(.due, app: app, planRun: true, lead: leadId) }
+        }
+    }
+}
+
+/// The paywall for whatever is on screen: every full-screen view carries its
+/// own, because a sheet attached to the root can't open over a cover.
+private struct PaywallSheet: ViewModifier {
+    var active: Bool
+    @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var app
+    @Environment(SupporterStore.self) private var store
+    @Environment(AuthStore.self) private var auth
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Binding(get: { active ? router.paywall : nil }, set: { router.paywall = $0 })) { reason in
+            PaywallView(reason: reason)
+                .environment(app)
+                .environment(store)
+                .environment(auth)
+        }
+    }
+}
+
+extension View {
+    func paywallSheet(when active: Bool = true) -> some View { modifier(PaywallSheet(active: active)) }
 }

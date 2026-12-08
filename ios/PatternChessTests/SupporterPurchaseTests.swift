@@ -35,13 +35,24 @@ final class SupporterPurchaseTests: XCTestCase {
             throw XCTSkip("StoreKit testing needs a development-signed build (set DEVELOPMENT_TEAM)")
         }
         XCTAssertEqual(Set(store.products.map(\.id)), Set(SupporterStore.productIds))
-        XCTAssertNotNil(store.annual?.displayPrice)
+        let annual = try XCTUnwrap(store.products.first { $0.id == SupporterStore.annualId })
+        XCTAssertEqual(store.offers.first?.displayPrice, annual.displayPrice)
 
-        await store.purchase(try XCTUnwrap(store.annual), userId: userId)
+        await store.purchase(annual, userId: userId)
         XCTAssertTrue(verified, store.message ?? "server did not verify the purchase")
 
         let status = try await API.mySupporterStatus()
         XCTAssertTrue(status?.isActive() ?? false, "perks should be on after an App Store purchase")
         XCTAssertTrue(status?.appleActive() ?? false)
+    }
+
+    func testAnnualSaving() {
+        func offer(_ id: String, _ price: Decimal) -> SupporterStore.Offer {
+            .init(id: id, price: price, displayPrice: "", perMonth: "")
+        }
+        let year = SupporterStore.annualId, month = SupporterStore.monthlyId
+        XCTAssertEqual(SupporterStore.annualSaving([offer(year, 59.99), offer(month, 11.99)]), 58)
+        XCTAssertNil(SupporterStore.annualSaving([offer(year, 120), offer(month, 10)]), "no saving, no badge")
+        XCTAssertNil(SupporterStore.annualSaving([offer(year, 59.99)]))
     }
 }

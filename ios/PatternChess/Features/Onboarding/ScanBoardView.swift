@@ -3,8 +3,8 @@ import SwiftUI
 /// The onboarding scan (the web's ScanBoard): while games import and the
 /// engine hunts, the board flashes a position from the player's own games
 /// every 300 ms (the fetched games first, then whatever the analysis is on).
-/// Each blunder found holds the board with the played move in red, then
-/// joins the strip below with a haptic tick.
+/// Each blunder found holds the board with the played move in red and a
+/// haptic tick. Silent: these aren't moves the player is making.
 struct ScanBoardView: View {
     @Environment(SyncCoordinator.self) private var sync
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -30,36 +30,22 @@ struct ScanBoardView: View {
                 lastMove: holding == nil ? lastMove : nil,
                 arrows: holding.flatMap { b in
                     UCIMove(b.playedMove).map { [BoardArrow(from: $0.from, to: $0.to, color: PC.incorrect.opacity(0.85))] }
-                } ?? []
+                } ?? [],
+                showCoordinates: false,
+                sounds: false,
+                badge: holding.flatMap { b in UCIMove(b.playedMove).map { BoardBadge(square: $0.to, icon: .blunder) } }
             )
             .aspectRatio(1, contentMode: .fit)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-            .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
+            .overlay { if holding == nil { ScanLine() } }
+            .background(Rectangle().fill(PC.shadow).offset(x: PC.shadowOffset, y: PC.shadowOffset))
             .offset(x: shake)
             .allowsHitTesting(false)
             .accessibilityIdentifier("scan-board")
 
             Text(caption)
-                .font(PCFont.mono(12, .semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(holding == nil ? PC.ink : PC.incorrect)
+                .font(PCFont.label)
+                .foregroundStyle(holding == nil ? PC.ink : PC.incorrectText)
                 .accessibilityIdentifier("scan-caption")
-
-            if !sync.recentBlunders.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(sync.recentBlunders) { b in
-                            ChessBoardView(fen: b.fen, orientation: b.side, showCoordinates: false)
-                                .frame(width: 56, height: 56)
-                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1.5))
-                                .allowsHitTesting(false)
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                    }
-                    .animation(reduceMotion ? nil : .spring(duration: 0.3), value: sync.recentBlunders.map(\.id))
-                }
-                .accessibilityIdentifier("scan-strip")
-            }
         }
         .task { await runTicker() }
         .onChange(of: sync.recentBlunders.first?.id) { _, newId in
@@ -69,8 +55,8 @@ struct ScanBoardView: View {
     }
 
     private var caption: String {
-        if let b = holding { return "Blunder found · move \(b.moveNumber) · −\(b.swing)%" }
-        return "Scanning your games"
+        if let b = holding { return "Move \(b.moveNumber): \(ChessLogic.san(b.playedMove, in: b.fen)) cost you \(b.swing)%" }
+        return "Your games, move by move"
     }
 
     private func hold(on b: GameAnalyzer.FoundBlunder) {
@@ -116,5 +102,27 @@ struct ScanBoardView: View {
         guard plies.count > Self.minFlashPly else { return nil }
         let i = Int.random(in: Self.minFlashPly..<plies.count)
         return (plies[i].fen, plies[i - 1].uci)
+    }
+}
+
+/// A gold line sweeping down the board while nothing is held on it.
+private struct ScanLine: View {
+    @State private var down = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            if !reduceMotion {
+                Rectangle()
+                    .fill(PC.goldLight)
+                    .frame(height: 4)
+                    .overlay(Rectangle().strokeBorder(PC.inkFixed, lineWidth: 1))
+                    .offset(y: down ? geo.size.height - 4 : 0)
+                    .onAppear {
+                        withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { down = true }
+                    }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

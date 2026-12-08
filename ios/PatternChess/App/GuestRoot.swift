@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Signed out, after "Just play a bot" on GuestStartView: the tab shell, no
+/// Signed out, after "Just play a bot" on WelcomeView: the tab shell, no
 /// account. Play works (the first two
 /// villains run on the phone through Maia, nothing is recorded); Today,
 /// Train, Insights and Games show an account wall that opens the sign-in
@@ -30,7 +30,7 @@ struct GuestRoot: View {
             }
         }
         .sheet(isPresented: $router.showSignIn, onDismiss: { router.signInReason = nil }) {
-            SignInSheet(reason: router.signInReason)
+            SignInSheet(reason: router.signInReason, create: router.signInCreates)
                 .environment(auth)
         }
     }
@@ -40,12 +40,13 @@ struct GuestRoot: View {
 /// locked villain). Signing in swaps the whole root, which closes it.
 struct SignInSheet: View {
     var reason: String?
+    var create = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 0) {
-            PCTopBar(title: "Sign in", leading: .close) { dismiss() }
-            SignInView(reason: reason, showsHero: false)
+            PCTopBar(title: "", leading: .close) { dismiss() }
+            SignInView(reason: reason, headline: create ? "Create your account" : "Welcome back", startWithSignUp: create)
         }
         .pcScreen()
     }
@@ -70,7 +71,8 @@ struct AccountWallView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     preview
                     Button {
-                        // Back to the username screen: train your own blunders first.
+                        // The username step: train your own blunders first.
+                        router.askUsername = true
                         router.browseBots = false
                     } label: {
                         Text("Find my blunders")
@@ -82,7 +84,7 @@ struct AccountWallView: View {
                         .accessibilityIdentifier("wall-sign-in")
                 }
                 .foregroundStyle(PC.ink)
-                .pcCard()
+                .pcCard(shadow: true)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("account-wall-\(tab.rawValue)")
 
@@ -101,7 +103,7 @@ struct AccountWallView: View {
             HStack(spacing: 12) {
                 Image("portrait-bishopman-smug")
                     .resizable()
-                    .frame(width: 52, height: 52)
+                    .frame(width: 60, height: 60)
                     .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Play a villain now").font(PCFont.headingMD)
@@ -110,15 +112,11 @@ struct AccountWallView: View {
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                Glyph(.forward, size: 14)
             }
             .foregroundStyle(PC.ink)
-            .padding(12)
-            .background(PC.surface3)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pcCard(padding: 12))
         .accessibilityIdentifier("wall-play-now")
     }
 
@@ -127,27 +125,22 @@ struct AccountWallView: View {
     private struct Copy {
         var headline: String
         var body: String
-        var reason: String
     }
 
     private var copy: Copy {
         switch tab {
         case .today:
             Copy(headline: "Your daily plan is built from your own games",
-                 body: "Type your Lichess or Chess.com username. PatternChess finds the mistakes in your games and turns them into a few minutes of training a day.",
-                 reason: "Your daily plan is built from your own games.")
+                 body: "Type your Lichess or Chess.com username. PatternChess finds the mistakes in your games and turns them into a few minutes of training a day.")
         case .train:
             Copy(headline: "Drill the positions you got wrong",
-                 body: "Every position here comes from a game you played. Solve it again and again, at widening intervals, until the right move is automatic.",
-                 reason: "Train the mistakes from your own games.")
+                 body: "Every position here comes from a game you played. Solve it again and again, at widening intervals, until the right move is automatic.")
         case .insights:
             Copy(headline: "See where your games slip",
-                 body: "The openings you leave too early, the endgames you let go, and the tactics you miss most, counted from your own games.",
-                 reason: "Insights come from your own games.")
+                 body: "The openings you leave too early, the endgames you let go, and the tactics you miss most, counted from your own games.")
         case .games, .play:
             Copy(headline: "Your games, checked for blunders",
-                 body: "Link Lichess or Chess.com and every game you play is analyzed on your phone. The big mistakes become your training queue.",
-                 reason: "Link your games to find your mistakes.")
+                 body: "Link Lichess or Chess.com and every game you play is analyzed on your phone. The big mistakes become your training queue.")
         }
     }
 
@@ -159,11 +152,11 @@ struct AccountWallView: View {
             ChessBoardView(
                 fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 6 5",
                 lastMove: UCIMove("f8c5"),
-                arrows: [BoardArrow(from: "g5", to: "f7", color: PC.accent.opacity(0.85))]
+                arrows: [BoardArrow(from: "g5", to: "f7", color: PC.accent.opacity(0.85))],
+                sounds: false
             )
             .frame(maxWidth: 320)
             .frame(maxWidth: .infinity)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -173,7 +166,10 @@ struct AccountWallView: View {
 /// A sample of the daily plan (the Regular preset), so a guest sees what
 /// they get.
 private struct SamplePlan: View {
-    private let steps = ["Train 10 positions", "Review 3 openings", "Play 2 endgames", "Play 1 game"]
+    private let steps = [
+        (PCIcon.train, PlanCopy.trainTitle(10)), (.openings, PlanCopy.openingsTitle(3)),
+        (.endgames, PlanCopy.endgamesTitle(2)), (.play, PlanCopy.playTitle(1)),
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -182,18 +178,10 @@ private struct SamplePlan: View {
                 Spacer()
                 Pill(text: "Example")
             }
-            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+            ForEach(steps, id: \.1) { icon, title in
                 HStack(spacing: 10) {
-                    Rectangle()
-                        .fill(i == 0 ? PC.correct : Color.clear)
-                        .frame(width: 18, height: 18)
-                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                        .overlay {
-                            if i == 0 {
-                                Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Color.white)
-                            }
-                        }
-                    Text(step).font(PCFont.body)
+                    Icon(icon, size: 34)
+                    Text(title).font(PCFont.bodyStrong)
                 }
             }
         }
@@ -201,7 +189,7 @@ private struct SamplePlan: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(PC.surface3)
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
         .accessibilityElement(children: .combine)
     }
 }

@@ -4,35 +4,47 @@ import SwiftUI
 /// (Chessigma's Games list, our data). Tap a game to step through it.
 struct GamesView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+    @Environment(SyncCoordinator.self) private var sync
     @State private var games: [GameRow] = []
     @State private var counts: [String: Int] = [:]
     @State private var loaded = false
-    @State private var error: String?
+    @State private var error: Error?
     @State private var filter: Filter = .all
 
-    enum Filter: String, CaseIterable { case all = "All", mistakes = "With mistakes", losses = "Losses" }
+    enum Filter: String, CaseIterable { case all = "All", mistakes = "Mistakes", losses = "Losses" }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 TopBar(title: "Games")
                 accounts
-                Picker("Filter", selection: $filter) {
-                    ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                PCSegmented(options: Filter.allCases, selection: $filter) { $0.rawValue }
                 if !loaded {
-                    if let error { Text(error).font(PCFont.body).pcCard(shadow: false) } else { PCLoader().frame(maxWidth: .infinity, minHeight: 160) }
+                    if let error {
+                        PCErrorCard(title: "Couldn't load your games", error: error) { Task { await load() } }
+                    } else {
+                        SkeletonCards(count: 6, height: 44)
+                    }
                 } else if filtered.isEmpty {
-                    Text(games.isEmpty ? "No games yet. They sync from your linked accounts." : "No games match.")
-                        .font(PCFont.body).foregroundStyle(PC.ink).pcCard(shadow: false)
+                    if games.isEmpty {
+                        PCEmptyState(
+                            title: "No games yet",
+                            message: app.hasLinkedAccount ? "Play one, and it shows up here checked for blunders." : "Add your Lichess or Chess.com account to bring them in.",
+                            icon: .games,
+                            actionTitle: app.hasLinkedAccount ? nil : "Add my account",
+                            action: app.hasLinkedAccount ? nil : { router.showAccount = true }
+                        )
+                    } else {
+                        PCEmptyState(title: filter == .losses ? "No losses here" : "No mistakes here", icon: .clean)
+                    }
                 } else {
                     ForEach(filtered) { game in
                         NavigationLink(value: game) {
                             GameRowView(game: game, mistakes: counts[game.id] ?? 0)
                                 .accessibilityIdentifier("game-row")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pcCard(padding: 0))
                     }
                 }
             }
@@ -41,7 +53,7 @@ struct GamesView: View {
         }
         .navigationDestination(for: GameRow.self) { GameReviewView(game: $0) }
         .refreshable { await load() }
-        .task { if !loaded { await load() } }
+        .task(id: "\(sync.finishedRuns)|\(router.botGame == nil)") { await load() }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -62,8 +74,11 @@ struct GamesView: View {
             if let c = app.profile?.chesscomUsername, !c.isEmpty {
                 AccountChip(logo: "logo-chesscom", template: false, name: c)
             }
-            Spacer()
-            Text("\(games.count) games").font(PCFont.mono(12)).foregroundStyle(PC.ink)
+            Spacer(minLength: 0)
+            if loaded {
+                Text("\(games.count) game\(games.count == 1 ? "" : "s")")
+                    .font(PCFont.mono(13)).foregroundStyle(PC.ink).lineLimit(1).fixedSize()
+            }
         }
     }
 
@@ -75,7 +90,7 @@ struct GamesView: View {
             counts = await c ?? [:]
             loaded = true
         } catch {
-            self.error = (error as? APIError)?.message ?? error.localizedDescription
+            if !Task.isCancelled { self.error = error }
         }
     }
 }
@@ -86,14 +101,14 @@ struct AccountChip: View {
     var name: String
     var body: some View {
         HStack(spacing: 5) {
-            Image(logo).renderingMode(template ? .template : .original).resizable().frame(width: 14, height: 14)
-            Text(name).font(PCFont.mono(12, .medium))
+            Image(logo).renderingMode(template ? .template : .original).resizable().frame(width: 16, height: 16)
+            Text(name).font(PCFont.mono(13, .medium)).lineLimit(1).truncationMode(.tail)
         }
         .foregroundStyle(PC.ink)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(PC.surface)
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
     }
 }
 
@@ -106,37 +121,46 @@ struct GameRowView: View {
     var body: some View {
         let outcome = Self.outcome(game)
         HStack(spacing: 12) {
-            Rectangle()
-                .fill(outcome == "win" ? PC.correct : outcome == "loss" ? PC.incorrect : PC.surface3)
-                .frame(width: 6)
-            VStack(alignment: .leading, spacing: 4) {
+            Text(outcome == "win" ? "W" : outcome == "loss" ? "L" : outcome == "draw" ? "D" : "–")
+                .font(PCFont.mono(20, .semibold))
+                .foregroundStyle(outcome == "win" || outcome == "loss" ? .white : PC.ink)
+                .frame(width: 42)
+                .frame(maxHeight: .infinity)
+                .background(outcome == "win" ? PC.correct : outcome == "loss" ? PC.incorrect : PC.surface3)
+                .accessibilityLabel(outcome?.capitalized ?? "No result")
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("vs \(game.opponent ?? "Opponent")").font(PCFont.headingMD).lineLimit(1)
-                    if let r = game.opponentRating { Text("(\(r))").font(PCFont.mono(12)) }
+                    Text(game.opponent ?? "Opponent").font(PCFont.headingMD).lineLimit(1)
+                    // verbatim: a rating never gets a thousands separator.
+                    if let r = game.opponentRating { Text(verbatim: "\(r)").font(PCFont.mono(13)) }
                 }
-                Text(game.openingFamily ?? game.openingName ?? "Opening not classified")
-                    .font(PCFont.small).lineLimit(1)
+                if let opening = game.openingFamily ?? game.openingName {
+                    Text(opening).font(PCFont.small).lineLimit(1)
+                }
                 HStack(spacing: 8) {
-                    if let d = game.playedDate { Text(d.formatted(date: .abbreviated, time: .omitted)).font(PCFont.mono(11)) }
-                    if let tc = game.timeControl { Text(tc).font(PCFont.mono(11)) }
+                    if let tc = TimeControlBucket.describe(game.timeControl) { Text(tc) }
+                    if let d = game.playedDate { Text(d.formatted(.dateTime.month(.abbreviated).day())) }
                 }
+                .font(PCFont.mono(12))
+                .lineLimit(1)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                if mistakes > 0 {
-                    Pill(text: "\(mistakes) mistake\(mistakes == 1 ? "" : "s")", fill: PC.surface)
-                } else if game.isAnalyzed {
-                    Pill(text: "Clean", fill: PC.surface)
-                } else {
-                    Pill(text: "Not analyzed", fill: PC.surface3)
+            .padding(.vertical, 10)
+            Spacer(minLength: 4)
+            if mistakes > 0 {
+                HStack(spacing: 4) {
+                    Icon(.blunder, size: 26)
+                    Text("\(mistakes)").font(PCFont.mono(16, .semibold))
                 }
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                .accessibilityElement()
+                .accessibilityLabel("\(mistakes) mistake\(mistakes == 1 ? "" : "s")")
+            } else if game.isAnalyzed {
+                Icon(.clean, size: 30).accessibilityLabel("No mistakes")
+            } else {
+                Text("Queued").font(PCFont.mono(12))
             }
         }
         .foregroundStyle(PC.ink)
         .padding(.trailing, 12)
-        .frame(minHeight: 72)
-        .background(PC.surface)
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

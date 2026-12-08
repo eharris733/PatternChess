@@ -83,7 +83,11 @@ final class TokenBox: @unchecked Sendable {
 @MainActor
 @Observable
 final class AuthStore {
-    enum Phase: Equatable { case loading, signedOut, signedIn }
+    enum Phase: Equatable {
+        case loading, signedOut, signedIn
+        /// There is a saved session, but PatternChess can't be reached to load it.
+        case offline
+    }
 
     private(set) var phase: Phase = .loading
     private(set) var user: SessionUser?
@@ -122,6 +126,12 @@ final class AuthStore {
             return
         }
         tokenBox.set(token)
+        await loadSession()
+    }
+
+    /// "Try again" on the offline screen.
+    func retrySession() async {
+        phase = .loading
         await loadSession()
     }
 
@@ -192,15 +202,11 @@ final class AuthStore {
             } else if status == 200 || status == 401 {
                 clearLocal()
             } else if user == nil {
-                // Server trouble with no cached user: stay signed out but keep the token for a retry.
-                phase = .signedOut
-                errorMessage = "Couldn't reach PatternChess. Check your connection."
+                // Server trouble with no cached user: keep the token for a retry.
+                phase = .offline
             }
         } catch {
-            if user == nil {
-                phase = .signedOut
-                errorMessage = "Couldn't reach PatternChess. Check your connection."
-            }
+            if user == nil { phase = .offline }
         }
     }
 
@@ -506,6 +512,17 @@ final class AuthStore {
         request.nonce = PKCE.sha256Hex(appleNonce)
     }
 
+    private var appleSignIn: AppleSignIn?
+
+    /// Apple's sheet from our own button, so the three providers match.
+    func signInWithApple() async {
+        let flow = AppleSignIn()
+        appleSignIn = flow
+        let result = await flow.run { prepareAppleRequest($0) }
+        appleSignIn = nil
+        await completeApple(result)
+    }
+
     func completeApple(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
@@ -559,6 +576,41 @@ enum PKCE {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// One Sign in with Apple request, start to finish.
+@MainActor
+final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<Result<ASAuthorization, Error>, Never>?
+    private var controller: ASAuthorizationController?
+
+    func run(_ prepare: (ASAuthorizationAppleIDRequest) -> Void) async -> Result<ASAuthorization, Error> {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        prepare(request)
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        self.controller = controller
+        return await withCheckedContinuation { cont in
+            continuation = cont
+            controller.performRequests()
+        }
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        continuation?.resume(returning: .success(authorization))
+        continuation = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        continuation?.resume(returning: .failure(error))
+        continuation = nil
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
     }
 }
 

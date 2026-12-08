@@ -30,23 +30,27 @@ final class OnboardingUITests: XCTestCase {
         field.typeText(user)
         XCTAssertTrue(app.descendants(matching: .any)["lookup-found"].waitForExistence(timeout: 20))
         shot("21-connect-found")
-        app.buttons["build-plan"].tap()
+        app.buttons["username-continue"].tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["import-progress"].waitForExistence(timeout: 20))
         sleep(4)
         shot("22-importing")
-        let solve = app.buttons["solve-first"]
-        XCTAssertTrue(solve.waitForExistence(timeout: 300), "no first position within 5 minutes")
-        shot("23-first-ready")
+        let ready = app.buttons["scan-continue"]
+        XCTAssertTrue(ready.waitForExistence(timeout: 300), "no first position within 5 minutes")
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: ready)
+        _ = XCTWaiter().wait(for: [enabled], timeout: 300)
+        if ready.exists { ready.tap() }
+        let solve = app.buttons["results-start"]
+        XCTAssertTrue(solve.waitForExistence(timeout: 30))
+        sleep(1)
+        shot("23-results")
         solve.tap()
         XCTAssertTrue(app.staticTexts["debug-answer"].firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("24-first-drill")
+        // Leaving the first drill lands on Today.
         app.buttons["drill-close"].tap()
-        sleep(1)
-        let start = app.buttons["start-plan"]
-        start.tap()
-        XCTAssertTrue(app.buttons["plan-action-train"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.descendants(matching: .any)["plan-card"].firstMatch.waitForExistence(timeout: 30))
         sleep(2)
         shot("25-today-after-onboarding")
     }
