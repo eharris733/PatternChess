@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
 import { useHead } from '../seo/useHead';
 
-const EFFECTIVE_DATE = 'November 24, 2026';
+const EFFECTIVE_DATE = 'December 7, 2026';
 const CONTACT_EMAIL = 'elliot@patternchess.com';
 
 export function TermsRoute() {
@@ -15,7 +15,7 @@ export function TermsRoute() {
     <LegalPage title="Terms of Service" effectiveDate={EFFECTIVE_DATE}>
       <p>
         These Terms of Service ("Terms") govern your use of PatternChess (the "Service"), a chess
-        training web application operated by EH Solutions LLC ("we", "us", or "our"). By creating an
+        training website and iOS app operated by EH Solutions LLC ("we", "us", or "our"). By creating an
         account or using the Service, you agree to these Terms. If you do not agree, please do not
         use the Service.
       </p>
@@ -31,7 +31,7 @@ export function TermsRoute() {
 
       <LegalSection heading="2. Accounts">
         <p>
-          You sign in using Google or Lichess. You are responsible for activity that occurs under your account
+          You sign in using Google, Apple, Lichess or email. You are responsible for activity that occurs under your account
           and for keeping your sign-in credentials secure. You must be at least 13 years old (or the
           minimum age of digital consent in your jurisdiction) to use the Service.
         </p>
@@ -67,7 +67,7 @@ export function TermsRoute() {
           PatternChess is free to use, up to a daily training limit. You may choose to become a
           supporter for $60 (USD) a year, billed annually (shown as $5 a month), or $12 (USD) a month,
           billed monthly. Supporters who joined on the original $5 a month plan keep it.
-          Payments are processed by Stripe on behalf of EH Solutions LLC; we never see or store your
+          Payments on the website are processed by Stripe on behalf of EH Solutions LLC; we never see or store your
           card number.
         </p>
         <p>
@@ -77,6 +77,13 @@ export function TermsRoute() {
           period you have paid for, and you are not charged again. Payments already made are not
           refunded, except where the law requires it. If you think you were charged in error, email us
           within 30 days and we will look into it.
+        </p>
+        <p>
+          If you subscribe in the iOS app, Apple charges your Apple Account at the price shown in the
+          app, which can differ from the website's. It renews automatically unless you cancel at least
+          24 hours before the current period ends. Manage or cancel it in your Apple Account's
+          subscription settings, and ask Apple for refunds. Deleting your PatternChess account does not
+          cancel an App Store subscription.
         </p>
         <p>
           Supporter perks (such as flair, early access to the mobile app beta, and supporter-only

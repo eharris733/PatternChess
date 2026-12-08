@@ -194,16 +194,21 @@ synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs
    Sign in with Apple, register the `patternchess://` URL scheme.
 2. App Store Connect: the two subscriptions in one group, prices, and App
    Store Server Notifications V2 → `https://patternchess.com/api/iap/apple/notifications`.
-3. Backend: deploy the branch, set `APPLE_APP_BUNDLE_ID`, apply
-   `0010_apple_iap.sql` remotely, never set `APPLE_IAP_ALLOW_XCODE` in production.
+3. Backend (Pages production env, then redeploy): `APPLE_APP_BUNDLE_ID` turns on
+   Sign in with Apple; `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the
+   Sign in with Apple key's .p8 contents) let account deletion revoke it. Never set
+   `APPLE_IAP_ALLOW_XCODE` in production.
 4. Licences: the app bundles Stockfish (GPLv3) through chesskit-engine. Decide
    how to meet the GPL in an App Store binary (publish the app's source, as
    this repo already is, and say so in the app's licences screen) before
    shipping.
 5. Account deletion (App Store rule 5.1.1(v)) is in the Account sheet:
    `POST /api/account/delete` cancels a billing Stripe subscription first,
-   deletes the user (every table cascades) and ends the sessions. Deploy it
-   with the rest.
-6. Size: the app is ~92 MB, 71 MB of it the big Stockfish network. If that
+   deletes the user (every table cascades) and ends the sessions. An account
+   linked to Apple confirms with Apple first, and the server revokes that
+   authorization (functions/_shared/appleRevoke.ts). Try it on a real phone.
+6. Privacy: App Store Connect's privacy answers must match
+   `PrivacyInfo.xcprivacy` and /privacy.
+7. Size: the app is ~92 MB, 71 MB of it the big Stockfish network. If that
    matters, ship only the small network for on-device analysis (depth 12 is
    fine with it) and check the accept rule's results against the web.

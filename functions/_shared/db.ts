@@ -34,6 +34,10 @@ export interface AppEnv {
   APPLE_CLIENT_ID?: string;
   /** Apple client secret JWT, needed only for the web redirect flow. */
   APPLE_CLIENT_SECRET?: string;
+  /** Sign in with Apple key (team id, key id, .p8 contents): revokes Apple's token on account deletion (appleRevoke.ts). */
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
   /**
    * Service binding to the notifier Worker (workers/notifier, RPC). Optional:
    * without it (local dev without the notifier) the hourly run still mails

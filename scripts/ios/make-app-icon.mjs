@@ -7,6 +7,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '../../ios/PatternChess/Resources/Assets.xcassets/AppIcon.appiconset');
@@ -17,6 +18,39 @@ const GOLD_LIGHT = '#C49B2A';
 const GOLD_DARK = '#8B6914';
 const PAPER = '#F4F4F0';
 const INK = '#1A1A1A';
+
+/** An RGB PNG: the App Store refuses an icon with an alpha channel, and canvas always writes one. */
+function opaquePng(ctx) {
+  const { data } = ctx.getImageData(0, 0, SIZE, SIZE);
+  const raw = Buffer.alloc(SIZE * (1 + SIZE * 3));
+  for (let y = 0, o = 0; y < SIZE; y++) {
+    raw[o++] = 0; // no filter
+    for (let x = 0; x < SIZE; x++) {
+      const i = (y * SIZE + x) * 4;
+      raw[o++] = data[i];
+      raw[o++] = data[i + 1];
+      raw[o++] = data[i + 2];
+    }
+  }
+  const chunk = (type, body) => {
+    const typed = Buffer.concat([Buffer.from(type), body]);
+    const head = Buffer.alloc(4);
+    head.writeUInt32BE(body.length);
+    const tail = Buffer.alloc(4);
+    tail.writeUInt32BE(crc32(typed));
+    return Buffer.concat([head, typed, tail]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(SIZE, 0);
+  ihdr.writeUInt32BE(SIZE, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 /** @param {'light' | 'dark' | 'tinted'} variant */
 function render(variant) {
@@ -100,7 +134,7 @@ function render(variant) {
     ctx.arc(...p(x, y), 6 * unit, 0, Math.PI * 2);
     ctx.fill();
   }
-  return c.toBuffer('image/png');
+  return tinted ? c.toBuffer('image/png') : opaquePng(ctx);
 }
 
 for (const v of ['light', 'dark', 'tinted']) {

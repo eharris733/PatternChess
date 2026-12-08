@@ -30,9 +30,8 @@ struct PaywallView: View {
 
     private static let perks: [(String, String)] = [
         ("Unlimited training", "No daily limit on blunders, opening reviews or endgames, and the Obsessed plan or a custom goal past 20."),
-        ("Every look", "All board themes, piece sets and avatar items, without waiting for path milestones."),
-        ("Courses + articles", "Every course lesson and the article at each path milestone."),
-        ("Flair", "A badge next to your name on your profile and on the leaderboards."),
+        ("Every look", "Every board theme and piece set, unlocked right away."),
+        ("Supporter heart", "A heart next to your name on your account and on the leaderboards."),
         ("Thanks", "You're the reason this exists."),
     ]
 
