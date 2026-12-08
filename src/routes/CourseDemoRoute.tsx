@@ -36,7 +36,9 @@ export function CourseDemoRoute() {
   return (
     <div className="min-h-screen bg-bg flex flex-col">
       <header className="p-4 border-b-2 border-text-primary/20">
-        <Link to="/" className="inline-flex">
+        {/* A full page load: /c/* is served without COEP (public/_headers), so a
+            client-side hop would leave the app un-isolated (single-threaded engine). */}
+        <Link to="/" reloadDocument className="inline-flex">
           <BrandLockup size="sm" />
         </Link>
       </header>

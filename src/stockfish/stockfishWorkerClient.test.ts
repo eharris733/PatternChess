@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StockfishWorkerClient } from './stockfishWorkerClient';
+import { captureEvent } from '../lib/analytics';
+
+vi.mock('../lib/analytics', () => ({ captureEvent: vi.fn() }));
 
 type Listener = (e: { data: string }) => void;
 
@@ -13,12 +16,16 @@ class FakeWorker {
   static goLines: string[] = [];
   static hangAfterGo = false;
   static ignoreStop = false;
+  /** Loads of these paths that still fail (worker `error` event on `uci`), keyed by path. */
+  static failLoads: Record<string, number> = {};
+  static errorEvents: Array<{ path: string; preventDefault: ReturnType<typeof vi.fn> }> = [];
 
   posted: string[] = [];
   terminated = false;
   onmessage: Listener | null = null;
   onerror: ((e: unknown) => void) | null = null;
   private listeners = new Set<Listener>();
+  private errorListeners = new Set<(e: unknown) => void>();
   private goActive = false;
 
   constructor(public path: string) {
@@ -27,9 +34,18 @@ class FakeWorker {
 
   addEventListener(type: string, fn: Listener) {
     if (type === 'message') this.listeners.add(fn);
+    if (type === 'error') this.errorListeners.add(fn as (e: unknown) => void);
   }
   removeEventListener(type: string, fn: Listener) {
     if (type === 'message') this.listeners.delete(fn);
+    if (type === 'error') this.errorListeners.delete(fn as (e: unknown) => void);
+  }
+
+  private fail(message: string) {
+    const e = { message, preventDefault: vi.fn() };
+    FakeWorker.errorEvents.push({ path: this.path, preventDefault: e.preventDefault });
+    for (const l of [...this.errorListeners]) l(e);
+    this.onerror?.(e);
   }
   terminate() {
     this.terminated = true;
@@ -43,7 +59,10 @@ class FakeWorker {
 
   postMessage(cmd: string) {
     this.posted.push(cmd);
-    if (cmd === 'uci') queueMicrotask(() => this.emit('uciok'));
+    if (cmd === 'uci' && (FakeWorker.failLoads[this.path] ?? 0) > 0) {
+      FakeWorker.failLoads[this.path]!--;
+      queueMicrotask(() => this.fail('Load failed'));
+    } else if (cmd === 'uci') queueMicrotask(() => this.emit('uciok'));
     else if (cmd === 'isready') queueMicrotask(() => this.emit('readyok'));
     else if (cmd.startsWith('go')) void this.runGo();
     else if (cmd === 'stop' && this.goActive && !FakeWorker.ignoreStop) {
@@ -81,6 +100,8 @@ beforeEach(() => {
   FakeWorker.goLines = [];
   FakeWorker.hangAfterGo = false;
   FakeWorker.ignoreStop = false;
+  FakeWorker.failLoads = {};
+  FakeWorker.errorEvents = [];
   vi.stubGlobal('Worker', FakeWorker);
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -181,5 +202,67 @@ describe('search timeout', () => {
     expect(worker.posted).toContain('stop');
     expect(worker.terminated).toBe(false);
     expect(ev.bestMove).toBe('e2e4');
+  });
+});
+
+const MT = '/stockfish/stockfish-18-lite.js';
+const ST = '/stockfish/stockfish-18-lite-single.js';
+
+describe('engine loading', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it('loads the multi-threaded engine on a cross-origin-isolated page', async () => {
+    vi.stubGlobal('crossOriginIsolated', true);
+    const client = new StockfishWorkerClient();
+    await client.init();
+    expect(client.engineMode).toBe('mt');
+    expect(FakeWorker.instances.map((w) => w.path)).toEqual([MT]);
+  });
+
+  it('goes straight to single-threaded when the page is not cross-origin isolated', async () => {
+    vi.stubGlobal('crossOriginIsolated', false);
+    const client = new StockfishWorkerClient();
+    await client.init();
+    expect(client.engineMode).toBe('st');
+    expect(FakeWorker.instances.map((w) => w.path)).toEqual([ST]);
+  });
+
+  it('falls back to single-threaded when MT fails, and marks the worker error handled', async () => {
+    vi.stubGlobal('crossOriginIsolated', true);
+    FakeWorker.failLoads[MT] = 1;
+    const client = new StockfishWorkerClient();
+    await client.init();
+    expect(client.engineMode).toBe('st');
+    expect(FakeWorker.errorEvents).toHaveLength(1);
+    expect(FakeWorker.errorEvents[0]!.preventDefault).toHaveBeenCalled();
+  });
+
+  it('retries the single-threaded load once after a transient failure', async () => {
+    vi.useFakeTimers();
+    FakeWorker.failLoads[ST] = 1;
+    const client = new StockfishWorkerClient();
+    const ready = client.init({ preferST: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await ready;
+    expect(client.isReady).toBe(true);
+    expect(FakeWorker.instances.map((w) => w.path)).toEqual([ST, ST]);
+    expect(captureEvent).not.toHaveBeenCalled();
+  });
+
+  it('reports engine_load_failed once when the retry fails too', async () => {
+    vi.useFakeTimers();
+    FakeWorker.failLoads[ST] = 4;
+    const first = new StockfishWorkerClient().init({ preferST: true });
+    const firstDone = expect(first).rejects.toThrow('Load failed');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await firstDone;
+    const second = new StockfishWorkerClient().init({ preferST: true });
+    const secondDone = expect(second).rejects.toThrow('Load failed');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await secondDone;
+    expect(captureEvent).toHaveBeenCalledTimes(1);
+    expect(captureEvent).toHaveBeenCalledWith('engine_load_failed', expect.objectContaining({ message: 'Load failed' }));
   });
 });

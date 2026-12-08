@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { captureException } from '../lib/analytics';
 import { isChunkLoadError, isReloadingForStaleChunk, reloadForStaleChunk } from '../lib/staleChunkReload';
 
 interface Props {
@@ -23,6 +24,8 @@ export class ErrorBoundary extends Component<Props, State> {
       return;
     }
     console.error('[ErrorBoundary] caught render error', error, info.componentStack);
+    // React keeps a caught render error from window.onerror, so report it here.
+    captureException(error, { component_stack: info.componentStack ?? undefined, error_boundary: true });
   }
 
   reset = () => this.setState({ error: null });
