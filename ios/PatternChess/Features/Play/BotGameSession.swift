@@ -8,7 +8,8 @@ import Observation
 @MainActor
 @Observable
 final class BotGameSession {
-    enum Phase: Equatable { case playing, thinking, over }
+    /// `stalled`: the villain's engine failed and it's their move ("Try again").
+    enum Phase: Equatable { case playing, thinking, stalled, over }
     enum Result: String { case win, loss, draw }
     enum Expression: String { case neutral, smug, shocked }
 
@@ -98,10 +99,16 @@ final class BotGameSession {
                 commit(applied, byBot: true)
             } catch {
                 guard token == turnToken else { return }
-                phase = .playing
-                say(text: "\(bot.name) lost the thread. Take back a move to try again.", .neutral)
+                phase = .stalled
+                say(text: "Hold on, I lost my train of thought.", .neutral)
             }
         }
+    }
+
+    /// "Try again" after the engine failed.
+    func retryBot() {
+        guard phase == .stalled else { return }
+        botTurn()
     }
 
     /// A legal move's piece / capture / check, for the style weights.
@@ -192,7 +199,7 @@ final class BotGameSession {
     func attach(app: AppModel) { self.app = app }
 
     /// Guest mode: the game is played but never saved.
-    var isGuest: Bool { app?.isGuest ?? true }
+    var isSignedOut: Bool { app?.isSignedOut ?? true }
 
     private func finish(_ r: Result) {
         turnToken += 1
@@ -211,7 +218,21 @@ final class BotGameSession {
             say(.draw, .neutral)
         }
         // Guests: nothing is recorded (bots.recordGame needs an account).
-        if app?.isGuest ?? true { return }
+        if app?.isSignedOut ?? true { return }
+        record(r)
+    }
+
+    /// The finished game didn't reach the server: "Save again" on the result.
+    private(set) var pendingRecord = false
+
+    func retryRecord() {
+        guard pendingRecord, let result else { return }
+        pendingRecord = false
+        recordError = nil
+        record(result)
+    }
+
+    private func record(_ r: Result) {
         let movetext = ChessLogic.numbered(sans, from: Position.standard.fen)
         let name = app?.profile?.lichessUsername ?? app?.profile?.chesscomUsername ?? app?.profile?.displayName
         Task {
@@ -223,7 +244,8 @@ final class BotGameSession {
                 _ = try? await GameAnalyzer.analyzeAndSave(gameIds: [rec.gameId]) { _ in }
                 await app?.refreshCounts()
             } catch {
-                recordError = "Couldn't save this game. Your result still counts here."
+                recordError = "We couldn't save this game. Check your connection."
+                pendingRecord = true
             }
         }
     }

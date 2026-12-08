@@ -60,6 +60,9 @@ struct DailyPlanInput: Equatable, Sendable {
     var storedGoals: DailyGoals = DailyGoal.defaultDailyGoals
     var isSupporter: Bool = false
     var supporterPending: Bool = false
+    /// A guest account (anonymous, before sign-up): positions are capped at
+    /// `DailyLimit.guestFreePositions` instead of the plan's goal.
+    var guest: Bool = false
     /// A Lichess or Chess.com account is linked (`playTarget` non-nil).
     var hasPlayTarget: Bool = false
     /// The player's local date (`YYYY-MM-DD`).
@@ -367,7 +370,8 @@ enum DailyPlanner {
             openingsToday: input.openingsToday, openingsPending: input.openingsPending,
             openingsLimit: DailyGoal.openingsPerDay(for: goals.level),
             playoutsToday: input.playoutsToday, scenariosPending: input.scenariosPending,
-            isSupporter: input.isSupporter, supporterPending: input.supporterPending
+            isSupporter: input.isSupporter, supporterPending: input.supporterPending,
+            guest: input.guest
         )
 
         // --- Rows (DailyHabitCard) ---
@@ -438,7 +442,7 @@ enum DailyPlanner {
         if showPlay {
             var play = row(
                 .play, title: PlanCopy.playTitle(goals.gamesPerDay),
-                detail: playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : (input.nextVillain.map(PlanCopy.playVs) ?? PlanCopy.playCheck),
+                detail: playDone ? nil : playLocked ? PlanCopy.playLocked : input.syncing ? PlanCopy.playChecking : (input.nextVillain.map(PlanCopy.playVs) ?? PlanCopy.playCheck),
                 done: input.gamesToday, goal: goals.gamesPerDay,
                 locked: playLocked, action: PlanCopy.play
             )
@@ -470,7 +474,7 @@ enum DailyPlanner {
         openingsToday: Int, openingsPending: Bool,
         openingsLimit: Int = DailyGoal.openingsPerDay,
         playoutsToday: Int, scenariosPending: Bool,
-        isSupporter: Bool, supporterPending: Bool
+        isSupporter: Bool, supporterPending: Bool, guest: Bool = false
     ) -> DailyQuota {
         let unlimited = isSupporter
         let ready = !supporterPending
@@ -486,7 +490,7 @@ enum DailyPlanner {
         return DailyQuota(
             unlimited: unlimited,
             ready: ready,
-            positions: state(drillsToday, positionsGoal, drillsPending),
+            positions: state(drillsToday, guest ? DailyLimit.guestFreePositions : positionsGoal, drillsPending),
             openings: state(openingsToday, openingsLimit, openingsPending),
             endgames: state(playoutsToday, DailyGoal.playoutsPerDay, scenariosPending)
         )

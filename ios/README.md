@@ -38,21 +38,76 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_RESET_SESSION=1` forgets the saved session (start signed out),
 `PC_DEBUG_THEME=<theme id>` shows a theme without writing the profile,
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
-`PC_DEBUG_SHEET=account|drill|signin` opens a screen (`DebugLaunch` in
+`PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
 `App/PatternChessApp.swift`; Release builds ignore them).
 
-## Guest mode
+## Onboarding
 
-Signed out, the app opens on the tab shell (`App/GuestRoot.swift`) instead of
-a sign-in screen. Play works: the first two villains (`FREE_BOTS`) run on the
-phone through Maia and nothing is recorded (no `bots.progress` /
-`bots.recordGame`, no review, no unlocks; a "Sign up free" nudge instead).
-Today, Train, Insights and Games show `AccountWallView` ("Your daily plan is
-built from your own games"), whose buttons open `SignInSheet`. Signing in
-swaps the root to `SignedInRoot` but keeps the shared `AppRouter`, so you
-land on the tab you were on. No RPC fires while signed out: `AppModel(guest:)`
-no-ops its loaders and `RPCClient.call` refuses any non-public RPC without a
-session token (`signed_out`, never sent).
+One flow in `Features/Onboarding/`, with a step bar on top, for guests and for
+signed-in players with no games yet (`SignedInRoot.needsOnboarding`):
+
+1. **Welcome** (`WelcomeView`): a board that plays a blunder and then the move
+   that was missed. Get started, I have an account, Just play a bot.
+2. **Username** (`UsernameStep`, `PlayerLookup`): Chess.com or Lichess, looked up
+   live into a player card. Only a 404 says there's no such player; a timeout or
+   rate limit says we couldn't check. Continuing signs a signed-out player in as a
+   better-auth **anonymous guest** (`AuthStore.startGuest`,
+   `POST /api/auth/sign-in/anonymous`; 10 an hour per IP).
+3. **Scan** (`ScanStep`, `FirstScan`): the first import runs on the phone, pipelined
+   like the web (`SyncCoordinator`: the newest 20 games are analyzed while the rest
+   of 100 download; the server hands back lost games first; up to 4 analysis
+   rounds). Tiles count blunders by phase and missed mates (`ScanTally`). It can go
+   on once there's a position worth showing (`Core/FirstPosition.swift`: 3 games
+   analyzed, a 30% swing, 20 s after the first position, or the import done).
+   No games, no blunders and a failed import each get their own screen.
+4. **Results** (`ResultsStep`): what was found so far, the first position on a board,
+   where the blunders happen, today's plan. **Fix my first blunder**.
+
+Guests then train in `DrillView(guest:)`: showcase order with the easy-find bonus, new
+positions join the session every 4 s (`DrillSession.mergeQueue`), five boxes fill
+up, and **Not you?** (`AuthStore.endGuest`) deletes the guest. After
+`DailyLimit.guestFreePositions` (5) comes `GuestSignupWall`: the score, what's
+waiting, then Apple / Google / Lichess or email, with no way past it. Any sign-in
+there carries the guest session — Apple and the test-mode email send its
+bearer, Google and Lichess trade it for a one-time code first
+(`POST /api/auth/mobile/guest` → `mobile/start?guest=`) — so the server moves the
+guest's games and positions onto the account (functions/_shared/guestMerge.ts)
+and the app carries on training. The first summary asks for a daily plan
+(`DrillCompleteView`) and lands on Today.
+
+Events: `guest_started`, `guest_first_position_ready`, `guest_results_shown`,
+`guest_results_started`, `signup_wall_shown`.
+
+**Just play a bot** opens the old signed-out tab shell (`App/GuestRoot.swift`):
+the first two villains run on the phone through Maia and nothing is recorded;
+Today, Train, Insights and Games show `AccountWallView`, whose "Find my
+blunders" goes back to the username screen. No RPC fires there
+(`AppModel(signedOut:)`, and `RPCClient.call` refuses non-public RPCs without a token).
+
+## Email sign-in
+
+`SignInView` ends with an email + password form (2026-12-03, the web's
+`EmailAuthForm`). A new address is confirmed from the email, which opens in the
+browser; the app then shows "Check your inbox" and the player logs in here
+(`AuthStore.emailAwaitingConfirmation`). "Forgot password?" emails a link to the
+web's /reset-password. A guest's sign-up carries its session, so the server
+parks the guest under the address and the confirmed account takes it over
+(functions/_shared/authEmail.ts). Local test mode signs in at once.
+
+New accounts import rated blitz, rapid and classical games; a slim first import
+takes bullet and casual games too (`Sync/ImportDefaults.swift`, the web's
+src/lib/importDefaults.ts).
+
+## Analytics
+
+PostHog, the web's project, through `Core/Analytics.swift` only: Release builds
+carry the project token (`PC_POSTHOG_KEY` in project.yml → Info.plist), Debug
+builds send nothing unless launched with `PC_POSTHOG_KEY`, and UI tests set
+`PC_UI_TEST=1`. Every event has `platform: "ios"`; names match the web
+(`guest_started`, `guest_first_position_ready`, `signup_wall_shown`,
+`signup_wall_clicked`, `guest_linked`, `user_signed_up`, `drill_completed`,
+`training_session_completed`), so one funnel splits by platform. Real accounts
+are identified by their user id (never guests); no replay, no usernames or emails.
 
 ## Tests
 
@@ -65,7 +120,10 @@ session token (`signed_out`, never sent).
   backend, solves and misses a drill, and visits every tab, saving a
   screenshot per screen; `GuestModeUITests` starts signed out, plays a bot
   move, hits the Today wall and signs in from the Insights wall (landing on
-  Insights); `AccountScreenUITests` checks the account sheet's top bar and
+  Insights); `GuestOnboardingUITests` types a Lichess name
+  (`PC_LICHESS_USER`, e.g. `maia1`), trains 5 positions as a guest, signs up
+  from the wall, picks a daily plan and lands on Today; `OnboardingUITests` does the
+  same for a fresh account (`PC_NEW_EMAIL`, `PC_NEW_PASSWORD`, `PC_CHESSCOM_USER`); `AccountScreenUITests` checks the account sheet's top bar and
   daily-plan presets:
 
 ```bash
@@ -89,11 +147,11 @@ xcodebuild test -project ios/PatternChess.xcodeproj -scheme PatternChess \
 | `Engine/` | `StockfishEngine` (chesskit-engine), `GameAnalyzer` (first-pass sync analysis) |
 | `Sync/` | chess.com / Lichess fetch, game import, opening classifier |
 | `Features/` | Today, Train, Drill, Insights, Games, Account, Onboarding, Supporter |
-| `Design/` | palette, type, cards, buttons, pills |
+| `Design/` | palette, type, icons, cards, buttons, controls (rules in `BRAND.md`) |
 
 ## Sign-in
 
-- **Email/password** (local + preview only): `POST /api/auth/sign-in/email`;
+- **Email/password**: `POST /api/auth/sign-in/email`;
   the token comes back in `set-auth-token`.
 - **Google / Lichess**: `ASWebAuthenticationSession` (ephemeral) opens
   `/api/auth/mobile/start?provider=…&challenge=<S256>`; the backend runs
@@ -127,6 +185,9 @@ achievement (Rose, Slate, Vector pieces) can only be picked on the web.
 
 ## Look and feel
 
+The rules are in **[BRAND.md](BRAND.md)**: read it before adding a screen. Icons come from
+`node scripts/ios/make-icons.mjs`, named in `Design/PCIcon.swift`.
+
 `Design/Theme.swift` (tokens, cards, buttons), `Design/Themes.swift` (the
 web's 10 themes and 7 piece sets, applied from the profile through
 `LookModel`; light or dark is set on the window by `WindowStyleSetter` in
@@ -136,7 +197,25 @@ loader and confetti, UI highlights use the theme's `accent`/`accentLight`), `Des
 nav bar, `PCLoader`, `PCEmptyState`, `BurstView`, `ConfettiView`, `CountUp`,
 `.shake`, `Halftone`, `SpeechBubble`) and `Design/Sounds.swift` (the web's
 synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs`
-(light, dark and tinted).
+(light, dark and tinted), which also writes `LaunchMark` for the launch
+screen; `SplashView` carries on from exactly that picture. iOS caches launch
+screens, so delete the app to see a change.
+
+## Store listing
+
+`store/listing.md` is the App Store Connect text (listing, subscriptions, privacy
+answers, review notes). `store/testflight.md` has the TestFlight text and every
+step to a build, in order.
+
+`store/screenshots/` comes from `node scripts/ios/make-store-shots.mjs <PC_SHOT_DIR>`
+after running `WalkthroughUITests` and `GuestOnboardingUITests` on an iPhone Pro
+Max simulator (`PC_RESULTS_WAIT=100` lets the results screen count more games
+first). Never use the Games list in a store image: it shows real opponents' usernames.
+
+`store/review/subscription.jpg` is the paywall for the subscription review: open
+it with `PC_DEBUG_SHEET=paywall PC_DEBUG_PRICES=1` as a free account. The Simulator
+has no App Store prices without a team, so that variable (Debug builds only) fills
+in the two US prices from `listing.md`.
 
 ## Before TestFlight
 
@@ -144,16 +223,23 @@ synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs
    Sign in with Apple, register the `patternchess://` URL scheme.
 2. App Store Connect: the two subscriptions in one group, prices, and App
    Store Server Notifications V2 → `https://patternchess.com/api/iap/apple/notifications`.
-3. Backend: deploy the branch, set `APPLE_APP_BUNDLE_ID`, apply
-   `0010_apple_iap.sql` remotely, never set `APPLE_IAP_ALLOW_XCODE` in production.
-4. Licences: the app bundles Stockfish (GPLv3) through chesskit-engine. Decide
-   how to meet the GPL in an App Store binary (publish the app's source, as
-   this repo already is, and say so in the app's licences screen) before
-   shipping.
+3. Backend (Pages production env, then redeploy): `APPLE_APP_BUNDLE_ID` turns on
+   Sign in with Apple; `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the
+   Sign in with Apple key's .p8 contents) let account deletion revoke it. Never set
+   `APPLE_IAP_ALLOW_XCODE` in production.
+4. Licences: our code is PolyForm Noncommercial (`LICENSE`), while the app
+   compiles in Stockfish (GPLv3, through chesskit-engine) and ships the Maia
+   nets (GPLv3). Those terms conflict in one binary; settle it before giving
+   anyone else a build (`store/testflight.md`, `THIRD_PARTY.md`).
 5. Account deletion (App Store rule 5.1.1(v)) is in the Account sheet:
    `POST /api/account/delete` cancels a billing Stripe subscription first,
-   deletes the user (every table cascades) and ends the sessions. Deploy it
-   with the rest.
-6. Size: the app is ~92 MB, 71 MB of it the big Stockfish network. If that
+   deletes the user (every table cascades) and ends the sessions. An account
+   linked to Apple confirms with Apple first, and the server revokes that
+   authorization (functions/_shared/appleRevoke.ts). Try it on a real phone.
+6. Privacy: App Store Connect's privacy answers must match
+   `PrivacyInfo.xcprivacy` and /privacy.
+7. Size: SVGs in the asset catalog need a small natural size (64pt). Xcode also
+   bakes each one to a bitmap at that size, and 933pt piece SVGs once added 55 MB.
+   The app is ~107 MB, 71 MB of it the big Stockfish network. If that
    matters, ship only the small network for on-device analysis (depth 12 is
    fine with it) and check the accept rule's results against the web.

@@ -513,7 +513,7 @@ final class CoreLogicTests: XCTestCase {
         i.drillsToday = 10
         i.dueCount = 0
         i.upcomingCount = 6
-        i.openingsToday = 3
+        i.openingsToday = 5
         i.playoutsToday = 1
         i.gamesToday = 1
         let plan = DailyPlanner.compute(i)

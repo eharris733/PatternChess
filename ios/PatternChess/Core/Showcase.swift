@@ -16,6 +16,23 @@ enum Showcase {
     static let obviousMotifs: Set<String> = ["missedMate", "hangingPiece"]
     /// parseEvalCp maps "mate in N" to ±(10000 − N).
     static let mateEvalAbs = 9000
+    /// Mate in 1 or 2: `evalBefore` at or above this.
+    static let shortMateEval = 10000 - 2
+    /// EASY_FIND_BONUS
+    static let easyFindBonus = 15
+
+    /// `isEasyFind` (2026-12-03, guest onboarding): one move to play, and that
+    /// move is a capture, a check, or mate in 1–2, so a newcomer's first
+    /// positions land as wins. Derived from stored fields only.
+    static func isEasyFind(_ b: BlunderRow, userMoveCount: Int? = nil) -> Bool {
+        let evalBefore = b.evalBefore ?? 0
+        let moves = userMoveCount ?? DrillLine.compute(fen: b.fen, pv: b.solutionLine?.pv, evalBefore: evalBefore).userMoveCount
+        if moves > 1 { return false }
+        if evalBefore >= shortMateEval { return true }
+        guard let uci = b.solutionLine?.pv.first ?? b.correctMoves?.first?.move, uci.count >= 4,
+              let move = UCIMove(uci), let applied = ChessLogic.apply(move, to: b.fen) else { return false }
+        return applied.san.contains("x") || applied.san.contains("+") || applied.san.contains("#")
+    }
 
     /// `isAttackingMiss`: the row asks the player to find a winning shot they missed.
     static func isAttackingMiss(_ b: BlunderRow) -> Bool {
@@ -24,7 +41,7 @@ enum Showcase {
 
     /// `showcaseScore`: the swing, + 25 for a missed attacking shot, + 10 more
     /// for mates and free pieces, − 20 for a quiet defensive move, − 10 for a
-    /// multi-move line.
+    /// multi-move line, + 15 for an easy find.
     static func score(_ b: BlunderRow) -> Int {
         let motifs = b.motifs ?? []
         let evalBefore = b.evalBefore ?? 0
@@ -32,7 +49,9 @@ enum Showcase {
         if isAttackingMiss(b) { s += 25 }
         if evalBefore >= mateEvalAbs || motifs.contains(where: { obviousMotifs.contains($0) }) { s += 10 }
         if motifs.contains("defensiveMistake") { s -= 20 }
-        if DrillLine.compute(fen: b.fen, pv: b.solutionLine?.pv, evalBefore: evalBefore).userMoveCount > 1 { s -= 10 }
+        let userMoveCount = DrillLine.compute(fen: b.fen, pv: b.solutionLine?.pv, evalBefore: evalBefore).userMoveCount
+        if userMoveCount > 1 { s -= 10 }
+        if isEasyFind(b, userMoveCount: userMoveCount) { s += easyFindBonus }
         return s
     }
 

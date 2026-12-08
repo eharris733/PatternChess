@@ -21,11 +21,43 @@ final class SupporterStore {
     private(set) var products: [Product] = []
     private(set) var loadingProducts = false
     private(set) var purchasing = false
+    private(set) var restoring = false
     private(set) var message: String?
+    func clearMessage() { message = nil }
     private var updatesTask: Task<Void, Never>?
 
-    var annual: Product? { products.first { $0.id == Self.annualId } }
-    var monthly: Product? { products.first { $0.id == Self.monthlyId } }
+    /// A plan as the paywall shows it: the App Store's own prices.
+    struct Offer: Identifiable, Equatable {
+        let id: String
+        let price: Decimal
+        let displayPrice: String
+        /// The price over twelve months, for the yearly plan.
+        let perMonth: String
+    }
+
+    var offers: [Offer] {
+        #if DEBUG
+        // The subscription review screenshot: the Simulator has no App Store
+        // prices without a development team (ios/store/listing.md has these).
+        if products.isEmpty, DebugLaunch.env["PC_DEBUG_PRICES"] != nil {
+            return [
+                Offer(id: Self.annualId, price: 59.99, displayPrice: "$59.99", perMonth: "$5.00"),
+                Offer(id: Self.monthlyId, price: 11.99, displayPrice: "$11.99", perMonth: "$1.00"),
+            ]
+        }
+        #endif
+        return products.map {
+            Offer(id: $0.id, price: $0.price, displayPrice: $0.displayPrice, perMonth: ($0.price / 12).formatted($0.priceFormatStyle))
+        }
+    }
+
+    /// What a year costs less than twelve months, in percent.
+    static func annualSaving(_ offers: [Offer]) -> Int? {
+        guard let a = offers.first(where: { $0.id == annualId })?.price,
+              let m = offers.first(where: { $0.id == monthlyId })?.price, m > 0 else { return nil }
+        let pct = (1 - (NSDecimalNumber(decimal: a).doubleValue / (NSDecimalNumber(decimal: m).doubleValue * 12))) * 100
+        return pct > 0 ? Int(pct.rounded()) : nil
+    }
 
     /// Called after the server confirms a purchase (reload supporter status).
     var onVerified: (() async -> Void)?
@@ -45,9 +77,8 @@ final class SupporterStore {
         do {
             products = try await Product.products(for: Self.productIds)
                 .sorted { $0.id == Self.annualId && $1.id != Self.annualId }
-            if products.isEmpty { message = "Supporter plans aren't available right now." }
         } catch {
-            message = "Couldn't load Supporter plans. Check your connection."
+            // The sheet shows "Couldn't load the prices" with a retry.
         }
     }
 
@@ -75,14 +106,16 @@ final class SupporterStore {
 
     /// "Restore purchases": re-send every current entitlement to the server.
     func restore() async {
-        purchasing = true
-        defer { purchasing = false }
+        restoring = true
+        message = nil
+        defer { restoring = false }
         try? await AppStore.sync()
         var found = false
         for await entitlement in Transaction.currentEntitlements {
             found = true
             await handle(entitlement)
         }
+        if found, message == nil { message = "Your subscription is restored." }
         if !found { message = "No App Store subscription found for this Apple ID." }
     }
 

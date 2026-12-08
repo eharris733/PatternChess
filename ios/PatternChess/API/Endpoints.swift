@@ -192,6 +192,14 @@ enum API {
         return inserted
     }
 
+    /// `games.deleteMany`: their positions, notes and scenarios go with them.
+    static func deleteGames(ids: [String]) async throws {
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let chunk = Array(ids[start..<min(start + 100, ids.count)])
+            let _: Int? = try await RPCClient.shared.call("games.deleteMany", ["ids": .strings(chunk)])
+        }
+    }
+
     /// `markGameAnalyzed` (sync analysis): stamp `analyzed_at` = now.
     static func markGameAnalyzed(gameId: String) async throws {
         try await rpc.send("games.markAnalyzed", ["gameId": .string(gameId)])

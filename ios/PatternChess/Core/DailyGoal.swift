@@ -183,6 +183,10 @@ enum QuotaKind: String, Codable, CaseIterable, Sendable { case positions, openin
 /// plan's Train goal (`effectiveGoals`), openings = 3 on Casual else 5, endgames = 2; reset at
 /// local midnight. Supporters have none.
 enum DailyLimit {
+    /// `GUEST_FREE_POSITIONS`: a guest account trains this many positions, then
+    /// meets the sign-up wall (src/lib/dailyLimit.ts).
+    static let guestFreePositions = 5
+
     /// `fixedDailyLimit(kind, level)` (positions come from the plan's Train goal).
     static func fixedDailyLimit(_ kind: QuotaKind, level: CommitmentLevel? = nil) -> Int? {
         switch kind {

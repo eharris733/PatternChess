@@ -1,6 +1,6 @@
 import XCTest
 
-/// Signed out is guest mode: the tab shell opens without an account, a bot
+/// Signed out, "Just play a bot": the tab shell opens without an account, a bot
 /// game plays on the phone (Maia), and Today shows the account wall that
 /// opens sign-in. `PC_RESET_SESSION=1` forgets any saved session first.
 ///
@@ -15,7 +15,12 @@ final class GuestModeUITests: XCTestCase {
         app = XCUIApplication()
         if let base = ProcessInfo.processInfo.environment["PC_API_BASE_URL"] { app.launchEnvironment["PC_API_BASE_URL"] = base }
         app.launchEnvironment["PC_RESET_SESSION"] = "1"
+        app.launchEnvironment["PC_UI_TEST"] = "1"
         app.launch()
+        // Signed out opens on the welcome screen; the tab shell is behind "Just play a bot".
+        let playBot = app.buttons["start-play-bot"]
+        XCTAssertTrue(playBot.waitForExistence(timeout: 30))
+        playBot.tap()
     }
 
     private func shot(_ name: String) {
@@ -38,6 +43,15 @@ final class GuestModeUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.first { $0.exists && $0.isHittable }
     }
 
+    /// The wall's buttons can sit below the fold: scroll until one is hittable.
+    private func scrollTo(_ id: String) -> XCUIElement? {
+        for _ in 0..<4 {
+            if let e = hittable(id) { return e }
+            app.swipeUp()
+        }
+        return hittable(id)
+    }
+
     private func tapSquare(_ square: String, on board: XCUIElement) {
         let chars = Array(square)
         let file = Int(chars[0].asciiValue! - Character("a").asciiValue!)
@@ -46,14 +60,8 @@ final class GuestModeUITests: XCTestCase {
     }
 
     func testGuestPlaysABotThenHitsTheTodayWall() throws {
-        // Opens on Today's wall, not a sign-in screen.
         let wall = app.descendants(matching: .any)["account-wall-today"].firstMatch
-        wait(wall, 30)
-        sleep(1)
-        shot("60-guest-today-wall")
-
-        // Play works with no account: the first villain is open.
-        app.buttons["tab-play"].tap()
+        // "Just play a bot" opens Play, with no account: the first villain is open.
         let pawnguin = app.buttons["bot-pawnguin"]
         wait(pawnguin, 20)
         XCTAssertEqual(pawnguin.value as? String, "open")
@@ -74,25 +82,36 @@ final class GuestModeUITests: XCTestCase {
         sleep(1)
         shot("62-guest-bot-game")
         app.buttons["bot-resign"].tap()
+        wait(app.buttons["confirm-action"], 5)
+        app.buttons["confirm-action"].tap()
         wait(app.staticTexts["bot-result"], 10)
         // Nothing is recorded: no review, a sign-up nudge instead.
         wait(app.buttons["bot-guest-sign-up"], 10)
         XCTAssertFalse(app.buttons["bot-review"].exists)
         shot("63-guest-bot-result")
-        app.buttons["top-close"].firstMatch.tap()
+        // Close the result, then the game itself.
+        for _ in 0..<3 where app.otherElements["bot-board"].firstMatch.exists || app.staticTexts["bot-result"].exists {
+            app.buttons["top-close"].firstMatch.tap()
+            sleep(1)
+        }
 
-        // Back on Today: the wall opens the sign-in sheet.
+        // Back on Today: "I already have an account" opens the sign-in sheet…
         wait(app.buttons["tab-today"])
         app.buttons["tab-today"].tap()
         wait(wall)
-        guard let signUp = hittable("wall-sign-up") else { return XCTFail("no sign-up button on the wall") }
-        signUp.tap()
-        wait(app.buttons["Continue with Google"], 10)
-        wait(app.staticTexts["sign-in-reason"])
+        sleep(1)
+        shot("60-guest-today-wall")
+        guard let signIn = scrollTo("wall-sign-in") else { return XCTFail("no sign-in button on the wall") }
+        signIn.tap()
+        wait(app.buttons["email-continue"], 10)
         sleep(1)
         shot("64-guest-sign-in-sheet")
         app.buttons["top-close"].firstMatch.tap()
         wait(wall)
+        // …and "Find my blunders" goes back to the username screen.
+        guard let find = scrollTo("wall-sign-up") else { return XCTFail("no find-my-blunders button on the wall") }
+        find.tap()
+        wait(app.textFields["username-field"], 10)
     }
 
     /// Signing in from a wall lands on the tab you were on (Insights here).
@@ -106,8 +125,12 @@ final class GuestModeUITests: XCTestCase {
         tab.tap()
         let wall = app.descendants(matching: .any)["account-wall-insights"].firstMatch
         wait(wall)
-        guard let signUp = hittable("wall-sign-up") else { return XCTFail("no sign-up button on the wall") }
-        signUp.tap()
+        guard let signIn = scrollTo("wall-sign-in") else { return XCTFail("no sign-in button on the wall") }
+        signIn.tap()
+        let more = app.buttons["email-continue"]
+        wait(more, 10)
+        for _ in 0..<4 where !more.isHittable { app.swipeUp() }
+        more.tap()
         let field = app.textFields["dev-email"]
         wait(field, 10)
         for _ in 0..<4 where !field.isHittable { app.swipeUp() }

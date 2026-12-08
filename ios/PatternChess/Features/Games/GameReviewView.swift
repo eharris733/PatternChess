@@ -14,41 +14,58 @@ struct GameReviewView: View {
     @State private var cursor = 0 // 0 = start position, n = after ply n
     @State private var mistakes: [Int: BlunderRow] = [:] // ply index (1-based, the mistake move) → row
     @State private var loading = true
+    @State private var loadError: Error?
     @State private var quiz = false
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             PCTopBar(title: "vs \(game.opponent ?? "Opponent")", leading: .back) { dismiss() }
             if loading {
-                Spacer(); PCLoader(); Spacer()
+                PCLoadingFill()
+            } else if let loadError {
+                PCErrorState(title: "Couldn't load this game", error: loadError) { Task { await load() } }
             } else {
-                ScrollView {
-                    VStack(spacing: 12) {
-                        header
-                        ChessBoardView(
-                            fen: displayedFen,
-                            orientation: game.userColor == "black" ? .black : .white,
-                            lastMove: arrowsAtMistake.isEmpty ? (cursor > 0 ? plies[cursor - 1].move : nil) : nil,
-                            arrows: arrowsAtMistake
-                        )
-                        noteCard
-                        Button("Review this game") { quiz = true }
-                            .buttonStyle(.pcSecondary)
-                            .accessibilityIdentifier("game-quiz")
-                        if !mistakes.isEmpty {
-                            Button("Drill this game's \(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s")") {
-                                router.startDrill(.positions(mistakes.values.map(\.id)), app: app)
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            header
+                            ChessBoardView(
+                                fen: displayedFen,
+                                orientation: game.userColor == "black" ? .black : .white,
+                                lastMove: arrowsAtMistake.isEmpty ? (cursor > 0 ? plies[cursor - 1].move : nil) : nil,
+                                arrows: arrowsAtMistake
+                            )
+                            // The note and the buttons fit under it without scrolling.
+                            .frame(width: min(geo.size.width - 24, max(220, geo.size.height - 250)))
+                            noteCard
+                            HStack(spacing: 10) {
+                                if !mistakes.isEmpty {
+                                    Button("Drill \(mistakes.count)") {
+                                        router.startDrill(.positions(mistakes.keys.sorted().compactMap { mistakes[$0]?.id }), app: app)
+                                    }
+                                    .buttonStyle(.pcSecondary)
+                                    .accessibilityLabel("Drill \(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s")")
+                                    .accessibilityIdentifier("drill-game")
+                                }
+                                Button("Quiz me") { quiz = true }
+                                    .buttonStyle(.pcPrimary)
+                                    .accessibilityLabel("Quiz me on this game")
+                                    .accessibilityIdentifier("game-quiz")
                             }
-                            .buttonStyle(.pcPrimary)
-                            .accessibilityIdentifier("drill-game")
                         }
+                        .padding(12)
                     }
-                    .padding(.horizontal, 12)
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                moveStrip
-                controls
+                VStack(spacing: 8) {
+                    moveStrip
+                    controls
+                }
+                .padding(.top, 8)
+                .background(PC.bg)
+                .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
             }
         }
         .pcScreen()
@@ -59,13 +76,26 @@ struct GameReviewView: View {
                 .environment(router)
         }
         .task { await load() }
+        .onAppear { router.gameOpen = true }
+        .onDisappear { router.gameOpen = false }
     }
 
     // MARK: Data
 
     private func load() async {
-        let full = (try? await API.game(id: game.id)) ?? game
-        let pgn = full.pgn ?? ""
+        loading = true
+        loadError = nil
+        defer { loading = false }
+        let pgn: String, rows: [BlunderRow]
+        do {
+            async let full = API.game(id: game.id)
+            async let found = API.blundersForGames([game.id])
+            pgn = try await full.pgn ?? ""
+            rows = try await found
+        } catch {
+            loadError = error
+            return
+        }
         let (fen, sans) = PGNMoves.parse(pgn)
         startFen = fen
         var out: [ChessLogic.Applied] = []
@@ -76,7 +106,7 @@ struct GameReviewView: View {
             current = a.fen
         }
         plies = out
-        if let rows = try? await API.blundersForGames([game.id]) {
+        do {
             var map: [Int: BlunderRow] = [:]
             for b in rows where b.drillKind != .opening {
                 // The mistake is the move played from `fen`: find that position in the game.
@@ -86,7 +116,6 @@ struct GameReviewView: View {
             }
             mistakes = map
         }
-        loading = false
     }
 
     // MARK: Display
@@ -109,20 +138,23 @@ struct GameReviewView: View {
     }
 
     private var header: some View {
-        HStack {
-            if let o = game.openingFamily ?? game.openingName { Text(o).font(PCFont.label).lineLimit(1) }
-            Spacer()
-            if let r = game.result { Text(r).font(PCFont.mono(13, .semibold)) }
+        VStack(alignment: .leading, spacing: 2) {
+            if let o = game.openingFamily ?? game.openingName { Text(o).font(PCFont.headingMD).lineLimit(1) }
+            HStack(spacing: 10) {
+                if let r = GameOutcome.text(game) { Text(r) }
+                if let tc = TimeControlBucket.describe(game.timeControl) { Text(tc) }
+            }
+            .font(PCFont.mono(13))
         }
         .foregroundStyle(PC.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var noteCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            BrandMark(size: 28)
+        CoachCard(tone: mistakeHere != nil ? .wrong : .neutral) {
             VStack(alignment: .leading, spacing: 4) {
                 if let b = mistakeHere {
-                    Text("\(ChessLogic.san(b.playedMove, in: b.fen)) was a mistake").font(PCFont.headingMD).foregroundStyle(PC.incorrect)
+                    Text("\(ChessLogic.san(b.playedMove, in: b.fen)) was a mistake").font(PCFont.headingMD).foregroundStyle(PC.incorrectText)
                     if let best = b.correctMoves?.first {
                         Text("\(ChessLogic.san(best.move, in: b.fen)) was stronger.").font(PCFont.body)
                     }
@@ -131,18 +163,17 @@ struct GameReviewView: View {
                     }
                 } else if cursor == 0 {
                     Text("Start position").font(PCFont.headingMD)
-                    Text(mistakes.isEmpty ? "No trainable mistakes in this game." : "\(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s") marked in red below.")
+                    Text(!game.isAnalyzed ? "This game hasn't been checked yet." : mistakes.isEmpty ? "No big mistakes in this game." : "\(mistakes.count) mistake\(mistakes.count == 1 ? "" : "s"), in red below.")
                         .font(PCFont.body)
                 } else {
                     let a = plies[cursor - 1]
                     Text(moveLabel(cursor)).font(PCFont.headingMD)
-                    Text(a.isMate ? "Checkmate." : a.isCheck ? "Check." : a.isCapture ? "A capture." : " ").font(PCFont.body)
+                    if a.isMate { Text("Checkmate.").font(PCFont.body) } else if a.isCheck { Text("Check.").font(PCFont.body) }
                 }
             }
-            .foregroundStyle(PC.ink)
-            Spacer(minLength: 0)
+            // Room for a mistake's two lines, so the buttons below don't jump.
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
         }
-        .pcCard(padding: 14)
     }
 
     private func moveLabel(_ ply: Int) -> String {
@@ -162,14 +193,14 @@ struct GameReviewView: View {
                         let active = ply == cursor
                         Button { cursor = ply } label: {
                             Text(moveLabel(ply).replacingOccurrences(of: "... ", with: "…"))
-                                .font(PCFont.mono(13, active ? .semibold : .regular))
-                                .foregroundStyle(mistakes[ply] != nil ? (active ? .white : PC.incorrect) : PC.ink)
+                                .font(PCFont.mono(14, active ? .semibold : .regular))
+                                .foregroundStyle(mistakes[ply] != nil ? (active ? .white : PC.incorrectText) : PC.ink)
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
+                                .frame(minHeight: 40)
                                 .background(active ? (mistakes[ply] != nil ? PC.incorrect : PC.surface) : .clear)
                                 .overlay(Rectangle().strokeBorder(active ? PC.ink : .clear, lineWidth: 1.5))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PCRowButtonStyle())
                         .id(ply)
                     }
                 }
@@ -177,20 +208,20 @@ struct GameReviewView: View {
             }
             .onChange(of: cursor) { _, c in withAnimation { proxy.scrollTo(c, anchor: .center) } }
         }
-        .frame(height: 40)
+        .frame(height: 42)
     }
 
     private var controls: some View {
         HStack(spacing: 10) {
-            Button { cursor = 0 } label: { Image(systemName: "backward.end.fill") }
-                .buttonStyle(.pc(.secondary)).accessibilityLabel("Start")
-            Button { cursor = max(0, cursor - 1) } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(.pc(.secondary)).accessibilityLabel("Previous move")
-            Button { cursor = min(plies.count, cursor + 1) } label: { Image(systemName: "chevron.right") }
-                .buttonStyle(.pcPrimary).accessibilityLabel("Next move")
+            Button { cursor = 0 } label: { Glyph(.first, size: 18) }
+                .buttonStyle(.pc(.secondary)).accessibilityLabel("Start").disabled(cursor == 0)
+            Button { cursor = max(0, cursor - 1) } label: { Glyph(.back, size: 18) }
+                .buttonStyle(.pc(.secondary)).accessibilityLabel("Previous move").disabled(cursor == 0)
+            Button { cursor = min(plies.count, cursor + 1) } label: { Glyph(.forward, size: 18) }
+                .buttonStyle(.pc(.secondary)).accessibilityLabel("Next move").disabled(cursor >= plies.count)
             Button {
                 cursor = mistakes.keys.sorted().first(where: { $0 > cursor }) ?? cursor
-            } label: { Image(systemName: "exclamationmark.triangle") }
+            } label: { Glyph(.mistake, size: 20) }
                 .buttonStyle(.pc(.secondary)).accessibilityLabel("Next mistake")
                 .disabled(mistakes.keys.allSatisfy { $0 <= cursor })
         }

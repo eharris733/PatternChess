@@ -27,6 +27,7 @@ actor StockfishEngine {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// The running search: its position and target depth (for the lost-line fallback).
     private var currentFen = ""
+    private var currentSearchMoves: [String]?
     private var targetDepth = 0
     private var fallbackArmed = false
     /// The running search is a `go searchmoves …` with no limits (stopped by us).
@@ -91,40 +92,58 @@ actor StockfishEngine {
         engine = nil
     }
 
-    private func handle(_ response: EngineResponse) async {
+    private func handle(_ response: EngineResponse) {
         switch response {
         case .info(let info):
-            guard let depth = info.depth, let score = info.score else { return }
+            // A line can also arrive late (the previous search's) or cut in two:
+            // without a first move that fits this search, its score isn't ours.
+            guard let depth = info.depth, let score = info.score, let first = info.pv?.first, fitsSearch(first) else { return }
             // Prefer exact scores over bounds (parseEvalCp does the same).
             if score.lowerbound == true || score.upperbound == true, infos[depth] != nil { return }
             let cp: Int
             if let mate = score.mate { cp = WinningChances.cpFromMate(mate) } else { cp = Int(score.cp ?? 0) }
-            infos[depth] = (cp, info.pv ?? infos[depth]?.pv ?? [])
+            infos[depth] = (cp, info.pv ?? [])
             if depth >= targetDepth { armFallback(after: Self.lostBestmoveGraceNs) }
         case .bestmove(let move, _):
             // A late bestmove from an earlier search (its own was resolved by the
             // fallback) can't resolve this one: it must be legal here.
-            if move != "(none)", let m = UCIMove(move), ChessLogic.apply(m, to: currentFen) == nil {
+            if move != "(none)", !fitsSearch(move) {
                 trace("stale bestmove \(move) ignored")
                 return
             }
             trace("bestmove \(move) pending=\(pending != nil) search=\(searchId)")
             // The messenger hands lines over on separate tasks, so the last info
-            // can land just after bestmove: give it a beat before reading.
-            try? await Task.sleep(nanoseconds: 15_000_000)
-            let best = infos.max { $0.key < $1.key }
-            let result = EngineEval(
-                scoreCp: best?.value.score ?? 0,
-                bestMove: move == "(none)" ? nil : move,
-                pv: best?.value.pv ?? [],
-                depth: best?.key ?? 0
-            )
-            infos = [:]
-            pending?.resume(returning: result)
-            pending = nil
+            // can land just after bestmove: give it a beat. Never wait here: the
+            // listener is serial, so that info would be read after the next
+            // search began and score the wrong position.
+            let id = searchId
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 15_000_000)
+                await self?.finish(id, bestMove: move)
+            }
         default:
             break
         }
+    }
+
+    /// Whether `move` can be a first move of the running search.
+    private func fitsSearch(_ move: String) -> Bool {
+        if let allowed = currentSearchMoves, !allowed.contains(move) { return false }
+        guard let m = UCIMove(move) else { return false }
+        return ChessLogic.apply(m, to: currentFen) != nil
+    }
+
+    private func finish(_ id: Int, bestMove move: String) {
+        guard id == searchId, let p = pending else { return }
+        let best = infos.max { $0.key < $1.key }
+        pending = nil
+        infos = [:]
+        p.resume(returning: EngineEval(
+            scoreCp: best?.value.score ?? 0,
+            bestMove: move == "(none)" ? nil : move,
+            pv: best?.value.pv ?? [],
+            depth: best?.key ?? 0
+        ))
     }
 
     #if DEBUG
@@ -171,6 +190,7 @@ actor StockfishEngine {
         infos = [:]
         currentFen = fen
         let restricted = !(searchMoves ?? []).isEmpty
+        currentSearchMoves = restricted ? searchMoves : nil
         // A restricted search runs unbounded until we stop it: it never ends by depth.
         unbounded = restricted
         targetDepth = restricted ? Int.max : depth

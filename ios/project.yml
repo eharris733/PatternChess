@@ -16,10 +16,14 @@ packages:
   ChessKitEngine:
     url: https://github.com/chesskit-app/chesskit-engine
     from: 0.7.0
+  # Product analytics (MIT), same PostHog project as the web. Core/Analytics.swift.
+  PostHog:
+    url: https://github.com/PostHog/posthog-ios
+    from: 3.98.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
@@ -29,6 +33,8 @@ targets:
     platform: iOS
     sources:
       - path: PatternChess
+        # Test prices for the scheme and unit tests; never in the app itself.
+        excludes: [Supporter.storekit]
       # The web's opening book (EPD → "eco|name"), shared rather than copied.
       - path: ../src/generated/openingBook.json
         buildPhase: resources
@@ -38,6 +44,7 @@ targets:
     dependencies:
       - package: ChessKit
       - package: ChessKitEngine
+      - package: PostHog
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.patternchess.app
@@ -49,10 +56,17 @@ targets:
         INFOPLIST_FILE: PatternChess/Info.plist
         CODE_SIGN_ENTITLEMENTS: PatternChess/PatternChess.entitlements
       configs:
+        # PostHog: off in Debug (launch env PC_POSTHOG_KEY turns it on for a
+        # test); Release sends to the web's project (the token is publishable,
+        # it ships in the web bundle too: .env.production).
         Debug:
           PC_API_BASE_URL: "http://localhost:8788"
+          PC_POSTHOG_KEY: ""
+          PC_POSTHOG_HOST: "https://us.i.posthog.com"
         Release:
           PC_API_BASE_URL: "https://patternchess.com"
+          PC_POSTHOG_KEY: "phc_p5ArpYNoBd6vKgvmPj78QoXpmXyb9bKM7tKGF5qpydym"
+          PC_POSTHOG_HOST: "https://us.i.posthog.com"
     scheme:
       testTargets:
         - PatternChessTests

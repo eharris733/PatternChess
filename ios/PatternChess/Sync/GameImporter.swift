@@ -56,9 +56,15 @@ struct GameImporter {
     /// Fetch the profile's games on `platform`, drop the ones already stored,
     /// classify openings, insert, and stamp `last_synced_<platform>_at`.
     /// `onProgress` runs on the main actor; the work itself runs off it.
+    /// `maxGames` caps a backlog import; `backlog` forces one (no `since`), for
+    /// the second half of a pipelined first import (SyncCoordinator); `wide`
+    /// ignores the rated / time-control filters (a slim first import, ImportDefaults).
     func importGames(
         profile: ProfileRow,
         platform: ChessPlatform,
+        maxGames: Int = 200,
+        backlog: Bool = false,
+        wide: Bool = false,
         onFetched: @MainActor ([String]) -> Void = { _ in },
         onProgress: @MainActor (SyncProgress) -> Void
     ) async throws -> ImportResult {
@@ -68,11 +74,11 @@ struct GameImporter {
         let platformKey = platform.gamesPlatform
 
         await onProgress(SyncProgress(phase: .fetching))
-        let since = await resolveSince(platform: platform, username: username, profile: profile)
+        let since = backlog ? nil : await resolveSince(platform: platform, username: username, profile: profile)
         let options = ChessSiteFetchOptions(
-            maxGames: 200,
-            ratedOnly: profile.preferredRatedOnly ?? true,
-            timeControls: TimeControlCategory.parseList(profile.preferredTimeControls),
+            maxGames: maxGames,
+            ratedOnly: wide ? false : (profile.preferredRatedOnly ?? true),
+            timeControls: wide ? [] : TimeControlCategory.parseList(profile.preferredTimeControls),
             since: since
         )
 

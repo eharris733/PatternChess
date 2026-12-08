@@ -26,3 +26,7 @@ npm run dev                  # http://localhost:5173
 ## What's where
 
 See [`CLAUDE.md`](./CLAUDE.md) for the full layout and conventions.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE). Fork it, change it and have fun with it, but not for commercial use. Stockfish, Maia, chessground and other third-party parts keep their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md).

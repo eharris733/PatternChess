@@ -16,16 +16,23 @@ final class AppModel {
     private(set) var gameCount: Int?
     /// Villains beaten on the bot ladder (the plan's Play step names the next one).
     private(set) var botsBeaten: Set<String> = []
-    private(set) var loadError: String?
+    /// The profile didn't load.
+    private(set) var loadFailure: Error?
+    /// Today's counts didn't load, and there are none from before.
+    private(set) var countsFailure: Error?
     private(set) var loading = false
     /// Stale reads never undo a local profile change (ProfileFreshness).
     private var freshness = ProfileFreshness()
     /// Guest mode (signed out): nothing is loaded or written, every RPC is
     /// skipped; screens that need an account show `AccountWallView`.
-    let isGuest: Bool
+    let isSignedOut: Bool
+    /// A guest account (better-auth anonymous user): a landing visitor who typed
+    /// a username and trains before signing up. RPCs work; the sign-up wall
+    /// comes after `DailyLimit.guestFreePositions`. Set by SignedInRoot.
+    var isGuestAccount = false
 
-    init(guest: Bool = false) {
-        isGuest = guest
+    init(signedOut: Bool = false) {
+        isSignedOut = signedOut
     }
 
     var isSupporter: Bool { supporter?.isActive() ?? false }
@@ -47,6 +54,7 @@ final class AppModel {
         input.storedGoals = storedGoals
         input.isSupporter = isSupporter
         input.supporterPending = !supporterLoaded
+        input.guest = isGuestAccount
         input.hasPlayTarget = hasLinkedAccount
         input.nextVillain = BotRoster.shared.next(beaten: botsBeaten)?.name
         if let c = counts {
@@ -86,15 +94,16 @@ final class AppModel {
     var streakStatus: StreakStatus { Streak.streakStatus(streakInputs) }
 
     func load() async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         loading = true
+        loadFailure = nil
         defer { loading = false }
         do {
             let p = try await API.getOrCreateProfile()
             profile = p
-            loadError = nil
+            loadFailure = nil
         } catch {
-            loadError = (error as? APIError)?.message ?? error.localizedDescription
+            loadFailure = error
             return
         }
         // Stamp the device timezone once, like the web's AuthProvider.
@@ -112,17 +121,18 @@ final class AppModel {
     }
 
     func refreshCounts() async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
             counts = try await API.todayCounts(tz: tz)
+            countsFailure = nil
         } catch {
-            if counts == nil { loadError = (error as? APIError)?.message ?? error.localizedDescription }
+            if counts == nil { countsFailure = error }
         }
     }
 
     func refresh() async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         await reloadProfile()
         async let totalsTask = try? API.trainingTotals()
         await refreshCounts()
@@ -130,7 +140,7 @@ final class AppModel {
     }
 
     func reloadSupporter() async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         supporter = (try? await API.mySupporterStatus()) ?? nil
         supporterLoaded = true
     }
@@ -139,7 +149,7 @@ final class AppModel {
 
     /// Re-reads the profile, unless a local change happened while it was in flight.
     func reloadProfile() async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         let token = freshness.beginRead()
         if let p = try? await API.getProfile(), freshness.canApply(token) { profile = p }
     }
@@ -148,24 +158,29 @@ final class AppModel {
     /// the next screen runs), then takes the server's row; a failed write
     /// reverts the local change.
     func update(_ patch: [ProfileField: RPCValue?]) async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         let before = profile
         profile = profile?.applying(patch)
+        updateFailed = false
         freshness.beginWrite()
         defer { freshness.endWrite() }
         do {
             if let p = try await API.updateProfile(patch) { profile = p }
         } catch {
             profile = before
+            updateFailed = true
         }
     }
+
+    /// The last settings write didn't go through (Account says so).
+    private(set) var updateFailed = false
 
     // MARK: Streak (recordStreakActivity, src/services/streakUpdate.ts)
 
     private(set) var streakNotice: String?
 
     func recordStreakActivity() async {
-        guard !isGuest else { return }
+        guard !isSignedOut else { return }
         let next = Streak.computeNextStreak(streakInputs)
         guard next.changed else { return }
         let update = StreakUpdate(
