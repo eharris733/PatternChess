@@ -38,44 +38,51 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_RESET_SESSION=1` forgets the saved session (start signed out),
 `PC_DEBUG_THEME=<theme id>` shows a theme without writing the profile,
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
-`PC_DEBUG_SHEET=account|drill|signin` opens a screen (`DebugLaunch` in
+`PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
 `App/PatternChessApp.swift`; Release builds ignore them).
 
-## Guest onboarding
+## Onboarding
 
-Signed out, the app opens on the username screen (`Features/Guest/GuestStartView.swift`,
-the web landing's "Train my blunders"): pick Chess.com or Lichess, type a name
-(looked up live, with "Found on Lichess" when it's on the other site), and
-**Train my blunders** signs in as a better-auth **anonymous guest**
-(`AuthStore.startGuest`, `POST /api/auth/sign-in/anonymous`; 10 an hour per IP).
-`SignedInRoot` then shows `App/GuestTrainingRoot.swift`:
+One flow in `Features/Onboarding/`, with a step bar on top, for guests and for
+signed-in players with no games yet (`SignedInRoot.needsOnboarding`):
 
-- the username goes on the guest's profile (rated only), and the first import
-  runs on the phone, pipelined like the web (`SyncCoordinator`: the newest 20
-  games are analyzed while the rest of 100 download; the server hands back
-  lost games first; up to 4 analysis rounds);
-- `FirstImportScreen` (scan board + one progress line) until the first position
-  is worth showing (`Core/FirstPosition.swift`: 3 games analyzed, a 30% swing,
-  20 s after the first position, or the import done);
-- `DrillView(guest:)`: showcase order with the easy-find bonus, new positions join
-  the session every 4 s (`DrillSession.mergeQueue`), a top bar with "N/5",
-  **Save progress** and **Not you?** (`AuthStore.endGuest` deletes the guest);
-- after `DailyLimit.guestFreePositions` (5): `GuestSignupWall`, the sign-in
-  screen with no way past it ("You solved 5 of 5.", Apple / Google / Lichess,
-  then email, starting on "Create account"). Any sign-in there carries the guest session —
-  Apple and the test-mode email send its bearer, Google and Lichess trade it for
-  a one-time code first (`POST /api/auth/mobile/guest` → `mobile/start?guest=`) —
-  so the server moves the guest's games and positions onto the account
-  (functions/_shared/guestMerge.ts) and the app lands back in training on it.
+1. **Welcome** (`WelcomeView`): a board that plays a blunder and then the move
+   that was missed. Get started, I have an account, Just play a bot.
+2. **Username** (`UsernameStep`, `PlayerLookup`): Chess.com or Lichess, looked up
+   live into a player card. Only a 404 says there's no such player; a timeout or
+   rate limit says we couldn't check. Continuing signs a signed-out player in as a
+   better-auth **anonymous guest** (`AuthStore.startGuest`,
+   `POST /api/auth/sign-in/anonymous`; 10 an hour per IP).
+3. **Scan** (`ScanStep`, `FirstScan`): the first import runs on the phone, pipelined
+   like the web (`SyncCoordinator`: the newest 20 games are analyzed while the rest
+   of 100 download; the server hands back lost games first; up to 4 analysis
+   rounds). Tiles count blunders by phase and missed mates (`ScanTally`). It can go
+   on once there's a position worth showing (`Core/FirstPosition.swift`: 3 games
+   analyzed, a 30% swing, 20 s after the first position, or the import done).
+   No games, no blunders and a failed import each get their own screen.
+4. **Results** (`ResultsStep`): what was found so far, the first position on a board,
+   where the blunders happen, today's plan. **Fix my first blunder**.
+
+Guests then train in `DrillView(guest:)`: showcase order with the easy-find bonus, new
+positions join the session every 4 s (`DrillSession.mergeQueue`), five boxes fill
+up, and **Not you?** (`AuthStore.endGuest`) deletes the guest. After
+`DailyLimit.guestFreePositions` (5) comes `GuestSignupWall`: the score, what's
+waiting, then Apple / Google / Lichess or email, with no way past it. Any sign-in
+there carries the guest session — Apple and the test-mode email send its
+bearer, Google and Lichess trade it for a one-time code first
+(`POST /api/auth/mobile/guest` → `mobile/start?guest=`) — so the server moves the
+guest's games and positions onto the account (functions/_shared/guestMerge.ts)
+and the app carries on training. The first summary asks for a daily plan
+(`DrillCompleteView`) and lands on Today.
+
+Events: `guest_started`, `guest_first_position_ready`, `guest_results_shown`,
+`guest_results_started`, `signup_wall_shown`.
 
 **Just play a bot** opens the old signed-out tab shell (`App/GuestRoot.swift`):
 the first two villains run on the phone through Maia and nothing is recorded;
 Today, Train, Insights and Games show `AccountWallView`, whose "Find my
 blunders" goes back to the username screen. No RPC fires there
 (`AppModel(signedOut:)`, and `RPCClient.call` refuses non-public RPCs without a token).
-
-The first session's summary asks for the daily commitment (`DrillCompleteView`,
-account created today), like the web.
 
 ## Email sign-in
 
@@ -115,7 +122,8 @@ are identified by their user id (never guests); no replay, no usernames or email
   move, hits the Today wall and signs in from the Insights wall (landing on
   Insights); `GuestOnboardingUITests` types a Lichess name
   (`PC_LICHESS_USER`, e.g. `maia1`), trains 5 positions as a guest, signs up
-  from the wall and lands back in training; `AccountScreenUITests` checks the account sheet's top bar and
+  from the wall, picks a daily plan and lands on Today; `OnboardingUITests` does the
+  same for a fresh account (`PC_NEW_EMAIL`, `PC_NEW_PASSWORD`, `PC_CHESSCOM_USER`); `AccountScreenUITests` checks the account sheet's top bar and
   daily-plan presets:
 
 ```bash
@@ -139,7 +147,7 @@ xcodebuild test -project ios/PatternChess.xcodeproj -scheme PatternChess \
 | `Engine/` | `StockfishEngine` (chesskit-engine), `GameAnalyzer` (first-pass sync analysis) |
 | `Sync/` | chess.com / Lichess fetch, game import, opening classifier |
 | `Features/` | Today, Train, Drill, Insights, Games, Account, Onboarding, Supporter |
-| `Design/` | palette, type, cards, buttons, pills |
+| `Design/` | palette, type, icons, cards, buttons, controls (rules in `BRAND.md`) |
 
 ## Sign-in
 
@@ -177,6 +185,9 @@ achievement (Rose, Slate, Vector pieces) can only be picked on the web.
 
 ## Look and feel
 
+The rules are in **[BRAND.md](BRAND.md)**: read it before adding a screen. Icons come from
+`node scripts/ios/make-icons.mjs`, named in `Design/PCIcon.swift`.
+
 `Design/Theme.swift` (tokens, cards, buttons), `Design/Themes.swift` (the
 web's 10 themes and 7 piece sets, applied from the profile through
 `LookModel`; light or dark is set on the window by `WindowStyleSetter` in
@@ -186,7 +197,9 @@ loader and confetti, UI highlights use the theme's `accent`/`accentLight`), `Des
 nav bar, `PCLoader`, `PCEmptyState`, `BurstView`, `ConfettiView`, `CountUp`,
 `.shake`, `Halftone`, `SpeechBubble`) and `Design/Sounds.swift` (the web's
 synthesized sounds). The app icon comes from `node scripts/ios/make-app-icon.mjs`
-(light, dark and tinted).
+(light, dark and tinted), which also writes `LaunchMark` for the launch
+screen; `SplashView` carries on from exactly that picture. iOS caches launch
+screens, so delete the app to see a change.
 
 ## Store listing
 

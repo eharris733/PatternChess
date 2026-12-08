@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Renders the iOS app icon (light, dark and tinted 1024px PNGs) from the
-// brand mark in src/components/BrandLogo.tsx, in the site's comic look: the
-// gold squares outlined in ink with a hard offset shadow, the knight's
-// dashed trajectory, a halftone corner. Run: node scripts/ios/make-app-icon.mjs
+// Renders the iOS app icon (light, dark and tinted 1024px PNGs) and the launch
+// screen's mark from the brand mark in src/components/BrandLogo.tsx. The mark is
+// the brand kit's: flat gold, no outline, no shadow. Only the knight's path is
+// drawn heavier, so it survives at home-screen size.
+// Run: node scripts/ios/make-app-icon.mjs
 import { createCanvas } from '@napi-rs/canvas';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -52,90 +53,113 @@ function opaquePng(ctx) {
   ]);
 }
 
+/** Length of the knight's path in mark units. */
+function arcLength() {
+  const at = (t) => [20 * (1 - t) ** 2 + 40 * (1 - t) * t + 60 * t * t, 100 * (1 - t) ** 2 + 100 * (1 - t) * t + 20 * t * t];
+  let sum = 0;
+  for (let i = 0; i < 500; i++) {
+    const [a, b] = [at(i / 500), at((i + 1) / 500)];
+    sum += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return sum;
+}
+
 /** @param {'light' | 'dark' | 'tinted'} variant */
 function render(variant) {
-  const c = createCanvas(SIZE, SIZE);
-  const ctx = c.getContext('2d');
+  const ctx = createCanvas(SIZE, SIZE).getContext('2d');
   const tinted = variant === 'tinted';
-  const bg = variant === 'dark' ? INK : PAPER;
+  // Tinted: greyscale on black, iOS colours the bright parts.
+  const bg = tinted ? '#000000' : variant === 'dark' ? INK : PAPER;
   const ink = variant === 'dark' ? PAPER : INK;
   const goldA = tinted ? '#FFFFFF' : GOLD_LIGHT;
-  const goldB = tinted ? '#9A9A9A' : GOLD_DARK;
+  const goldB = tinted ? '#A6A6A6' : GOLD_DARK;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, SIZE, SIZE);
 
-  // Background (the tinted variant is transparent: iOS supplies the tint).
-  if (!tinted) {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, SIZE, SIZE);
-    // Halftone in the top-left corner, fading out.
-    ctx.fillStyle = variant === 'dark' ? 'rgba(196,155,42,0.30)' : 'rgba(26,26,26,0.12)';
-    const step = 30;
-    for (let y = 0; y < SIZE * 0.6; y += step * 0.866) {
-      const row = Math.round(y / (step * 0.866));
-      for (let x = row % 2 ? step / 2 : 0; x < SIZE * 0.6; x += step) {
-        const fade = 1 - Math.hypot(x, y) / (SIZE * 0.6);
-        if (fade <= 0) continue;
-        ctx.beginPath();
-        ctx.arc(x, y, 9 * fade, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  // The mark: 120-unit SVG space, centred, ~62% of the icon.
-  const unit = (SIZE * 0.62) / 120;
-  const ox = (SIZE - 80 * unit) / 2 - 8 * unit; // the mark's squares span x 0..80 (after its translate)
-  const oy = (SIZE - 120 * unit) / 2;
-  const sq = (x, y) => [ox + x * unit, oy + y * unit, 40 * unit, 40 * unit];
-  const squares = [
-    [40, 0, goldA],
-    [40, 40, goldB],
-    [40, 80, goldA],
-    [0, 80, goldB],
-  ];
-  const lw = 3.2 * unit;
-  const shadow = 6 * unit;
-
-  // Hard offset shadow under the whole mark.
-  if (!tinted) {
-    ctx.fillStyle = ink;
-    for (const [x, y] of squares) {
-      const [rx, ry, w, h] = sq(x, y);
-      ctx.fillRect(rx + shadow, ry + shadow, w, h);
-    }
-  }
+  // The mark is 80 x 120 units; whole pixels per square keep the seams sharp.
+  const sq = 256;
+  const unit = sq / 40;
+  const ox = (SIZE - 2 * sq) / 2;
+  const oy = (SIZE - 3 * sq) / 2;
+  const squares = [[1, 0, goldA], [1, 1, goldB], [1, 2, goldA], [0, 2, goldB]];
   for (const [x, y, fill] of squares) {
-    const [rx, ry, w, h] = sq(x, y);
     ctx.fillStyle = fill;
-    ctx.fillRect(rx, ry, w, h);
+    ctx.fillRect(ox + x * sq, oy + y * sq, sq, sq);
   }
-  if (!tinted) {
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = lw;
-    ctx.lineJoin = 'miter';
-    for (const [x, y] of squares) {
-      const [rx, ry, w, h] = sq(x, y);
-      ctx.strokeRect(rx, ry, w, h);
-    }
-  }
-
-  // The knight's trajectory: dot, dashed arc, dot.
   const p = (x, y) => [ox + x * unit, oy + y * unit];
-  ctx.strokeStyle = tinted ? '#FFFFFF' : ink;
-  ctx.fillStyle = tinted ? '#FFFFFF' : ink;
-  ctx.lineWidth = 3.4 * unit;
-  ctx.setLineDash([5 * unit, 5 * unit]);
+  // Seams between squares.
+  ctx.strokeStyle = tinted ? '#000000' : ink;
+  ctx.lineWidth = 2.2 * unit;
   ctx.beginPath();
-  ctx.moveTo(...p(20, 100));
-  ctx.quadraticCurveTo(...p(20, 50), ...p(60, 20));
-  ctx.stroke();
-  ctx.setLineDash([]);
-  for (const [x, y] of [[20, 100], [60, 20]]) {
-    ctx.beginPath();
-    ctx.arc(...p(x, y), 6 * unit, 0, Math.PI * 2);
-    ctx.fill();
+  for (const [from, to] of [[[40, 40], [80, 40]], [[40, 80], [80, 80]], [[40, 80], [40, 120]]]) {
+    ctx.moveTo(...p(...from));
+    ctx.lineTo(...p(...to));
   }
-  return tinted ? c.toBuffer('image/png') : opaquePng(ctx);
+  ctx.stroke();
+
+  // The knight's path: dot, dashed arc, dot.
+  const path = (color) => {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 4.4 * unit;
+    // Six dashes, spaced so the arc clears both dots by the same amount.
+    const clear = 10.5;
+    const gap = (arcLength() - 2 * clear - 6 * 7) / 5;
+    ctx.setLineDash([0, clear * unit, ...Array.from({ length: 6 }, () => [7 * unit, gap * unit]).flat(), 0, 999 * unit]);
+    ctx.beginPath();
+    ctx.moveTo(...p(20, 100));
+    ctx.quadraticCurveTo(...p(20, 50), ...p(60, 20));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const dot of [[20, 100], [60, 20]]) {
+      ctx.beginPath();
+      ctx.arc(...p(...dot), 7 * unit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  path(tinted ? '#FFFFFF' : ink);
+  if (tinted) {
+    // White on the page, black where it crosses a square.
+    ctx.save();
+    ctx.beginPath();
+    for (const [x, y] of squares) ctx.rect(ox + x * sq, oy + y * sq, sq, sq);
+    ctx.clip();
+    for (const [x, y, fill] of squares) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(ox + x * sq + 8, oy + y * sq + 8, sq - 16, sq - 16);
+    }
+    path('#000000');
+    ctx.restore();
+  }
+  return opaquePng(ctx);
 }
+
+/** The mark before its path is drawn: SplashView starts from exactly this and adds the rest. */
+const launchSvg = (ink) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120"><g transform="translate(20,0)">` +
+  `<rect x="40" y="0" width="40" height="40" fill="${GOLD_LIGHT}"/><rect x="40" y="40" width="40" height="40" fill="${GOLD_DARK}"/>` +
+  `<rect x="40" y="80" width="40" height="40" fill="${GOLD_LIGHT}"/><rect x="0" y="80" width="40" height="40" fill="${GOLD_DARK}"/>` +
+  `<path d="M 0 80 L 80 80 M 40 0 L 40 120 M 40 40 L 80 40" stroke="${ink}" stroke-width="1.5" fill="none"/>` +
+  `<circle cx="20" cy="100" r="4" fill="${ink}"/></g></svg>`;
+
+const launch = join(out, '../LaunchMark.imageset');
+mkdirSync(launch, { recursive: true });
+writeFileSync(join(launch, 'light.svg'), launchSvg(INK));
+writeFileSync(join(launch, 'dark.svg'), launchSvg(PAPER));
+writeFileSync(
+  join(launch, 'Contents.json'),
+  JSON.stringify(
+    {
+      images: [
+        { filename: 'light.svg', idiom: 'universal' },
+        { appearances: [{ appearance: 'luminosity', value: 'dark' }], filename: 'dark.svg', idiom: 'universal' },
+      ],
+      info: { author: 'xcode', version: 1 },
+    },
+    null,
+    2,
+  ) + '\n',
+);
 
 for (const v of ['light', 'dark', 'tinted']) {
   writeFileSync(join(out, `icon-1024-${v}.png`), render(v));
