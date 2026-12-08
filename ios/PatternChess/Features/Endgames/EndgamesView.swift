@@ -303,8 +303,9 @@ struct EndgamesView: View {
 
     private func chips<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { content() }.padding(.vertical, 2)
+            HStack(spacing: 8) { content() }.padding(.vertical, 2).padding(.horizontal, 16)
         }
+        .padding(.horizontal, -16)
     }
 
     private func chip(_ label: String, count: Int, on: Bool, action: @escaping () -> Void) -> some View {

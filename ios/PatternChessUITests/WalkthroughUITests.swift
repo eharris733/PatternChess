@@ -129,7 +129,7 @@ final class WalkthroughUITests: XCTestCase {
         wait(tab, 40)
         tab.tap()
         sleep(3)
-        app.buttons["segment-With mistakes"].tap()
+        app.buttons["segment-Mistakes"].tap()
         sleep(1)
         // A game reviewed before opens on its summary: try games from the third
         // on until one asks questions (the summary's analysis board is checked too).
@@ -292,6 +292,7 @@ final class WalkthroughUITests: XCTestCase {
                   !app.staticTexts["Good move, but keep looking for the best one"].exists {
                 usleep(300_000)
             }
+            shot("04a-drill-judged")
             XCTAssertTrue(app.buttons["drill-retry"].exists || app.buttons["drill-next"].exists
                           || app.staticTexts["Good move, but keep looking for the best one"].exists,
                           "the engine never judged the move")
@@ -330,7 +331,7 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["tab-games"].tap()
         sleep(4)
         shot("11-games")
-        app.buttons["segment-With mistakes"].tap()
+        app.buttons["segment-Mistakes"].tap()
         sleep(1)
         shot("11b-games-mistakes")
         if let firstGame = hittable("game-row") {

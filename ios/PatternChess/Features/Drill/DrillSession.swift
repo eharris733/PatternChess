@@ -378,7 +378,8 @@ final class DrillSession {
             phase = .checking
             let token = sequenceToken
             Task { @MainActor in
-                let ev = try? await StockfishEngine.shared.evaluate(fen: applied.fen, depth: 18, timeout: 20)
+                // Nobody waits more than a few seconds for a verdict on a slow phone.
+                let ev = try? await StockfishEngine.shared.evaluate(fen: applied.fen, depth: 18, movetimeMs: 5000, timeout: 12)
                 guard self.sequenceToken == token, self.phase == .checking else { return }
                 guard let ev else {
                     self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: false, accepted: false, chancesLost: nil, stepFen: stepFen)

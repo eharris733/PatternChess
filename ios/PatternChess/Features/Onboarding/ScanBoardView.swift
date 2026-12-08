@@ -56,7 +56,7 @@ struct ScanBoardView: View {
 
     private var caption: String {
         if let b = holding { return "Move \(b.moveNumber): \(ChessLogic.san(b.playedMove, in: b.fen)) cost you \(b.swing)%" }
-        return "Scanning your games"
+        return "Your games, move by move"
     }
 
     private func hold(on b: GameAnalyzer.FoundBlunder) {

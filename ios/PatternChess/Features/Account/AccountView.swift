@@ -331,8 +331,8 @@ private struct ChessAccountRow: View {
 
 /// One theme, like the web's ThemePicker tile: on the theme's surface, a
 /// 4x4 mini board in its squares beside strips of its page, accent and ink,
-/// and the name in its own ink. Default shows the palette it has right now
-/// (paper in light mode, ink in dark).
+/// and the name in its own ink. Default is paper, or ink while
+/// it is the one following a dark phone.
 private struct ThemeSwatch: View {
     let theme: PCTheme
     let selected: Bool
@@ -343,7 +343,7 @@ private struct ThemeSwatch: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let p = theme == .default && scheme == .dark ? PCTheme.inverse.palette : theme.palette
+        let p = theme == .default && scheme == .dark && Appearance.forcedScheme == nil ? PCTheme.inverse.palette : theme.palette
         let ink = Color(p.ink.ui)
         return Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {

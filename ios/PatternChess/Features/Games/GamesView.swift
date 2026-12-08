@@ -12,7 +12,7 @@ struct GamesView: View {
     @State private var error: Error?
     @State private var filter: Filter = .all
 
-    enum Filter: String, CaseIterable { case all = "All", mistakes = "With mistakes", losses = "Losses" }
+    enum Filter: String, CaseIterable { case all = "All", mistakes = "Mistakes", losses = "Losses" }
 
     var body: some View {
         ScrollView {

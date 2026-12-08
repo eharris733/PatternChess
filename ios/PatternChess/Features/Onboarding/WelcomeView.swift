@@ -70,6 +70,8 @@ struct WelcomeView: View {
     var onStart: () -> Void
     var onSignIn: () -> Void
     var onPlayBot: () -> Void
+    /// What the lockup, caption and headline take; grows with the text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var textSpace: CGFloat = 270
 
     var body: some View {
         GeometryReader { geo in
@@ -78,7 +80,7 @@ struct WelcomeView: View {
                     BrandLockup(size: 26).padding(.top, 12)
                     Spacer(minLength: 0)
                     WelcomeBoard()
-                        .frame(maxWidth: min(geo.size.width - 40, max(200, geo.size.height - 270)))
+                        .frame(maxWidth: min(geo.size.width - 40, max(200, geo.size.height - textSpace)))
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
                         Text("Stop procrastinating your improvement")

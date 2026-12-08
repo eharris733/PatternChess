@@ -102,10 +102,11 @@ struct UsernameStep: View {
                             .frame(width: 22, height: 22)
                         Text(p.label).font(PCFont.bodyStrong).lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(on ? PC.onAction : PC.ink)
+                    .foregroundStyle(PC.ink)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(on ? PC.action : PC.surface)
-                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                    // Selected like the plan picker: the sites' own logo colours need a plain tile.
+                    .background(on ? PC.surface3 : PC.surface)
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: on ? 4 : PC.hairline))
                 }
                 .buttonStyle(PCRowButtonStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
