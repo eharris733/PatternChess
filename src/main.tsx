@@ -17,8 +17,11 @@ import { captureSignupSourceFromUrl } from './lib/signupSource';
 import { initLocale } from './i18n/localeStore';
 import { initAnalytics } from './lib/analytics';
 import { trackEmailVisit } from './lib/emailVisit';
+import { installTranslateGuard } from './lib/translateGuard';
 import './index.css';
 
+// Before React touches the DOM: browser page translation must not crash it.
+installTranslateGuard();
 captureReferralFromUrl();
 captureSignupSourceFromUrl();
 installStaleChunkReload();
