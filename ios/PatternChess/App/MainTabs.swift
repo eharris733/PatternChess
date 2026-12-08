@@ -14,22 +14,23 @@ enum AppTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: String {
+    var icon: PCIcon {
         switch self {
-        case .today: "calendar"
-        case .train: "target"
-        case .play: "crown.fill"
-        case .insights: "chart.bar.xaxis"
-        case .games: "square.stack.3d.up"
+        case .today: .today
+        case .train: .train
+        case .play: .play
+        case .insights: .insights
+        case .games: .games
         }
     }
 }
 
-/// Four tabs with our own bar (Chessigma's boxed selected tab, in ink + gold),
+/// Five tabs with our own bar: full-colour icons, the selected one boxed,
 /// each tab keeping its own navigation stack.
 struct MainTabs: View {
     @Binding var selection: AppTab
     let content: (AppTab) -> AnyView
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +43,7 @@ struct MainTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            TabBar(selection: $selection)
+            if !(selection == .games && router.gameOpen) { TabBar(selection: $selection) }
         }
         .background(PC.bg.ignoresSafeArea())
     }
@@ -56,24 +57,27 @@ private struct TabBar: View {
             ForEach(AppTab.allCases) { tab in
                 let active = tab == selection
                 Button {
-                    if selection != tab { Haptics.select() }
                     selection = tab
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 18, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? PC.accent : PC.ink)
+                        Icon(tab.icon, size: 30)
+                            .saturation(active ? 1 : 0.35)
+                            .opacity(active ? 1 : 0.7)
+                            .scaleEffect(active ? 1.08 : 1)
                         Text(tab.title)
-                            .font(PCFont.mono(10, active ? .semibold : .regular))
+                            .font(PCFont.inter(12, active ? .bold : .medium, relativeTo: .caption))
                             .foregroundStyle(PC.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 6)
                     .background(active ? PC.surface : .clear)
                     .overlay(Rectangle().strokeBorder(active ? PC.ink : .clear, lineWidth: PC.border))
-                    .contentShape(Rectangle())
+                    .animation(.spring(duration: 0.25), value: active)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PCRowButtonStyle())
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(active ? .isSelected : [])
                 .accessibilityIdentifier("tab-\(tab.rawValue)")

@@ -23,7 +23,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
@@ -33,6 +33,8 @@ targets:
     platform: iOS
     sources:
       - path: PatternChess
+        # Test prices for the scheme and unit tests; never in the app itself.
+        excludes: [Supporter.storekit]
       # The web's opening book (EPD → "eco|name"), shared rather than copied.
       - path: ../src/generated/openingBook.json
         buildPhase: resources

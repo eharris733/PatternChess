@@ -38,12 +38,14 @@ enum PlanRun {
         return open.first { $0.1 && $0.0 != finished }?.0
     }
 
-    /// The headline for a finished step (`stepDoneLine`).
+    /// The headline for a finished step. The web's `stepDoneLine` says "N
+    /// blunders fixed" with the goal; a miss isn't fixed, so here it counts
+    /// what was trained.
     static func doneLine(_ step: PlanStepId, plan: DailyPlan) -> String {
         switch step {
         case .train:
             let n = plan.goals.positionsPerDay
-            return n == 1 ? "1 blunder fixed" : "\(n) blunders fixed"
+            return n == 1 ? "1 position trained" : "\(n) positions trained"
         case .openings: return "Openings done"
         case .endgames: return "Endgames done"
         default: return "Session done"

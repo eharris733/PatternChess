@@ -7,46 +7,49 @@ import SwiftUI
 
 // MARK: - Top bar
 
-/// The screen header in the site look (the system nav bar never shows):
-/// a bordered back/close button, a centred title, an optional trailing view.
+/// The header of every pushed and full-screen view (the system nav bar never
+/// shows): a square back/close button, an icon and title, a trailing view.
 struct PCTopBar<Trailing: View>: View {
     enum Leading { case back, close, none }
     var title: String
-    var systemImage: String? = nil
+    var icon: PCIcon? = nil
     var leading: Leading = .back
+    /// Overrides "top-back" / "top-close" for UI tests.
+    var leadingID: String? = nil
     var onLeading: () -> Void = {}
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             if leading != .none {
                 Button(action: onLeading) {
-                    Image(systemName: leading == .back ? "chevron.left" : "xmark")
-                        .font(.system(size: 15, weight: .bold))
+                    Glyph(leading == .back ? .back : .close, size: 18)
                         .foregroundStyle(PC.ink)
-                        .frame(width: 36, height: 36)
-                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                        .frame(width: PC.tap, height: PC.tap)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(PCRowButtonStyle())
                 .accessibilityLabel(leading == .back ? "Back" : "Close")
-                .accessibilityIdentifier(leading == .back ? "top-back" : "top-close")
+                .accessibilityIdentifier(leadingID ?? (leading == .back ? "top-back" : "top-close"))
             } else {
-                Color.clear.frame(width: 36, height: 36)
+                Color.clear.frame(width: PC.tap, height: PC.tap)
             }
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                if let systemImage { Image(systemName: systemImage) }
-                Text(title).font(PCFont.headingMD).lineLimit(1)
+            HStack(spacing: 8) {
+                if let icon { Icon(icon, size: 26) }
+                Text(title).font(PCFont.headingMD).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(PC.ink)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            trailing().frame(minWidth: 36, alignment: .trailing)
+            trailing().frame(minWidth: PC.tap, minHeight: PC.tap, alignment: .trailing)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
+        .padding(.vertical, 4)
         // Its own page-coloured band (up under the status bar) with an ink
-        // rule, so content scrolling beneath it reads as passing under a bar
-        // instead of being cut off below the title.
+        // rule, so content scrolling beneath it reads as passing under a bar.
         .background(PC.bg.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: PC.border) }
         .zIndex(1)
@@ -54,8 +57,8 @@ struct PCTopBar<Trailing: View>: View {
 }
 
 extension PCTopBar where Trailing == EmptyView {
-    init(title: String, systemImage: String? = nil, leading: Leading = .back, onLeading: @escaping () -> Void = {}) {
-        self.init(title: title, systemImage: systemImage, leading: leading, onLeading: onLeading) { EmptyView() }
+    init(title: String, icon: PCIcon? = nil, leading: Leading = .back, leadingID: String? = nil, onLeading: @escaping () -> Void = {}) {
+        self.init(title: title, icon: icon, leading: leading, leadingID: leadingID, onLeading: onLeading) { EmptyView() }
     }
 }
 
@@ -64,7 +67,7 @@ extension PCTopBar where Trailing == EmptyView {
 /// The brand mark's three squares stepping in turn: the loading state on
 /// every screen (never a stock spinner).
 struct PCLoader: View {
-    var size: CGFloat = 34
+    var size: CGFloat = 44
     var label: String? = nil
     @State private var phase = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -79,7 +82,7 @@ struct PCLoader: View {
             }
             .frame(width: size, height: size, alignment: .topLeading)
             if let label {
-                Text(label).font(PCFont.mono(12, .medium)).foregroundStyle(PC.ink)
+                Text(label).font(PCFont.label).foregroundStyle(PC.ink)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -97,7 +100,7 @@ struct PCLoader: View {
         Rectangle()
             .fill(i == phase ? PC.goldLight : PC.goldDark)
             .frame(width: size / 2, height: size / 2)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
             .scaleEffect(i == phase ? 1.08 : 0.92)
     }
 }
@@ -112,34 +115,78 @@ struct PCLoadingFill: View {
 
 // MARK: - Empty / error state
 
-/// In place of `ContentUnavailableView`: an icon tile, a headline, one line,
-/// an optional action.
+/// In place of `ContentUnavailableView`: an icon, a headline, one line, an
+/// optional action.
 struct PCEmptyState: View {
     var title: String
     var message: String? = nil
-    var systemImage: String = "sparkles"
+    var icon: PCIcon = .clean
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(PC.ink)
-                .frame(width: 60, height: 60)
-                .background(PC.accentLight.opacity(0.35))
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
-            Text(title).font(PCFont.headingLG).foregroundStyle(PC.ink).multilineTextAlignment(.center)
+            Icon(icon, size: 88)
+            Text(title).font(PCFont.headingLG).multilineTextAlignment(.center)
             if let message {
-                Text(message).font(PCFont.body).foregroundStyle(PC.ink).multilineTextAlignment(.center)
+                Text(message).font(PCFont.body).multilineTextAlignment(.center)
             }
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.pc(.primary, fullWidth: false))
+                Button(actionTitle, action: action)
+                    .buttonStyle(.pc(.primary, fullWidth: false))
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("state-action")
             }
         }
+        .foregroundStyle(PC.ink)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Something didn't load: what, why in plain words, and a way to try again.
+struct PCErrorState: View {
+    var title: String
+    var error: Error? = nil
+    var retry: () -> Void
+
+    var body: some View {
+        PCEmptyState(title: title, message: Self.message(error), icon: .offline, actionTitle: "Try again", action: retry)
+    }
+
+    /// Never a raw system error: offline, or a problem on our side.
+    static func message(_ error: Error?) -> String {
+        if let api = error as? APIError {
+            if api.status == 0 { return "Check your connection and try again." }
+            if api.status == 429 { return "Too many requests. Wait a minute and try again." }
+            if (400..<500).contains(api.status), !api.message.isEmpty { return api.message }
+            return "Something went wrong on our side."
+        }
+        if error is URLError { return "Check your connection and try again." }
+        return "Something went wrong. Try again."
+    }
+}
+
+/// The same inside a page that has other content.
+struct PCErrorCard: View {
+    var title: String
+    var error: Error? = nil
+    var retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Icon(.offline, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(PCFont.bodyStrong)
+                Text(PCErrorState.message(error)).font(PCFont.small)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Retry", action: retry).buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+        }
+        .foregroundStyle(PC.ink)
+        .pcCard(padding: 12)
     }
 }
 
@@ -363,16 +410,17 @@ struct SpeechBubble<Content: View>: View {
 
 struct BubbleShape: Shape {
     var tailAtTop = false
+    var tailOffset: CGFloat = 16
     func path(in r: CGRect) -> Path {
         var p = Path()
-        let tailY = tailAtTop ? r.minY + 14 : r.midY
+        let tailY = tailAtTop ? r.minY + tailOffset : r.midY
         p.move(to: CGPoint(x: r.minX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
         p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX, y: tailY + 6))
+        p.addLine(to: CGPoint(x: r.minX, y: tailY + 8))
         p.addLine(to: CGPoint(x: r.minX - 10, y: tailY))
-        p.addLine(to: CGPoint(x: r.minX, y: tailY - 6))
+        p.addLine(to: CGPoint(x: r.minX, y: tailY - 8))
         p.closeSubpath()
         return p
     }

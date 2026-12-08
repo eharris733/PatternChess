@@ -25,17 +25,36 @@ struct RootView: View {
     /// Shared by guest mode and the signed-in shell, so signing in from an
     /// account wall lands on the same tab.
     @State private var router = AppRouter()
+    @State private var settled = false
 
     var body: some View {
+        #if DEBUG
+        if DebugLaunch.gallery { GalleryView() } else { root }
+        #else
+        root
+        #endif
+    }
+
+    private var root: some View {
         Group {
             switch auth.phase {
             case .loading:
                 SplashView()
             case .signedOut:
-                // Signed out: the username screen (type it, train your own
-                // blunders as a guest). "Just play a bot" opens the tab shell,
+                // Signed out: the welcome screen, then a username (train your
+                // own blunders as a guest). "Just play a bot" opens the tab shell,
                 // with account walls on everything that needs your games.
-                if router.browseBots { GuestRoot() } else { GuestStartView() }
+                if router.browseBots { GuestRoot() } else { StartFlow() }
+            case .offline:
+                VStack(spacing: 0) {
+                    PCErrorState(title: "Can't reach PatternChess", error: URLError(.notConnectedToInternet)) {
+                        Task { await auth.retrySession() }
+                    }
+                    Button("Sign out") { Task { await auth.signOut() } }
+                        .buttonStyle(.pcSecondary)
+                        .padding(20)
+                }
+                .pcScreen()
             case .signedIn:
                 // A new user (a guest who signed up, an account switch) gets a
                 // fresh root: its own AppModel, sync and onboarding state.
@@ -43,7 +62,13 @@ struct RootView: View {
             }
         }
         .environment(router)
-        .animation(.easeInOut(duration: 0.2), value: auth.phase)
+        // Not on the first screen: the window is still laying out then, and the
+        // animation would slide everything in from the corner.
+        .animation(settled ? .easeInOut(duration: 0.2) : nil, value: auth.phase)
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            settled = true
+        }
         .onChange(of: auth.user) { old, new in
             // A guest signed up (the merge moved their games and positions):
             // land back in training on the real account.
@@ -64,7 +89,7 @@ struct RootView: View {
                 router = AppRouter()
                 // Guests get the default look (a signed-in theme came from the profile).
                 LookModel.shared.apply(theme: DebugLaunch.theme, pieceSet: nil)
-            case .loading:
+            case .loading, .offline:
                 break
             }
         }
@@ -104,13 +129,15 @@ struct WindowStyleSetter: UIViewRepresentable {
 /// Debug-only launch hooks for simulator screenshots and UI tests (launch
 /// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
 /// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
-/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin` opens a screen, and
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery`
+/// opens a screen, and
 /// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
 /// Release builds ignore all of it.
 enum DebugLaunch {
     #if DEBUG
-    private static var env: [String: String] { ProcessInfo.processInfo.environment }
+    static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var theme: String? { env["PC_DEBUG_THEME"] }
+    static var gallery: Bool { env["PC_DEBUG_SHEET"] == "gallery" }
     static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
     #else
     static let theme: String? = nil
@@ -125,35 +152,42 @@ enum DebugLaunch {
         case "account": router.showAccount = true
         case "drill": router.drill = AppRouter.DrillRequest(focus: .practiceAhead)
         case "signin": router.askToSignIn()
+        case "paywall": router.paywall = .general
+        case "endgames": router.openEndgames()
         default: break
         }
         #endif
     }
 }
 
-/// Launch: the brand mark builds itself square by square (the knight's path
-/// last), then the lockup name settles in under it.
+/// Launch: carries on from the launch screen's mark, drawing the knight's path
+/// and settling the name in under it. Once per launch: later waits show it finished.
 struct SplashView: View {
-    @State private var step = 0
+    @MainActor private static var played = false
+    /// 4 is what the launch screen shows (LaunchMark): the path draws itself from there.
+    @State private var step = SplashView.played ? 5 : 4
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 22) {
-            AnimatedBrandMark(step: step, size: 110)
-            (Text("Pattern").foregroundColor(PC.ink) + Text("Chess").italic().foregroundColor(PC.goldLight))
-                .font(.custom("Georgia", size: 30))
-                .opacity(step >= 5 ? 1 : 0)
-                .offset(y: step >= 5 ? 0 : 8)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pcScreen()
-        .task {
-            if reduceMotion { step = 5; return }
-            for s in 1...5 {
-                try? await Task.sleep(for: .milliseconds(s == 1 ? 60 : 130))
-                withAnimation(.spring(duration: 0.35, bounce: 0.35)) { step = s }
+        // Centred on the whole screen, where iOS puts the launch image.
+        AnimatedBrandMark(step: step, size: 120)
+            .overlay(alignment: .top) {
+                (Text("Pattern").foregroundColor(PC.ink) + Text("Chess").italic().foregroundColor(PC.goldLight))
+                    .font(.custom("Georgia", size: 30))
+                    .fixedSize()
+                    .opacity(step >= 5 ? 1 : 0)
+                    .offset(y: step >= 5 ? 142 : 150)
             }
-        }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+            .pcScreen()
+            .task {
+                guard !Self.played else { return }
+                Self.played = true
+                if reduceMotion { step = 5; return }
+                try? await Task.sleep(for: .milliseconds(80))
+                withAnimation(.easeOut(duration: 0.45)) { step = 5 }
+            }
     }
 }
 

@@ -83,7 +83,11 @@ final class TokenBox: @unchecked Sendable {
 @MainActor
 @Observable
 final class AuthStore {
-    enum Phase: Equatable { case loading, signedOut, signedIn }
+    enum Phase: Equatable {
+        case loading, signedOut, signedIn
+        /// There is a saved session, but PatternChess can't be reached to load it.
+        case offline
+    }
 
     private(set) var phase: Phase = .loading
     private(set) var user: SessionUser?
@@ -122,6 +126,12 @@ final class AuthStore {
             return
         }
         tokenBox.set(token)
+        await loadSession()
+    }
+
+    /// "Try again" on the offline screen.
+    func retrySession() async {
+        phase = .loading
         await loadSession()
     }
 
@@ -192,15 +202,11 @@ final class AuthStore {
             } else if status == 200 || status == 401 {
                 clearLocal()
             } else if user == nil {
-                // Server trouble with no cached user: stay signed out but keep the token for a retry.
-                phase = .signedOut
-                errorMessage = "Couldn't reach PatternChess. Check your connection."
+                // Server trouble with no cached user: keep the token for a retry.
+                phase = .offline
             }
         } catch {
-            if user == nil {
-                phase = .signedOut
-                errorMessage = "Couldn't reach PatternChess. Check your connection."
-            }
+            if user == nil { phase = .offline }
         }
     }
 
@@ -324,14 +330,26 @@ final class AuthStore {
     }
 
     /// `POST /api/account/delete { confirm: "DELETE" }`: cancels a Stripe
-    /// subscription, deletes the account and its data, ends every session.
+    /// subscription, deletes the account and its data, ends every session. An
+    /// account linked to Apple confirms with Apple first: the fresh code lets
+    /// the server revoke Sign in with Apple (functions/_shared/appleRevoke.ts).
     func deleteAccount() async throws -> DeletionResult {
         guard let token = tokenBox.get() else { throw APIError(status: 401, code: "unauthorized", message: "Sign in first") }
+        var body = ["confirm": "DELETE"]
+        if try await isLinkedToApple(token: token) {
+            do {
+                body["appleAuthorizationCode"] = try await AppleReauthorizer().authorizationCode()
+            } catch let error as ASAuthorizationError where error.code == .canceled {
+                throw APIError(status: 0, code: "apple_canceled", message: "Your account wasn't deleted. Confirm with Apple to delete it.")
+            } catch {
+                // Apple trouble never blocks a deletion the player confirmed.
+            }
+        }
         var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("api/account/delete"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.httpBody = Data(#"{"confirm":"DELETE"}"#.utf8)
+        req.httpBody = try JSONEncoder().encode(body)
         let (data, response) = try await client.perform(req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         struct Envelope: Decodable { let data: DeletionResult?; let error: RPCClient.ErrorBody? }
@@ -341,6 +359,19 @@ final class AuthStore {
                            message: env?.error?.message ?? "We couldn't delete your account. Try again.")
         }
         return result
+    }
+
+    /// better-auth's `GET /api/auth/list-accounts`.
+    private func isLinkedToApple(token: String) async throws -> Bool {
+        struct Linked: Decodable { let providerId: String }
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("api/auth/list-accounts"))
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await client.perform(req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let accounts = try? JSONDecoder().decode([Linked].self, from: data) else {
+            throw APIError(status: 0, code: "delete_failed", message: "We couldn't delete your account. Try again.")
+        }
+        return accounts.contains { $0.providerId == "apple" }
     }
 
     /// After a successful deletion: forget the token and go back to sign-in.
@@ -481,6 +512,17 @@ final class AuthStore {
         request.nonce = PKCE.sha256Hex(appleNonce)
     }
 
+    private var appleSignIn: AppleSignIn?
+
+    /// Apple's sheet from our own button, so the three providers match.
+    func signInWithApple() async {
+        let flow = AppleSignIn()
+        appleSignIn = flow
+        let result = await flow.run { prepareAppleRequest($0) }
+        appleSignIn = nil
+        await completeApple(result)
+    }
+
     func completeApple(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
@@ -534,6 +576,79 @@ enum PKCE {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// One Sign in with Apple request, start to finish.
+@MainActor
+final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<Result<ASAuthorization, Error>, Never>?
+    private var controller: ASAuthorizationController?
+
+    func run(_ prepare: (ASAuthorizationAppleIDRequest) -> Void) async -> Result<ASAuthorization, Error> {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        prepare(request)
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        self.controller = controller
+        return await withCheckedContinuation { cont in
+            continuation = cont
+            controller.performRequests()
+        }
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        continuation?.resume(returning: .success(authorization))
+        continuation = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        continuation?.resume(returning: .failure(error))
+        continuation = nil
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    }
+}
+
+/// Asks Apple for a fresh authorization code (account deletion).
+@MainActor
+final class AppleReauthorizer: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<String, Error>?
+    private var controller: ASAuthorizationController?
+
+    func authorizationCode() async throws -> String {
+        let controller = ASAuthorizationController(authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        self.controller = controller
+        return try await withCheckedThrowingContinuation { cont in
+            continuation = cont
+            controller.performRequests()
+        }
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        if let data = (authorization.credential as? ASAuthorizationAppleIDCredential)?.authorizationCode,
+           let code = String(data: data, encoding: .utf8) {
+            continuation?.resume(returning: code)
+        } else {
+            continuation?.resume(throwing: ASAuthorizationError(.invalidResponse))
+        }
+        continuation = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        continuation?.resume(throwing: error)
+        continuation = nil
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
     }
 }
 

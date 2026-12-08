@@ -37,6 +37,8 @@ enum GameAnalyzer {
         /// Winning chances lost, in points.
         let swing: Int
         let side: BoardSide
+        let phase: String?
+        let evalBefore: Int?
         var id: String { "\(fen)|\(playedMove)" }
     }
 
@@ -143,7 +145,8 @@ enum GameAnalyzer {
                 newBlunders: rows.map {
                     FoundBlunder(
                         fen: $0.fen, playedMove: $0.playedMove, moveNumber: $0.moveNumber,
-                        swing: $0.evalSwing, side: BoardSide(rawValue: $0.sideToMove) ?? .white
+                        swing: $0.evalSwing, side: BoardSide(rawValue: $0.sideToMove) ?? .white,
+                        phase: $0.phase, evalBefore: $0.evalBefore
                     )
                 }
             ))
