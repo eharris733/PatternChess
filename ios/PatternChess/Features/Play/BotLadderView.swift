@@ -1,21 +1,35 @@
 import SwiftUI
 
-/// The Play tab: Checkham City as a comic-book map (the web's /play). You are
-/// Bishopman; each stop is a Maia villain. Beat one to open the next; the
-/// first two are open to everyone and supporters can face any.
+/// Checkham City as a comic-book map (the web's /play/checkham-city), one of
+/// Play's two pathways (`PlayHubView`). You are Bishopman; each stop is a Maia
+/// villain. Beat one to open the next; the first two are open to everyone and
+/// supporters can face any.
 struct BotLadderView: View {
+    /// Opened from the Play hub: a back bar in place of the tab's title.
+    var pushed = false
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @Environment(\.dismiss) private var dismiss
     @State private var progress: BotProgress?
     @State private var loadError: Error?
 
     private let roster = BotRoster.shared
 
     var body: some View {
+        VStack(spacing: 0) {
+            if pushed { PCTopBar(title: roster.city, leading: .back) { dismiss() } }
+            ladderScroll
+        }
+        .pcScreen()
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { Pathways.remember(.checkhamCity) }
+    }
+
+    private var ladderScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    TopBar(title: "Play")
+                    if !pushed { TopBar(title: "Play") }
                     hero
                     if app.isSignedOut { guestNote }
                     if let progress {
@@ -39,8 +53,6 @@ struct BotLadderView: View {
                 withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(roster.bots[i].id, anchor: .center) }
             }
         }
-        .pcScreen()
-        .toolbar(.hidden, for: .navigationBar)
         .task { await load() }
         .onChange(of: router.botGame == nil) { _, closed in if closed { Task { await load() } } }
     }
@@ -83,7 +95,8 @@ struct BotLadderView: View {
     }
 
     private var hero: some View {
-        let beaten = progress?.beaten.count ?? 0
+        // bot_progress holds both pathways: count this city's villains only.
+        let beaten = roster.bots.filter { progress?.beaten.contains($0.id) ?? false }.count
         return HStack(spacing: 14) {
             Image(beaten > 0 ? "portrait-bishopman-smug" : "portrait-bishopman-neutral")
                 .resizable()

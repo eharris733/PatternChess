@@ -351,14 +351,25 @@ function ParticleLayer({ kind, color }: { kind: Particles; color: string }) {
   );
 }
 
+/**
+ * The scene's still picture alone (no particles), also exported to the iOS
+ * asset catalog by scripts/bots/export-story-art.mjs. `width`/`height` give
+ * the file a natural size there; the page sizes it with `className`.
+ */
+export function SceneSvg({ id, className, width, height }: { id: SceneId; className?: string; width?: number; height?: number }) {
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className={className} width={width} height={height} aria-hidden>
+      <Sky id={id} sky={SCENES[id].sky} />
+      <Body id={id} />
+    </svg>
+  );
+}
+
 export function SceneArt({ id, className }: { id: SceneId; className?: string }) {
   const meta = SCENES[id];
   return (
     <div className={clsx('story-scene-art', className ?? 'relative')} data-scene={id}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" aria-hidden>
-        <Sky id={id} sky={meta.sky} />
-        <Body id={id} />
-      </svg>
+      <SceneSvg id={id} className="absolute inset-0 h-full w-full" />
       <ParticleLayer kind={meta.particles} color={meta.particleColor} />
     </div>
   );

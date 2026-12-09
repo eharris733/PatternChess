@@ -41,6 +41,9 @@ targets:
       # The bot ladder (villains, styles, quotes), shared with the web and server.
       - path: ../src/bots/roster.json
         buildPhase: resources
+      # The Lord of the Board (Kaleth's story: challengers, text, openings), shared with the web and server.
+      - path: ../src/bots/lord-of-the-board.json
+        buildPhase: resources
       # The GPL text, shown under Account → Open-source licences.
       - path: ../public/LICENSE.txt
         buildPhase: resources
@@ -88,6 +91,8 @@ targets:
       - path: ../tests/fixtures/maia-parity.json
         buildPhase: resources
       - path: ../src/bots/roster.json
+        buildPhase: resources
+      - path: ../src/bots/lord-of-the-board.json
         buildPhase: resources
     dependencies:
       - target: PatternChess
