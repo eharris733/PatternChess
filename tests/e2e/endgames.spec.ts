@@ -174,7 +174,10 @@ test('stalemating in a training-queue play-out fails the drill', async ({ page }
   await expect(page.getByText(/Stalemate — the win slipped away/)).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.getByRole('button', { name: /Continue/ })).toBeVisible();
+  await expect(page.getByTestId('drill-next')).toBeVisible();
+  // "Try again" replays the same play-out right here.
+  await page.getByTestId('drill-try-again').click();
+  await expect(page.getByText('White to play')).toBeVisible({ timeout: 30_000 });
 });
 
 test('the endgames tab lists dropped endgames and rescues one on mate', async ({ page }) => {

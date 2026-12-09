@@ -58,7 +58,7 @@ Thanks for trying PatternChess early. Start with your own Chess.com or Lichess u
 3. Finish the plan once: blunders, openings, an endgame and a game. Opening reviews are prepared on the website for now: sign in once at patternchess.com with the same account and leave the page open for a few minutes.
 4. Review one of your games, and beat Pawnguin in Play.
 
-**What's new in build 2** (paste into "What to Test" for this build)
+**What's new in build 3** (paste into "What to Test" for this build; build 2 was never uploaded, so this covers both)
 
 - Endgames: you only get endgames you were clearly winning (or holding) at the start. A move that turns the eval against you starts over at once, and the engine answers in about a second. You can premove while it thinks, here and against the bots.
 - Evals read the usual way: + is good for White, - for Black.
@@ -66,6 +66,9 @@ Thanks for trying PatternChess early. Start with your own Chess.com or Lichess u
 - Your profile: pixel avatar, achievements, flair, rank, and every website setting.
 - Play has a second campaign: The Lord of the Board.
 - The Games list no longer jumps while you scroll.
+- Share an achievement: tap Share on any unlocked one (or on the banner when you unlock it). The card shows your name, avatar and flair, and your invite link goes with it.
+- Locked achievements take you where you earn them (Endgames, an invite), or to the website for what's only there.
+- A missed position offers Try again or Next. "Skip" is gone: tap the board to skip the line as it plays.
 
 Please tell me about:
 - a move marked wrong that you think is fine

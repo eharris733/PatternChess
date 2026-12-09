@@ -68,7 +68,8 @@ final class WalkthroughUITests: XCTestCase {
         if skip.waitForExistence(timeout: 15) {
             sleep(1)
             shot("30-opening-intro")
-            skip.tap()
+            // A short intro can finish on its own during the pause.
+            if skip.exists && skip.isHittable { skip.tap() }
         }
         let board = app.otherElements["drill-board"].firstMatch
         wait(board)

@@ -311,6 +311,17 @@ private struct DrillBody: View {
                     onMove: { session.play($0) }
                 )
                 .overlay { BurstView(trigger: bursts) }
+                .overlay {
+                    // While the refutation plays, a tap on the board skips to its end.
+                    if session.autoplaying {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { session.skipAutoplay() }
+                            .accessibilityLabel("Skip the line")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityIdentifier("drill-skip-autoplay")
+                    }
+                }
                 .shake(misses)
                 .frame(width: side, height: side)
                 .accessibilityIdentifier("drill-board")
@@ -390,11 +401,9 @@ private struct DrillBody: View {
                 Button("Try again") { session.retry() }
                     .buttonStyle(.pc(.secondary))
                     .accessibilityIdentifier("drill-retry")
-                if session.autoplaying {
-                    Button("Skip") { session.skipAutoplay() }
-                        .buttonStyle(.pc(.secondary))
-                        .accessibilityIdentifier("drill-skip-autoplay")
-                } else if session.solutionText == nil {
+                // "Next" also ends the refutation (and a tap on the board skips
+                // it), so no separate "Skip" beside it.
+                if !session.autoplaying && session.solutionText == nil {
                     Button("Solution") { session.revealSolution() }
                         .buttonStyle(.pc(.secondary))
                         .accessibilityIdentifier("drill-solution")

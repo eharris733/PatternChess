@@ -637,7 +637,7 @@ export function EndgamesRoute() {
               </FeedbackBadge>
               {hasNextDue ? (
                 <button className="btn-primary" onClick={nextDue}>
-                  {t('eg.skipNext', { count: reviewQueue?.length ?? 0 })}
+                  {t('eg.nextDueLeft', { count: reviewQueue?.length ?? 0 })}
                 </button>
               ) : (
                 <button className="btn-primary" onClick={backToList}>
@@ -699,7 +699,7 @@ export function EndgamesRoute() {
               </button>
               {hasNextDue && (
                 <button className="btn-ghost" onClick={nextDue}>
-                  {t('eg.skipNext', { count: reviewQueue?.length ?? 0 })}
+                  {t('eg.nextDueLeft', { count: reviewQueue?.length ?? 0 })}
                 </button>
               )}
               {runNext && <PlanRunNext plan={plan} step={runNext} onGo={startStep} />}
