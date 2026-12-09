@@ -78,6 +78,8 @@ final class BotGameSession {
     private(set) var recorded: RecordedBotGame?
     private(set) var recordError: String?
     private(set) var drawPending = false
+    /// A move queued while the bot thinks (premove), played as soon as it's your turn.
+    private(set) var premove: UCIMove?
     private var turnToken = 0
 
     /// Draw offers before this many plies are declined (DRAW_MIN_PLIES).
@@ -97,6 +99,15 @@ final class BotGameSession {
     }
 
     var userTurn: Bool { phase == .playing && ChessLogic.sideToMove(fen) == userColor }
+    /// The board takes input: a move on your turn, a premove while the bot thinks.
+    var acceptsInput: Bool { userTurn || phase == .thinking }
+
+    /// Queue (or with nil, cancel) a premove while the bot thinks.
+    func queuePremove(_ move: UCIMove?) {
+        guard phase == .thinking || move == nil else { return }
+        premove = move
+        if move != nil { Haptics.select() }
+    }
 
     func begin() {
         if ChessLogic.sideToMove(fen) != userColor { botTurn() }
@@ -144,11 +155,25 @@ final class BotGameSession {
                       let move = UCIMove(pick), let applied = ChessLogic.apply(move, to: fen) else { return }
                 phase = .playing
                 commit(applied, byBot: true)
+                playPremove()
             } catch {
                 guard token == turnToken else { return }
                 phase = .stalled
                 say(text: "Hold on, I lost my train of thought.", .neutral)
             }
+        }
+    }
+
+    /// Play a queued premove once it's your turn; one the reply made illegal is dropped.
+    private func playPremove() {
+        guard let move = premove else { return }
+        premove = nil
+        guard userTurn, ChessLogic.apply(move, to: fen) != nil else { return }
+        let token = turnToken
+        Task {
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard token == turnToken else { return }
+            play(move)
         }
     }
 
@@ -212,6 +237,7 @@ final class BotGameSession {
     func takeBack() {
         guard opponent.allowTakeBack, userTurn, moves.count >= 2 else { return }
         turnToken += 1
+        premove = nil
         moves.removeLast(2)
         sans.removeLast(2)
         fens.removeLast(2)
@@ -221,6 +247,7 @@ final class BotGameSession {
 
     func resign() {
         guard phase != .over else { return }
+        premove = nil
         finish(.loss)
     }
 
@@ -263,6 +290,7 @@ final class BotGameSession {
             Sounds.play(.incorrect)
         case .draw:
             say(.draw, .neutral)
+            Haptics.warning()
         }
         // Guests: nothing is recorded (bots.recordGame needs an account).
         if app?.isSignedOut ?? true { return }

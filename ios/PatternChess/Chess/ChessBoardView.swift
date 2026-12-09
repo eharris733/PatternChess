@@ -128,6 +128,7 @@ struct ChessBoardView: View {
             Sounds.playMove(capture: capture, check: check)
             if check { Haptics.check() } else if capture { Haptics.capture() } else { Haptics.move() }
         }
+        .onAppear { Haptics.prepare() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chess board")
         .accessibilityValue(fen)

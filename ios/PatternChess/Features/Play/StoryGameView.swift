@@ -223,8 +223,10 @@ struct StoryGameView: View {
                 fen: s.fen,
                 orientation: s.userColor,
                 lastMove: s.lastMove,
-                movable: s.userTurn ? s.userColor : nil,
-                onMove: { s.play($0) }
+                movable: s.acceptsInput ? s.userColor : nil,
+                onMove: { s.play($0) },
+                premove: s.premove,
+                onPremove: { s.queuePremove($0) }
             )
             .frame(maxWidth: .infinity)
             .layoutPriority(-1)
