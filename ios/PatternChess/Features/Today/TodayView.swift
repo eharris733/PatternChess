@@ -27,6 +27,12 @@ struct TodayView: View {
         .refreshable { await app.refresh() }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
+        // Achievements earned since the last read are celebrated here (never mid-drill).
+        .achievementCelebration()
+        .task(id: "\(app.profile?.id ?? "")-\(app.totals?.positions ?? -1)") {
+            guard !app.isSignedOut else { return }
+            await AchievementsModel.shared.load(app)
+        }
     }
 
     private var greeting: String {
@@ -61,7 +67,7 @@ struct TopBar: View {
             } else {
                 StreakBadge()
                 Button { router.showAccount = true } label: {
-                    AccountGlyph(name: app.profile?.displayName, size: 42)
+                    MyAvatar(size: 40, bordered: true)
                         .frame(width: PC.tap, height: PC.tap)
                 }
                 .buttonStyle(PCRowButtonStyle())

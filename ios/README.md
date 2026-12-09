@@ -175,13 +175,28 @@ StoreKit 2 products `patternchess_supporter_annual` and
 App Store subscription. `APPLE_IAP_ALLOW_XCODE=1` (local `.dev.vars` only)
 accepts Xcode's local test signatures.
 
+## Profile (Account sheet)
+
+The account sheet mirrors the web's /profile: a header with your pixel avatar
+(`Core/Avatar.swift`, a pixel-exact port of `src/lib/avatar.ts`, checked
+against `PatternChessTests/avatar-fixtures.json` from
+`node --experimental-strip-types scripts/ios/gen-avatar-fixtures.ts`), flair
+(`Core/Rewards.swift` `Flair`), rank and the achievements trophy, then
+Accounts, Daily plan, Training, Look, Email, Supporter and Community
+(`Features/Account/*Section.swift`). Achievements (`Core/Achievements.swift`)
+read the same metrics as `useAchievements` through `AchievementsModel`; a
+metric that failed to load leaves its achievements unearned, and newly earned
+ones are celebrated once on Today or Account and recorded for rarity.
+Cosmetic unlocks follow `src/lib/rewards.ts` (path rungs, achievements and
+The Lord of the Board story rewards from `bots.progress`; supporters have all
+but story items). Linking a sign-in method stays on the web.
+
 ## Not on iOS yet
 
-Courses and lessons, achievements, the path, share images, translations,
-push notifications, avatars, motif tagging for iOS-analyzed games (the web's
-background deepening fills it), and the opening-deviation scan. Themes and
-piece sets follow the profile; reward themes that unlock through an
-achievement (Rose, Slate, Vector pieces) can only be picked on the web.
+Courses and lessons, the path page, share images, translations, push
+notifications, the Learn library (and its achievements), motif tagging for
+iOS-analyzed games (the web's background deepening fills it), and the
+opening-deviation scan.
 
 ## Look and feel
 
@@ -189,7 +204,7 @@ The rules are in **[BRAND.md](BRAND.md)**: read it before adding a screen. Icons
 `node scripts/ios/make-icons.mjs`, named in `Design/PCIcon.swift`.
 
 `Design/Theme.swift` (tokens, cards, buttons), `Design/Themes.swift` (the
-web's 10 themes and 7 piece sets, applied from the profile through
+web's 10 themes and 12 piece sets, applied from the profile through
 `LookModel`; light or dark is set on the window by `WindowStyleSetter` in
 `RootView`, never `.preferredColorScheme`, which left an open sheet dark after
 switching back to Default; brand gold stays constant only for the mark,

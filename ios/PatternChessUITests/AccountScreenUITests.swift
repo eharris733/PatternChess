@@ -37,9 +37,13 @@ final class AccountScreenUITests: XCTestCase {
         // Scroll the plan section up under the top bar.
         let scroll = app.scrollViews["account-scroll"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 5))
-        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        start.press(forDuration: 0.05, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
-        sleep(1)
+        // Accounts (chess sites, sign-in methods, sync preferences) sit above
+        // the plan, so drag in small steps until every preset is on screen.
+        for _ in 0..<10 where !(app.buttons["commitment-obsessed"].isHittable && app.buttons["commitment-casual"].isHittable) {
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            start.press(forDuration: 0.05, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            sleep(1)
+        }
         shot("71-account-plan")
         for id in ["commitment-casual", "commitment-regular", "commitment-serious", "commitment-obsessed"] {
             XCTAssertTrue(app.buttons[id].isHittable, "\(id) not hittable")

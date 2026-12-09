@@ -5,7 +5,13 @@ import SwiftUI
 /// with your own row pinned. Labels are chess handles or display names, never ids.
 struct LeaderboardChapter: View {
     @State private var metric: LeaderboardMetric = .solved
-    @State private var window: LeaderboardWindow = .week
+    @State private var window: LeaderboardWindow = {
+        #if DEBUG
+        // Screenshots: PC_DEBUG_LB_WINDOW=all opens the all-time board.
+        if let w = ProcessInfo.processInfo.environment["PC_DEBUG_LB_WINDOW"].flatMap(LeaderboardWindow.init(rawValue:)) { return w }
+        #endif
+        return .week
+    }()
     @State private var board: Leaderboard?
     @State private var error: Error?
     /// Switching boards: the old one stays, dimmed, until the new one is in.
@@ -67,11 +73,18 @@ struct LeaderboardChapter: View {
                 .frame(width: 34, height: 28)
                 .background(row.rank <= 3 ? PC.action : .clear)
                 .overlay { if row.rank <= 3 { Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline) } }
-            Text(row.label).font(PCFont.body).lineLimit(1)
-            if row.supporter != nil {
-                Icon(.supporter, size: 18)
+            PixelAvatar(parts: Avatar.resolve(row.avatar, seed: row.label), size: 30)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(row.label).font(PCFont.body).lineLimit(1)
+                    if row.supporter != nil {
+                        Icon(.supporter, size: 18)
+                    }
+                }
+                FlairBadge(flair: row.flair, compact: true)
             }
-            Spacer()
+            Spacer(minLength: 6)
             Text(value(row)).font(PCFont.mono(15, .semibold))
         }
         .padding(.horizontal, 14)
