@@ -180,9 +180,9 @@ final class RewardTests: XCTestCase {
     }
 
     func testStoryEarnedIncludesTheDeal() {
-        XCTAssertEqual(Story.rewardsEarned(beaten: ["radomir", "nobody"], dealAcceptedAt: nil, solved: 5000), ["radomir"])
-        XCTAssertEqual(Story.rewardsEarned(beaten: [], dealAcceptedAt: "2026-12-01T00:00:00.000Z", solved: 2999), [])
-        XCTAssertEqual(Story.rewardsEarned(beaten: [], dealAcceptedAt: "2026-12-01T00:00:00.000Z", solved: 3000), ["apollyon"])
+        XCTAssertEqual(StoryRewardRules.rewardsEarned(beaten: ["radomir", "nobody"], dealAcceptedAt: nil, solved: 5000), ["radomir"])
+        XCTAssertEqual(StoryRewardRules.rewardsEarned(beaten: [], dealAcceptedAt: "2026-12-01T00:00:00.000Z", solved: 2999), [])
+        XCTAssertEqual(StoryRewardRules.rewardsEarned(beaten: [], dealAcceptedAt: "2026-12-01T00:00:00.000Z", solved: 3000), ["apollyon"])
     }
 }
 

@@ -151,7 +151,7 @@ enum Rewards {
 
 // MARK: - The Lord of the Board (src/bots/pathways.ts)
 
-enum Story {
+enum StoryRewardRules {
     /// `STORY_BOTS` ids, in story order (src/bots/lord-of-the-board.json).
     static let botIds = ["radomir", "loche", "ida-valaris", "graegan", "aeryn", "lord-brun", "malluk", "imogen", "lady-imatra", "apollyon"]
     /// `STORY.deal`: Apollyon's deal is done after this many positions solved.

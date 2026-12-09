@@ -81,7 +81,7 @@ struct StoryRewardProgress: Decodable, Hashable, Sendable {
     enum StoryKeys: String, CodingKey { case dealAcceptedAt, solved }
 
     /// Challengers whose story rewards are earned.
-    var earned: Set<String> { Story.rewardsEarned(beaten: Set(beaten), dealAcceptedAt: dealAcceptedAt, solved: solved) }
+    var earned: Set<String> { StoryRewardRules.rewardsEarned(beaten: Set(beaten), dealAcceptedAt: dealAcceptedAt, solved: solved) }
 }
 
 /// Profile-screen RPCs (achievements, flair, invite, email, events). New
