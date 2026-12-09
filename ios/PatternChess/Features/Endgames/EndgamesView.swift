@@ -42,12 +42,21 @@ private enum EGCopy {
             : "In the game this ended in a loss. This time you kept the half point."
     }
 
-    /// `formatEval(cp, { decimals: 1, mate: 'word' })`.
-    static func pawns(_ cp: Int) -> String {
-        if WinningChances.isMateScore(cp) { return cp < 0 ? "Mated" : "Mate" }
+    /// An eval from the user's side on chess's universal scale (+ good for
+    /// White, − for Black), like the web's `whiteEvalText`: "+1.4", "-0.6", "M3", "-M2".
+    static func whiteEval(_ userCp: Int, userColor: BoardSide) -> String {
+        let cp = userColor == .white ? userCp : -userCp
+        if WinningChances.isMateScore(cp) {
+            let n = 10000 - abs(cp)
+            let sign = cp < 0 ? "-" : ""
+            return n >= 1 ? "\(sign)M\(n)" : "\(sign)M"
+        }
         let p = Double(cp) / 100
         return (p > 0 ? "+" : "") + String(format: "%.1f", p)
     }
+
+    /// The one fail rule, said once under the task.
+    static let failRule = "Keep the eval on your side: a move that turns it against you starts over."
 }
 
 // MARK: - List
@@ -65,6 +74,7 @@ struct EndgamesView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @Environment(SyncCoordinator.self) private var sync
     @State private var planStarted = false
     @State private var rows: [EndgameScenarioRow]?
     @State private var loadError: Error?
@@ -109,6 +119,7 @@ struct EndgamesView: View {
         .task {
             if rows == nil { await load() }
             startPlanRun()
+            await verifyStarts()
         }
         .fullScreenCover(item: $run) { run in
             EndgamePlayoutView(run: run.scenarios, visit: visit, planNeeded: run.planNeeded) { updated in
@@ -121,9 +132,23 @@ struct EndgamesView: View {
         .sheet(isPresented: $showPaywall) { PaywallView(reason: .dailyLimit(.endgames)) }
     }
 
+    /// Re-check new starts on the phone (the web's verifier) while this list is
+    /// open and nothing else needs the engine, then refresh the list.
+    private func verifyStarts() async {
+        guard let all = try? await API.endgameScenarios(),
+              all.contains(where: { $0.verifiedAt == nil && $0.retiredAt == nil }) else { return }
+        let changed = await EndgameScenarioStore.shared.verify(all) {
+            run != nil || sync.phase == .importing || sync.phase == .analyzing
+        }
+        if changed, run == nil {
+            rows = EndgameScenarioStore.shared.trainable((try? await API.endgameScenarios()) ?? rows ?? [])
+        }
+    }
+
     private func load() async {
         do {
-            rows = try await API.endgameScenarios()
+            let store = EndgameScenarioStore.shared
+            rows = store.trainable(try await store.scanAndList())
             loadError = nil
         } catch {
             if rows == nil { loadError = error }
@@ -649,10 +674,12 @@ private struct PlayoutBody: View {
                         fen: session.fen,
                         orientation: side,
                         lastMove: session.lastMove,
-                        movable: session.phase == .solving ? side : nil,
+                        movable: session.acceptsInput ? side : nil,
                         arrows: arrows,
                         marks: marks,
-                        onMove: { session.play($0) }
+                        onMove: { session.play($0) },
+                        premove: session.premove,
+                        onPremove: { session.queuePremove($0) }
                     )
                     // The message always shows under it without scrolling.
                     .frame(width: min(geo.size.width - 24, max(200, geo.size.height - 170)))
@@ -720,7 +747,7 @@ private struct PlayoutBody: View {
         switch session.phase {
         case .idle: return "Loading position…"
         case .solving: return session.settingUp ? "Setting up the position…" : EGCopy.task(scenario)
-        case .judging: return session.confirming ? "Double-checking…" : "Checking your move…"
+        case .judging: return "Checking your move…"
         case .thinking: return "The engine is thinking…"
         case .passed: return EGCopy.passed(scenario, session)
         case .failed: return EGCopy.failed(scenario, session)
@@ -733,7 +760,7 @@ private struct PlayoutBody: View {
             if session.engineError != nil { return "The engine stumbled. Keep playing." }
             if session.hintLevel == 1 { return "The highlighted piece makes the move." }
             if session.hintLevel == 2 { return "Hint shown." }
-            return session.history.isEmpty ? EGCopy.inGame(scenario) : nil
+            return session.history.isEmpty ? EGCopy.inGame(scenario) + " " + EGCopy.failRule : nil
         case .passed:
             if let due = practiceDueAt {
                 return "Practice. Mastery moves when it's due on \(due.formatted(date: .abbreviated, time: .omitted))."
@@ -766,7 +793,9 @@ private struct PlayoutBody: View {
         .pcCard(padding: 12)
     }
 
-    private var evalText: String? { session.refEval.map { EGCopy.pawns($0.scoreCp) } }
+    private var evalText: String? {
+        session.refEval.map { "Eval " + EGCopy.whiteEval($0.scoreCp, userColor: session.userColor) }
+    }
 
     private var progressLine: String {
         if session.target == .win { return "Deliver checkmate to win the point back." }
@@ -790,11 +819,16 @@ private struct SlipCard: View {
                 + Text(slip.bestSan == nil ? "" : "."))
                 .font(PCFont.body)
                 .foregroundStyle(PC.ink)
-            if let lost = slip.chancesLost {
-                HStack {
-                    Text("Winning chances lost").font(PCFont.label)
-                    Spacer()
-                    Text("\(WinningChances.jsRound(lost))%").font(PCFont.mono(14, .semibold))
+            if let before = slip.refEvalAtSlip?.scoreCp, let after = slip.evalAfterSlip {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.target == .win
+                         ? "This move gave up the win."
+                         : "This move let the advantage slip: the position turned against you.")
+                        .font(PCFont.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Eval \(EGCopy.whiteEval(before, userColor: session.userColor)) → \(EGCopy.whiteEval(-after, userColor: session.userColor))")
+                        .font(PCFont.mono(14, .semibold))
+                        .accessibilityIdentifier("slip-eval")
                 }
                 .foregroundStyle(PC.ink)
             }

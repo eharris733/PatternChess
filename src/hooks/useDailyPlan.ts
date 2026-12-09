@@ -1,7 +1,7 @@
 import { useAuth } from '../auth/useAuth';
 import { useDrillsToday } from './useTrainingActivity';
 import { useDueCount } from './useDueCount';
-import { useEndgameScenarios } from './useEndgameScenarios';
+import { useTrainableEndgameScenarios } from './useEndgameScenarios';
 import { useDrillsOfKind } from './useDrillsOfKind';
 import { useUpcomingBlunders } from './useUpcomingBlunders';
 import { useGamesPlayedToday } from './useGamesPlayedToday';
@@ -54,7 +54,7 @@ export function useDailyPlan() {
     { excludeKind: 'opening' },
     { enabled: dueQuery.isSuccess && dueCount === 0 },
   );
-  const scenariosQuery = useEndgameScenarios();
+  const scenariosQuery = useTrainableEndgameScenarios();
   const openingDrillsQuery = useDrillsOfKind('opening');
   const gamesTodayQuery = useGamesPlayedToday();
   // Never fetched in builds without courses (production until creators agree).

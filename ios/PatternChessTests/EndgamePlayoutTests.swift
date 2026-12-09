@@ -5,7 +5,7 @@ import XCTest
 /// from scripts/ios/fetch-nnue.sh), with short budgets so the suite stays quick.
 @MainActor
 final class EndgamePlayoutTests: XCTestCase {
-    private let budgets = EndgameBudgets(refMs: 400, judgeMs: 400, confirmMs: 800, replyMs: 300)
+    private let budgets = EndgameBudgets(refMs: 400, judgeMs: 400, replyMs: 300)
 
     /// A cold engine start (NNUE load) can take most of the first search's
     /// timeout on a busy simulator; start it before the clocked searches.
@@ -32,15 +32,15 @@ final class EndgamePlayoutTests: XCTestCase {
         }
 
         XCTAssertEqual(session.phase, .passed, "ended at \(session.fen)")
-        XCTAssertEqual(session.terminal, .checkmateByUser)
-        XCTAssertEqual(session.ending, .terminal)
+        // Mate on the board, or the engine resigning once it sees the mate.
+        XCTAssertTrue(session.ending == .terminal || session.ending == .adjudicated)
         XCTAssertEqual(results.count, 1)
         XCTAssertEqual(results.first?.success, true)
         XCTAssertGreaterThanOrEqual(session.userMovesPlayed, 1)
     }
 
-    /// R v R, a dead draw: hanging the rook gives up the draw (after the
-    /// "Double-checking" second look), and the slip names the move.
+    /// R v R, a dead draw: hanging the rook gives up the draw at once, and the
+    /// slip names the move.
     func testHangingTheRookFailsTheDraw() async throws {
         let start = "1r4k1/8/8/8/8/8/R7/6K1 w - - 0 1"
         let session = EndgamePlayoutSession(startFen: start, userColor: .white, target: .draw, budgets: budgets)
@@ -85,11 +85,12 @@ final class EndgamePlayoutTests: XCTestCase {
 
     /// Take-back rewinds the user's move and the engine's reply.
     func testTakeBackRestoresThePosition() async throws {
-        let start = "8/8/4k3/8/8/4K3/8/Q7 w - - 0 1"
-        let session = EndgamePlayoutSession(startFen: start, userColor: .white, target: .win, budgets: budgets)
+        // A level pawn ending: no resignation, no textbook draw, nothing negative.
+        let start = "8/4k3/4p3/8/8/4P3/4K3/8 w - - 0 1"
+        let session = EndgamePlayoutSession(startFen: start, userColor: .white, target: .draw, budgets: budgets)
         session.start()
         _ = await session.currentRefEval()
-        await session.processMove(UCIMove(from: "a1", to: "a5"))
+        await session.processMove(UCIMove(from: "e2", to: "d3"))
         guard session.phase == .solving else {
             return XCTFail("expected the engine to reply, phase \(session.phase)")
         }

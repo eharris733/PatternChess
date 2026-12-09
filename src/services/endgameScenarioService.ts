@@ -1,7 +1,10 @@
 import { Blunder } from '../models/blunder';
 import { GameRecord, resolveOutcome } from '../models/gameRecord';
-import { EndgameScenario, EndgameScenarioWithSeverity } from '../models/endgameScenario';
-import { classifyGameState } from '../chess/blunderContext';
+import {
+  EndgameScenario,
+  EndgameScenarioWithSeverity,
+  TRAINABLE_MIN_START_CP,
+} from '../models/endgameScenario';
 import { roundedChancesLost } from '../chess/winningChances';
 import { supabaseService } from './supabaseService';
 
@@ -14,14 +17,18 @@ export interface ScenarioCandidate {
   actualResult: 'loss' | 'draw';
 }
 
+/** From this eval (cp, user's side) a position deserved the win. */
+export const DESERVED_WIN_CP = 300;
+
 /**
  * Cross the user's endgame-phase analysis blunders with game results to find
- * dropped points — no engine work, existing data only:
+ * dropped points — no engine work, existing data only. Only positions the
+ * user was clearly better in count (over +1.00, `TRAINABLE_MIN_START_CP`):
  *
- * - dropped win:  a blunder made from a winning position (win % >= 75) in a
- *   game that ended in a loss or draw
- * - dropped draw: a blunder made from a holdable position (roughly equal) in a
- *   game that ended in a loss
+ * - dropped win:  a blunder made at +3.00 or better in a game that ended in a
+ *   loss or draw
+ * - dropped draw: a blunder made between +1.00 and +3.00 in a game that ended
+ *   in a loss (the half point was there; a draw from there missed nothing sure)
  *
  * One scenario per game — the FIRST qualifying blunder in move order, since
  * that's where the deserved result was still on the board. `eval_before` is
@@ -51,10 +58,9 @@ export function deriveScenarioCandidates(
     if (!blunders) continue;
 
     for (const b of [...blunders].sort((a, z) => a.moveNumber - z.moveNumber)) {
-      const state = classifyGameState(b.evalBefore);
       let deserved: 'win' | 'draw' | null = null;
-      if (state === 'missedWin') deserved = 'win';
-      else if (state === 'roughlyEqual' && outcome === 'loss') deserved = 'draw';
+      if (b.evalBefore >= DESERVED_WIN_CP) deserved = 'win';
+      else if (b.evalBefore > TRAINABLE_MIN_START_CP && outcome === 'loss') deserved = 'draw';
       if (!deserved) continue;
 
       out.push({
@@ -84,11 +90,11 @@ export function attachSeverity(
   scenarios: EndgameScenario[],
   endgameBlunders: Blunder[],
 ): EndgameScenarioWithSeverity[] {
-  const severityById = new Map(endgameBlunders.map((b) => [b.id, blunderSeverity(b)]));
-  return scenarios.map((s) => ({
-    ...s,
-    severity: s.blunderId ? severityById.get(s.blunderId) ?? null : null,
-  }));
+  const byId = new Map(endgameBlunders.map((b) => [b.id, b]));
+  return scenarios.map((s) => {
+    const b = s.blunderId ? byId.get(s.blunderId) : undefined;
+    return { ...s, severity: b ? blunderSeverity(b) : null, startEvalCp: b ? b.evalBefore : null };
+  });
 }
 
 // Candidates already upserted this session (by source blunder). The scan

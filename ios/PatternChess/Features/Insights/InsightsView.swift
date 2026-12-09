@@ -108,7 +108,7 @@ final class InsightsData {
             blunders = try await b
             motifs = await m
             deviations = await d ?? []
-            scenarios = await s ?? []
+            scenarios = EndgameScenarioStore.shared.trainable(await s ?? [])
             loaded = true
             error = nil
         } catch {

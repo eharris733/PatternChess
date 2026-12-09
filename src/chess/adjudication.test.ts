@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import {
-  confirmSlip,
   DRAW_ACCEPT_CP,
   DRAW_ACCEPT_MIN_DEPTH,
   DRAW_ACCEPT_QUIET_PLIES,
   engineAcceptsDraw,
+  engineResigns,
   FINISH_RULES,
   HOLD_MOVES,
   HOLD_RULES,
   judgeTerminal,
   judgeUserMove,
   playoutStartProblem,
+  RESIGN_CP,
+  RESIGN_MIN_DEPTH,
   terminalState,
   trivialDrawMaterial,
 } from './adjudication';
@@ -66,137 +68,76 @@ describe('judgeTerminal', () => {
 
 const hold = { rules: HOLD_RULES };
 
-describe('judgeUserMove — win target', () => {
-  it('fails when the win evaporates below the floor', () => {
-    const r = judgeUserMove({ target: 'win', userWinPctBefore: 90, userWinPctAfter: 55, heldStreak: 4, ...hold });
-    expect(r.verdict).toBe('fail');
+describe('judgeUserMove', () => {
+  const base = { recommended: false, heldStreak: 0, rules: FINISH_RULES } as const;
+
+  it('fails any negative score, for both targets', () => {
+    expect(judgeUserMove({ ...base, target: 'win', userWinPctAfter: 49.9 }).verdict).toBe('fail');
+    expect(judgeUserMove({ ...base, target: 'draw', userWinPctAfter: 49.9 }).verdict).toBe('fail');
   });
 
-  it('fails on a single-move drop of 15+ even above the floor', () => {
-    const r = judgeUserMove({ target: 'win', userWinPctBefore: 95, userWinPctAfter: 70, heldStreak: 4, ...hold });
-    expect(r.verdict).toBe('fail');
+  it('lets a level or better score through, for both targets', () => {
+    expect(judgeUserMove({ ...base, target: 'win', userWinPctAfter: 50 }).verdict).toBe('ok');
+    expect(judgeUserMove({ ...base, target: 'draw', userWinPctAfter: 50 }).verdict).toBe('ok');
   });
 
-  it('extends the streak while holding >= 75%', () => {
-    const r = judgeUserMove({ target: 'win', userWinPctBefore: 90, userWinPctAfter: 88, heldStreak: 3, ...hold });
-    expect(r.verdict).toBe('ok');
-    expect(r.heldStreak).toBe(4);
+  it('a start already below 0 fails only on a clear drop', () => {
+    expect(judgeUserMove({ ...base, target: 'draw', userWinPctBefore: 40, userWinPctAfter: 37 }).verdict).toBe('ok');
+    expect(judgeUserMove({ ...base, target: 'draw', userWinPctBefore: 40, userWinPctAfter: 34 }).verdict).toBe('fail');
+    expect(judgeUserMove({ ...base, target: 'draw', userWinPctBefore: 60, userWinPctAfter: 49 }).verdict).toBe('fail');
   });
 
-  it('resets the streak in the 60-75 drift band without failing', () => {
-    const r = judgeUserMove({ target: 'win', userWinPctBefore: 76, userWinPctAfter: 70, heldStreak: 6, ...hold });
-    expect(r.verdict).toBe('ok');
-    expect(r.heldStreak).toBe(0);
+  it('never fails the recommended move', () => {
+    expect(judgeUserMove({ ...base, target: 'win', userWinPctAfter: 20, recommended: true }).verdict).toBe('ok');
   });
 
-  it('adjudicates success at the hold threshold', () => {
-    const r = judgeUserMove({
-      target: 'win',
-      userWinPctBefore: 92,
-      userWinPctAfter: 91,
-      heldStreak: HOLD_MOVES - 1,
-      ...hold,
+  it('win target: extends the streak only while clearly winning', () => {
+    expect(judgeUserMove({ ...base, target: 'win', userWinPctAfter: 80, heldStreak: 2 }).heldStreak).toBe(3);
+    expect(judgeUserMove({ ...base, target: 'win', userWinPctAfter: 60, heldStreak: 2 })).toEqual({
+      verdict: 'ok',
+      heldStreak: 0,
     });
-    expect(r.verdict).toBe('adjudicated-success');
+  });
+
+  it('draw target: any non-negative move extends the streak', () => {
+    expect(judgeUserMove({ ...base, target: 'draw', userWinPctAfter: 52, heldStreak: 4 }).heldStreak).toBe(5);
+  });
+
+  it('adjudicates success after HOLD_MOVES held moves in hold mode', () => {
+    const r = judgeUserMove({
+      ...base,
+      rules: HOLD_RULES,
+      target: 'draw',
+      userWinPctAfter: 55,
+      heldStreak: HOLD_MOVES - 1,
+    });
+    expect(r).toEqual({ verdict: 'adjudicated-success', heldStreak: HOLD_MOVES });
   });
 
   it('respects a custom hold length', () => {
-    const r = judgeUserMove({
-      target: 'win',
-      userWinPctBefore: 92,
-      userWinPctAfter: 91,
-      heldStreak: 2,
-      rules: { mode: 'hold', holdMoves: 3 },
-    });
-    expect(r.verdict).toBe('adjudicated-success');
+    const rules = { mode: 'hold', holdMoves: 3 } as const;
+    expect(judgeUserMove({ ...base, rules, target: 'win', userWinPctAfter: 90, heldStreak: 2 }).verdict).toBe(
+      'adjudicated-success',
+    );
+  });
+
+  it('never adjudicates success in finish mode', () => {
+    const r = judgeUserMove({ ...base, target: 'draw', userWinPctAfter: 60, heldStreak: 100 });
+    expect(r.verdict).toBe('ok');
   });
 });
 
-describe('judgeUserMove — draw target', () => {
-  it('fails when the position becomes lost', () => {
-    const r = judgeUserMove({ target: 'draw', userWinPctBefore: 45, userWinPctAfter: 20, heldStreak: 2, ...hold });
-    expect(r.verdict).toBe('fail');
+describe('engineResigns', () => {
+  it('resigns at RESIGN_CP down at real depth', () => {
+    expect(engineResigns({ scoreCp: -RESIGN_CP, depth: RESIGN_MIN_DEPTH })).toBe(true);
+    expect(engineResigns({ scoreCp: -RESIGN_CP, depth: RESIGN_MIN_DEPTH - 1 })).toBe(false);
+    expect(engineResigns({ scoreCp: -(RESIGN_CP - 1), depth: 30 })).toBe(false);
   });
-
-  it('holds in the safe band', () => {
-    const r = judgeUserMove({ target: 'draw', userWinPctBefore: 48, userWinPctAfter: 47, heldStreak: 1, ...hold });
-    expect(r.verdict).toBe('ok');
-    expect(r.heldStreak).toBe(2);
+  it('always resigns when it is getting mated', () => {
+    expect(engineResigns({ scoreCp: -9995, depth: 4 })).toBe(true);
   });
-
-  it('resets the streak in the 25-40 shaky band without failing', () => {
-    const r = judgeUserMove({ target: 'draw', userWinPctBefore: 45, userWinPctAfter: 30, heldStreak: 5, ...hold });
-    expect(r.verdict).toBe('ok');
-    expect(r.heldStreak).toBe(0);
-  });
-
-  it('adjudicates success after HOLD_MOVES held moves', () => {
-    const r = judgeUserMove({
-      target: 'draw',
-      userWinPctBefore: 50,
-      userWinPctAfter: 52,
-      heldStreak: HOLD_MOVES - 1,
-      ...hold,
-    });
-    expect(r.verdict).toBe('adjudicated-success');
-  });
-});
-
-describe('judgeUserMove — finish mode', () => {
-  it('never adjudicates success, however long the hold', () => {
-    const win = judgeUserMove({ target: 'win', userWinPctBefore: 92, userWinPctAfter: 91, heldStreak: 50, rules: FINISH_RULES });
-    expect(win.verdict).toBe('ok');
-    expect(win.heldStreak).toBe(51);
-    const draw = judgeUserMove({ target: 'draw', userWinPctBefore: 50, userWinPctAfter: 52, heldStreak: 50, rules: FINISH_RULES });
-    expect(draw.verdict).toBe('ok');
-    expect(draw.heldStreak).toBe(51);
-  });
-
-  it('keeps the fail rules', () => {
-    expect(judgeUserMove({ target: 'win', userWinPctBefore: 90, userWinPctAfter: 55, heldStreak: 4, rules: FINISH_RULES }).verdict).toBe('fail');
-    expect(judgeUserMove({ target: 'win', userWinPctBefore: 95, userWinPctAfter: 70, heldStreak: 4, rules: FINISH_RULES }).verdict).toBe('fail');
-    expect(judgeUserMove({ target: 'draw', userWinPctBefore: 45, userWinPctAfter: 20, heldStreak: 2, rules: FINISH_RULES }).verdict).toBe('fail');
-  });
-});
-
-describe('confirmSlip', () => {
-  const base = {
-    rules: HOLD_RULES,
-    heldStreak: 3,
-    playedUci: 'e2e4',
-    hintUci: 'd2d4',
-    deepBestUci: 'd2d4',
-  };
-
-  it('never fails the move the hint showed', () => {
-    const r = confirmSlip({ ...base, target: 'win', hintUci: 'e2e4', userWinPctBefore: 97, userWinPctAfter: 70 });
-    expect(r.verdict).toBe('ok');
-    expect(r.heldStreak).toBe(0); // 70% is below the hold bar, so the streak resets
-  });
-
-  it("never fails the deeper search's best move", () => {
-    const r = confirmSlip({ ...base, target: 'win', deepBestUci: 'e2e4', userWinPctBefore: 90, userWinPctAfter: 80 });
-    expect(r).toEqual({ verdict: 'ok', heldStreak: 4 });
-  });
-
-  it('forgives a horizon drop: the deeper before-score agrees with the after-score', () => {
-    const r = confirmSlip({ ...base, target: 'win', userWinPctBefore: 82, userWinPctAfter: 79 });
-    expect(r).toEqual({ verdict: 'ok', heldStreak: 4 });
-  });
-
-  it('forgives a draw-floor breach when the best move was just as lost', () => {
-    const r = confirmSlip({ ...base, target: 'draw', userWinPctBefore: 22, userWinPctAfter: 20 });
-    expect(r).toEqual({ verdict: 'ok', heldStreak: 0 });
-  });
-
-  it('still fails a real blunder', () => {
-    expect(confirmSlip({ ...base, target: 'win', userWinPctBefore: 95, userWinPctAfter: 50 }).verdict).toBe('fail');
-    expect(confirmSlip({ ...base, target: 'draw', userWinPctBefore: 50, userWinPctAfter: 15 }).verdict).toBe('fail');
-  });
-
-  it('can still adjudicate success in hold mode', () => {
-    const r = confirmSlip({ ...base, target: 'win', heldStreak: HOLD_MOVES - 1, hintUci: 'e2e4', userWinPctBefore: 99, userWinPctAfter: 80 });
-    expect(r.verdict).toBe('adjudicated-success');
+  it('never resigns when the user is the one in trouble', () => {
+    expect(engineResigns({ scoreCp: 9995, depth: 30 })).toBe(false);
   });
 });
 

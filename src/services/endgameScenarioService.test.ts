@@ -86,14 +86,18 @@ describe('deriveScenarioCandidates', () => {
     expect(out[0].actualResult).toBe('draw');
   });
 
-  it('flags an equal-position endgame blunder only in lost games (dropped draw)', () => {
-    const equal = makeBlunder({ evalBefore: 0 });
-    expect(deriveScenarioCandidates([makeGame({ result: '0-1' })], [equal])).toHaveLength(1);
-    expect(
-      deriveScenarioCandidates([makeGame({ result: '0-1' })], [equal])[0].deservedResult,
-    ).toBe('draw');
-    // A draw from an equal position is the fair result — nothing dropped.
-    expect(deriveScenarioCandidates([makeGame({ result: '1/2-1/2' })], [equal])).toHaveLength(0);
+  it('flags a +1 to +3 endgame blunder only in lost games (dropped draw)', () => {
+    const better = makeBlunder({ evalBefore: 180 });
+    expect(deriveScenarioCandidates([makeGame({ result: '0-1' })], [better])[0].deservedResult).toBe('draw');
+    // A draw from +1.8 isn't a sure half point missed.
+    expect(deriveScenarioCandidates([makeGame({ result: '1/2-1/2' })], [better])).toHaveLength(0);
+  });
+
+  it('skips anything that was not over +1.00 for the user', () => {
+    for (const evalBefore of [100, 40, 0, -150]) {
+      const b = makeBlunder({ evalBefore });
+      expect(deriveScenarioCandidates([makeGame({ result: '0-1' })], [b])).toHaveLength(0);
+    }
   });
 
   it('skips already-losing positions and won games', () => {
@@ -137,6 +141,7 @@ describe('attachSeverity', () => {
       createdAt: new Date('2026-01-02'),
       verifiedAt: null,
       retiredAt: null,
+      verifyEvalCp: null,
       cycleNumber: 0,
       timesCorrect: 0,
       timesAttempted: 0,
@@ -164,5 +169,17 @@ describe('attachSeverity', () => {
   it('yields null severity when the source blunder row is gone', () => {
     expect(attachSeverity([makeScenario({ blunderId: null })], [makeBlunder({})])[0].severity).toBeNull();
     expect(attachSeverity([makeScenario({ blunderId: 'missing' })], [makeBlunder({})])[0].severity).toBeNull();
+  });
+});
+
+describe('isTrainableScenario', () => {
+  it('uses the verified eval when there is one, else the sync eval', async () => {
+    const { isTrainableScenario } = await import('../models/endgameScenario');
+    const verified = new Date();
+    expect(isTrainableScenario({ verifiedAt: verified, verifyEvalCp: 150 })).toBe(true);
+    expect(isTrainableScenario({ verifiedAt: verified, verifyEvalCp: 80, startEvalCp: 400 })).toBe(false);
+    expect(isTrainableScenario({ verifiedAt: null, verifyEvalCp: null, startEvalCp: 90 })).toBe(false);
+    expect(isTrainableScenario({ verifiedAt: null, verifyEvalCp: null, startEvalCp: 260 })).toBe(true);
+    expect(isTrainableScenario({ verifiedAt: null, verifyEvalCp: null })).toBe(true);
   });
 });

@@ -55,101 +55,60 @@ final class AdjudicationTests: XCTestCase {
         XCTAssertTrue(A.judgeTerminal(.drawRule, target: .draw))
     }
 
-    // MARK: judgeUserMove, win target
+    // MARK: judgeUserMove
 
-    private func judge(_ target: A.Target, _ before: Double, _ after: Double, _ streak: Int,
-                       _ rules: A.Rules = A.holdRules) -> A.MoveResult {
-        A.judgeUserMove(target: target, userWinPctBefore: before, userWinPctAfter: after, heldStreak: streak, rules: rules)
+    private func judge(_ target: A.Target, _ before: Double?, _ after: Double, _ streak: Int,
+                       _ rules: A.Rules = A.holdRules, recommended: Bool = false) -> A.MoveResult {
+        A.judgeUserMove(target: target, userWinPctBefore: before, userWinPctAfter: after,
+                        recommended: recommended, heldStreak: streak, rules: rules)
     }
 
-    func testWinFailsBelowTheFloor() {
-        XCTAssertEqual(judge(.win, 90, 55, 4).verdict, .fail)
+    func testAnyNegativeScoreFailsBothTargets() {
+        XCTAssertEqual(judge(.win, 90, 49.9, 4).verdict, .fail)
+        XCTAssertEqual(judge(.draw, 70, 49.9, 2).verdict, .fail)
     }
 
-    func testWinFailsOnASingleMoveDrop() {
-        XCTAssertEqual(judge(.win, 95, 70, 4).verdict, .fail)
+    func testLevelOrBetterPasses() {
+        XCTAssertEqual(judge(.win, 95, 50, 4).verdict, .ok)
+        XCTAssertEqual(judge(.draw, 70, 50, 2).verdict, .ok)
     }
 
-    func testWinExtendsTheStreak() {
+    func testRecommendedMoveNeverFails() {
+        XCTAssertEqual(judge(.win, 95, 20, 4, recommended: true).verdict, .ok)
+    }
+
+    func testStartAlreadyBelowZeroFailsOnlyOnAClearDrop() {
+        XCTAssertEqual(judge(.draw, 40, 37, 0).verdict, .ok)
+        XCTAssertEqual(judge(.draw, 40, 34, 0).verdict, .fail)
+    }
+
+    func testWinExtendsTheStreakOnlyWhileClearlyWinning() {
         XCTAssertEqual(judge(.win, 90, 88, 3), A.MoveResult(verdict: .ok, heldStreak: 4))
+        XCTAssertEqual(judge(.win, 76, 60, 6), A.MoveResult(verdict: .ok, heldStreak: 0))
     }
 
-    func testWinDriftBandResetsTheStreak() {
-        XCTAssertEqual(judge(.win, 76, 70, 6), A.MoveResult(verdict: .ok, heldStreak: 0))
+    func testDrawExtendsTheStreakWhileNonNegative() {
+        XCTAssertEqual(judge(.draw, 60, 52, 1), A.MoveResult(verdict: .ok, heldStreak: 2))
     }
 
-    func testWinAdjudicatesAtTheHoldThreshold() {
+    func testHoldAdjudicates() {
         XCTAssertEqual(judge(.win, 92, 91, A.holdMoves - 1).verdict, .adjudicatedSuccess)
-    }
-
-    func testCustomHoldLength() {
         XCTAssertEqual(judge(.win, 92, 91, 2, .hold(holdMoves: 3)).verdict, .adjudicatedSuccess)
+        XCTAssertEqual(judge(.draw, 60, 52, A.holdMoves - 1).verdict, .adjudicatedSuccess)
     }
-
-    // MARK: judgeUserMove, draw target
-
-    func testDrawFailsWhenLost() {
-        XCTAssertEqual(judge(.draw, 45, 20, 2).verdict, .fail)
-    }
-
-    func testDrawHoldsInTheSafeBand() {
-        XCTAssertEqual(judge(.draw, 48, 47, 1), A.MoveResult(verdict: .ok, heldStreak: 2))
-    }
-
-    func testDrawShakyBandResetsTheStreak() {
-        XCTAssertEqual(judge(.draw, 45, 30, 5), A.MoveResult(verdict: .ok, heldStreak: 0))
-    }
-
-    func testDrawAdjudicatesAfterHoldMoves() {
-        XCTAssertEqual(judge(.draw, 50, 52, A.holdMoves - 1).verdict, .adjudicatedSuccess)
-    }
-
-    // MARK: finish mode
 
     func testFinishNeverAdjudicates() {
         XCTAssertEqual(judge(.win, 92, 91, 50, A.finishRules), A.MoveResult(verdict: .ok, heldStreak: 51))
         XCTAssertEqual(judge(.draw, 50, 52, 50, A.finishRules), A.MoveResult(verdict: .ok, heldStreak: 51))
     }
 
-    func testFinishKeepsTheFailRules() {
-        XCTAssertEqual(judge(.win, 90, 55, 4, A.finishRules).verdict, .fail)
-        XCTAssertEqual(judge(.win, 95, 70, 4, A.finishRules).verdict, .fail)
-        XCTAssertEqual(judge(.draw, 45, 20, 2, A.finishRules).verdict, .fail)
-    }
+    // MARK: engineResigns
 
-    // MARK: confirmSlip
-
-    private func confirm(_ target: A.Target, before: Double, after: Double, streak: Int = 3,
-                         hint: String? = "d2d4", deepBest: String? = "d2d4") -> A.MoveResult {
-        A.confirmSlip(target: target, rules: A.holdRules, heldStreak: streak, playedUci: "e2e4",
-                      hintUci: hint, deepBestUci: deepBest, userWinPctBefore: before, userWinPctAfter: after)
-    }
-
-    func testConfirmNeverFailsTheHintedMove() {
-        // 70% is below the hold bar, so the streak resets.
-        XCTAssertEqual(confirm(.win, before: 97, after: 70, hint: "e2e4"), A.MoveResult(verdict: .ok, heldStreak: 0))
-    }
-
-    func testConfirmNeverFailsTheDeeperBestMove() {
-        XCTAssertEqual(confirm(.win, before: 90, after: 80, deepBest: "e2e4"), A.MoveResult(verdict: .ok, heldStreak: 4))
-    }
-
-    func testConfirmForgivesAHorizonDrop() {
-        XCTAssertEqual(confirm(.win, before: 82, after: 79), A.MoveResult(verdict: .ok, heldStreak: 4))
-    }
-
-    func testConfirmForgivesADrawFloorBreachWhenBestWasAsLost() {
-        XCTAssertEqual(confirm(.draw, before: 22, after: 20), A.MoveResult(verdict: .ok, heldStreak: 0))
-    }
-
-    func testConfirmStillFailsARealBlunder() {
-        XCTAssertEqual(confirm(.win, before: 95, after: 50).verdict, .fail)
-        XCTAssertEqual(confirm(.draw, before: 50, after: 15).verdict, .fail)
-    }
-
-    func testConfirmCanStillAdjudicateInHoldMode() {
-        let r = confirm(.win, before: 99, after: 80, streak: A.holdMoves - 1, hint: "e2e4")
-        XCTAssertEqual(r.verdict, .adjudicatedSuccess)
+    func testEngineResigns() {
+        XCTAssertTrue(A.engineResigns(scoreCp: -A.resignCp, depth: A.resignMinDepth))
+        XCTAssertFalse(A.engineResigns(scoreCp: -A.resignCp, depth: A.resignMinDepth - 1))
+        XCTAssertTrue(A.engineResigns(scoreCp: -9995, depth: 3))
+        XCTAssertFalse(A.engineResigns(scoreCp: 9995, depth: 30))
     }
 
     // MARK: trivialDrawMaterial

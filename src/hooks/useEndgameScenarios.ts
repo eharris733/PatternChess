@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { scanForScenarios } from '../services/endgameScenarioService';
+import { isTrainableScenario, type EndgameScenarioWithSeverity } from '../models/endgameScenario';
 
 /**
  * Dropped-endgame scenarios, shared between /endgames and the dashboard card
@@ -14,5 +15,23 @@ export function useEndgameScenarios() {
     queryFn: scanForScenarios,
     enabled: !!user,
     staleTime: 5 * 60_000,
+  });
+}
+
+const trainableOnly = (rows: EndgameScenarioWithSeverity[]) => rows.filter(isTrainableScenario);
+
+/**
+ * The scenarios offered for training (`isTrainableScenario`): /endgames, the
+ * daily plan, the dashboard card and courses. Achievements read every row
+ * through `useEndgameScenarios` so nothing earned disappears.
+ */
+export function useTrainableEndgameScenarios() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['endgameScenarios', user?.id],
+    queryFn: scanForScenarios,
+    enabled: !!user,
+    staleTime: 5 * 60_000,
+    select: trainableOnly,
   });
 }

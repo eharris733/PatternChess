@@ -68,6 +68,12 @@ struct ChessBoardView: View {
     var badge: BoardBadge? = nil
     /// Return true to keep the move on the board (the caller then updates `fen`).
     var onMove: ((UCIMove) -> Void)? = nil
+    /// The caller's queued premove (highlighted until it goes back to nil).
+    var premove: UCIMove? = nil
+    /// Premoves on (opt-in): while it isn't `movable`'s turn the player can
+    /// still move their pieces, which queues a premove (nil cancels it). The
+    /// board never plays it; the caller does once it's the player's turn.
+    var onPremove: ((UCIMove?) -> Void)? = nil
 
     @State private var selected: String?
     @State private var dragFrom: String?
@@ -118,8 +124,9 @@ struct ChessBoardView: View {
             // move is a move; resets (no last move) stay silent.
             guard sounds, lastMove != nil, let next = Position(fen: new) else { return }
             let capture = Self.pieceCount(new) < Self.pieceCount(old)
-            Sounds.playMove(capture: capture, check: kingInCheckSquare(next) != nil)
-            if capture { Haptics.capture() }
+            let check = kingInCheckSquare(next) != nil
+            Sounds.playMove(capture: capture, check: check)
+            if check { Haptics.check() } else if capture { Haptics.capture() } else { Haptics.move() }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chess board")
@@ -168,6 +175,7 @@ struct ChessBoardView: View {
                 ctx.fill(Path(CGRect(x: CGFloat(c.col) * sq, y: CGFloat(c.row) * sq, width: sq, height: sq)), with: .color(color))
             }
             if let lastMove { paint(lastMove.from, PC.boardLastMove); paint(lastMove.to, PC.boardLastMove) }
+            if let premove { paint(premove.from, Self.premoveColor); paint(premove.to, Self.premoveColor) }
             for m in marks { paint(m.square, m.color) }
             paint(selected ?? dragFrom, PC.boardSelected)
             if let checkSquare, let c = cell(of: checkSquare) {
@@ -178,6 +186,9 @@ struct ChessBoardView: View {
             }
         }
     }
+
+    /// Premove squares: a cool tint that reads on every theme (chessground's premove blue).
+    static let premoveColor = Color(red: 0.08, green: 0.33, blue: 0.62).opacity(0.45)
 
     /// Dark on every board: the opposite square's colour is only 1.6:1.
     private var coordinateInk: Color { PC.inkFixed.opacity(0.72) }
@@ -282,10 +293,46 @@ struct ChessBoardView: View {
 
     // MARK: Rules
 
+    /// True while it's the opponent's move and the caller takes premoves.
+    private func premoveMode(_ pos: Position) -> Bool {
+        onPremove != nil && movable != nil && BoardSide(pos.sideToMove) != movable
+    }
+
+    /// A piece the user may pick up now: their own, on their turn or in premove mode.
+    private func canPick(_ piece: Piece, in pos: Position) -> Bool {
+        BoardSide(piece.color) == movable && (piece.color == pos.sideToMove || premoveMode(pos))
+    }
+
     private func legalTargets(from: String, in pos: Position) -> [String] {
-        guard let piece = pos.piece(at: Square(from)), BoardSide(piece.color) == movable, piece.color == pos.sideToMove else { return [] }
+        guard let piece = pos.piece(at: Square(from)), canPick(piece, in: pos) else { return [] }
+        if piece.color != pos.sideToMove { return premoveTargets(from: from, piece: piece, in: pos) }
         let board = Board(position: pos)
         return board.legalMoves(forPieceAt: Square(from)).map(\.notation)
+    }
+
+    /// Where a premove may go: the piece's moves as if it were the user's turn,
+    /// plus a pawn's diagonals (a capture the reply may make possible), like
+    /// chessground. Whether it's legal is decided when it's played.
+    private func premoveTargets(from: String, piece: Piece, in pos: Position) -> [String] {
+        var parts = pos.fen.split(separator: " ").map(String.init)
+        guard parts.count >= 4 else { return [] }
+        parts[1] = piece.color == .white ? "w" : "b"
+        parts[3] = "-"
+        guard let flipped = Position(fen: parts.joined(separator: " ")) else { return [] }
+        var targets = Set(Board(position: flipped).legalMoves(forPieceAt: Square(from)).map(\.notation))
+        if piece.kind == .pawn {
+            let chars = Array(from)
+            if let f = "abcdefgh".firstIndex(of: chars[0]), let rank = Int(String(chars[1])) {
+                let file = "abcdefgh".distance(from: "abcdefgh".startIndex, to: f)
+                let nextRank = rank + (piece.color == .white ? 1 : -1)
+                if (1...8).contains(nextRank) {
+                    for df in [-1, 1] where (0..<8).contains(file + df) {
+                        targets.insert("\(Array("abcdefgh")[file + df])\(nextRank)")
+                    }
+                }
+            }
+        }
+        return Array(targets)
     }
 
     private func kingInCheckSquare(_ pos: Position) -> String? {
@@ -305,7 +352,7 @@ struct ChessBoardView: View {
                 guard movable != nil, let pos, pendingPromotion == nil else { return }
                 if dragFrom == nil {
                     guard let s = square(at: value.startLocation, sq: sq) else { return }
-                    if let piece = pos.piece(at: Square(s)), BoardSide(piece.color) == movable, piece.color == pos.sideToMove {
+                    if let piece = pos.piece(at: Square(s)), canPick(piece, in: pos) {
                         dragFrom = s
                         Haptics.select()
                     } else {
@@ -332,10 +379,12 @@ struct ChessBoardView: View {
                 guard let target else { return }
                 if let from = selected, from != target, legalTargets(from: from, in: pos).contains(target) {
                     attempt(from: from, to: target, pos: pos)
-                } else if let piece = pos.piece(at: Square(target)), BoardSide(piece.color) == movable, piece.color == pos.sideToMove {
+                } else if let piece = pos.piece(at: Square(target)), canPick(piece, in: pos) {
                     selected = selected == target ? nil : target
                 } else {
                     selected = nil
+                    // A tap elsewhere cancels a queued premove.
+                    if premove != nil { onPremove?(nil) }
                 }
             }
     }
@@ -343,6 +392,13 @@ struct ChessBoardView: View {
     private func attempt(from: String, to: String, pos: Position) {
         guard legalTargets(from: from, in: pos).contains(to) else {
             selected = nil
+            return
+        }
+        if premoveMode(pos) {
+            // Premoves promote to a queen, like chessground.
+            let promotes = pos.piece(at: Square(from))?.kind == .pawn && (to.hasSuffix("8") || to.hasSuffix("1"))
+            selected = nil
+            onPremove?(UCIMove(from: from, to: to, promotion: promotes ? "q" : nil))
             return
         }
         if let piece = pos.piece(at: Square(from)), piece.kind == .pawn, to.hasSuffix("8") || to.hasSuffix("1") {
@@ -429,20 +485,55 @@ final class PieceTracker {
 }
 
 /// Haptics, off when the player turns them off in Account (`pc:haptics`).
+/// Generators are kept and prepared, so a buzz lands with the event instead
+/// of a beat later.
+@MainActor
 enum Haptics {
     private static var on: Bool { UserDefaults.standard.object(forKey: "pc:haptics") as? Bool ?? true }
-    static func select() { if on { UISelectionFeedbackGenerator().selectionChanged() } }
-    static func success() { if on { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
-    static func error() { if on { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
-    static func tap() { if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
-    /// A capture or check: firmer than a plain move.
-    static func capture() { if on { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.8) } }
+    private static let selection = UISelectionFeedbackGenerator()
+    private static let notification = UINotificationFeedbackGenerator()
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
+
+    /// Warm the generators up (a screen with a board calls this on appear).
+    static func prepare() {
+        guard on else { return }
+        [soft, light, rigid].forEach { $0.prepare() }
+        notification.prepare()
+    }
+
+    static func select() { if on { selection.selectionChanged(); selection.prepare() } }
+    static func success() { if on { notification.notificationOccurred(.success); notification.prepare() } }
+    static func error() { if on { notification.notificationOccurred(.error); notification.prepare() } }
+    static func warning() { if on { notification.notificationOccurred(.warning); notification.prepare() } }
+    static func tap() { if on { light.impactOccurred(); light.prepare() } }
+    /// Any quiet move on a board: barely there.
+    static func move() { if on { soft.impactOccurred(intensity: 0.55); soft.prepare() } }
+    /// A capture: firmer than a plain move.
+    static func capture() { if on { rigid.impactOccurred(intensity: 0.8); rigid.prepare() } }
+    /// A check: a firm knock.
+    static func check() { if on { rigid.impactOccurred(intensity: 1); rigid.prepare() } }
     /// Something new unlocked (a reward, a bot): success, then a firm knock.
     static func unlock() {
         guard on else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-        }
+        notification.notificationOccurred(.success)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { rigid.impactOccurred() }
+    }
+    /// A great move (the only move that holds): two quick medium taps.
+    static func great() {
+        guard on else { return }
+        medium.impactOccurred(intensity: 0.9)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { medium.impactOccurred(intensity: 0.7) }
+    }
+    /// A brilliant move: a rising three-tap flourish that ends heavy.
+    static func brilliant() {
+        guard on else { return }
+        light.impactOccurred(intensity: 0.6)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { medium.impactOccurred(intensity: 0.85) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { heavy.impactOccurred(intensity: 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { notification.notificationOccurred(.success) }
     }
 }
