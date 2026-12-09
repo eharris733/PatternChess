@@ -71,3 +71,62 @@ describe('vault.gameLinks', () => {
     await expect(call('vault.gameLinks', alice, { ids: tooMany })).rejects.toBeInstanceOf(RpcError);
   });
 });
+
+describe('brilliancies', () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    game_id: 'g-li',
+    ply: 20,
+    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3',
+    played_uci: 'c4f7',
+    played_san: 'Bxf7+',
+    best_uci: 'c4f7',
+    eval_before: 30,
+    eval_after: -40,
+    sacrifice_pawns: 2,
+    class: 'brilliant',
+    source: 'analysis',
+    ...over,
+  });
+
+  it('are user-scoped and registered', () => {
+    for (const n of ['brilliancies.list', 'brilliancies.upsertMany', 'brilliancies.delete', 'brilliancies.clearGame']) {
+      expect(registry[n]?.auth).toBe('user');
+    }
+  });
+
+  it('saves only rows for the caller\'s own games and lists them', async () => {
+    const res = await call<{ saved: number }>('brilliancies.upsertMany', alice, {
+      rows: [row(), row({ game_id: 'g-bob' }), row({ game_id: 'nope' })],
+    });
+    expect(res.saved).toBe(1);
+    const mine = await call<Array<{ game_id: string; class: string }>>('brilliancies.list', alice);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ game_id: 'g-li', class: 'brilliant', sacrifice_pawns: 2 });
+    expect(await call('brilliancies.list', bob)).toEqual([]);
+  });
+
+  it('a review row replaces an analysis row; an analysis row never overwrites a review row', async () => {
+    await call('brilliancies.upsertMany', alice, { rows: [row()] });
+    await call('brilliancies.upsertMany', alice, { rows: [row({ class: 'great', source: 'review' })] });
+    await call('brilliancies.upsertMany', alice, { rows: [row({ class: 'brilliant', source: 'analysis' })] });
+    const mine = await call<Array<{ class: string; source: string }>>('brilliancies.list', alice);
+    expect(mine).toEqual([expect.objectContaining({ class: 'great', source: 'review' })]);
+  });
+
+  it('rejects bad classes, sources and moves', async () => {
+    await expect(call('brilliancies.upsertMany', alice, { rows: [row({ class: 'blunder' })] })).rejects.toBeInstanceOf(RpcError);
+    await expect(call('brilliancies.upsertMany', alice, { rows: [row({ source: 'x' })] })).rejects.toBeInstanceOf(RpcError);
+    await expect(call('brilliancies.upsertMany', alice, { rows: [row({ played_uci: 'Bxf7' })] })).rejects.toBeInstanceOf(RpcError);
+  });
+
+  it('deletes only the caller\'s rows, and cascades with the game', async () => {
+    await call('brilliancies.upsertMany', alice, { rows: [row(), row({ ply: 30 })] });
+    const [first] = await call<Array<{ id: string }>>('brilliancies.list', alice);
+    await call('brilliancies.delete', bob, { id: first.id });
+    expect(await call<unknown[]>('brilliancies.list', alice)).toHaveLength(2);
+    await call('brilliancies.delete', alice, { id: first.id });
+    expect(await call<unknown[]>('brilliancies.list', alice)).toHaveLength(1);
+    db.sqlite.prepare("DELETE FROM games WHERE id = 'g-li'").run();
+    expect(await call<unknown[]>('brilliancies.list', alice)).toHaveLength(0);
+  });
+});

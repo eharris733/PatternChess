@@ -140,6 +140,15 @@ struct GameQuizView: View {
                 cursor = MoveTree.mainNodeId(out.count)
             }
             keys = ReviewLogic.pickKeyMoves(out, userColor: userColor, onlyMine: botGame)
+            if !botGame {
+                // Keep this game's Brilliant / Great moves for the Games tab's Brilliant filter (best-effort).
+                let found = Brilliancies.fromReview(gameId: gameId, plies: out, userColor: userColor)
+                let id = gameId
+                Task {
+                    try? await API.clearReviewBrilliancies(gameId: id)
+                    try? await API.upsertBrilliancies(found)
+                }
+            }
             await refreshTraining()
             stage = saved != nil || keys.isEmpty ? .summary : .question
         } catch {

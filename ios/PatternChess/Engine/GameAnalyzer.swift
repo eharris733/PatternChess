@@ -70,7 +70,8 @@ enum GameAnalyzer {
     static func analyze(
         game: GameRow,
         engine: StockfishEngine = .shared,
-        onPosition: (_ index: Int, _ total: Int, _ fen: String, _ lastMove: String?) -> Void = { _, _, _, _ in }
+        onPosition: (_ index: Int, _ total: Int, _ fen: String, _ lastMove: String?) -> Void = { _, _, _, _ in },
+        onBrilliancies: ([BrillianceInsert]) -> Void = { _ in }
     ) async throws -> [BlunderInsert] {
         guard let pgn = game.pgn, !pgn.isEmpty else { return [] }
         let positions = positions(pgn: pgn)
@@ -83,6 +84,7 @@ enum GameAnalyzer {
             onPosition(i, positions.count, p.fen, i > 0 ? positions[i - 1].uciMove : nil)
             evals.append(try await engine.evaluate(fen: p.fen, depth: initialDepth))
         }
+        onBrilliancies(Brilliancies.fromAnalysis(gameId: game.id, positions: positions, evals: evals, playerSide: playerSide))
 
         var out: [BlunderInsert] = []
         for i in 0..<(positions.count - 1) {
@@ -122,13 +124,14 @@ enum GameAnalyzer {
             try Task.checkCancellation()
             guard let game = try? await API.game(id: id) else { continue }
             var rows: [BlunderInsert] = []
+            var brilliant: [BrillianceInsert] = []
             do {
-                rows = try await analyze(game: game) { pi, pt, fen, lastMove in
+                rows = try await analyze(game: game, onPosition: { pi, pt, fen, lastMove in
                     onProgress(Progress(
                         gameIndex: gi, gamesTotal: gameIds.count, positionIndex: pi, positionsTotal: pt,
                         blundersFound: found, fen: fen, lastMove: lastMove
                     ))
-                }
+                }, onBrilliancies: { brilliant = $0 })
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -138,6 +141,8 @@ enum GameAnalyzer {
                 try await API.insertBlunders(rows)
                 found += rows.count
             }
+            // Best-effort: a missed brilliancy never holds up the blunder pipeline.
+            if !brilliant.isEmpty { try? await API.upsertBrilliancies(brilliant) }
             try? await API.markGameAnalyzed(gameId: id)
             onProgress(Progress(
                 gameIndex: gi + 1, gamesTotal: gameIds.count, positionIndex: 0, positionsTotal: 0,

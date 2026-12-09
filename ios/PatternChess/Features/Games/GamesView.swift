@@ -11,8 +11,15 @@ struct GamesView: View {
     @State private var loaded = false
     @State private var error: Error?
     @State private var filter: Filter = .all
+    @State private var brilliancies: [BrillianceRow] = []
+    /// Rows shown (50 at a time, like the web), so a long history never lays out at once.
+    @State private var limit = GamesView.pageSize
 
-    enum Filter: String, CaseIterable { case all = "All", mistakes = "Mistakes", losses = "Losses" }
+    static let pageSize = 50
+    /// Every row is this tall, so the lazy list never re-estimates heights while scrolling.
+    static let rowHeight: CGFloat = 78
+
+    enum Filter: String, CaseIterable { case all = "All", mistakes = "Mistakes", losses = "Losses", brilliant = "Brilliant" }
 
     var body: some View {
         ScrollView {
@@ -26,6 +33,8 @@ struct GamesView: View {
                     } else {
                         SkeletonCards(count: 6, height: 44)
                     }
+                } else if filter == .brilliant {
+                    brilliantList
                 } else if filtered.isEmpty {
                     if games.isEmpty {
                         PCEmptyState(
@@ -39,12 +48,17 @@ struct GamesView: View {
                         PCEmptyState(title: filter == .losses ? "No losses here" : "No mistakes here", icon: .clean)
                     }
                 } else {
-                    ForEach(filtered) { game in
+                    ForEach(filtered.prefix(limit)) { game in
                         NavigationLink(value: game) {
                             GameRowView(game: game, mistakes: counts[game.id] ?? 0)
                                 .accessibilityIdentifier("game-row")
                         }
-                        .buttonStyle(.pcCard(padding: 0))
+                        .buttonStyle(PCListCardStyle())
+                    }
+                    if filtered.count > limit {
+                        Button("Show more (\(filtered.count - limit) left)") { limit += Self.pageSize }
+                            .buttonStyle(.pc(.secondary))
+                            .accessibilityIdentifier("games-show-more")
                     }
                 }
             }
@@ -52,6 +66,12 @@ struct GamesView: View {
             .padding(.bottom, 24)
         }
         .navigationDestination(for: GameRow.self) { GameReviewView(game: $0) }
+        .navigationDestination(for: BrillianceRow.self) { b in
+            if let game = games.first(where: { $0.id == b.gameId }) {
+                GameReviewView(game: game, startPly: b.ply + 1)
+            }
+        }
+        .onChange(of: filter) { limit = Self.pageSize }
         .refreshable { await load() }
         .task(id: "\(sync.finishedRuns)|\(router.botGame == nil)") { await load() }
         .pcScreen()
@@ -63,6 +83,25 @@ struct GamesView: View {
         case .all: games
         case .mistakes: games.filter { (counts[$0.id] ?? 0) > 0 }
         case .losses: games.filter { GameRowView.outcome($0) == "loss" }
+        case .brilliant: []
+        }
+    }
+
+    /// Brilliant and Great moves from your games; tap one to open the game at it.
+    @ViewBuilder private var brilliantList: some View {
+        let shown = brilliancies.filter { b in games.contains { $0.id == b.gameId } }
+        if shown.isEmpty {
+            PCEmptyState(title: "No brilliant moves yet",
+                         message: "Brilliant and Great moves from your games land here as they're analyzed and reviewed.",
+                         icon: .clean)
+        } else {
+            ForEach(shown) { b in
+                NavigationLink(value: b) {
+                    BrillianceRowView(row: b, opponent: games.first { $0.id == b.gameId }?.opponent)
+                        .accessibilityIdentifier("brilliance-row")
+                }
+                .buttonStyle(PCListCardStyle())
+            }
         }
     }
 
@@ -86,8 +125,14 @@ struct GamesView: View {
         do {
             async let g = API.games()
             async let c = try? API.blunderCountsByGame()
-            games = try await g.sorted { ($0.playedAt ?? "") > ($1.playedAt ?? "") }
-            counts = await c ?? [:]
+            async let b = try? API.brilliancies()
+            let fresh = try await g.sorted { ($0.playedAt ?? "") > ($1.playedAt ?? "") }
+            let freshCounts = await c ?? [:]
+            let freshBrilliant = await b ?? []
+            // Only touch state that changed: a reload after sync must not re-lay out the list under the finger.
+            if fresh != games { games = fresh }
+            if freshCounts != counts { counts = freshCounts }
+            if freshBrilliant != brilliancies { brilliancies = freshBrilliant }
             loaded = true
         } catch {
             if !Task.isCancelled { self.error = error }
@@ -124,8 +169,7 @@ struct GameRowView: View {
             Text(outcome == "win" ? "W" : outcome == "loss" ? "L" : outcome == "draw" ? "D" : "–")
                 .font(PCFont.mono(20, .semibold))
                 .foregroundStyle(outcome == "win" || outcome == "loss" ? .white : PC.ink)
-                .frame(width: 42)
-                .frame(maxHeight: .infinity)
+                .frame(width: 42, height: GamesView.rowHeight)
                 .background(outcome == "win" ? PC.correct : outcome == "loss" ? PC.incorrect : PC.surface3)
                 .accessibilityLabel(outcome?.capitalized ?? "No result")
             VStack(alignment: .leading, spacing: 3) {
@@ -134,17 +178,15 @@ struct GameRowView: View {
                     // verbatim: a rating never gets a thousands separator.
                     if let r = game.opponentRating { Text(verbatim: "\(r)").font(PCFont.mono(13)) }
                 }
-                if let opening = game.openingFamily ?? game.openingName {
-                    Text(opening).font(PCFont.small).lineLimit(1)
-                }
+                // Always takes its line, so every row is the same height.
+                Text(game.openingFamily ?? game.openingName ?? " ").font(PCFont.small).lineLimit(1)
                 HStack(spacing: 8) {
                     if let tc = TimeControlBucket.describe(game.timeControl) { Text(tc) }
-                    if let d = game.playedDate { Text(d.formatted(.dateTime.month(.abbreviated).day())) }
+                    if let d = PlayedDateCache.shortDate(game.playedAt) { Text(d) }
                 }
                 .font(PCFont.mono(12))
                 .lineLimit(1)
             }
-            .padding(.vertical, 10)
             Spacer(minLength: 4)
             if mistakes > 0 {
                 HStack(spacing: 4) {
@@ -161,6 +203,65 @@ struct GameRowView: View {
         }
         .foregroundStyle(PC.ink)
         .padding(.trailing, 12)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: GamesView.rowHeight)
+    }
+}
+
+/// "Dec 9" per `played_at`, formatted once (the list re-renders rows while scrolling).
+@MainActor
+enum PlayedDateCache {
+    private static var cache: [String: String] = [:]
+    static func shortDate(_ iso: String?) -> String? {
+        guard let iso else { return nil }
+        if let hit = cache[iso] { return hit }
+        guard let d = ISODate.parse(iso) else { return nil }
+        let text = d.formatted(.dateTime.month(.abbreviated).day())
+        cache[iso] = text
+        return text
+    }
+}
+
+/// A card for a list row: the card look, without the press nudge and buzz
+/// (both fired on every scroll that started on a row).
+struct PCListCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(configuration.isPressed ? PC.surface3 : PC.surface)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+            .background(Rectangle().fill(PC.shadow).offset(x: PC.shadowOffset, y: PC.shadowOffset))
+            .padding(.trailing, PC.shadowOffset)
+            .padding(.bottom, PC.shadowOffset)
+            .contentShape(Rectangle())
+    }
+}
+
+/// One Brilliant / Great move in the Games tab's Brilliant filter.
+struct BrillianceRowView: View {
+    let row: BrillianceRow
+    let opponent: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(row.isBrilliant ? "!!" : "!")
+                .font(PCFont.mono(20, .bold))
+                .foregroundStyle(row.isBrilliant ? PC.ink : .white)
+                .frame(width: 42, height: GamesView.rowHeight)
+                .background(row.isBrilliant ? PC.inaccuracy : Color(red: 0.13, green: 0.55, blue: 0.50))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(row.isBrilliant ? "Brilliant" : "Great").font(PCFont.headingMD)
+                    Text(row.moveText).font(PCFont.mono(14, .semibold))
+                }
+                Text("vs \(opponent ?? "Opponent")").font(PCFont.small).lineLimit(1)
+                Text("Eval \(row.evalText)").font(PCFont.mono(12)).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Glyph(.forward, size: 16)
+        }
+        .foregroundStyle(PC.ink)
+        .padding(.trailing, 12)
+        .frame(height: GamesView.rowHeight)
+        .accessibilityElement(children: .combine)
     }
 }

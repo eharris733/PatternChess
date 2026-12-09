@@ -473,9 +473,11 @@ export class StockfishWorkerClient {
       depth?: number;
       playerSide?: 'white' | 'black' | null;
       onProgress?: (current: number, total: number) => void;
+      /** Every position's eval, once the pass is done (brilliant-move detection reuses them). */
+      onEvaluated?: (evals: readonly PositionEval[]) => void;
     } = {},
   ): Promise<BlunderCandidate[]> {
-    const { depth = 12, playerSide = null, onProgress } = opts;
+    const { depth = 12, playerSide = null, onProgress, onEvaluated } = opts;
 
     const positionEvals: PositionEval[] = [];
     for (let i = 0; i < positions.length; i++) {
@@ -485,6 +487,7 @@ export class StockfishWorkerClient {
       const ev = await this.evaluatePositionFull(positions[i].fen, depth, 10);
       positionEvals.push(ev);
     }
+    onEvaluated?.(positionEvals);
 
     const out: BlunderCandidate[] = [];
     for (let i = 0; i < positions.length - 1; i++) {

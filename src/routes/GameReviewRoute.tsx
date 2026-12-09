@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { findReviewBrilliancies } from '../review/brilliancies';
+import { clearReviewBrilliancies, upsertBrilliancies } from '../services/db/brilliancies';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Chess } from 'chess.js';
@@ -90,6 +92,14 @@ export function GameReviewRoute() {
     buildReviewPlies(game.pgn, (done, total) => setProgress({ done, total }), signal)
       .then((p) => {
         setPlies(p);
+        // Keep this game's Brilliant / Great moves in the Vault (best-effort).
+        if (game.userColor && p.length > 0) {
+          const found = findReviewBrilliancies(gameId, p, game.userColor);
+          void clearReviewBrilliancies(gameId)
+            .then(() => upsertBrilliancies(found))
+            .then(() => queryClient.invalidateQueries({ queryKey: ['brilliancies'] }))
+            .catch(() => {});
+        }
         if (p.length > 0) {
           setTree(createTree(p[0].fenBefore, p.map((x) => ({ uci: x.uci, san: x.san, fen: x.fenAfter }))));
           setCursor(mainNodeId(p.length));
