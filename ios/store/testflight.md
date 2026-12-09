@@ -58,6 +58,15 @@ Thanks for trying PatternChess early. Start with your own Chess.com or Lichess u
 3. Finish the plan once: blunders, openings, an endgame and a game. Opening reviews are prepared on the website for now: sign in once at patternchess.com with the same account and leave the page open for a few minutes.
 4. Review one of your games, and beat Pawnguin in Play.
 
+**What's new in build 2** (paste into "What to Test" for this build)
+
+- Endgames: you only get endgames you were clearly winning (or holding) at the start. A move that turns the eval against you starts over at once, and the engine answers in about a second. You can premove while it thinks, here and against the bots.
+- Evals read the usual way: + is good for White, - for Black.
+- Game review says what each move did ("This was the only move to keep the advantage", "This threw away the win") and shows its quality and the eval change. Brilliant and Great moves buzz and land in Games → Brilliant.
+- Your profile: pixel avatar, achievements, flair, rank, and every website setting.
+- Play has a second campaign: The Lord of the Board.
+- The Games list no longer jumps while you scroll.
+
 Please tell me about:
 - a move marked wrong that you think is fine
 - a screen that gets stuck, or text that's cut off
