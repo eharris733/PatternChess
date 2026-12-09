@@ -446,15 +446,24 @@ export function TrainingAnalysisPanel({
               )}
             </>
           ) : null}
-          <button
-            className="btn-primary mt-auto"
-            onClick={() =>
-              state.incorrectRequeue && !isOpening ? state.requeueAndAdvance() : state.retry()
-            }
-          >
-            {state.incorrectRequeue && !isOpening ? t('train.continue') : t('common.tryAgain')}
-            <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-          </button>
+          {state.incorrectRequeue && !isOpening ? (
+            // A miss: try it again now (the first attempt already counted), or
+            // move on and meet it again later this session.
+            <div className="mt-auto flex gap-2">
+              <button type="button" className="btn-outline flex-1" onClick={() => state.retry()} data-testid="drill-try-again">
+                {t('common.tryAgain')}
+              </button>
+              <button type="button" className="btn-primary flex-1" onClick={() => state.requeueAndAdvance()} data-testid="drill-next">
+                {t('common.next')}
+                <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+              </button>
+            </div>
+          ) : (
+            <button className="btn-primary mt-auto" onClick={() => state.retry()}>
+              {t('common.tryAgain')}
+              <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+            </button>
+          )}
           {state.incorrectRequeue && !isOpening && (
             <p className="text-text-primary text-xs text-center -mt-1">
               {t('train.panel.comesBack')}
@@ -519,12 +528,14 @@ export function TrainingAnalysisPanel({
               : RESULT_TONE_TEXT[state.incorrectFeedback?.tone ?? 'danger']
           }
           actionLabel={
-            state.phase === 'correct'
+            state.phase === 'correct' || (state.incorrectRequeue && !isOpening)
               ? t('common.next')
-              : state.incorrectRequeue && !isOpening
-                ? t('train.continue')
-                : t('common.tryAgain')
+              : t('common.tryAgain')
           }
+          secondaryLabel={
+            state.phase === 'incorrect' && state.incorrectRequeue && !isOpening ? t('common.tryAgain') : undefined
+          }
+          onSecondary={() => state.retry()}
           onAction={() =>
             state.phase === 'correct'
               ? state.advance()

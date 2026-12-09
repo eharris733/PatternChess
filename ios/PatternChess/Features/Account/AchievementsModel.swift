@@ -158,8 +158,10 @@ final class AchievementsModel {
 /// achievement chime and an unlock haptic. Never during a drill (it is
 /// attached to Today and Account only).
 struct AchievementCelebration: ViewModifier {
+    @Environment(AppModel.self) private var app
     @State private var model = AchievementsModel.shared
     @State private var showing: AchievementDef?
+    @State private var sharing: AchievementCardInput?
     @State private var confetti = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -168,13 +170,17 @@ struct AchievementCelebration: ViewModifier {
             .overlay { if showing != nil { ConfettiView(trigger: confetti).allowsHitTesting(false) } }
             .overlay(alignment: .top) {
                 if let def = showing {
-                    AchievementBanner(def: def) { dismiss() }
+                    AchievementBanner(def: def, onClose: { dismiss() }, onShare: {
+                        sharing = AchievementCardInput.make(def, profile: app.profile, rarityPct: model.rarityPct(def.id))
+                        dismiss()
+                    })
                         .padding(.horizontal, PC.gutter)
                         .padding(.top, 8)
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
             }
             .onChange(of: model.celebrations.count, initial: true) { _, _ in next() }
+            .sheet(item: $sharing) { AchievementShareSheet(input: $0) }
     }
 
     private func next() {
@@ -186,7 +192,8 @@ struct AchievementCelebration: ViewModifier {
         Haptics.unlock()
         let id = def.id
         Task {
-            try? await Task.sleep(for: .seconds(4))
+            // Long enough to reach the Share button.
+            try? await Task.sleep(for: .seconds(6))
             if showing?.id == id { dismiss() }
         }
     }
@@ -203,22 +210,31 @@ struct AchievementCelebration: ViewModifier {
 private struct AchievementBanner: View {
     var def: AchievementDef
     var onClose: () -> Void
+    var onShare: () -> Void
 
     var body: some View {
-        Button(action: onClose) {
-            HStack(spacing: 12) {
-                Icon(def.icon.pcIcon, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Achievement unlocked").font(PCFont.pill).foregroundStyle(PC.goldDark)
-                    Text(def.title).font(PCFont.headingMD).foregroundStyle(PC.ink)
-                    Text(def.description).font(PCFont.small).foregroundStyle(PC.ink).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 12) {
+            Button(action: onClose) {
+                HStack(spacing: 12) {
+                    Icon(def.icon.pcIcon, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Achievement unlocked").font(PCFont.pill).foregroundStyle(PC.goldDark)
+                        Text(def.title).font(PCFont.headingMD).foregroundStyle(PC.ink)
+                        Text(def.description).font(PCFont.small).foregroundStyle(PC.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(PCRowButtonStyle())
+            .accessibilityLabel("Achievement unlocked: \(def.title). \(def.description)")
+            Button(action: onShare) { GlyphLabel("Share", .share, size: 14) }
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                .accessibilityLabel("Share \(def.title)")
+                .accessibilityIdentifier("achievement-banner-share")
         }
-        .buttonStyle(.pcCard())
-        .accessibilityLabel("Achievement unlocked: \(def.title). \(def.description)")
+        .pcCard(padding: 12, shadow: true)
     }
 }
 

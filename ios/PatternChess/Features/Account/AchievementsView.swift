@@ -4,8 +4,10 @@ import SwiftUI
 /// category, earned or with its progress, and how many players hold it.
 struct AchievementsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
     @Environment(\.openURL) private var openURL
     @State private var model = AchievementsModel.shared
+    @State private var sharing: AchievementCardInput?
     var onBack: () -> Void
 
     var body: some View {
@@ -42,6 +44,7 @@ struct AchievementsView: View {
             model.markViewed()
         }
         .onChange(of: model.unseenIds) { _, ids in if !ids.isEmpty { model.markViewed() } }
+        .sheet(item: $sharing) { AchievementShareSheet(input: $0) }
     }
 
     private var summary: some View {
@@ -86,28 +89,97 @@ struct AchievementsView: View {
                         .font(PCFont.mono(12, rare ? .bold : .regular))
                         .foregroundStyle(rare ? FlairTone.gold.color : PC.ink)
                 }
-                if !a.earned, let action = a.def.action, action.href.hasPrefix("https://") {
-                    Button(action.label) { follow(a.def, action) }
+                if a.earned {
+                    Button { share(a.def) } label: { GlyphLabel("Share", .share, size: 14) }
                         .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                         .padding(.top, 2)
+                        .accessibilityLabel("Share \(a.def.title)")
+                        .accessibilityIdentifier("achievement-share-\(a.id)")
+                } else if let action = a.def.action, let link = AchievementLink(href: action.href) {
+                    Button { follow(a.def, link) } label: {
+                        if link.leavesApp { GlyphLabel(action.label, .globe, size: 14) } else { Text(action.label) }
+                    }
+                    .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                    .padding(.top, 2)
+                    .accessibilityIdentifier("achievement-action-\(a.id)")
                 }
             }
         }
         .foregroundStyle(PC.ink)
         .pcCard(padding: 12, fill: a.earned ? PC.surface : PC.surface3)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("achievement-\(a.id)")
     }
 
-    /// External calls to action (Follow @patternchess): open it, then count it.
-    private func follow(_ def: AchievementDef, _ action: AchievementDef.Action) {
-        guard let url = URL(string: action.href) else { return }
-        openURL(url)
-        if def.metric == .followedInstagram {
-            Task {
-                await app.update([.followedInstagram: .bool(true)])
-                if let p = app.profile { model.refreshProfileMetrics(p) }
+    private func share(_ def: AchievementDef) {
+        sharing = AchievementCardInput.make(def, profile: app.profile, rarityPct: model.rarityPct(def.id))
+    }
+
+    /// A locked achievement's call to action: the screen in the app that earns
+    /// it, the website for what only the website has, or the external link.
+    private func follow(_ def: AchievementDef, _ link: AchievementLink) {
+        switch link {
+        case .external(let url):
+            openURL(url)
+            if def.metric == .followedInstagram {
+                Task {
+                    await app.update([.followedInstagram: .bool(true)])
+                    if let p = app.profile { model.refreshProfileMetrics(p) }
+                }
             }
+        case .website(let url):
+            openURL(url)
+        case .endgames:
+            router.showAccount = false
+            Task {
+                // Let the account sheet go before the endgames screen covers it.
+                try? await Task.sleep(for: .milliseconds(450))
+                router.showEndgames = true
+            }
+        case .invite:
+            let url = AchievementShare.inviteURL(app.profile)
+            SharePresenter.present(items: ["I train my own blunders on PatternChess. Come compete with me on the leaderboard.", url]) { completed in
+                guard completed else { return }
+                Task {
+                    try? await API.incrementShares()
+                    await app.reloadProfile()
+                }
+            }
+        }
+    }
+}
+
+/// Where an achievement's call to action (`action.href`, a web path or an
+/// absolute URL) goes in the app. Web paths with an in-app screen open it;
+/// the rest open the website. Nil hides the button (a feature not released).
+enum AchievementLink: Equatable {
+    case external(URL)
+    case website(URL)
+    case endgames
+    case invite
+
+    init?(href: String) {
+        if href.hasPrefix("https://") {
+            guard let url = URL(string: href) else { return nil }
+            self = .external(url)
+            return
+        }
+        switch href {
+        case "/endgames": self = .endgames
+        case "/leaderboards": self = .invite
+        // Learn is unreleased (RELEASED.learn in src/lib/features.ts): no link.
+        case "/learn": return nil
+        default:
+            guard href.hasPrefix("/"), let url = URL(string: href, relativeTo: APIConfig.siteURL)?.absoluteURL else { return nil }
+            self = .website(url)
+        }
+    }
+
+    /// Opens Safari (a globe on the button).
+    var leavesApp: Bool {
+        switch self {
+        case .external, .website: true
+        case .endgames, .invite: false
         }
     }
 }

@@ -149,6 +149,9 @@ final class GuestModeUITests: XCTestCase {
         waitForExpectations(timeout: 30)
         wait(app.buttons["tab-insights"], 30)
         XCTAssertTrue(app.buttons["tab-insights"].isSelected)
+        // iOS offers to save the test password; that prompt takes the next tap.
+        let notNow = app.sheets.buttons["Not Now"].firstMatch
+        if notNow.waitForExistence(timeout: 5) { notNow.tap() }
         XCTAssertNotNil(hittable("account-button"))
     }
 }

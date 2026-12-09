@@ -304,9 +304,14 @@ export function EndgameDrillView({
                 viewer={slipViewer}
               />
             )}
-            <button className="btn-primary mt-auto" onClick={() => training.requeueAndAdvance()}>
-              {t('train.continue')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-            </button>
+            <div className="mt-auto flex gap-2">
+              <button type="button" className="btn-outline flex-1" onClick={() => training.retry()} data-testid="drill-try-again">
+                {t('common.tryAgain')}
+              </button>
+              <button type="button" className="btn-primary flex-1" onClick={() => training.requeueAndAdvance()} data-testid="drill-next">
+                {t('common.next')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+              </button>
+            </div>
             <p className="text-text-primary text-xs text-center -mt-1">
               {t('train.panel.comesBack')}
             </p>
@@ -335,10 +340,12 @@ export function EndgameDrillView({
               : training.incorrectFeedback?.message ?? t('egDrill.failed')
           }
           toneClass={training.phase === 'correct' ? 'text-correct' : 'text-incorrect'}
-          actionLabel={training.phase === 'correct' ? t('common.next') : t('train.continue')}
+          actionLabel={t('common.next')}
           onAction={() =>
             training.phase === 'correct' ? training.advance() : training.requeueAndAdvance()
           }
+          secondaryLabel={training.phase === 'incorrect' ? t('common.tryAgain') : undefined}
+          onSecondary={() => training.retry()}
         />
       )}
     </div>

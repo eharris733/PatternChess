@@ -12,11 +12,16 @@ export function MobileResultBar({
   toneClass,
   actionLabel,
   onAction,
+  secondaryLabel,
+  onSecondary,
 }: {
   message: string;
   toneClass: string;
   actionLabel: string;
   onAction: () => void;
+  /** A second, quieter action beside the main one ("Try again" after a miss). */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }) {
   return (
     <>
@@ -27,6 +32,11 @@ export function MobileResultBar({
         data-testid="mobile-drill-result"
       >
         <p className={clsx('min-w-0 flex-1 font-semibold leading-tight', toneClass)}>{message}</p>
+        {secondaryLabel && onSecondary && (
+          <button type="button" className="btn-outline shrink-0" onClick={onSecondary} data-testid="mobile-drill-secondary">
+            {secondaryLabel}
+          </button>
+        )}
         <button type="button" className="btn-primary shrink-0" onClick={onAction}>
           {actionLabel}
         </button>

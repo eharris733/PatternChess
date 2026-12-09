@@ -64,4 +64,42 @@ final class AccountScreenUITests: XCTestCase {
         sleep(1)
         shot("73-licence-text")
     }
+
+    /// An unlocked achievement's Share opens the card, then the system share sheet.
+    func testAchievementShareCard() throws {
+        continueAfterFailure = false
+        let env = ProcessInfo.processInfo.environment
+        guard env["PC_DEV_EMAIL"] != nil else { throw XCTSkip("set PC_DEV_EMAIL / PC_DEV_PASSWORD") }
+        let app = XCUIApplication()
+        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD"] {
+            if let v = env[key] { app.launchEnvironment[key] = v }
+        }
+        app.launchEnvironment["PC_DEBUG_ACCOUNT_SUB"] = "achievements"
+        app.launch()
+
+        func shot(_ name: String) {
+            let png = XCUIScreen.main.screenshot().pngRepresentation
+            if let dir = env["PC_SHOT_DIR"] {
+                try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            }
+        }
+
+        let account = app.descendants(matching: .any).matching(identifier: "account-button")
+            .allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+        let button = account ?? app.buttons["account-button"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 40))
+        button.tap()
+        XCTAssertTrue(app.scrollViews["achievements-scroll"].waitForExistence(timeout: 15))
+        let share = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'achievement-share-'")).firstMatch
+        guard share.waitForExistence(timeout: 15) else { throw XCTSkip("this account has no unlocked achievement") }
+        sleep(1)
+        shot("80-achievements")
+        share.tap()
+        XCTAssertTrue(app.images["achievement-share-preview"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("81-achievement-share")
+        app.buttons["achievement-share-go"].tap()
+        sleep(2)
+        shot("82-achievement-share-sheet")
+    }
 }

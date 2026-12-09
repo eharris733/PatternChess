@@ -139,6 +139,37 @@ test('a wrong move mid-sequence fails the drill', async ({ page }) => {
   await expect(page.getByText(/That's a (blunder|mistake|inaccuracy)|Incorrect/)).toBeVisible({
     timeout: 60_000,
   });
+
+  // A miss offers both: try it again now, or move on (it comes back later).
+  await expect(page.getByTestId('drill-next')).toBeVisible();
+  await page.getByTestId('drill-try-again').click();
+  await expect(page.getByText('Move 1 of 2')).toBeVisible();
+  // The retry solves it; it was already counted, so it doesn't climb.
+  await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
+  await expect(page.getByText('Move 2 of 2')).toBeVisible();
+  await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
+  await expect(page.getByText('Solution correct')).toBeVisible();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('a miss pins Try again beside Next under the board', async ({ page }) => {
+    await stubTrainingAuth(page, [makeSequenceBlunder()]);
+    await page.goto('/training');
+    await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
+
+    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible();
+    await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
+    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 2 of 2')).toBeVisible();
+    await dragMove(page, { file: 0, rank: 7 }, { file: 0, rank: 1 });
+
+    const bar = page.getByTestId('mobile-drill-result');
+    await expect(bar).toBeVisible({ timeout: 60_000 });
+    await expect(bar.getByRole('button', { name: 'Next' })).toBeVisible();
+    await bar.getByTestId('mobile-drill-secondary').click();
+    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible();
+  });
 });
 
 test('the motif card surfaces recurring weaknesses and drills them on click', async ({ page }) => {
