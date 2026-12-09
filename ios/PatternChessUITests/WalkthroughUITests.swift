@@ -88,6 +88,10 @@ final class WalkthroughUITests: XCTestCase {
         let tab = app.buttons["tab-play"]
         wait(tab, 40)
         tab.tap()
+        // Play is a hub of two pathways: open the Checkham City ladder.
+        let city = app.buttons["pathway-checkham-city"]
+        wait(city, 30)
+        city.tap()
         let pawnguin = app.buttons["bot-pawnguin"]
         wait(pawnguin, 30)
         sleep(1)

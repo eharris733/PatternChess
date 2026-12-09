@@ -46,15 +46,14 @@ enum Adjudication {
     static let holdRules = Rules.hold(holdMoves: holdMoves)
     static let finishRules = Rules.finish
 
-    // Win target: the user must keep converting.
-    static let winFailBelowPct: Double = 60
+    /// `FAIL_BELOW_PCT`: every play-out starts over +1 for the user, so the one
+    /// fail rule is a negative score after their move (win % 50 = an eval of 0).
+    static let failBelowPct: Double = 50
+    /// A position already below 0 before the move fails only on a drop this big (old queue items).
+    static let alreadyBelowDropPct: Double = 5
+    /// Hold streaks: a win target holds while clearly winning, a draw target while at 0 or better.
     static let winHoldPct: Double = 75 // classifyGameState's missedWin band
-    static let winSingleMoveDropPct: Double = 15 // isTrainable
-
-    // Draw target: the user must stay out of a lost position.
-    static let drawFailBelowPct: Double = 25 // classifyGameState's alreadyLosing band
-    /// `DRAW_HOLD_PCT` (also the scenario verifier's "holdable" bar).
-    static let drawHoldPct: Double = 40
+    static let drawHoldPct: Double = failBelowPct
 
     /// `DRAW_ACCEPT_CP`, `DRAW_ACCEPT_MIN_DEPTH`, `DRAW_ACCEPT_QUIET_PLIES` (8 quiet moves each side).
     static let drawAcceptCp = 30
@@ -64,8 +63,8 @@ enum Adjudication {
     /// `RESIGN_CP`: eval (user perspective) at which the progress cue says the engine would resign.
     static let resignCp = 1000
 
-    /// `CONFIRM_ACCEPT_DROP_PCT`: a move within this many points of the best move is as good as best.
-    static let confirmAcceptDropPct: Double = 5
+    /// `RESIGN_MIN_DEPTH`: depth at which a resigning score counts (a mate score always does).
+    static let resignMinDepth = 16
 
     // MARK: - Terminal positions
 
@@ -118,29 +117,20 @@ enum Adjudication {
 
     // MARK: - Judging moves
 
-    /// `judgeUserMove`: one non-terminal user move. A qualifying move extends
-    /// the hold streak; in hold mode `holdMoves` in a row adjudicate a success
-    /// (in finish mode the streak is only a meter). A move that gives up the
-    /// target fails at once. Moves in between neither fail nor extend: the
-    /// streak resets, so "held" always means consecutively held.
+    /// `judgeUserMove`: one non-terminal user move. Any negative score for the
+    /// user fails at once with no second look (the start was over +1). The
+    /// recommended move (the hint, the reference search's best) never fails.
+    /// A move that didn't fail extends the hold streak when it holds the
+    /// target's bar; in hold mode `holdMoves` in a row adjudicate a success.
     static func judgeUserMove(
-        target: Target, userWinPctBefore: Double, userWinPctAfter: Double, heldStreak: Int, rules: Rules
+        target: Target, userWinPctBefore: Double? = nil, userWinPctAfter: Double,
+        recommended: Bool = false, heldStreak: Int, rules: Rules
     ) -> MoveResult {
-        switch target {
-        case .win:
-            if userWinPctAfter < winFailBelowPct || userWinPctBefore - userWinPctAfter >= winSingleMoveDropPct {
-                return MoveResult(verdict: .fail, heldStreak: 0)
-            }
-        case .draw:
-            if userWinPctAfter < drawFailBelowPct {
-                return MoveResult(verdict: .fail, heldStreak: 0)
-            }
+        let alreadyBelow = (userWinPctBefore ?? 100) < failBelowPct
+        let madeWorse = !alreadyBelow || (userWinPctBefore ?? 0) - userWinPctAfter >= alreadyBelowDropPct
+        if !recommended && userWinPctAfter < failBelowPct && madeWorse {
+            return MoveResult(verdict: .fail, heldStreak: 0)
         }
-        return passedMove(target: target, userWinPctAfter: userWinPctAfter, heldStreak: heldStreak, rules: rules)
-    }
-
-    /// Streak bookkeeping for a move that didn't fail.
-    private static func passedMove(target: Target, userWinPctAfter: Double, heldStreak: Int, rules: Rules) -> MoveResult {
         let holdPct = target == .win ? winHoldPct : drawHoldPct
         let next = userWinPctAfter >= holdPct ? heldStreak + 1 : 0
         if case .hold(let n) = rules, next >= n {
@@ -149,25 +139,13 @@ enum Adjudication {
         return MoveResult(verdict: .ok, heldStreak: next)
     }
 
-    /// `confirmSlip`: second opinion on a move `judgeUserMove` failed, from
-    /// longer searches of the positions before and after it (the horizon can
-    /// make the engine's own best move look like it throws the result). A move
-    /// only stays a slip when a better move existed:
-    /// - the hinted move, or the deeper search's best move, is never a slip;
-    /// - a move within `confirmAcceptDropPct` of the best one isn't either;
-    /// - anything else is re-judged with the deeper numbers.
-    static func confirmSlip(
-        target: Target, rules: Rules, heldStreak: Int, playedUci: String,
-        hintUci: String?, deepBestUci: String?, userWinPctBefore: Double, userWinPctAfter: Double
-    ) -> MoveResult {
-        let recommended = playedUci == hintUci || playedUci == deepBestUci
-        if recommended || userWinPctBefore - userWinPctAfter < confirmAcceptDropPct {
-            return passedMove(target: target, userWinPctAfter: userWinPctAfter, heldStreak: heldStreak, rules: rules)
-        }
-        return judgeUserMove(
-            target: target, userWinPctBefore: userWinPctBefore, userWinPctAfter: userWinPctAfter,
-            heldStreak: heldStreak, rules: rules
-        )
+    /// `engineResigns`: after the user's move the engine sees itself at least
+    /// `resignCp` down at real depth, or getting mated: a success for either
+    /// target. `scoreCp` = the raw side-to-move score (the opponent to move).
+    static func engineResigns(scoreCp: Int, depth: Int?) -> Bool {
+        let userCp = -scoreCp
+        if userCp >= 9000 { return true }
+        return userCp >= resignCp && (depth ?? 0) >= resignMinDepth
     }
 
     // MARK: - Engine accepts the draw

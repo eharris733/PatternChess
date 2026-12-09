@@ -11,7 +11,7 @@ vi.mock('../services/supabaseService', () => ({
   },
 }));
 
-// Scripted engine. Reference / judge / confirm evals (the depth-50 time-capped
+// Scripted engine. Reference / judge evals (the depth-50 time-capped
 // budgets) come from evalQueue in FIFO order; replies (shallower cap) from replyQueue.
 // Either queue may hold a promise so a test can hold an eval in flight.
 const evalQueue: Array<PositionEval | Promise<PositionEval>> = [];
@@ -90,12 +90,8 @@ async function playHoldingMove(from: string, to: string, reply: string, score = 
 
 /** One losing move: postEval says the opponent is winning. */
 async function playLosingMove(from: string, to: string) {
-  // +500 for the side to move (the opponent) — user win% ≈ 8, below the
-  // draw-target fail line of 25.
+  // +500 for the side to move (the opponent): a negative score for the user.
   evalQueue.push(ev(500, 'e8d8', ['e8d8', 'e1f1', 'd8c7']));
-  // Confirm pass: the deeper search agrees the position was level before.
-  evalQueue.push(ev(0)); // deep before (best move e2e4, not the played one)
-  evalQueue.push(ev(500, 'e8d8', ['e8d8', 'e1f1', 'd8c7'])); // deep after
   await getState().processMove({ from, to });
 }
 
@@ -107,56 +103,133 @@ beforeEach(() => {
   stopOpponentSearch.mockClear();
 });
 
-describe('endgamePlayoutStore slip confirmation', () => {
+describe('endgamePlayoutStore judging', () => {
   async function startWin(refBest: string) {
-    evalQueue.push(ev(1000, refBest)); // shallow ref: +10, hint = refBest
+    evalQueue.push(ev(1000, refBest)); // ref: +10, hint = refBest
     await getState().start({
       startFen: START_FEN,
       userColor: 'white',
       target: 'win',
       sourceGameId: 'game-1',
-      rules: HOLD_RULES,
+      rules: FINISH_RULES,
     });
     await awaitRef();
   }
 
-  it('accepts the hinted move even when the judge sees a big drop', async () => {
+  it('keeps going on a big drop that stays positive: no second look', async () => {
     await startWin('e1d1');
-    evalQueue.push(ev(-300)); // judge: user +300 (~75%), a 22-point drop from +1000
-    evalQueue.push(ev(320, 'e1f1')); // deep before: the position was only ~+3
-    evalQueue.push(ev(-300)); // deep after
+    evalQueue.push(ev(-30)); // judge: user +0.3, down from +10
     replyQueue.push('e8d8');
-    evalQueue.push(ev(300)); // next ref
-    await getState().processMove({ from: 'e1', to: 'd1' });
-    await awaitRef();
-    expect(getState().phase).toBe('solving');
-    expect(getState().slip).toBeNull();
-    expect(getState().confirming).toBe(false);
-  });
-
-  it('forgives a horizon drop when the deeper search agrees with the after-score', async () => {
-    await startWin('e1d1');
-    evalQueue.push(ev(-300));
-    evalQueue.push(ev(320, 'e1d1')); // deep best is still another move
-    evalQueue.push(ev(-300));
-    replyQueue.push('e8d8');
-    evalQueue.push(ev(300));
+    evalQueue.push(ev(30)); // next ref
     await getState().processMove({ from: 'e1', to: 'f2' });
     await awaitRef();
     expect(getState().phase).toBe('solving');
-    expect(getState().userMovesPlayed).toBe(1);
+    expect(evalQueue).toHaveLength(0);
   });
 
-  it('keeps the slip when the deeper search confirms it, with the deeper best move', async () => {
+  it('fails the first negative score at once, with the hinted move as best', async () => {
     await startWin('e1d1');
-    evalQueue.push(ev(-300));
-    evalQueue.push(ev(1000, 'e1d2', ['e1d2', 'e8d8']));
-    evalQueue.push(ev(-300, 'e8d7', ['e8d7']));
+    evalQueue.push(ev(40, 'e8d7', ['e8d7'])); // judge: user −0.4
     await getState().processMove({ from: 'e1', to: 'f2' });
     const state = getState();
     expect(state.phase).toBe('failed');
-    expect(state.slip?.bestUci).toBe('e1d2');
+    expect(state.slip?.bestUci).toBe('e1d1');
     expect(state.slip?.refutationPv).toEqual(['e8d7']);
+    expect(state.slip?.evalAfterSlip).toBe(40);
+  });
+
+  it('never fails the hinted move', async () => {
+    await startWin('e1d1');
+    evalQueue.push(ev(300)); // judge disagrees: user −3
+    replyQueue.push('e8d8');
+    evalQueue.push(ev(-300));
+    await getState().processMove({ from: 'e1', to: 'd1' });
+    await awaitRef();
+    expect(getState().phase).toBe('solving');
+  });
+
+  it('passes when the engine resigns', async () => {
+    const results: boolean[] = [];
+    evalQueue.push(ev(900, 'g1g7'));
+    await getState().start({
+      startFen: QUEEN_FEN,
+      userColor: 'white',
+      target: 'win',
+      sourceGameId: null,
+      rules: FINISH_RULES,
+      onFinish: (r) => results.push(r.success),
+    });
+    await awaitRef();
+    evalQueue.push(ev(-1200)); // judge: user +12 at depth 20
+    await getState().processMove({ from: 'g1', to: 'g7' });
+    expect(getState().phase).toBe('passed');
+    expect(results).toEqual([true]);
+  });
+
+  it('stops a still-running reference eval when the user moves first', async () => {
+    const ref = deferred<PositionEval>();
+    evalQueue.push(ref.promise);
+    await getState().start({
+      startFen: START_FEN,
+      userColor: 'white',
+      target: 'draw',
+      sourceGameId: null,
+      rules: HOLD_RULES,
+    });
+    evalQueue.push(ev(0));
+    replyQueue.push('e8d8');
+    evalQueue.push(ev(0));
+    const moving = getState().processMove({ from: 'e1', to: 'd1' });
+    expect(stopOpponentSearch).toHaveBeenCalled();
+    ref.resolve(ev(0, 'e1f1'));
+    await moving;
+    await awaitRef();
+    expect(getState().phase).toBe('solving');
+  });
+});
+
+describe('endgamePlayoutStore premoves', () => {
+  it('queues a move while the engine thinks and plays it after the reply', async () => {
+    await startPlayout({ rules: FINISH_RULES });
+    const post = deferred<PositionEval>();
+    evalQueue.push(post.promise); // judge of e1d1
+    replyQueue.push('e8d8');
+    evalQueue.push(ev(0)); // ref after the reply
+    evalQueue.push(ev(0)); // judge of the premove d1c1
+    replyQueue.push('d8e8');
+    evalQueue.push(ev(0)); // ref after the second reply
+    const moving = getState().processMove({ from: 'e1', to: 'd1' });
+    getState().queuePremove({ from: 'd1', to: 'c1' });
+    expect(getState().premove).toEqual({ from: 'd1', to: 'c1' });
+    post.resolve(ev(0));
+    await moving;
+    await vi.waitFor(() => expect(getState().userMovesPlayed).toBe(2));
+    await awaitRef();
+    expect(getState().premove).toBeNull();
+    expect(getState().lastMove).toEqual(['d8', 'e8']);
+  });
+
+  it('drops a premove the reply made illegal', async () => {
+    await startPlayout({ rules: FINISH_RULES });
+    const post = deferred<PositionEval>();
+    evalQueue.push(post.promise);
+    replyQueue.push('e8d8');
+    evalQueue.push(ev(0));
+    const moving = getState().processMove({ from: 'e1', to: 'd1' });
+    getState().queuePremove({ from: 'd1', to: 'd5' }); // a king can't go there
+    post.resolve(ev(0));
+    await moving;
+    await awaitRef();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(getState().premove).toBeNull();
+    expect(getState().userMovesPlayed).toBe(1);
+    expect(getState().phase).toBe('solving');
+  });
+
+  it('ignores a premove while it is already your move', async () => {
+    await startPlayout({ rules: FINISH_RULES });
+    getState().queuePremove({ from: 'e1', to: 'd1' });
+    expect(getState().premove).toBeNull();
   });
 });
 

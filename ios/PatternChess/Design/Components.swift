@@ -425,3 +425,32 @@ struct BubbleShape: Shape {
         return p
     }
 }
+
+// MARK: - Pop-in
+
+/// A spring pop when the view first appears or `id` changes (a verdict chip,
+/// a badge). Respects Reduce Motion.
+private struct PopIn<ID: Hashable>: ViewModifier {
+    let id: ID
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .onAppear { animateIn() }
+            .onChange(of: id) {
+                shown = false
+                animateIn()
+            }
+    }
+
+    private func animateIn() {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.55)) { shown = true }
+    }
+}
+
+extension View {
+    func popIn<ID: Hashable>(id: ID) -> some View { modifier(PopIn(id: id)) }
+}

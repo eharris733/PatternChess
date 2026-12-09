@@ -24,8 +24,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: ""
+    CURRENT_PROJECT_VERSION: "2"
+    DEVELOPMENT_TEAM: "BR62C32XKM"
     CODE_SIGN_STYLE: Automatic
 targets:
   PatternChess:
@@ -40,6 +40,9 @@ targets:
         buildPhase: resources
       # The bot ladder (villains, styles, quotes), shared with the web and server.
       - path: ../src/bots/roster.json
+        buildPhase: resources
+      # The Lord of the Board (Kaleth's story: challengers, text, openings), shared with the web and server.
+      - path: ../src/bots/lord-of-the-board.json
         buildPhase: resources
       # The GPL text, shown under Account → Open-source licences.
       - path: ../public/LICENSE.txt
@@ -88,6 +91,8 @@ targets:
       - path: ../tests/fixtures/maia-parity.json
         buildPhase: resources
       - path: ../src/bots/roster.json
+        buildPhase: resources
+      - path: ../src/bots/lord-of-the-board.json
         buildPhase: resources
     dependencies:
       - target: PatternChess

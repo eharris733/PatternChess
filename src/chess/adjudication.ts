@@ -22,25 +22,26 @@ export const HOLD_MOVES = 10;
  * How a play-out can end successfully.
  * - `hold`: the training-queue drill — hold the deserved result for
  *   `holdMoves` consecutive user moves and the point is adjudicated yours.
- * - `finish`: the Endgames tab — play to the bitter end. A win target succeeds
- *   only on checkmate; a draw target on a draw by rule or when the engine
- *   "accepts" the draw (see `engineAcceptsDraw`).
- * The fail rules are identical in both modes.
+ * - `finish`: the Endgames tab — play to the end. A win target succeeds on
+ *   checkmate or when the engine resigns (`engineResigns`); a draw target also
+ *   on a draw by rule or when the engine "accepts" the draw
+ *   (`engineAcceptsDraw`).
+ * The fail rule is identical in both modes: a negative score after your move.
  */
 export type AdjudicationRules = { mode: 'hold'; holdMoves: number } | { mode: 'finish' };
 export const HOLD_RULES: AdjudicationRules = { mode: 'hold', holdMoves: HOLD_MOVES };
 export const FINISH_RULES: AdjudicationRules = { mode: 'finish' };
 
-// Win target: the user must keep converting. Dropping below CONVERT_FLOOR (or
-// bleeding ≥ the mistake threshold in one move) forfeits the win.
-const WIN_FAIL_BELOW_PCT = 60;
+// Every play-out starts from a position where the user was better (over +1,
+// see `isTrainableScenario`). The one fail rule: after the user's move the
+// score must not be negative for them. Win % 50 is an eval of exactly 0.
+export const FAIL_BELOW_PCT = 50;
+/** A position already below 0 before the move fails only on a drop this big. */
+const ALREADY_BELOW_DROP_PCT = 5;
+// Hold streaks: a win target counts a move as "held" while it stays clearly
+// winning; a draw target while it stays at 0 or better.
 const WIN_HOLD_PCT = 75; // matches classifyGameState's missedWin band
-const WIN_SINGLE_MOVE_DROP_PCT = 15; // matches isTrainable
-
-// Draw target: the user must stay out of a lost position.
-const DRAW_FAIL_BELOW_PCT = 25; // matches classifyGameState's alreadyLosing band
-/** Exported for the scenario verifier: a "holdable" start must already sit at/above the hold bar. */
-export const DRAW_HOLD_PCT = 40;
+const DRAW_HOLD_PCT = FAIL_BELOW_PCT;
 
 // "Engine accepts the draw" (finish mode, draw target): the position is
 // dead-level at a depth that means something, and nobody has made progress
@@ -124,10 +125,19 @@ export function judgeTerminal(
 
 export interface JudgeMoveInput {
   target: PlayoutTarget;
-  /** User win % before the move (from the position they moved in). */
-  userWinPctBefore: number;
+  /**
+   * User win % before the move, when known. Only matters for a start that
+   * was already negative (old queue items): there a move fails only when it
+   * makes things clearly worse.
+   */
+  userWinPctBefore?: number | null;
   /** User win % after the move (from the resulting position). */
   userWinPctAfter: number;
+  /**
+   * The move the hint showed or the reference search's best move. It never
+   * fails: a shorter search one ply further can see the horizon differently.
+   */
+  recommended: boolean;
   heldStreak: number;
   rules: AdjudicationRules;
 }
@@ -138,36 +148,20 @@ export interface JudgeMoveResult {
 }
 
 /**
- * Judge one (non-terminal) user move. A qualifying move extends the hold
- * streak; in hold mode, `holdMoves` qualifying moves in a row adjudicate the
- * play-out as a success (in finish mode the streak is only a progress meter).
- * A move that gives up the target result fails immediately. Moves in between
- * (e.g. win % drifting through the 60–75 band on a win target) neither fail
- * nor extend the streak — the streak resets so "held" always means
- * consecutively held.
+ * Judge one (non-terminal) user move. Any negative score for the user fails
+ * at once, for both targets, with no second look: the start was over +1, so a
+ * negative score means the advantage really went. A move that didn't fail
+ * extends the hold streak when it holds the target's bar; in hold mode
+ * `holdMoves` in a row adjudicate a success (in finish mode the streak is only
+ * a progress meter).
  */
 export function judgeUserMove(input: JudgeMoveInput): JudgeMoveResult {
-  const { target, userWinPctBefore, userWinPctAfter, heldStreak, rules } = input;
-  if (target === 'win') {
-    if (
-      userWinPctAfter < WIN_FAIL_BELOW_PCT ||
-      userWinPctBefore - userWinPctAfter >= WIN_SINGLE_MOVE_DROP_PCT
-    ) {
-      return { verdict: 'fail', heldStreak: 0 };
-    }
-  } else if (userWinPctAfter < DRAW_FAIL_BELOW_PCT) {
+  const { target, userWinPctBefore, userWinPctAfter, recommended, heldStreak, rules } = input;
+  const alreadyBelow = userWinPctBefore != null && userWinPctBefore < FAIL_BELOW_PCT;
+  const madeWorse = !alreadyBelow || userWinPctBefore - userWinPctAfter >= ALREADY_BELOW_DROP_PCT;
+  if (!recommended && userWinPctAfter < FAIL_BELOW_PCT && madeWorse) {
     return { verdict: 'fail', heldStreak: 0 };
   }
-  return passedMove(target, userWinPctAfter, heldStreak, rules);
-}
-
-/** Streak bookkeeping for a move that didn't fail. */
-function passedMove(
-  target: PlayoutTarget,
-  userWinPctAfter: number,
-  heldStreak: number,
-  rules: AdjudicationRules,
-): JudgeMoveResult {
   const holdPct = target === 'win' ? WIN_HOLD_PCT : DRAW_HOLD_PCT;
   const nextStreak = userWinPctAfter >= holdPct ? heldStreak + 1 : 0;
   if (rules.mode === 'hold' && nextStreak >= rules.holdMoves) {
@@ -176,45 +170,24 @@ function passedMove(
   return { verdict: 'ok', heldStreak: nextStreak };
 }
 
-/**
- * A move within this many win-% points of the best move is as good as best:
- * the same bar as the training screen's on-the-fly accept rule.
- */
-export const CONFIRM_ACCEPT_DROP_PCT = 5;
+/** Depth at which a resigning score counts (a mate score always does). */
+export const RESIGN_MIN_DEPTH = 16;
 
-export interface ConfirmSlipInput {
-  target: PlayoutTarget;
-  rules: AdjudicationRules;
-  heldStreak: number;
-  playedUci: string;
-  /** The move the hint showed (the reference eval's best move), if any. */
-  hintUci: string | null;
-  /** Best move from the longer re-search of the position before the move. */
-  deepBestUci: string | null;
-  /** User win % before / after the move, both from the longer re-searches. */
-  userWinPctBefore: number;
-  userWinPctAfter: number;
+export interface ResignInput {
+  /** Raw side-to-move score after the user's move (the opponent to move). */
+  scoreCp: number;
+  depth: number | null;
 }
 
 /**
- * Second opinion on a move `judgeUserMove` failed, from longer searches of the
- * positions before and after it. The first verdict compares a search of the
- * position before the move with a search that sees one ply further, so the
- * horizon can make the engine's own best move look like it throws the result.
- * A move only stays a slip when a better move existed:
- * - the move the hint showed, or the deeper search's best move, is never a slip;
- * - a move within `CONFIRM_ACCEPT_DROP_PCT` of the best one isn't either (the
- *   position was already worse than the shorter search thought);
- * - anything else is re-judged with the deeper numbers.
+ * The engine resigns: after the user's move it sees itself at least
+ * `RESIGN_CP` down at a depth that means something, or getting mated. That is
+ * a success for either target (a draw target that turned into a win is fine).
  */
-export function confirmSlip(input: ConfirmSlipInput): JudgeMoveResult {
-  const { target, rules, heldStreak, playedUci, hintUci, deepBestUci } = input;
-  const { userWinPctBefore, userWinPctAfter } = input;
-  const recommended = playedUci === hintUci || playedUci === deepBestUci;
-  if (recommended || userWinPctBefore - userWinPctAfter < CONFIRM_ACCEPT_DROP_PCT) {
-    return passedMove(target, userWinPctAfter, heldStreak, rules);
-  }
-  return judgeUserMove({ target, userWinPctBefore, userWinPctAfter, heldStreak, rules });
+export function engineResigns(input: ResignInput): boolean {
+  const userCp = -input.scoreCp;
+  if (userCp >= 9000) return true; // parseEvalCp maps mate to ±(10000 − N)
+  return userCp >= RESIGN_CP && (input.depth ?? 0) >= RESIGN_MIN_DEPTH;
 }
 
 function singlePiece(c: PieceCounts): 'n' | 'b' | 'r' | 'q' | null {

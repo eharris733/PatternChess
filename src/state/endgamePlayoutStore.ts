@@ -2,8 +2,8 @@ import { create } from 'zustand';
 import { Chess } from 'chess.js';
 import {
   AdjudicationRules,
-  confirmSlip,
   engineAcceptsDraw,
+  engineResigns,
   judgeTerminal,
   judgeUserMove,
   playoutStartProblem,
@@ -21,8 +21,7 @@ import { supabaseService } from '../services/supabaseService';
 /**
  * - `solving`: user to move. The board is live as soon as the FEN is set —
  *   the reference eval for this position may still be in flight (`refPending`).
- * - `judging`: the user's move is on the board and the engine is scoring it
- *   (`confirming` while a would-be slip gets a longer second look).
+ * - `judging`: the user's move is on the board and the engine is scoring it.
  * - `thinking`: the move passed; the engine is choosing its reply.
  * - `unplayable`: the start position can't be played (see `unplayable` for
  *   why); the board stays static and the caller offers a way on.
@@ -35,6 +34,14 @@ export type PlayoutPhase =
   | 'passed'
   | 'failed'
   | 'unplayable';
+
+/**
+ * Whether the board takes input: a move while it's the user's turn, a premove
+ * while the engine judges or replies.
+ */
+export function canPlayOrPremove(phase: PlayoutPhase): boolean {
+  return phase === 'solving' || phase === 'judging' || phase === 'thinking';
+}
 
 export interface PlayoutSlip {
   fenBefore: string;
@@ -82,7 +89,7 @@ export interface PlayoutStartOptions {
   onFinish?: (result: PlayoutResult) => void;
 }
 
-interface BoardMove {
+export interface BoardMove {
   from: string;
   to: string;
   promotion?: 'q' | 'r' | 'b' | 'n';
@@ -117,8 +124,11 @@ interface EndgamePlayoutState {
   refEval: PositionEval | null;
   /** True while the reference eval for the current position is still running. */
   refPending: boolean;
-  /** True while a move the first judgement failed is re-checked with longer searches. */
-  confirming: boolean;
+  /**
+   * A move queued while the engine judges or replies (premove). It is played
+   * as soon as the user is to move again, if it is still legal.
+   */
+  premove: BoardMove | null;
   slip: PlayoutSlip | null;
   terminal: TerminalKind | null;
   engineError: string | null;
@@ -131,6 +141,8 @@ interface EndgamePlayoutState {
 
   start: (opts: PlayoutStartOptions) => Promise<void>;
   processMove: (move: BoardMove) => Promise<void>;
+  queuePremove: (move: BoardMove) => void;
+  clearPremove: () => void;
   retry: (from: 'start' | 'slip') => Promise<void>;
   /** Rewind the last user move and the engine's reply (solving phase only). */
   takeBack: () => void;
@@ -146,21 +158,33 @@ let nextToken = 0;
 let activeToken = 0;
 let activeOpts: PlayoutStartOptions | null = null;
 
-// Endgame budgets are time-capped. The depth cap (50) is only a backstop that
-// lets trivial endings return early; a real endgame runs to the time limit.
-// There is no decided-score early stop: a ref search cut off at a shallow +10
-// made a deeper post-move search look like a 15% drop and failed the engine's
-// own hinted move.
+// Endgame budgets are short and time-capped (2026-12-08: long thinks were the
+// trainer's biggest source of rage clicks). The depth cap (50) is only a
+// backstop that lets trivial endings return early.
 //
-// The ref eval (hint + "before" score) runs while the user thinks, so it gets
-// the longest budget. The judge blocks the board, so it is shorter; the
-// transposition table is warm from the ref search, and any fail it reports is
-// re-checked with CONFIRM_EVAL_OPTS before it counts.
-const REF_EVAL_OPTS: SmartEvalOptions = { movetimeMs: 5000, maxDepth: 50, pvMoves: 10 };
-const JUDGE_EVAL_OPTS: SmartEvalOptions = { movetimeMs: 3000, maxDepth: 50, pvMoves: 10 };
-const CONFIRM_EVAL_OPTS: SmartEvalOptions = { movetimeMs: 6000, maxDepth: 50, pvMoves: 10 };
+// The ref eval (hint + "before" score) runs while the user thinks; when they
+// move first it is stopped where it is. The judge blocks the board, so it is
+// short; the transposition table is warm from the ref search. There is no
+// second look: every start is over +1, so the fail rule is simply a negative
+// score, and the hinted move never fails.
+export const REF_EVAL_OPTS: SmartEvalOptions = { movetimeMs: 2500, maxDepth: 50, pvMoves: 10 };
+export const JUDGE_EVAL_OPTS: SmartEvalOptions = { movetimeMs: 1500, maxDepth: 50, pvMoves: 10 };
 // We want the engine's best move for the reply, not a long think.
-const REPLY_OPTS: SmartEvalOptions = { movetimeMs: 1000, maxDepth: 24, pvMoves: 5 };
+export const REPLY_OPTS: SmartEvalOptions = { movetimeMs: 800, maxDepth: 24, pvMoves: 5 };
+
+/** Pause before a queued premove is played, so the reply registers first. */
+const PREMOVE_DELAY_MS = 150;
+
+/** A premove onto the last rank by a pawn promotes to a queen. */
+function needsPromotion(fen: string, move: BoardMove): 'q' | undefined {
+  try {
+    const piece = new Chess(fen).get(move.from as Parameters<Chess['get']>[0]);
+    if (piece?.type === 'p' && (move.to[1] === '8' || move.to[1] === '1')) return 'q';
+  } catch {
+    /* fall through */
+  }
+  return undefined;
+}
 
 function fullmoveFromFen(fen: string): number {
   return Number.parseInt(fen.split(' ')[5] ?? '1', 10) || 1;
@@ -319,7 +343,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       slipLog: 'idle',
       refEval: restoredRef,
       refPending: restoredRef === null,
-      confirming: false,
+      premove: null,
     });
     if (restoredRef === null) {
       void kickRefEval(fen, token, true);
@@ -328,6 +352,27 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         if (activeToken === token) set({ engineError: errorMessage(err) });
       });
     }
+  }
+
+  /**
+   * Play a queued premove once the user is to move again. A premove that the
+   * engine's reply made illegal is dropped silently, like chessground does.
+   */
+  function playPremove(fen: string, token: number): void {
+    const move = get().premove;
+    if (!move) return;
+    set({ premove: null });
+    const played = { ...move, promotion: move.promotion ?? needsPromotion(fen, move) };
+    try {
+      new Chess(fen).move({ from: played.from, to: played.to, promotion: played.promotion });
+    } catch {
+      return;
+    }
+    // Let the reply render first, so the premove reads as a reply to it.
+    setTimeout(() => {
+      if (activeToken !== token || get().phase !== 'solving' || get().fen !== fen) return;
+      void get().processMove(played);
+    }, PREMOVE_DELAY_MS);
   }
 
   return {
@@ -343,7 +388,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
     userMovesPlayed: 0,
     refEval: null,
     refPending: false,
-    confirming: false,
+    premove: null,
     slip: null,
     terminal: null,
     engineError: null,
@@ -387,7 +432,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           engineError: null,
           refEval: null,
           refPending: false,
-          confirming: false,
+          premove: null,
         });
         return;
       }
@@ -441,6 +486,8 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         // they moved first, wait for the remainder.
         let refEval = state.refEval;
         if (!refEval && pendingRef && pendingRef.token === token && pendingRef.fen === preFen) {
+          // Never make the user wait for it: stop it where it is.
+          stopOpponentSearch();
           refEval = await pendingRef.promise;
           if (activeToken !== token) return;
         }
@@ -477,43 +524,24 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         }
 
         const sf = await getOpponentStockfish();
-        let postEval = await sf.evaluateSmart(afterFen, JUDGE_EVAL_OPTS);
+        const postEval = await sf.evaluateSmart(afterFen, JUDGE_EVAL_OPTS);
         if (activeToken !== token) return;
 
         // refEval position has the user to move; afterFen has the opponent.
-        let userWinPctBefore = refEval
+        const userWinPctBefore = refEval
           ? winPercent(cpForColor(refEval.scoreCp, userColor, userColor))
           : winPercent(cpForColor(-postEval.scoreCp, userColor, userColor));
-        let userWinPctAfter = winPercent(-postEval.scoreCp);
-        let judged = judgeUserMove({ target, userWinPctBefore, userWinPctAfter, heldStreak, rules });
-        let slipRef = refEval;
-
-        if (judged.verdict === 'fail') {
-          // Second opinion before calling it a slip: search both positions
-          // longer. The engine's own best move must never "give up the win".
-          set({ confirming: true });
-          const deepBefore = await sf.evaluateSmart(preFen, CONFIRM_EVAL_OPTS);
-          if (activeToken !== token) return;
-          const deepAfter = await sf.evaluateSmart(afterFen, CONFIRM_EVAL_OPTS);
-          if (activeToken !== token) return;
-          set({ confirming: false });
-          postEval = deepAfter;
-          slipRef = deepBefore;
-          userWinPctBefore = winPercent(cpForColor(deepBefore.scoreCp, userColor, userColor));
-          userWinPctAfter = winPercent(-deepAfter.scoreCp);
-          judged = confirmSlip({
-            target,
-            rules,
-            heldStreak,
-            playedUci: uci,
-            hintUci: refEval?.bestMove || null,
-            deepBestUci: deepBefore.bestMove || null,
-            userWinPctBefore,
-            userWinPctAfter,
-          });
-          // Keep the deeper eval for take-back / retry from here.
-          entry.refEval = deepBefore;
-        }
+        const userWinPctAfter = winPercent(-postEval.scoreCp);
+        const recommended = !!refEval?.bestMove && refEval.bestMove === uci;
+        const judged = judgeUserMove({
+          target,
+          userWinPctBefore: refEval ? userWinPctBefore : null,
+          userWinPctAfter,
+          recommended,
+          heldStreak,
+          rules,
+        });
+        const slipRef = refEval;
 
         if (judged.verdict === 'fail') {
           const slip: PlayoutSlip = {
@@ -523,7 +551,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
             playedSan: result.san,
             bestUci: slipRef?.bestMove ?? '',
             bestSan: slipRef ? uciToSan(preFen, slipRef.bestMove) : null,
-            chancesLost: userWinPctBefore - userWinPctAfter,
+            chancesLost: Math.max(0, userWinPctBefore - userWinPctAfter),
             refutationPv: postEval.principalVariation,
             heldStreakAtSlip: heldStreak,
             userMovesPlayedAtSlip: userMovesPlayed,
@@ -535,7 +563,10 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           finish({ success: false, slip, ending: 'slip', terminal: null });
           return;
         }
-        if (judged.verdict === 'adjudicated-success') {
+        if (
+          judged.verdict === 'adjudicated-success' ||
+          engineResigns({ scoreCp: postEval.scoreCp, depth: postEval.depth })
+        ) {
           set({ heldStreak: judged.heldStreak, userMovesPlayed: userMovesPlayed + 1 });
           finish({ success: true, slip: null, ending: 'adjudicated', terminal: null });
           return;
@@ -604,6 +635,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           refPending: true,
         });
         void kickRefEval(replyFen, token, false);
+        playPremove(replyFen, token);
       } catch (err) {
         if (activeToken !== token) return;
         positionKeys.length = entry.positionKeysLen;
@@ -612,11 +644,19 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           fen: preFen,
           lastMove: preLastMove,
           engineError: errorMessage(err),
-          confirming: false,
+          premove: null,
           history: get().history.filter((e) => e !== entry),
         });
       }
     },
+
+    queuePremove: (move) => {
+      const { phase } = get();
+      if (phase !== 'judging' && phase !== 'thinking') return;
+      set({ premove: move });
+    },
+
+    clearPremove: () => set({ premove: null }),
 
     retry: async (from) => {
       const opts = activeOpts;
@@ -670,6 +710,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         heldStreak: entry.heldStreak,
         userMovesPlayed: entry.userMovesPlayed,
         engineError: null,
+        premove: null,
         history: state.history.slice(0, -1),
       });
       if (entry.refEval === null) void kickRefEval(entry.fen, token, false);
@@ -708,7 +749,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         userMovesPlayed: 0,
         refEval: null,
         refPending: false,
-        confirming: false,
+        premove: null,
         slip: null,
         terminal: null,
         engineError: null,

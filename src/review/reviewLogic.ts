@@ -27,13 +27,17 @@ export const REVIEW_CLASS_LABEL: Record<ReviewClass, string> = {
 export const BAD_CLASSES: readonly ReviewClass[] = ['inaccuracy', 'mistake', 'blunder'];
 
 /** A brilliant move is the engine's move, or loses at most this much. */
-export const BRILLIANT_MAX_LOSS = 3;
+export const BRILLIANT_MAX_LOSS = 5;
 /** …isn't played from an already-won position (the mover's winning chances)… */
-export const BRILLIANT_MAX_WIN_BEFORE = 80;
-/** …doesn't leave the mover worse off… */
-export const BRILLIANT_MIN_WIN_AFTER = 40;
-/** …and gives up at least this much material on the square (pawns, by exchange). */
+export const BRILLIANT_MAX_WIN_BEFORE = 90;
+/** …doesn't leave the mover clearly worse… */
+export const BRILLIANT_MIN_WIN_AFTER = 35;
+/** …and gives up at least this much material (pawns, by exchange; on its square or a piece it leaves hanging). */
 export const BRILLIANT_MIN_SACRIFICE = 2;
+/** An only move (Great) that gives up at least this much is brilliant too. */
+export const BRILLIANT_MIN_ONLY_MOVE_SACRIFICE = 1;
+/** Within this much of the best, a good move is "one of the best moves" (Excellent). */
+export const EXCELLENT_MAX_LOSS = 2;
 /** Great = the only good move: the next-best move loses at least this much. */
 export const GREAT_MIN_GAP = 10;
 /** …in a position that isn't already lost. */
@@ -99,11 +103,30 @@ export function seeGain(fen: string, square: string): number {
   return Math.max(0, VALUE[target.type] - seeGain(chess.fen(), square));
 }
 
+/** `fen` with the other side to move (en passant cleared), or null when chess.js refuses it. */
+function flipTurn(fen: string): Chess | null {
+  const parts = fen.split(' ');
+  parts[1] = parts[1] === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  try {
+    return new Chess(parts.join(' '));
+  } catch {
+    return null;
+  }
+}
+
+const sacrificeCache = new Map<string, number>();
+
 /**
- * Material the move gives up on its own square (pawns): what the opponent
- * wins there by a full exchange, less what the move captured or promoted to.
+ * Material the move gives up (pawns): the larger of what the opponent wins on
+ * the move's own square by a full exchange and what they win on a square the
+ * move newly leaves hanging (a defender walking away, a pinned piece left
+ * behind), less what the move captured or promoted to.
  */
 export function materialSacrificed(fenBefore: string, uci: string): number {
+  const key = `${fenBefore}|${uci}`;
+  const cached = sacrificeCache.get(key);
+  if (cached != null) return cached;
   const chess = new Chess(fenBefore);
   let move;
   try {
@@ -112,7 +135,26 @@ export function materialSacrificed(fenBefore: string, uci: string): number {
     return 0;
   }
   const gained = (move.captured ? VALUE[move.captured] : 0) + (move.promotion ? VALUE[move.promotion] - 1 : 0);
-  return seeGain(chess.fen(), move.to) - gained;
+  const after = chess.fen();
+  let lost = seeGain(after, move.to);
+  // Squares of the mover's pieces the opponent can now capture on.
+  const targets = new Set(
+    chess
+      .moves({ verbose: true })
+      .filter((m) => m.captured && m.to !== move.to && !m.flags.includes('e'))
+      .map((m) => m.to),
+  );
+  if (targets.size > 0) {
+    const before = flipTurn(fenBefore);
+    for (const sq of targets) {
+      const was = before ? seeGain(before.fen(), sq) : 0;
+      lost = Math.max(lost, seeGain(after, sq) - was);
+    }
+  }
+  const result = lost - gained;
+  if (sacrificeCache.size > 2000) sacrificeCache.clear();
+  sacrificeCache.set(key, result);
+  return result;
 }
 
 /** A real sacrifice: the exchange on the square costs at least a minor piece for a pawn. */
@@ -165,15 +207,17 @@ export function plyLoss(p: Pick<ReviewPly, 'evalBefore' | 'evalAfter'>): number 
 }
 
 /**
- * Brilliant: the engine's move (or within 3%) that gives up material by a
- * full exchange on its square, from a position that wasn't already won, and
- * the mover isn't worse after it.
+ * Brilliant: the engine's move (or within 5%) that gives up material, from a
+ * position that wasn't already won, without leaving the mover clearly worse.
+ * Two pawns' worth is enough on its own; an only move (Great) needs one.
  */
 export function isBrilliant(p: ReviewPly): boolean {
   if (!playedBest(p) && plyLoss(p) > BRILLIANT_MAX_LOSS) return false;
   if (winPercent(p.evalBefore) >= BRILLIANT_MAX_WIN_BEFORE) return false;
   if (winPercent(-p.evalAfter) < BRILLIANT_MIN_WIN_AFTER) return false;
-  return isSacrifice(p.fenBefore, p.uci);
+  const sac = materialSacrificed(p.fenBefore, p.uci);
+  if (sac >= BRILLIANT_MIN_SACRIFICE) return true;
+  return sac >= BRILLIANT_MIN_ONLY_MOVE_SACRIFICE && isGreat(p);
 }
 
 /** Great: the engine's move, and every other move loses at least 10% (the only good move). */
@@ -316,40 +360,111 @@ export function judgeBetter(args: {
 
 /** The sentence for a judgement (SAN of the alternative and of the move played). */
 export function betterMessage(j: BetterJudgement, altSan: string, playedSan: string): string {
-  const pct = (n: number) => `${Math.round(n)}%`;
   if (j.outcome === 'same') {
     return j.originalFine
       ? `${altSan} is the move you played, and it was fine.`
-      : `${altSan} is the move you played. It gives up ${pct(j.playedLoss)}.`;
+      : `${altSan} is the move you played, and it was the problem.`;
   }
-  const lead = j.originalFine ? `${playedSan} was fine: it kept the position. ` : '';
+  const lead = j.originalFine ? `${playedSan} was fine. ` : '';
   switch (j.outcome) {
     case 'best':
       return `${lead}${altSan} is the engine's move.`;
     case 'holds':
-      return `${lead}${altSan} holds${j.originalFine ? ' too' : ''}: within 5% of the best.`;
+      return `${lead}${altSan} is also one of the best moves.`;
     case 'better':
-      return `${lead}${altSan} is better than ${playedSan}, but still gives up ${pct(j.altLoss)}.`;
+      return `${lead}${altSan} is better than ${playedSan}, but the engine finds a stronger move.`;
     default:
-      return j.originalFine
-        ? `${lead}${altSan} would give up ${pct(j.altLoss)}.`
-        : `${altSan} doesn't hold it either: it gives up ${pct(j.altLoss)}.`;
+      return j.originalFine ? `${lead}${altSan} would be a mistake here.` : `${altSan} doesn't fix it either.`;
   }
 }
 
-/** The reveal's explanation line under the verdict. */
-export function revealLine(p: ReviewPly, verdict: ReviewClass, bestSan: string | null): string {
+/** Where the mover stands, from their winning chances. */
+export type Standing = 'winning' | 'better' | 'equal' | 'worse' | 'losing';
+
+export function standing(winPct: number): Standing {
+  if (winPct >= 75) return 'winning';
+  if (winPct >= 58) return 'better';
+  if (winPct > 42) return 'equal';
+  if (winPct > 25) return 'worse';
+  return 'losing';
+}
+
+const STANDING_RANK: Record<Standing, number> = { losing: 0, worse: 1, equal: 2, better: 3, winning: 4 };
+const STANDING_A: Record<Standing, string> = {
+  winning: 'a winning position',
+  better: 'a better position',
+  equal: 'an equal position',
+  worse: 'a worse position',
+  losing: 'a losing position',
+};
+const STANDING_ONE: Record<Standing, string> = {
+  winning: 'a winning one',
+  better: 'a better one',
+  equal: 'an equal one',
+  worse: 'a worse one',
+  losing: 'a losing one',
+};
+
+/** What a bad move did, in game terms (no percentages). */
+function damageLine(before: Standing, after: Standing, mine: boolean): string {
+  if (before === after || STANDING_RANK[after] > STANDING_RANK[before]) {
+    if (before === 'winning' || before === 'better') return 'This gave up part of the advantage.';
+    if (before === 'equal') return 'This handed the opponent the easier game.';
+    return 'This made a difficult position worse.';
+  }
+  if (before === 'winning' && after === 'equal') return 'This threw away the win.';
+  if (before === 'better' && after === 'equal') return mine ? 'This let your opponent back in.' : 'This let you back in.';
+  if (before === 'winning' && after === 'better') return 'This let much of the advantage slip.';
+  return `This turned ${STANDING_A[before]} into ${STANDING_ONE[after]}.`;
+}
+
+/** The ending of "This was the only move to …", from where the mover stood. */
+function onlyMoveGoal(before: Standing): string {
+  if (before === 'winning' || before === 'better') return 'keep the advantage';
+  if (before === 'equal') return 'keep the balance';
+  return 'stay in the game';
+}
+
+/**
+ * The reveal's explanation line under the verdict, in plain words: what the
+ * move did to the game, and the engine's move when it wasn't played.
+ * `mine` = the player's own move (only changes "your opponent" / "you").
+ */
+export function revealLine(p: ReviewPly, verdict: ReviewClass, bestSan: string | null, mine = true): string {
   const lost = plyLoss(p);
-  let s =
-    lost >= 10
-      ? `It gave up ${Math.round(lost)}% winning chances.`
-      : verdict === 'brilliant'
-        ? 'A real sacrifice, and the engine agrees.'
-        : verdict === 'great'
-          ? 'The only move that keeps it: everything else gives up at least 10%.'
-          : 'It kept the position.';
-  if (bestSan && p.bestMove && p.bestMove !== p.uci && lost >= 5) s += ` The engine's move: ${bestSan}.`;
-  return s;
+  const best = playedBest(p);
+  const other = bestSan && p.bestMove && !best ? bestSan : null;
+  switch (verdict) {
+    case 'brilliant':
+      return best ? 'Brilliant. A real sacrifice, and the best move.' : 'Brilliant. A real sacrifice, and one of the best moves.';
+    case 'great':
+      return `This was the only move to ${onlyMoveGoal(standing(winPercent(p.evalBefore)))}.`;
+    case 'good':
+      if (best) return 'This was the best move in the position.';
+      if (lost <= EXCELLENT_MAX_LOSS) return 'One of the best moves.';
+      return other ? `A solid move. The engine preferred ${other}.` : 'A solid move.';
+    default: {
+      const line = damageLine(standing(winPercent(p.evalBefore)), standing(winPercent(-p.evalAfter)), mine);
+      return other ? `${line} ${other} was the move.` : line;
+    }
+  }
+}
+
+/**
+ * The quality chip for a move: the six review classes, with a good move
+ * split into Best (the engine's move) and Excellent (within 2%).
+ */
+export function moveQualityLabel(p: ReviewPly, verdict: ReviewClass): string {
+  if (verdict !== 'good') return REVIEW_CLASS_LABEL[verdict];
+  if (playedBest(p)) return 'Best';
+  if (plyLoss(p) <= EXCELLENT_MAX_LOSS) return 'Excellent';
+  return 'Good';
+}
+
+/** "+1.2 → +0.9": the engine's eval before and after the move, from White's side. */
+export function evalChangeText(p: Pick<ReviewPly, 'evalBefore' | 'evalAfter' | 'mover'>): string {
+  const other = p.mover === 'white' ? 'black' : 'white';
+  return `${formatEval(p.evalBefore, p.mover)} → ${formatEval(p.evalAfter, other)}`;
 }
 
 /** A position worth saving to training: the player's move, and the engine preferred another. */

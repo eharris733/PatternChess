@@ -30,6 +30,8 @@ export interface EndgameScenario {
   verifiedAt: Date | null;
   /** Set when that re-check found the position not actually holdable/winning. */
   retiredAt: Date | null;
+  /** The re-check's eval of the start, in cp from the user's side. */
+  verifyEvalCp: number | null;
   // Spaced repetition — the same ladder as blunders (advanceSr in
   // src/state/drills/applyDrillResult.ts; bucket via srBucket()).
   cycleNumber: number;
@@ -48,6 +50,29 @@ export interface EndgameScenario {
  */
 export interface EndgameScenarioWithSeverity extends EndgameScenario {
   severity: number | null;
+  /** The source blunder's eval before the mistake (cp, user's side); null if it's gone. */
+  startEvalCp?: number | null;
+}
+
+/**
+ * A play-out starts only from a position the user was clearly better in:
+ * over +1.00 for them (2026-12-08). Below that the trainer's "a negative score
+ * fails" rule would fail sound moves, and players raged at positions that were
+ * never winning.
+ */
+export const TRAINABLE_MIN_START_CP = 100;
+
+/**
+ * Whether a scenario is offered for training: the deep re-check's eval when
+ * there is one, else the sync eval of the source blunder. A row with neither
+ * stays until the verifier reaches it. Achievements still count every row.
+ */
+export function isTrainableScenario(
+  s: Pick<EndgameScenario, 'verifiedAt' | 'verifyEvalCp'> & { startEvalCp?: number | null },
+): boolean {
+  if (s.verifiedAt && s.verifyEvalCp != null) return s.verifyEvalCp > TRAINABLE_MIN_START_CP;
+  if (s.startEvalCp != null) return s.startEvalCp > TRAINABLE_MIN_START_CP;
+  return true;
 }
 
 export function endgameScenarioFromJson(json: any): EndgameScenario {
@@ -66,6 +91,7 @@ export function endgameScenarioFromJson(json: any): EndgameScenario {
     createdAt: new Date(json.created_at as string),
     verifiedAt: json.verified_at ? new Date(json.verified_at as string) : null,
     retiredAt: json.retired_at ? new Date(json.retired_at as string) : null,
+    verifyEvalCp: typeof json.verify_eval_cp === 'number' ? json.verify_eval_cp : null,
     cycleNumber: (json.cycle_number as number | null) ?? 0,
     timesCorrect: (json.times_correct as number | null) ?? 0,
     timesAttempted: (json.times_attempted as number | null) ?? 0,

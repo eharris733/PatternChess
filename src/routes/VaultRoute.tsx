@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { usePgnUploadStore } from '../state/pgnUploadStore';
+import { VaultBrilliantTab } from '../components/vault/VaultBrilliantTab';
 import { VaultGamesTab } from '../components/vault/VaultGamesTab';
 import { VaultPositionsTab } from '../components/vault/VaultPositionsTab';
 import { VaultRepertoireTab } from '../components/vault/VaultRepertoireTab';
@@ -8,10 +9,11 @@ import { clearFilterParams } from '../components/vault/vaultFilters';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
 
-type VaultTab = 'blunders' | 'mastered' | 'repertoire' | 'games';
+type VaultTab = 'blunders' | 'brilliant' | 'mastered' | 'repertoire' | 'games';
 
 const TABS: Array<[VaultTab, MessageKey]> = [
   ['blunders', 'vault.tab.blunders'],
+  ['brilliant', 'vault.tab.brilliant'],
   ['mastered', 'vault.tab.mastered'],
   ['repertoire', 'vault.tab.repertoire'],
   ['games', 'vault.tab.games'],
@@ -19,7 +21,7 @@ const TABS: Array<[VaultTab, MessageKey]> = [
 
 const isTab = (v: string | null): v is VaultTab => TABS.some(([id]) => id === v);
 
-/** Everything you've collected: blunders, mastered positions, your repertoire, your games. */
+/** Everything you've collected: blunders, brilliant moves, mastered positions, your repertoire, your games. */
 export function VaultRoute() {
   const t = useT();
   const [params, setParams] = useSearchParams();
@@ -76,6 +78,8 @@ export function VaultRoute() {
           <div className="max-w-3xl">
             <VaultGamesTab />
           </div>
+        ) : tab === 'brilliant' ? (
+          <VaultBrilliantTab />
         ) : tab === 'repertoire' ? (
           <VaultRepertoireTab />
         ) : (

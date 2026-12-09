@@ -5,7 +5,6 @@ import { MoveSequencePanel } from '../MoveSequencePanel';
 import { buildLineMoves, buildRefutationPairs } from '../../chess/refutationLines';
 import { isUciMove, parseUciMove, toKey } from '../../chess/moveUtils';
 import { formatEval } from '../../chess/formatEval';
-import { WinningChancesDisplay } from '../WinningChancesDisplay';
 import { DRAW_ACCEPT_CP, DRAW_ACCEPT_QUIET_PLIES, RESIGN_CP } from '../../chess/adjudication';
 import { halfmoveClock } from '../../chess/material';
 import type { PlayoutSlip, SlipLogStatus } from '../../state/endgamePlayoutStore';
@@ -380,12 +379,17 @@ export function SlipReport({
       </p>
 
       {slip.refEvalAtSlip && slip.evalAfterSlip != null && (
-        <WinningChancesDisplay
-          evalBefore={slip.refEvalAtSlip.scoreCp}
-          evalAfter={slip.evalAfterSlip}
-          mover={userColor}
-          label={t('train.panel.yourMoveSan', { san: slip.playedSan ?? slip.playedUci })}
-        />
+        <div className="flex flex-col gap-1" data-testid="slip-eval">
+          <p className="text-sm text-text-primary">
+            {target === 'win' ? t('playout.slipWin') : t('playout.slipDraw')}
+          </p>
+          <p className="font-mono text-sm tabular-nums text-text-primary">
+            {t('playout.evalChange', {
+              before: whiteEvalText(slip.refEvalAtSlip.scoreCp, userColor),
+              after: whiteEvalText(-slip.evalAfterSlip, userColor),
+            })}
+          </p>
+        </div>
       )}
 
       {line && slip.refutationPv.length > 0 && (
@@ -438,7 +442,14 @@ export function SlipReport({
   );
 }
 
-const formatPawns = (cp: number) => formatEval(cp, { decimals: 1, mate: 'word' });
+/**
+ * An eval from the user's side, printed on chess's universal scale: + is good
+ * for White, − for Black, whichever side the user plays (2026-12-08; a
+ * user-relative sign confused Black players).
+ */
+export function whiteEvalText(userCp: number, userColor: 'white' | 'black'): string {
+  return formatEval(userColor === 'white' ? userCp : -userCp, { decimals: 1, mate: 'count' });
+}
 
 /**
  * Play-to-the-finish progress line for the Endgames tab (no hold target):
@@ -452,10 +463,13 @@ export function PlayoutProgress({
   depth,
   fen,
   pending,
+  userColor,
 }: {
   target: 'win' | 'draw';
+  /** The side the user plays: the eval prints White-relative. */
+  userColor: 'white' | 'black';
   userMovesPlayed: number;
-  /** User-perspective centipawns for the current position, when known. */
+  /** User-perspective centipawns for the current position, when known (thresholds use this). */
   evalCp: number | null;
   depth?: number | null;
   fen: string;
@@ -470,9 +484,9 @@ export function PlayoutProgress({
 
   let evalText: string;
   if (evalCp == null) evalText = pending ? t('playout.engineThinking') : t('playout.noEval');
-  else if (target === 'win' && resignable) evalText = t('playout.wouldResign', { eval: formatPawns(evalCp) });
-  else if (target === 'draw' && level) evalText = t('playout.level', { eval: formatPawns(evalCp) });
-  else evalText = formatPawns(evalCp);
+  else if (resignable) evalText = t('playout.wouldResign', { eval: whiteEvalText(evalCp, userColor) });
+  else if (target === 'draw' && level) evalText = t('playout.level', { eval: whiteEvalText(evalCp, userColor) });
+  else evalText = t('playout.eval', { eval: whiteEvalText(evalCp, userColor) });
 
   return (
     <div className="flex flex-col gap-1">

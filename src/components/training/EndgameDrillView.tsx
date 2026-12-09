@@ -20,6 +20,7 @@ import { SnoozeMenu } from './SnoozeMenu';
 import { trackTrainingWrite, useTrainingStore } from '../../state/trainingStore';
 import { HOLD_MOVES, HOLD_RULES } from '../../chess/adjudication';
 import {
+  canPlayOrPremove,
   PlayoutResult,
   useEndgamePlayoutStore,
 } from '../../state/endgamePlayoutStore';
@@ -171,7 +172,10 @@ export function EndgameDrillView({
           <BoardPanel
             fen={preview?.fen ?? (playout.fen || blunder.fen)}
             orientation={userColor}
-            movableFor={playout.phase === 'solving' && !paused ? userColor : null}
+            movableFor={canPlayOrPremove(playout.phase) && !paused ? userColor : null}
+            premovable
+            premove={playout.premove}
+            onPremove={(m) => (m ? playout.queuePremove(m) : playout.clearPremove())}
             lastMove={preview ? preview.lastMove : playout.lastMove}
             shapes={preview?.shapes ?? hint.shapes}
             onMove={(m) => void playout.processMove(m)}
@@ -244,7 +248,7 @@ export function EndgameDrillView({
 
         {playout.phase === 'judging' && (
           <FeedbackBadge tone="info">
-              {playout.confirming ? t('egDrill.doubleChecking') : t('egDrill.judging')}
+              {t('egDrill.judging')}
             </FeedbackBadge>
         )}
         {playout.phase === 'thinking' && (

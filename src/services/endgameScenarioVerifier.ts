@@ -1,30 +1,25 @@
 import { Chess } from 'chess.js';
-import { DRAW_HOLD_PCT } from '../chess/adjudication';
-import { winPercent } from '../chess/winningChances';
 import { getAnalysisStockfish } from '../hooks/useStockfish';
 import { queryClient } from '../lib/queryClient';
-import type { DeservedResult, EndgameScenario } from '../models/endgameScenario';
+import { TRAINABLE_MIN_START_CP, type DeservedResult, type EndgameScenario } from '../models/endgameScenario';
 import { isMaintenanceRunning } from './blunderEnrichmentBackfill';
 import { supabaseService } from './supabaseService';
 
 /**
- * Scenarios are derived from the depth-12 sync eval with a wide "roughly
- * equal" band (25–75% win chances, roughly ±300cp), and the play-out then
- * fails the moment the user drops below 25%. A dropped-draw position that
- * was really -280 at depth 12 — or -600 at depth 28 — is a trap, not a
- * drill. This worker re-checks every new scenario's start position with the
- * same timed budget the deepening pass uses and retires the ones that don't
- * hold up:
+ * Scenarios are derived from the depth-12 sync eval, and the play-out then
+ * fails the moment the user's score turns negative. A start that was +1.2 at
+ * depth 12 but +0.3 at depth 28 would fail sound moves: a trap, not a drill.
+ * This worker re-checks every new scenario's start position with a timed
+ * search and retires the ones that don't hold up:
  *
- *   dropped draw  keep iff |cp| ≤ DRAW_KEEP_ABS_CP and win% ≥ DRAW_HOLD_PCT
- *   dropped win   keep iff cp ≥ WIN_KEEP_MIN_CP
+ *   dropped draw  keep iff cp > TRAINABLE_MIN_START_CP (+1.00)
+ *   dropped win   keep iff cp ≥ WIN_KEEP_MIN_CP (+3.00)
  *
  * (cp from the user's point of view.) Runs on the dashboard and on /endgames,
  * yields to sync analysis and to the blunder maintenance worker (all three
  * share the analysis engine), and stops when the screen unmounts.
  */
 
-export const DRAW_KEEP_ABS_CP = 150;
 export const WIN_KEEP_MIN_CP = 300;
 
 // Time-capped (the depth cap is a backstop for trivial endings) with no
@@ -40,8 +35,7 @@ const ROW_DELAY_MS = 1500;
 
 export function verdictFor(deserved: DeservedResult, userCp: number): 'keep' | 'retire' {
   if (deserved === 'win') return userCp >= WIN_KEEP_MIN_CP ? 'keep' : 'retire';
-  if (Math.abs(userCp) > DRAW_KEEP_ABS_CP) return 'retire';
-  return winPercent(userCp) >= DRAW_HOLD_PCT ? 'keep' : 'retire';
+  return userCp > TRAINABLE_MIN_START_CP ? 'keep' : 'retire';
 }
 
 /** Engine scores are side-to-move relative; flip when the user isn't on move. */

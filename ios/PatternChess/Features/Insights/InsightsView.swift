@@ -44,6 +44,12 @@ struct InsightsView: View {
         }
         .refreshable { await data.load(force: true) }
         .task(id: sync.finishedRuns) { await data.load(force: data.loaded) }
+        .onAppear {
+            #if DEBUG
+            // Screenshots: PC_DEBUG_CHAPTER=Leaderboard opens that chapter.
+            if let c = ProcessInfo.processInfo.environment["PC_DEBUG_CHAPTER"].flatMap(Chapter.init(rawValue:)) { chapter = c }
+            #endif
+        }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -108,7 +114,7 @@ final class InsightsData {
             blunders = try await b
             motifs = await m
             deviations = await d ?? []
-            scenarios = await s ?? []
+            scenarios = EndgameScenarioStore.shared.trainable(await s ?? [])
             loaded = true
             error = nil
         } catch {

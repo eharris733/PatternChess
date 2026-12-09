@@ -177,6 +177,7 @@ export const DEFAULT_PROFILE_ROW: Record<string, unknown> = {
 };
 
 const LIST_RPCS = new Set([
+  'brilliancies.list',
   'blunders.showcase',
   'games.insert',
   'games.list',

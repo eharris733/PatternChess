@@ -12,6 +12,9 @@ import {
   type ParsedPosition,
 } from './pgnParserService';
 import { supabaseService } from './supabaseService';
+import { upsertBrilliancies } from './db/brilliancies';
+import { findAnalysisBrilliancies, type PositionScore } from '../review/brilliancies';
+import type { BrillianceInsert } from '../models/brilliance';
 import { scanFeed } from '../state/scanFeedStore';
 
 /**
@@ -35,6 +38,8 @@ export interface PgnAnalysisResult {
   positions: ParsedPosition[];
   headers: ReturnType<typeof extractHeaders>;
   playerSide: 'white' | 'black' | null;
+  /** Every position's eval (side to move), for brilliant-move detection. */
+  evals: PositionScore[];
 }
 
 /**
@@ -75,9 +80,13 @@ export async function analyzePgn(
         ? 'black'
         : null) ?? opts.playerSideFallback ?? null;
   const onPosition = opts.onPosition;
+  let evals: PositionScore[] = [];
   const blunders = await sf.analyzeGame(positions, {
     depth: INITIAL_ANALYSIS_DEPTH,
     playerSide,
+    onEvaluated: (all) => {
+      evals = all.map((e) => ({ scoreCp: e.scoreCp, bestMove: e.bestMove ?? null }));
+    },
     onProgress:
       opts.onProgress || onPosition
         ? (cur, total) => {
@@ -87,7 +96,7 @@ export async function analyzePgn(
           }
         : undefined,
   });
-  return { blunders, positions, headers, playerSide };
+  return { blunders, positions, headers, playerSide, evals };
 }
 
 export async function analyzeGames(
@@ -104,8 +113,10 @@ export async function analyzeGames(
     const username = game.username || fallbackUsername || null;
 
     let blunders: Awaited<ReturnType<typeof analyzePgn>>['blunders'];
+    let brilliancies: BrillianceInsert[] = [];
     try {
-      ({ blunders } = await analyzePgn(sf, game.pgn, username, {
+      let analyzed: PgnAnalysisResult;
+      ({ blunders } = analyzed = await analyzePgn(sf, game.pgn, username, {
         // The stored color is authoritative when name matching fails — it carries
         // the upload-time override (and a header match set it at insert anyway).
         playerSideFallback: game.userColor,
@@ -119,6 +130,11 @@ export async function analyzeGames(
             blundersFound,
           }),
       }));
+      try {
+        brilliancies = findAnalysisBrilliancies(game.id, analyzed.positions, analyzed.evals, analyzed.playerSide);
+      } catch (err) {
+        console.warn('[analysis] brilliant-move scan failed', game.id, err);
+      }
     } catch (err) {
       // One unparseable game must not abort the rest of the batch, nor sit at
       // the head of the unanalyzed queue forever: stamp it and move on.
@@ -164,6 +180,11 @@ export async function analyzeGames(
           side: b.sideToMove === 'black' ? 'black' : 'white',
         })),
       );
+    }
+
+    if (brilliancies.length > 0) {
+      // Best-effort: a missed brilliancy must never hold up the blunder pipeline.
+      await upsertBrilliancies(brilliancies).catch((err) => console.warn('[analysis] saving brilliancies failed', err));
     }
 
     // Stamp PGN-derived metadata if we haven't already (cheap, runs once per game).

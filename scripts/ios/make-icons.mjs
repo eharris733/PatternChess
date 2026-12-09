@@ -106,6 +106,23 @@ const ICONS = {
   supporter:
     path('M32 56C14 43 6 34 6 22.5C6 14 12 8.5 19 8.5C25 8.5 29.5 12 32 17C34.5 12 39 8.5 45 8.5C52 8.5 58 14 58 22.5C58 34 50 43 32 56Z', RED) +
     line('M12.5 23C12.5 18 15.5 15 19.5 14.6', RED_HI, 4),
+  // Achievements and flair (Account → Achievements, flair badges).
+  achievement:
+    path('M32 4L40.6 22L60 24.6L45.8 38.2L49.3 57.5L32 48.2L14.7 57.5L18.2 38.2L4 24.6L23.4 22Z', GOLD) +
+    flat('M32 11L26.2 24.5L12.5 26.5L22.4 36L31.2 27.5Z', GOLD_HI),
+  calendar:
+    rect(9, 13, 46, 42, PAPER) + path('M9 13H55V27H9Z', BLUE) + flat('M11 15H53V18.5H11Z', BLUE_HI) +
+    oline('M21 8V17', PAPER, 3) + oline('M43 8V17', PAPER, 3) +
+    rect(16, 32, 8, 7, GOLD, 2.5) + rect(28, 32, 8, 7, GOLD, 2.5) + rect(40, 32, 8, 7, SHADE, 2.5) +
+    rect(16, 43, 8, 7, GOLD, 2.5) + rect(28, 43, 8, 7, SHADE, 2.5) + rect(40, 43, 8, 7, SHADE, 2.5),
+  clock:
+    circle(32, 33, 25, BLUE) + line('M13.5 28C15.5 20 22 14 30 13.3', BLUE_HI, 3.5) + circle(32, 33, 18, PAPER) +
+    line('M32 18.5V21.5M32 44.5V47.5M17.5 33H20.5M43.5 33H46.5', INK, 3) + line('M32 33V23.5M32 33L39.5 38', INK, 4) +
+    '<circle cx="32" cy="33" r="2.6" fill="#1A1A1A"/>',
+  portal:
+    path('M12 58V31C12 18 21 8 32 8C43 8 52 18 52 31V58Z', '#5B3A8F') + path('M19 58V32C19 23 25 16 32 16C39 16 45 23 45 32V58Z', '#9C7BD6', 3) +
+    line('M32 44C27 44 25.5 40 27.5 37C29.5 34 34.5 34.5 35.5 38C36.5 42 32 46 27 45', PAPER, 3) +
+    flat('M15 31C15 21 21.5 13 29.5 11.5C22 15 18.5 22 18.5 31Z', '#7C5BB8') + rect(7, 55, 50, 4, GOLD_LO, 3),
   medal:
     path('M16 4H29L36 24H24Z', BLUE) + path('M48 4H35L28 24H40Z', BLUE_HI) + circle(32, 40, 18, GOLD) + circle(32, 40, 11, GOLD_HI, 2.5) +
     path('M32 32.5L34.4 37.4L39.8 38.1L35.9 41.9L36.9 47.2L32 44.6L27.1 47.2L28.1 41.9L24.2 38.1L29.6 37.4Z', PAPER, 2),
@@ -172,6 +189,7 @@ const GLYPHS = {
   mistake: g('M8 5.5C8 2.2 14.5 2.2 14.5 6.5C14.5 10 11 9.6 11 13.5', '') + f('M9.5 16.5H12.5V19.5H9.5ZM17.5 3H20.5L20 13.5H18ZM17.5 16.5H20.5V19.5H17.5Z'),
   signout: g('M11 3.5H4V20.5H11M9 12H20M15 6.5L20.5 12L15 17.5'),
   play: f('M6 3.5L20 12L6 20.5Z'),
+  share: g('M8.5 9H5V21H19V9H15.5M12 15.5V3M7.5 7.5L12 3L16.5 7.5'),
 };
 
 // Google's mark in its own colours (their sign-in button guidelines).

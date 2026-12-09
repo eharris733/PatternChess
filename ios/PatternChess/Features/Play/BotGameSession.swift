@@ -2,9 +2,55 @@ import ChessKit
 import Foundation
 import Observation
 
-/// One game against a villain (the web's BotGameRoute): Maia replies through
-/// lc0, the villain reacts in a speech bubble, the finished game is recorded
-/// (`bots.recordGame`), then analysed for blunders like any synced game.
+/// Who sits across the board: a Checkham City villain (`init(bot:)`) or a
+/// story challenger (`init(story:)`, StoryEngine). The session's loop is the
+/// same for both (the web's shared useBotGame); this says how the bot moves,
+/// what it says and what's recorded.
+struct BotOpponent {
+    let id: String
+    let name: String
+    /// Story challengers: the rating it plays at, sent as `botElo` (fixed for the game).
+    var elo: Int? = nil
+    var allowTakeBack = true
+    /// No words (the Graegan): its literal lines become chittering.
+    var silent = false
+    let quote: (QuoteKind) -> String
+    /// The bot's move (UCI) after `history` (FENs from the start) and `sans`
+    /// (the game's moves so far); nil leaves it thinking.
+    let chooseMove: (_ history: [String], _ sans: [String]) async throws -> String?
+
+    /// A villain: its Maia net and style (wild sharpness on a coin flip, slips).
+    init(bot: Bot) {
+        id = bot.id
+        name = bot.name
+        quote = { bot.quote($0) }
+        chooseMove = { history, _ in
+            guard let fenNow = history.last else { return nil }
+            let odds = try await MaiaEngine.shared.policy(net: bot.net, history: history)
+            let legal = odds.keys.compactMap { BotGameSession.describe($0, in: fenNow) }
+            let wild = bot.style.wildSharpness != nil && Bool.random()
+            let slip = MaiaPolicy.rollSlip(bot.style, rand: Double.random(in: 0..<1))
+            let dist = MaiaPolicy.distribution(odds, moves: legal, style: bot.style, wild: wild, slip: slip)
+            return MaiaPolicy.sample(dist, rand: Double.random(in: 0..<1))
+        }
+    }
+
+    init(id: String, name: String, elo: Int?, allowTakeBack: Bool, silent: Bool,
+         quote: @escaping (QuoteKind) -> String, chooseMove: @escaping ([String], [String]) async throws -> String?) {
+        self.id = id
+        self.name = name
+        self.elo = elo
+        self.allowTakeBack = allowTakeBack
+        self.silent = silent
+        self.quote = quote
+        self.chooseMove = chooseMove
+    }
+}
+
+/// One game against a bot (the web's BotGameRoute / StoryGame on useBotGame):
+/// Maia replies on the phone, the bot reacts in a speech bubble, the finished
+/// game is recorded (`bots.recordGame`), then analysed for blunders like any
+/// synced game.
 @MainActor
 @Observable
 final class BotGameSession {
@@ -19,7 +65,7 @@ final class BotGameSession {
         var id = UUID()
     }
 
-    let bot: Bot
+    let opponent: BotOpponent
     let userColor: BoardSide
     private(set) var fen = Position.standard.fen
     private(set) var moves: [String] = []
@@ -32,6 +78,8 @@ final class BotGameSession {
     private(set) var recorded: RecordedBotGame?
     private(set) var recordError: String?
     private(set) var drawPending = false
+    /// A move queued while the bot thinks (premove), played as soon as it's your turn.
+    private(set) var premove: UCIMove?
     private var turnToken = 0
 
     /// Draw offers before this many plies are declined (DRAW_MIN_PLIES).
@@ -40,13 +88,26 @@ final class BotGameSession {
     static let drawLevelCp = 60
     private static let value: [Character: Int] = ["p": 1, "n": 3, "b": 3, "r": 5, "q": 9, "k": 0]
 
-    init(bot: Bot, userColor: BoardSide) {
-        self.bot = bot
+    convenience init(bot: Bot, userColor: BoardSide) {
+        self.init(opponent: BotOpponent(bot: bot), userColor: userColor)
+    }
+
+    init(opponent: BotOpponent, userColor: BoardSide) {
+        self.opponent = opponent
         self.userColor = userColor
-        speech = Speech(text: bot.quote(.greet), expression: .smug)
+        speech = Speech(text: opponent.quote(.greet), expression: .smug)
     }
 
     var userTurn: Bool { phase == .playing && ChessLogic.sideToMove(fen) == userColor }
+    /// The board takes input: a move on your turn, a premove while the bot thinks.
+    var acceptsInput: Bool { userTurn || phase == .thinking }
+
+    /// Queue (or with nil, cancel) a premove while the bot thinks.
+    func queuePremove(_ move: UCIMove?) {
+        guard phase == .thinking || move == nil else { return }
+        premove = move
+        if move != nil { Haptics.select() }
+    }
 
     func begin() {
         if ChessLogic.sideToMove(fen) != userColor { botTurn() }
@@ -82,26 +143,37 @@ final class BotGameSession {
         let token = turnToken
         phase = .thinking
         let think = Double.random(in: 0.55...1.5)
-        let fenNow = fen
         let history = fens
+        let played = sans
+        let choose = opponent.chooseMove
         Task {
             async let pause: Void = Task.sleep(nanoseconds: UInt64(think * 1_000_000_000))
             do {
-                let odds = try await MaiaEngine.shared.policy(net: bot.net, history: history)
-                let legal = odds.keys.compactMap { Self.describe($0, in: fenNow) }
-                let wild = bot.style.wildSharpness != nil && Bool.random()
-                let slip = MaiaPolicy.rollSlip(bot.style, rand: Double.random(in: 0..<1))
-                let dist = MaiaPolicy.distribution(odds, moves: legal, style: bot.style, wild: wild, slip: slip)
+                let pick = try await choose(history, played)
                 try? await pause
-                guard token == turnToken, let pick = MaiaPolicy.sample(dist, rand: Double.random(in: 0..<1)),
+                guard token == turnToken, let pick,
                       let move = UCIMove(pick), let applied = ChessLogic.apply(move, to: fen) else { return }
                 phase = .playing
                 commit(applied, byBot: true)
+                playPremove()
             } catch {
                 guard token == turnToken else { return }
                 phase = .stalled
                 say(text: "Hold on, I lost my train of thought.", .neutral)
             }
+        }
+    }
+
+    /// Play a queued premove once it's your turn; one the reply made illegal is dropped.
+    private func playPremove() {
+        guard let move = premove else { return }
+        premove = nil
+        guard userTurn, ChessLogic.apply(move, to: fen) != nil else { return }
+        let token = turnToken
+        Task {
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard token == turnToken else { return }
+            play(move)
         }
     }
 
@@ -112,13 +184,13 @@ final class BotGameSession {
     }
 
     /// A legal move's piece / capture / check, for the style weights.
-    static func describe(_ uci: String, in fen: String) -> MaiaPolicy.LegalMove? {
+    nonisolated static func describe(_ uci: String, in fen: String) -> MaiaPolicy.LegalMove? {
         guard let move = UCIMove(uci), let applied = ChessLogic.apply(move, to: fen) else { return nil }
         let piece = pieceChar(at: move.from, in: fen).map { String($0).lowercased() } ?? "p"
         return MaiaPolicy.LegalMove(uci: uci, piece: piece, capture: applied.isCapture, check: applied.isCheck)
     }
 
-    private static func pieceChar(at square: String, in fen: String) -> Character? {
+    nonisolated private static func pieceChar(at square: String, in fen: String) -> Character? {
         let board = fen.split(separator: " ").first.map(String.init) ?? ""
         let rows = board.split(separator: "/")
         let chars = Array(square)
@@ -163,8 +235,9 @@ final class BotGameSession {
     // MARK: Actions
 
     func takeBack() {
-        guard userTurn, moves.count >= 2 else { return }
+        guard opponent.allowTakeBack, userTurn, moves.count >= 2 else { return }
         turnToken += 1
+        premove = nil
         moves.removeLast(2)
         sans.removeLast(2)
         fens.removeLast(2)
@@ -174,6 +247,7 @@ final class BotGameSession {
 
     func resign() {
         guard phase != .over else { return }
+        premove = nil
         finish(.loss)
     }
 
@@ -216,6 +290,7 @@ final class BotGameSession {
             Sounds.play(.incorrect)
         case .draw:
             say(.draw, .neutral)
+            Haptics.warning()
         }
         // Guests: nothing is recorded (bots.recordGame needs an account).
         if app?.isSignedOut ?? true { return }
@@ -237,7 +312,8 @@ final class BotGameSession {
         let name = app?.profile?.lichessUsername ?? app?.profile?.chesscomUsername ?? app?.profile?.displayName
         Task {
             do {
-                let rec = try await API.recordBotGame(botId: bot.id, userColor: userColor, result: r.rawValue, moves: movetext, playerName: name)
+                let rec = try await API.recordBotGame(botId: opponent.id, userColor: userColor, result: r.rawValue, moves: movetext,
+                                                      playerName: name, botElo: opponent.elo)
                 recorded = rec
                 await app?.refreshCounts()
                 // Its blunders join the training queue, like any synced game.
@@ -251,10 +327,14 @@ final class BotGameSession {
     }
 
     private func say(_ kind: QuoteKind, _ expression: Expression) {
-        speech = Speech(text: bot.quote(kind), expression: expression)
+        speech = Speech(text: opponent.quote(kind), expression: expression)
     }
 
+    /// The loop's own lines; a silent bot only chitters (the web's onLine).
     private func say(text: String, _ expression: Expression) {
-        speech = Speech(text: text, expression: expression)
+        speech = Speech(text: opponent.silent ? "…kkh…" : text, expression: expression)
     }
+
+    /// A fresh line from the bot (the story's greeting on a new duel).
+    func say(kind: QuoteKind, _ expression: Expression) { say(kind, expression) }
 }

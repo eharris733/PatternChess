@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useEndgameScenarios } from '../../hooks/useEndgameScenarios';
+import { useTrainableEndgameScenarios } from '../../hooks/useEndgameScenarios';
 import {
   EndgameScenario,
   SCENARIO_STATUS_LABEL,
@@ -15,7 +15,7 @@ import { droppedHalfPoints, formatHalfPoints } from '../../lib/halfPoints';
  */
 export function EndgameRescueCard() {
   const navigate = useNavigate();
-  const scenariosQuery = useEndgameScenarios();
+  const scenariosQuery = useTrainableEndgameScenarios();
 
   if (scenariosQuery.isPending) {
     // While disabled (no user/games yet) the query never resolves — only show

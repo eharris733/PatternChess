@@ -24,6 +24,8 @@ import { batch, first, scalar, stmt } from './db';
 export const USER_OWNED_TABLES = [
   'games',
   'blunders',
+  // Brilliant / Great moves (0025): found by a guest's sync analysis too.
+  'brilliancies',
   'endgame_scenarios',
   'opening_deviations',
   'repertoire_moves',

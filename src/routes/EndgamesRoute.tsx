@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useGames } from '../hooks/useGames';
-import { useEndgameScenarios } from '../hooks/useEndgameScenarios';
+import { useTrainableEndgameScenarios } from '../hooks/useEndgameScenarios';
 import {
   externalAnalysisUrl,
   resolvePlatform,
@@ -20,7 +20,7 @@ import { SnoozeMenu } from '../components/training/SnoozeMenu';
 import { snoozeEndgameScenario } from '../services/supabaseService';
 import { track } from '../lib/analytics';
 import { SR_BUCKET_PILL } from '../components/training/PositionSrState';
-import { useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
+import { canPlayOrPremove, useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
 import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
 import { playSound } from '../lib/sounds';
 import { useAuth } from '../auth/useAuth';
@@ -103,7 +103,7 @@ export function EndgamesRoute() {
   const gamesQuery = useGames();
   const games = gamesQuery.data;
 
-  const scenariosQuery = useEndgameScenarios();
+  const scenariosQuery = useTrainableEndgameScenarios();
   const scenarios = scenariosQuery.data;
 
   const gameById = useMemo(() => {
@@ -513,7 +513,10 @@ export function EndgamesRoute() {
             <BoardPanel
               fen={displayedFen}
               orientation={selected.userColor}
-              movableFor={playout.phase === 'solving' && !paused ? selected.userColor : null}
+              movableFor={canPlayOrPremove(playout.phase) && !paused ? selected.userColor : null}
+              premovable
+              premove={playout.premove}
+              onPremove={(m) => (m ? playout.queuePremove(m) : playout.clearPremove())}
               lastMove={preview ? preview.lastMove : playout.lastMove}
               shapes={preview?.shapes ?? hint.shapes}
               onMove={(m) => void playout.processMove(m)}
@@ -571,6 +574,9 @@ export function EndgamesRoute() {
                   ? t('eg.inGameDrewDraw')
                   : t('eg.inGameLostDraw')}
             </p>
+            <p className="text-text-primary mt-1" data-testid="playout-fail-rule">
+              {t('playout.failRule')}
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -611,13 +617,14 @@ export function EndgamesRoute() {
               depth={playout.refEval?.depth}
               fen={playout.fen || selected.startFen}
               pending={playout.refPending}
+              userColor={selected.userColor}
             />
           )}
 
           {settingUp && <FeedbackBadge tone="info">{t('eg.settingUp')}</FeedbackBadge>}
           {playout.phase === 'judging' && (
             <FeedbackBadge tone="info">
-              {playout.confirming ? t('egDrill.doubleChecking') : t('egDrill.judging')}
+              {t('egDrill.judging')}
             </FeedbackBadge>
           )}
           {playout.phase === 'thinking' && (

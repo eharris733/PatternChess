@@ -111,6 +111,8 @@ export const TABLES: Record<string, TableSpec> = {
   // D1-native (0011_bots_reviews.sql): the bot ladder and question-led reviews.
   bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),
   bot_games: spec({ ts: ['created_at'] }),
+  // D1-native (0025): Brilliant / Great moves from the player's games (Vault Brilliant tab).
+  brilliancies: spec({ ts: ['created_at'] }),
   game_reviews: spec({ json: ['answers'], ts: ['completed_at'] }),
   // D1-native (0019_story_pathway.sql): the story pathway's self-rating and deal.
   story_state: spec({ ts: ['deal_accepted_at', 'updated_at'] }),
@@ -155,6 +157,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'email_clicks',
       'email_notes',
       'supporter_thanks',
+      'brilliancies',
     ].includes(t),
 );
 

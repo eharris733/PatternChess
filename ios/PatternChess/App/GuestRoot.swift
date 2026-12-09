@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Signed out, after "Just play a bot" on WelcomeView: the tab shell, no
-/// account. Play works (the first two
-/// villains run on the phone through Maia, nothing is recorded); Today,
+/// account. Play works (the first two Checkham villains and the story's
+/// first challenger run on the phone through Maia, nothing is recorded); Today,
 /// Train, Insights and Games show an account wall that opens the sign-in
 /// sheet. No RPC fires here (`AppModel(signedOut:)` and RPCClient both refuse).
 struct GuestRoot: View {
@@ -14,7 +14,7 @@ struct GuestRoot: View {
         @Bindable var router = router
         MainTabs(selection: $router.tab) { tab in
             switch tab {
-            case .play: AnyView(NavigationStack { BotLadderView() })
+            case .play: AnyView(NavigationStack { PlayHubView() })
             default: AnyView(NavigationStack { AccountWallView(tab: tab) })
             }
         }
@@ -22,12 +22,16 @@ struct GuestRoot: View {
         .environment(app)
         .task { DebugLaunch.openScreens(router) }
         .fullScreenCover(item: $router.botGame) { request in
-            if let bot = BotRoster.shared.bot(request.botId) {
-                BotGameView(bot: bot)
-                    .environment(app)
-                    .environment(router)
-                    .environment(auth)
+            Group {
+                if let bot = BotRoster.shared.bot(request.botId) {
+                    BotGameView(bot: bot)
+                } else if let challenger = Story.shared.bot(request.botId) {
+                    StoryGameView(bot: challenger)
+                }
             }
+            .environment(app)
+            .environment(router)
+            .environment(auth)
         }
         .sheet(isPresented: $router.showSignIn, onDismiss: { router.signInReason = nil }) {
             SignInSheet(reason: router.signInReason, create: router.signInCreates)

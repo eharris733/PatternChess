@@ -7,6 +7,8 @@ import SwiftUI
 /// and the stronger move (green).
 struct GameReviewView: View {
     let game: GameRow
+    /// Open at this ply (1-based: after that move), e.g. a Brilliant move from the Games tab.
+    var startPly: Int? = nil
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @State private var plies: [ChessLogic.Applied] = []
@@ -106,6 +108,7 @@ struct GameReviewView: View {
             current = a.fen
         }
         plies = out
+        if let startPly { cursor = min(max(0, startPly), out.count) }
         do {
             var map: [Int: BlunderRow] = [:]
             for b in rows where b.drillKind != .opening {

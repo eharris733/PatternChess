@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { findReviewBrilliancies } from '../review/brilliancies';
+import { clearReviewBrilliancies, upsertBrilliancies } from '../services/db/brilliancies';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Chess } from 'chess.js';
@@ -17,6 +19,8 @@ import {
   gameAccuracy,
   pickKeyMoves,
   plyLoss,
+  moveQualityLabel,
+  evalChangeText,
   REVIEW_CLASSES,
   REVIEW_CLASS_LABEL,
   revealLine,
@@ -88,6 +92,14 @@ export function GameReviewRoute() {
     buildReviewPlies(game.pgn, (done, total) => setProgress({ done, total }), signal)
       .then((p) => {
         setPlies(p);
+        // Keep this game's Brilliant / Great moves in the Vault (best-effort).
+        if (game.userColor && p.length > 0) {
+          const found = findReviewBrilliancies(gameId, p, game.userColor);
+          void clearReviewBrilliancies(gameId)
+            .then(() => upsertBrilliancies(found))
+            .then(() => queryClient.invalidateQueries({ queryKey: ['brilliancies'] }))
+            .catch(() => {});
+        }
         if (p.length > 0) {
           setTree(createTree(p[0].fenBefore, p.map((x) => ({ uci: x.uci, san: x.san, fen: x.fenAfter }))));
           setCursor(mainNodeId(p.length));
@@ -460,7 +472,10 @@ export function GameReviewRoute() {
           }
         >
           <p className="text-sm text-text-primary">
-            {revealLine(p, key.verdict, bestSan)}
+            {revealLine(p, key.verdict, bestSan, key.mine)}
+          </p>
+          <p className="font-mono text-sm" data-testid="review-eval-change">
+            {moveQualityLabel(p, key.verdict)} · Eval {evalChangeText(p)}
           </p>
           {betterResult && (
             <p className={clsx('text-sm', betterResult.ok ? 'text-correct' : 'text-text-primary')} data-testid="review-better-result">
@@ -525,13 +540,18 @@ function MoveCard({
       <div className="flex items-center gap-2">
         <span className="font-mono text-sm font-semibold">{moveLabel(ply)}</span>
         {verdict ? (
-          <span className={clsx('px-2 py-0.5 font-mono text-xs', CLASS_COLOR[verdict])}>{REVIEW_CLASS_LABEL[verdict]}</span>
+          <span className={clsx('px-2 py-0.5 font-mono text-xs', CLASS_COLOR[verdict])} data-testid="review-move-quality">
+            {moveQualityLabel(ply, verdict)}
+          </span>
         ) : (
           <span className="px-2 py-0.5 font-mono text-xs">Book</span>
         )}
         <span className="ml-auto text-xs">{mine ? 'You' : 'Opponent'}</span>
       </div>
-      {verdict && <p className="text-sm">{revealLine(ply, verdict, bestSan)}</p>}
+      {verdict && <p className="text-sm">{revealLine(ply, verdict, bestSan, mine)}</p>}
+      <p className="font-mono text-xs" data-testid="review-move-eval">
+        Eval {evalChangeText(ply)}
+      </p>
       {canSave && <SaveButton saved={saved} saving={saving} onSave={onSave} />}
     </section>
   );

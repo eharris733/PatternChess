@@ -31,6 +31,7 @@ struct MainTabs: View {
     @Binding var selection: AppTab
     let content: (AppTab) -> AnyView
     @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,6 +44,8 @@ struct MainTabs: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A quick cross-fade between tabs (none with Reduce Motion).
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selection)
             if !(selection == .games && router.gameOpen) { TabBar(selection: $selection) }
         }
         .background(PC.bg.ignoresSafeArea())

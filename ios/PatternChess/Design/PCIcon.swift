@@ -11,6 +11,8 @@ enum PCIcon: String, CaseIterable {
     case streak
     case streakOff = "streak-off"
     case freeze, supporter, medal
+    // Achievements and flair
+    case achievement, calendar, clock, portal
     // Feedback and states
     case hint, correct, wrong, clean, offline, lock, mail
     // Game facts
@@ -25,7 +27,7 @@ enum PCIcon: String, CaseIterable {
 enum PCGlyph: String, CaseIterable {
     case close, back, forward, up, down, arrow, check, plus, first, last
     case lock, undo, flag, retry, trash, bulb, mail, globe, shield, doc, code
-    case sound, moon, user, eye, mistake, signout, play
+    case sound, moon, user, eye, mistake, signout, play, share
 
     var assetName: String { "glyph-\(rawValue)" }
 }

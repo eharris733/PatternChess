@@ -16,7 +16,7 @@ import type { Blunder } from '../models/blunder';
 import { useOpeningInsight, useMotifInsight } from './useInsights';
 import { COURSE_PROGRESS_KEY, useCourseProgress } from './useCourseProgress';
 import { useOpeningDeviations } from './useOpeningDeviations';
-import { useEndgameScenarios } from './useEndgameScenarios';
+import { useTrainableEndgameScenarios } from './useEndgameScenarios';
 
 export { COURSE_PROGRESS_KEY, useCourseProgress } from './useCourseProgress';
 
@@ -89,7 +89,7 @@ export function useCourseRecommendations(courses: readonly Course[] = AVAILABLE_
   const deviations = useOpeningDeviations();
   const motifs = useMotifInsight();
   const phases = usePhaseCounts();
-  const scenarios = useEndgameScenarios();
+  const scenarios = useTrainableEndgameScenarios();
   const progress = useCourseProgress();
 
   const isPending = openings.isPending || motifs.isPending || phases.isPending;

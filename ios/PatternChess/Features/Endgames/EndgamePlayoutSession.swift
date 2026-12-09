@@ -10,39 +10,39 @@ protocol PlayoutEngine: Sendable {
 extension StockfishEngine: PlayoutEngine {}
 
 /// Time budgets per search. Every search is `go depth maxDepth movetime M`:
-/// the depth cap is only a backstop that lets trivial endings return early,
-/// and there is no decided-score early stop (a shallow cutoff made a deeper
-/// post-move search fail the engine's own hinted move — the horizon effect).
+/// the depth cap is only a backstop that lets trivial endings return early.
+/// Short on purpose (2026-12-08): long thinks were the trainer's biggest
+/// source of rage taps, and there is no second look any more (a negative
+/// score fails; the hinted move never does).
 struct EndgameBudgets: Sendable, Equatable {
     /// Reference eval of the user-to-move position (hint + "before" score); runs while the user thinks.
     var refMs: Int
     /// Score of the position after the user's move; blocks the board.
     var judgeMs: Int
-    /// Both re-searches of a would-be slip ("Double-checking…").
-    var confirmMs: Int
     /// Fallback reply search, used only when the judge search returned no best move.
     var replyMs: Int
     var maxDepth = 50
     var replyDepth = 24
 
-    /// The web's budgets (endgamePlayoutStore.ts): ref 5 s, judge 3 s, confirm 6 s, reply 1 s.
-    static let web = EndgameBudgets(refMs: 5000, judgeMs: 3000, confirmMs: 6000, replyMs: 1000)
-    /// Scaled for a phone: ref 2 s, judge 1.5 s, confirm 3 s.
-    static let phone = EndgameBudgets(refMs: 2000, judgeMs: 1500, confirmMs: 3000, replyMs: 1000)
+    /// The web's budgets (endgamePlayoutStore.ts): ref 2.5 s, judge 1.5 s, reply 0.8 s.
+    static let web = EndgameBudgets(refMs: 2500, judgeMs: 1500, replyMs: 800)
+    /// Scaled for a phone: ref 1.5 s, judge 1 s, reply 0.6 s (the judge's best move usually is the reply).
+    static let phone = EndgameBudgets(refMs: 1500, judgeMs: 1000, replyMs: 600)
 }
 
 /// One endgame play-out against full-strength Stockfish. Ports
 /// src/state/endgamePlayoutStore.ts: the board is live as soon as a position is
 /// set (the reference eval runs in the background, `refPending`), each user
-/// move is judged by `Adjudication`, a would-be slip gets a longer second look
-/// (`confirming`), and the engine replies. Terminal states are checked from
+/// move is judged by `Adjudication` (a negative score fails, the engine
+/// resigning passes), and the engine replies. A move made while the engine
+/// judges or replies is queued as a premove and played when it's your turn. Terminal states are checked from
 /// the rules before any engine call. Engine work is abandoned with a token
 /// bump (take-back, retry, resign, cancel), like the web's `activeToken`.
 @MainActor
 @Observable
 final class EndgamePlayoutSession {
     /// - `solving`: user to move (the reference eval may still be in flight).
-    /// - `judging`: the user's move is on the board and being scored (`confirming` on a second look).
+    /// - `judging`: the user's move is on the board and being scored.
     /// - `thinking`: the move passed; the engine is choosing its reply.
     enum Phase: Equatable { case idle, solving, judging, thinking, passed, failed }
 
@@ -110,7 +110,8 @@ final class EndgamePlayoutSession {
     /// Search of the current user-to-move position (score from the user's side).
     private(set) var refEval: EngineEval?
     private(set) var refPending = false
-    private(set) var confirming = false
+    /// A move queued while the engine judges or replies (premove).
+    private(set) var premove: UCIMove?
     private(set) var slip: Slip?
     private(set) var terminal: Adjudication.Terminal?
     private(set) var ending: Ending?
@@ -203,6 +204,16 @@ final class EndgamePlayoutSession {
         Task { await processMove(move) }
     }
 
+    /// Whether the board takes input: a move on your turn, a premove while the engine works.
+    var acceptsInput: Bool { phase == .solving || phase == .judging || phase == .thinking }
+
+    /// Queue a move while the engine judges or replies (replaces any earlier one).
+    func queuePremove(_ move: UCIMove?) {
+        guard phase == .judging || phase == .thinking || move == nil else { return }
+        premove = move
+        if move != nil { Haptics.select() }
+    }
+
     func hint() {
         guard canHint else { return }
         hintLevel += 1
@@ -213,7 +224,7 @@ final class EndgamePlayoutSession {
         guard isPlaying else { return }
         token += 1
         pendingRef = nil
-        confirming = false
+        premove = nil
         finish(Result(success: false, slip: nil, ending: .resigned, terminal: nil))
     }
 
@@ -278,39 +289,18 @@ final class EndgamePlayoutSession {
                 return
             }
 
-            var post = try await search(afterFen, ms: budgets.judgeMs)
+            let post = try await search(afterFen, ms: budgets.judgeMs)
             guard token == myToken else { return }
 
             // `ref` has the user to move; `afterFen` has the opponent to move.
-            var before = ref.map { WinningChances.winPercent(Double($0.scoreCp)) }
-                ?? WinningChances.winPercent(Double(-post.scoreCp))
-            var after = WinningChances.winPercent(Double(-post.scoreCp))
-            var judged = Adjudication.judgeUserMove(
-                target: target, userWinPctBefore: before, userWinPctAfter: after, heldStreak: streak, rules: rules
+            let before = ref.map { WinningChances.winPercent(Double($0.scoreCp)) }
+            let after = WinningChances.winPercent(Double(-post.scoreCp))
+            let recommended = ref?.bestMove != nil && ref?.bestMove == uci
+            let judged = Adjudication.judgeUserMove(
+                target: target, userWinPctBefore: before, userWinPctAfter: after,
+                recommended: recommended, heldStreak: streak, rules: rules
             )
-            var slipRef = ref
-
-            if judged.verdict == .fail {
-                // Second opinion before calling it a slip: search both positions
-                // longer. The engine's own best move must never "give up the win".
-                confirming = true
-                let deepBefore = try await search(preFen, ms: budgets.confirmMs)
-                guard token == myToken else { return }
-                let deepAfter = try await search(afterFen, ms: budgets.confirmMs)
-                guard token == myToken else { return }
-                confirming = false
-                post = deepAfter
-                slipRef = deepBefore
-                before = WinningChances.winPercent(Double(deepBefore.scoreCp))
-                after = WinningChances.winPercent(Double(-deepAfter.scoreCp))
-                judged = Adjudication.confirmSlip(
-                    target: target, rules: rules, heldStreak: streak, playedUci: uci,
-                    hintUci: ref?.bestMove, deepBestUci: deepBefore.bestMove,
-                    userWinPctBefore: before, userWinPctAfter: after
-                )
-                // Keep the deeper eval for take-back / retry from here.
-                history[historyLen].refEval = deepBefore
-            }
+            let slipRef = ref
 
             switch judged.verdict {
             case .fail:
@@ -318,7 +308,7 @@ final class EndgamePlayoutSession {
                     fenBefore: preFen, moveNumber: ChessLogic.moveNumber(preFen), playedUci: uci,
                     playedSan: applied.san, bestUci: slipRef?.bestMove ?? "",
                     bestSan: slipRef?.bestMove.map { ChessLogic.san($0, in: preFen) },
-                    chancesLost: before - after, refutationPv: post.pv, heldStreakAtSlip: streak,
+                    chancesLost: max(0, (before ?? after) - after), refutationPv: post.pv, heldStreakAtSlip: streak,
                     userMovesPlayedAtSlip: played, refEvalAtSlip: slipRef, evalAfterSlip: post.scoreCp,
                     historyLenAtSlip: historyLen
                 )
@@ -331,7 +321,12 @@ final class EndgamePlayoutSession {
                 finish(Result(success: true, slip: nil, ending: .adjudicated, terminal: nil))
                 return
             case .ok:
-                break
+                if Adjudication.engineResigns(scoreCp: post.scoreCp, depth: post.depth) {
+                    heldStreak = judged.heldStreak
+                    userMovesPlayed = played + 1
+                    finish(Result(success: true, slip: nil, ending: .adjudicated, terminal: nil))
+                    return
+                }
             }
             if rules == .finish, target == .draw,
                Adjudication.engineAcceptsDraw(fen: afterFen, scoreCp: post.scoreCp, depth: post.depth) {
@@ -381,6 +376,7 @@ final class EndgamePlayoutSession {
             refPending = true
             phase = .solving
             kickRefEval(reply.fen, token: myToken)
+            playPremove(token: myToken)
         } catch {
             guard token == myToken else { return }
             // Put the user's move back and let them play on.
@@ -390,7 +386,7 @@ final class EndgamePlayoutSession {
             lastMove = preLastMove
             heldStreak = streak
             userMovesPlayed = played
-            confirming = false
+            premove = nil
             if engineError == nil { engineError = Self.message(error) }
             phase = .solving
             if refEval == nil && pendingRef == nil { refPending = true; kickRefEval(preFen, token: myToken) }
@@ -435,6 +431,7 @@ final class EndgamePlayoutSession {
     func takeBack() {
         guard canTakeBack, let entry = history.last else { return }
         token += 1
+        premove = nil
         pendingRef = nil
         if entry.positionKeysLen < positionKeys.count {
             positionKeys.removeLast(positionKeys.count - entry.positionKeysLen)
@@ -468,6 +465,20 @@ final class EndgamePlayoutSession {
 
     private enum PlayoutError: Error { case illegalReply }
 
+    /// Play a queued premove once it's your turn again; one the reply made
+    /// illegal is dropped silently.
+    private func playPremove(token myToken: Int) {
+        guard let move = premove else { return }
+        premove = nil
+        guard let played = ChessLogic.apply(move, to: fen)?.move else { return }
+        let fenNow = fen
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard let self, self.token == myToken, self.phase == .solving, self.fen == fenNow else { return }
+            await self.processMove(played)
+        }
+    }
+
     private func finish(_ result: Result) {
         phase = result.success ? .passed : .failed
         if result.success { Haptics.success(); Sounds.play(.correct) } else { Haptics.error(); Sounds.play(.incorrect) }
@@ -491,7 +502,7 @@ final class EndgamePlayoutSession {
         slipLog = .idle
         refEval = restoredRef
         refPending = restoredRef == nil
-        confirming = false
+        premove = nil
         hintLevel = 0
         phase = .solving
         if restoredRef == nil { kickRefEval(fen, token: token) }
