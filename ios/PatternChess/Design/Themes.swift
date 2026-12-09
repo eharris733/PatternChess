@@ -32,15 +32,8 @@ enum PCTheme: String, CaseIterable, Identifiable {
     var isFree: Bool { [.default, .inverse, .frozen, .green, .purple].contains(self) }
 
     /// Positions trained that unlock a reward theme (`REWARDS` path rungs);
-    /// nil = free, or unlocked by an achievement (web only for now).
-    var unlockRung: Int? {
-        switch self {
-        case .walnut: 10
-        case .tournament: 100
-        case .midnight: 500
-        default: nil
-        }
-    }
+    /// nil = free, or unlocked by an achievement (`Rewards`).
+    var unlockRung: Int? { Rewards.rung(.theme(rawValue)) }
 
     var palette: PCPalette {
         switch self {
@@ -163,9 +156,13 @@ struct PCPalette {
 }
 
 /// Piece sets bundled as `piece-<set>-wK` image sets (cburnett is the plain
-/// `piece-wK`). Licences: public/pieces/LICENSES.md.
+/// `piece-wK`). Raw values are the web's ids (`PIECE_SETS`), written as-is to
+/// `profiles.piece_set`. Licences: public/pieces/LICENSES.md.
 enum PCPieceSet: String, CaseIterable, Identifiable {
     case cburnett, chessnut, rhosgfx, fantasy, celtic, spatial, sticker
+    // The Lord of the Board story rewards (scripts/gen-story-pieces.py).
+    case roughWooden = "rough-wooden"
+    case chivalric, dallenhorn, ascendant, chaos
 
     var id: String { rawValue }
 
@@ -179,20 +176,16 @@ enum PCPieceSet: String, CaseIterable, Identifiable {
         case .celtic: "Celtic"
         case .spatial: "Spatial"
         case .sticker: "Sticker"
+        case .roughWooden: "Rough Wooden"
+        case .chivalric: "Chivalric"
+        case .dallenhorn: "Dallenhorn"
+        case .ascendant: "Ascendant"
+        case .chaos: "Planes of Chaos"
         }
     }
 
-    /// Positions trained that unlock it (`REWARDS`); nil = free (cburnett) or an achievement.
-    var unlockRung: Int? {
-        switch self {
-        case .chessnut: 25
-        case .fantasy: 200
-        case .sticker: 350
-        case .celtic: 750
-        case .spatial: 1000
-        default: nil
-        }
-    }
+    /// Positions trained that unlock it (`REWARDS`); nil = free (cburnett), an achievement or the story.
+    var unlockRung: Int? { Rewards.rung(.pieceSet(rawValue)) }
 
     func imageName(_ code: String) -> String {
         self == .cburnett ? "piece-\(code)" : "piece-\(rawValue)-\(code)"
@@ -244,15 +237,15 @@ enum Appearance {
         }
     }
 
-    /// Whether the player may pick it (client-checked, like the web's rewards).
-    static func unlocked(_ t: PCTheme, positions: Int, supporter: Bool, current: String?) -> Bool {
-        if t.isFree || supporter || t.rawValue == current { return true }
-        return t.unlockRung.map { positions >= $0 } ?? false
+    /// Whether the player may pick it (client-checked, like the web's
+    /// rewards, `itemAvailable`): free, the current pick, or unlocked by a
+    /// rung, an achievement or the story (supporters have all but story items).
+    static func unlocked(_ t: PCTheme, rewards: RewardState, current: String?) -> Bool {
+        t.rawValue == current || Rewards.available(.theme(t.rawValue), rewards)
     }
 
-    static func unlocked(_ s: PCPieceSet, positions: Int, supporter: Bool, current: String?) -> Bool {
-        if s == .cburnett || supporter || s.rawValue == current { return true }
-        return s.unlockRung.map { positions >= $0 } ?? false
+    static func unlocked(_ s: PCPieceSet, rewards: RewardState, current: String?) -> Bool {
+        s == .cburnett || s.rawValue == current || Rewards.available(.pieceSet(s.rawValue), rewards)
     }
 }
 
