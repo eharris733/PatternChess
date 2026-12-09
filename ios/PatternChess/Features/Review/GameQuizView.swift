@@ -49,6 +49,8 @@ struct GameQuizView: View {
     @State private var judging = false
     @State private var tree: MoveTree?
     @State private var cursor = MoveTree.rootId
+    /// Fires the burst over the board on a Brilliant reveal.
+    @State private var burst = 0
     @State private var engineOn = false
     @State private var nodeEvals: [String: EngineEval] = [:]
     @State private var sheetCollapsed = false
@@ -204,7 +206,9 @@ struct GameQuizView: View {
                 Text("\(key.mine ? "You played" : "Your opponent played") \(moveLabel(p))")
                     .font(PCFont.bodyStrong).foregroundStyle(PC.ink)
                 if stage == .reveal {
-                    analysisBoard(arrows: cursor == MoveTree.mainNodeId(p.index) ? revealArrows(key) : []).layoutPriority(1)
+                    analysisBoard(arrows: cursor == MoveTree.mainNodeId(p.index) ? revealArrows(key) : [])
+                        .overlay(BurstView(trigger: burst, count: 18))
+                        .layoutPriority(1)
                     // The verdict needs the room; "Hide" trades it for the moves.
                     if sheetCollapsed { ScrollView { moveList } }
                 } else {
@@ -277,7 +281,7 @@ struct GameQuizView: View {
         let p = key.ply
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                verdictChip(key.verdict).accessibilityIdentifier("review-verdict")
+                verdictChip(key.verdict).popIn(id: key.ply.index).accessibilityIdentifier("review-verdict")
                 if answer.answer == key.verdict {
                     GlyphLabel("You called it", .check).font(PCFont.headingMD).foregroundStyle(PC.correctText)
                 } else {
@@ -295,9 +299,12 @@ struct GameQuizView: View {
                 .accessibilityIdentifier("sheet-toggle")
             }
             if !sheetCollapsed {
-                Text(ReviewLogic.revealLine(p, verdict: key.verdict, bestSan: p.bestMove.map { ChessLogic.san($0, in: p.fenBefore) }))
+                Text(ReviewLogic.revealLine(p, verdict: key.verdict, bestSan: p.bestMove.map { ChessLogic.san($0, in: p.fenBefore) }, mine: key.mine))
                     .font(PCFont.body).foregroundStyle(PC.ink)
                     .fixedSize(horizontal: false, vertical: true)
+                Text("\(ReviewLogic.moveQualityLabel(p, verdict: key.verdict)) · Eval \(ReviewLogic.evalChangeText(p))")
+                    .font(PCFont.mono(14, .semibold)).foregroundStyle(PC.ink)
+                    .accessibilityIdentifier("review-eval-change")
                 if let b = betterResult {
                     Text(b.text).font(PCFont.small).foregroundStyle(b.ok ? PC.correctText : PC.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -359,7 +366,18 @@ struct GameQuizView: View {
     private func openReveal(_ key: ReviewLogic.KeyMove) {
         cursor = MoveTree.mainNodeId(key.ply.index)
         sheetCollapsed = false
-        stage = .reveal
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { stage = .reveal }
+        // A Brilliant or Great move gets its own buzz (after the answer's), whatever the guess.
+        let verdict = key.verdict
+        guard verdict == .brilliant || verdict == .great else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if verdict == .brilliant {
+                Haptics.brilliant()
+                burst += 1
+            } else {
+                Haptics.great()
+            }
+        }
     }
 
     private func tryBetter(_ move: UCIMove, _ key: ReviewLogic.KeyMove) async {
@@ -584,6 +602,15 @@ struct GameQuizView: View {
             }
         }
         .accessibilityIdentifier("review-summary")
+        .onChange(of: cursor) { _, id in
+            // Stepping onto a Brilliant or Great move in the full review: a buzz to match.
+            guard let n = tree?[id], n.main, n.ply > 0, n.ply - 1 < verdicts.count else { return }
+            switch verdicts[n.ply - 1] {
+            case .brilliant?: Haptics.brilliant()
+            case .great?: Haptics.great()
+            default: break
+            }
+        }
     }
 
     /// The selected game move: verdict, the engine's move, save to training.
@@ -592,15 +619,25 @@ struct GameQuizView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(moveLabel(p)).font(PCFont.mono(16, .semibold)).foregroundStyle(PC.ink)
-                if let verdict { verdictChip(verdict) } else { Text("Book").font(PCFont.pill).foregroundStyle(PC.ink) }
+                if let verdict {
+                    verdictChip(verdict, label: ReviewLogic.moveQualityLabel(p, verdict: verdict))
+                        .popIn(id: p.index)
+                        .accessibilityIdentifier("review-move-quality")
+                } else {
+                    Text("Book").font(PCFont.pill).foregroundStyle(PC.ink)
+                }
                 Spacer()
                 Text(p.mover == userColor ? "You" : "Opponent").font(PCFont.small).foregroundStyle(PC.ink)
             }
             if let verdict {
-                Text(ReviewLogic.revealLine(p, verdict: verdict, bestSan: p.bestMove.map { ChessLogic.san($0, in: p.fenBefore) }))
+                Text(ReviewLogic.revealLine(p, verdict: verdict, bestSan: p.bestMove.map { ChessLogic.san($0, in: p.fenBefore) },
+                                            mine: p.mover == userColor))
                     .font(PCFont.body).foregroundStyle(PC.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Text("Eval \(ReviewLogic.evalChangeText(p))")
+                .font(PCFont.mono(13)).foregroundStyle(PC.ink)
+                .accessibilityIdentifier("review-move-eval")
             if ReviewLogic.canSaveToTraining(p, userColor: userColor) { saveButton(p) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -609,8 +646,8 @@ struct GameQuizView: View {
         .accessibilityIdentifier("review-move-card")
     }
 
-    private func verdictChip(_ c: ReviewClass) -> some View {
-        Text(c.label)
+    private func verdictChip(_ c: ReviewClass, label: String? = nil) -> some View {
+        Text(label ?? c.label)
             .font(PCFont.mono(14, .semibold))
             .foregroundStyle(c == .inaccuracy ? PC.ink : Color.white)
             .padding(.horizontal, 8).padding(.vertical, 4)

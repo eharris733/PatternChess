@@ -25,7 +25,8 @@ final class ReviewLogicTests: XCTestCase {
         XCTAssertFalse(ReviewLogic.isSacrifice(fenBefore: "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - 2 3", uci: "c3d5"))
         XCTAssertFalse(ReviewLogic.isSacrifice(fenBefore: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", uci: "e4e5"))
         XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: kasparov, uci: "d1d4"), 3)
-        XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: legal, uci: "f3e5"), 2)
+        // Nxe5 unpins and leaves the queen to Bxd1 (Kxd1).
+        XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: legal, uci: "f3e5"), 5)
         XCTAssertEqual(ReviewLogic.seeGain(fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 2", square: "e5"), 1)
     }
 
@@ -40,12 +41,42 @@ final class ReviewLogicTests: XCTestCase {
         let sac = ply(4, 30, -30, fen: bxf7, uci: "c4f7")
         XCTAssertEqual(ReviewLogic.classify(sac), .brilliant)
         XCTAssertEqual(ReviewLogic.classify(ply(4, 900, -900, fen: bxf7, uci: "c4f7")), .good)
-        XCTAssertEqual(ReviewLogic.classify(ply(4, -150, 150, fen: bxf7, uci: "c4f7", best: "c4f7")), .good)
+        XCTAssertEqual(ReviewLogic.classify(ply(4, -250, 250, fen: bxf7, uci: "c4f7", best: "c4f7")), .good)
         // Real brilliancies: Legal's Nxe5 and Kasparov's Rxd4.
         XCTAssertEqual(ReviewLogic.classify(ply(8, 222, -235, fen: legal, uci: "f3e5", san: "Nxe5", best: "f3e5", second: 95)), .brilliant)
         XCTAssertEqual(ReviewLogic.classify(ply(46, -34, 32, fen: kasparov, uci: "d1d4", san: "Rxd4", best: "d1d4", second: -95)), .brilliant)
         XCTAssertEqual(ReviewLogic.classify(ply(46, -34, 90, fen: kasparov, uci: "d1d4", best: "d1d4")), .brilliant)
-        XCTAssertEqual(ReviewLogic.classify(ply(46, -34, 90, fen: kasparov, uci: "d1d4", best: "a5c6")), .good)
+        XCTAssertEqual(ReviewLogic.classify(ply(46, -34, 120, fen: kasparov, uci: "d1d4", best: "a5c6")), .good)
+    }
+
+    func testPiecesLeftHanging() {
+        let guarded = "4k3/8/4r3/4N3/3P4/8/8/4K3 w - - 0 1"
+        XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: guarded, uci: "d4d5"), 3)
+        XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: guarded, uci: "e1e2"), 0)
+        XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: "4k3/8/4r3/4N3/8/8/8/4K3 w - - 0 1", uci: "e1d2"), 0)
+        let fen = "4k3/1b6/8/8/4P3/3P4/8/4K3 w - - 0 1"
+        XCTAssertEqual(ReviewLogic.materialSacrificed(fenBefore: fen, uci: "d3d4"), 1)
+        XCTAssertEqual(ReviewLogic.classify(ply(10, 40, -40, fen: fen, uci: "d3d4", best: "d3d4", second: -200)), .brilliant)
+        XCTAssertEqual(ReviewLogic.classify(ply(10, 40, -40, fen: fen, uci: "d3d4", best: "d3d4", second: 30)), .good)
+    }
+
+    func testRevealWording() {
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 30, -30), verdict: .good, bestSan: "e4"), "This was the best move in the position.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 30, -20, best: "d2d4"), verdict: .good, bestSan: "d4"), "One of the best moves.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 30, 60, best: "d2d4"), verdict: .good, bestSan: "d4"), "A solid move. The engine preferred d4.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 30, -30), verdict: .brilliant, bestSan: "e4"), "Brilliant. A real sacrifice, and the best move.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 400, -400), verdict: .great, bestSan: "e4"), "This was the only move to keep the advantage.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 0, 0), verdict: .great, bestSan: "e4"), "This was the only move to keep the balance.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, -300, 300), verdict: .great, bestSan: "e4"), "This was the only move to stay in the game.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 500, 0, best: "d2d4"), verdict: .blunder, bestSan: "d4"), "This threw away the win. d4 was the move.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 0, 500, best: "d2d4"), verdict: .blunder, bestSan: "d4"),
+                       "This turned an equal position into a losing one. d4 was the move.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 150, 0, best: "d2d4"), verdict: .mistake, bestSan: "d4"), "This let your opponent back in. d4 was the move.")
+        XCTAssertEqual(ReviewLogic.revealLine(ply(10, 150, 0, best: "d2d4"), verdict: .mistake, bestSan: "d4", mine: false), "This let you back in. d4 was the move.")
+        XCTAssertEqual(ReviewLogic.moveQualityLabel(ply(10, 30, -30), verdict: .good), "Best")
+        XCTAssertEqual(ReviewLogic.moveQualityLabel(ply(10, 30, -20, best: "d2d4"), verdict: .good), "Excellent")
+        XCTAssertEqual(ReviewLogic.evalChangeText(ply(11, 50, -20, mover: .black)), "-0.5 → -0.2")
+        XCTAssertEqual(ReviewLogic.evalChangeText(ply(10, 120, -90)), "+1.2 → +0.9")
     }
 
     func testGreat() {
@@ -167,13 +198,13 @@ final class ReviewLogicTests: XCTestCase {
 
     func testBetterMessage() {
         let m = { (j: ReviewLogic.BetterJudgement, alt: String) in ReviewLogic.betterMessage(j, altSan: alt, playedSan: "e4") }
-        XCTAssertEqual(m(judge(2, "g1f3", 3), "Nf3"), "e4 was fine: it kept the position. Nf3 holds too: within 5% of the best.")
-        XCTAssertEqual(m(judge(2, "g1f3", 20), "Nf3"), "e4 was fine: it kept the position. Nf3 would give up 20%.")
+        XCTAssertEqual(m(judge(2, "g1f3", 3), "Nf3"), "e4 was fine. Nf3 is also one of the best moves.")
+        XCTAssertEqual(m(judge(2, "g1f3", 20), "Nf3"), "e4 was fine. Nf3 would be a mistake here.")
         XCTAssertEqual(m(judge(2, "e2e4", 0), "e4"), "e4 is the move you played, and it was fine.")
         XCTAssertEqual(m(judge(20, "d2d4", 0), "d4"), "d4 is the engine's move.")
-        XCTAssertEqual(m(judge(20, "g1f3", 4), "Nf3"), "Nf3 holds: within 5% of the best.")
-        XCTAssertEqual(m(judge(20, "g1f3", 12), "Nf3"), "Nf3 is better than e4, but still gives up 12%.")
-        XCTAssertEqual(m(judge(20, "g1f3", 30), "Nf3"), "Nf3 doesn't hold it either: it gives up 30%.")
+        XCTAssertEqual(m(judge(20, "g1f3", 4), "Nf3"), "Nf3 is also one of the best moves.")
+        XCTAssertEqual(m(judge(20, "g1f3", 12), "Nf3"), "Nf3 is better than e4, but the engine finds a stronger move.")
+        XCTAssertEqual(m(judge(20, "g1f3", 30), "Nf3"), "Nf3 doesn't fix it either.")
     }
 
     func testSaveToTraining() {

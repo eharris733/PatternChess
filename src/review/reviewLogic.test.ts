@@ -10,8 +10,11 @@ import {
   isRecapture,
   isSacrifice,
   judgeBetter,
+  evalChangeText,
   materialSacrificed,
   moveAccuracy,
+  moveQualityLabel,
+  revealLine,
   needsSecondBest,
   pickKeyMoves,
   REVIEW_CLASSES,
@@ -67,14 +70,48 @@ describe('exchange evaluation', () => {
   it('counts the whole exchange, not just the first capture', () => {
     // Rxd4: cxd4 Qxd4 — a rook for two pawns, three pawns down.
     expect(materialSacrificed(KASPAROV, 'd1d4')).toBe(3);
-    // Nxe5: dxe5 and nothing takes back on e5 — a knight for a pawn.
-    expect(materialSacrificed(LEGAL, 'f3e5')).toBe(2);
+    // Nxe5 unpins and leaves the queen to Bxd1 (Kxd1): a queen for a bishop and a pawn.
+    expect(materialSacrificed(LEGAL, 'f3e5')).toBe(5);
     // A pawn on e5 defended by a pawn: taking with the knight loses it; the queen behind doesn't help.
     expect(seeGain('rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 2', 'e5')).toBe(1);
   });
 });
 
+describe('pieces left hanging', () => {
+  // A knight on e5 guarded only by the d4 pawn, with a black rook on e6.
+  const GUARDED = '4k3/8/4r3/4N3/3P4/8/8/4K3 w - - 0 1';
+
+  it('a defender walking away counts what it leaves hanging', () => {
+    expect(materialSacrificed(GUARDED, 'd4d5')).toBe(3);
+    expect(materialSacrificed(GUARDED, 'e1e2')).toBe(0);
+  });
+
+  it('a piece that was already hanging is not a new sacrifice', () => {
+    expect(materialSacrificed('4k3/8/4r3/4N3/8/8/8/4K3 w - - 0 1', 'e1d2')).toBe(0);
+  });
+
+  it('an only move that gives up a pawn is brilliant, any other pawn push is not', () => {
+    // d3-d4 stops guarding e4, which the b7 bishop then takes: a pawn.
+    const fen = '4k3/1b6/8/8/4P3/3P4/8/4K3 w - - 0 1';
+    expect(materialSacrificed(fen, 'd3d4')).toBe(1);
+    const p = ply(10, 40, -40, { fenBefore: fen, uci: 'd3d4', bestMove: 'd3d4' });
+    expect(classifyReviewMove({ ...p, secondBestEval: -200 })).toBe('brilliant');
+    expect(classifyReviewMove({ ...p, secondBestEval: 30 })).toBe('good');
+  });
+});
+
 describe('classifyReviewMove', () => {
+  it('an only move that gives up a pawn is brilliant', () => {
+    // Bxf7+ in a position where the bishop is defended once: Kxf7 costs a pawn's worth less, but it's the only move.
+    const p = ply(10, 40, -40, {
+      fenBefore: '4k3/8/4r3/4N3/3P4/8/8/4K3 w - - 0 1',
+      uci: 'd4d5',
+      bestMove: 'd4d5',
+    });
+    // Three pawns' worth on its own: brilliant without the search.
+    expect(classifyReviewMove(p)).toBe('brilliant');
+  });
+
   it('uses the winning-chances thresholds', () => {
     expect(classifyReviewMove(ply(0, 0, 0))).toBe('good');
     expect(classifyReviewMove(ply(0, 0, 120))).toBe('inaccuracy'); // ~11% lost
@@ -90,8 +127,8 @@ describe('classifyReviewMove', () => {
     expect(classifyReviewMove(p)).toBe('brilliant');
     // From a won position it is just good.
     expect(classifyReviewMove({ ...p, evalBefore: 900, evalAfter: -900 })).toBe('good');
-    // Leaving the mover worse off isn't brilliant either.
-    expect(classifyReviewMove({ ...p, evalBefore: -150, evalAfter: 150, bestMove: 'c4f7' })).toBe('good');
+    // Leaving the mover clearly worse isn't brilliant either.
+    expect(classifyReviewMove({ ...p, evalBefore: -250, evalAfter: 250, bestMove: 'c4f7' })).toBe('good');
   });
 
   it('real brilliancies fire: Legal\'s Nxe5 and Kasparov\'s Rxd4', () => {
@@ -103,8 +140,8 @@ describe('classifyReviewMove', () => {
     ).toBe('brilliant');
     // The engine's move counts even when the depth-12 numbers drift past 3%.
     expect(classifyReviewMove(ply(46, -34, 90, { fenBefore: KASPAROV, uci: 'd1d4', bestMove: 'd1d4' }))).toBe('brilliant');
-    // Not the engine's move and 5% worse: just good.
-    expect(classifyReviewMove(ply(46, -34, 90, { fenBefore: KASPAROV, uci: 'd1d4', bestMove: 'a5c6' }))).toBe('good');
+    // Not the engine's move and more than 5% worse: just good.
+    expect(classifyReviewMove(ply(46, -34, 120, { fenBefore: KASPAROV, uci: 'd1d4', bestMove: 'a5c6' }))).toBe('good');
   });
 
   it('the only good move is great', () => {
@@ -220,24 +257,54 @@ describe('what would you play instead', () => {
     expect(judgeBetter({ ...fine, altUci: 'g1f3', altLoss: 20 })).toMatchObject({ outcome: 'worse', originalFine: true });
   });
 
-  it('says so in words', () => {
+  it('says so in words, without percentages', () => {
     const fine = { playedUci: 'e2e4', bestUci: 'd2d4', playedLoss: 2 };
     expect(betterMessage(judgeBetter({ ...fine, altUci: 'g1f3', altLoss: 3 }), 'Nf3', 'e4')).toBe(
-      'e4 was fine: it kept the position. Nf3 holds too: within 5% of the best.',
+      'e4 was fine. Nf3 is also one of the best moves.',
     );
     expect(betterMessage(judgeBetter({ ...fine, altUci: 'g1f3', altLoss: 20 }), 'Nf3', 'e4')).toBe(
-      'e4 was fine: it kept the position. Nf3 would give up 20%.',
+      'e4 was fine. Nf3 would be a mistake here.',
     );
     expect(betterMessage(judgeBetter({ ...fine, altUci: 'e2e4', altLoss: 0 }), 'e4', 'e4')).toBe('e4 is the move you played, and it was fine.');
     const bad = { playedUci: 'e2e4', bestUci: 'd2d4', playedLoss: 20 };
     expect(betterMessage(judgeBetter({ ...bad, altUci: 'd2d4', altLoss: 0 }), 'd4', 'e4')).toBe("d4 is the engine's move.");
-    expect(betterMessage(judgeBetter({ ...bad, altUci: 'g1f3', altLoss: 4 }), 'Nf3', 'e4')).toBe('Nf3 holds: within 5% of the best.');
+    expect(betterMessage(judgeBetter({ ...bad, altUci: 'g1f3', altLoss: 4 }), 'Nf3', 'e4')).toBe('Nf3 is also one of the best moves.');
     expect(betterMessage(judgeBetter({ ...bad, altUci: 'g1f3', altLoss: 12 }), 'Nf3', 'e4')).toBe(
-      'Nf3 is better than e4, but still gives up 12%.',
+      'Nf3 is better than e4, but the engine finds a stronger move.',
     );
-    expect(betterMessage(judgeBetter({ ...bad, altUci: 'g1f3', altLoss: 30 }), 'Nf3', 'e4')).toBe(
-      "Nf3 doesn't hold it either: it gives up 30%.",
+    expect(betterMessage(judgeBetter({ ...bad, altUci: 'g1f3', altLoss: 30 }), 'Nf3', 'e4')).toBe("Nf3 doesn't fix it either.");
+  });
+});
+
+describe('reveal wording', () => {
+  it('names the move quality plainly', () => {
+    expect(revealLine(ply(10, 30, -30), 'good', 'e4')).toBe('This was the best move in the position.');
+    expect(revealLine(ply(10, 30, -20, { bestMove: 'd2d4' }), 'good', 'd4')).toBe('One of the best moves.');
+    expect(revealLine(ply(10, 30, 60, { bestMove: 'd2d4' }), 'good', 'd4')).toBe('A solid move. The engine preferred d4.');
+    expect(revealLine(ply(10, 30, -30), 'brilliant', 'e4')).toBe('Brilliant. A real sacrifice, and the best move.');
+  });
+
+  it('says what the only move kept', () => {
+    expect(revealLine(ply(10, 400, -400), 'great', 'e4')).toBe('This was the only move to keep the advantage.');
+    expect(revealLine(ply(10, 0, 0), 'great', 'e4')).toBe('This was the only move to keep the balance.');
+    expect(revealLine(ply(10, -300, 300), 'great', 'e4')).toBe('This was the only move to stay in the game.');
+  });
+
+  it('describes what a bad move did, then the move', () => {
+    expect(revealLine(ply(10, 500, 0, { bestMove: 'd2d4' }), 'blunder', 'd4')).toBe('This threw away the win. d4 was the move.');
+    expect(revealLine(ply(10, 0, 500, { bestMove: 'd2d4' }), 'blunder', 'd4')).toBe(
+      'This turned an equal position into a losing one. d4 was the move.',
     );
+    expect(revealLine(ply(10, 150, 0, { bestMove: 'd2d4' }), 'mistake', 'd4')).toBe('This let your opponent back in. d4 was the move.');
+    expect(revealLine(ply(10, 150, 0, { bestMove: 'd2d4' }), 'mistake', 'd4', false)).toBe('This let you back in. d4 was the move.');
+  });
+
+  it('labels quality and prints evals from White', () => {
+    expect(moveQualityLabel(ply(10, 30, -30), 'good')).toBe('Best');
+    expect(moveQualityLabel(ply(10, 30, -20, { bestMove: 'd2d4' }), 'good')).toBe('Excellent');
+    expect(moveQualityLabel(ply(10, 30, 120, { bestMove: 'd2d4' }), 'inaccuracy')).toBe('Inaccuracy');
+    expect(evalChangeText(ply(11, 50, -20, { mover: 'black' }))).toBe('-0.5 → -0.2');
+    expect(evalChangeText(ply(10, 120, -90))).toBe('+1.2 → +0.9');
   });
 });
 

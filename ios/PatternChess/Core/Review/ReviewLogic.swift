@@ -47,10 +47,14 @@ struct ReviewPly: Equatable {
 }
 
 enum ReviewLogic {
-    static let brilliantMaxLoss = 3.0
-    static let brilliantMaxWinBefore = 80.0
-    static let brilliantMinWinAfter = 40.0
+    static let brilliantMaxLoss = 5.0
+    static let brilliantMaxWinBefore = 90.0
+    static let brilliantMinWinAfter = 35.0
     static let brilliantMinSacrifice = 2
+    /// An only move (Great) that gives up at least this much is brilliant too.
+    static let brilliantMinOnlyMoveSacrifice = 1
+    /// Within this much of the best, a good move is "one of the best moves" (Excellent).
+    static let excellentMaxLoss = 2.0
     static let greatMinGap = 10.0
     static let greatMinWinBefore = 25.0
     static let secondBestMaxCp = 2000
@@ -106,15 +110,50 @@ enum ReviewLogic {
         return max(0, (value[kind(target)] ?? 0) - seeGain(fen: best.fen, square: square))
     }
 
-    /// `materialSacrificed`: what the opponent wins on the move's square, less what the move captured or promoted to.
+    nonisolated(unsafe) private static var sacrificeCache: [String: Int] = [:]
+    private static let cacheLock = NSLock()
+
+    /// `materialSacrificed`: the larger of what the opponent wins on the move's
+    /// square and on a square the move newly leaves hanging, less what the move
+    /// captured or promoted to.
     static func materialSacrificed(fenBefore: String, uci: String) -> Int {
+        let key = fenBefore + "|" + uci
+        cacheLock.lock()
+        let cached = sacrificeCache[key]
+        cacheLock.unlock()
+        if let cached { return cached }
         guard let move = UCIMove(uci), let applied = ChessLogic.apply(move, to: fenBefore) else { return 0 }
         let before = pieces(fenBefore)
         var gained = before[move.to].map { value[kind($0)] ?? 0 } ?? 0
         // En passant: a pawn moving diagonally onto an empty square took a pawn.
         if gained == 0, let moved = before[move.from], kind(moved) == "p", move.from.first != move.to.first { gained = 1 }
         if let promo = move.promotion { gained += (value[promo] ?? 1) - 1 }
-        return seeGain(fen: applied.fen, square: move.to) - gained
+        var lost = seeGain(fen: applied.fen, square: move.to)
+        // The mover's pieces the opponent can now capture (not on the move's square).
+        let after = pieces(applied.fen)
+        let moverWhite = ChessLogic.sideToMove(fenBefore) == .white
+        let targets = Set(ChessLogic.legalMoves(applied.fen).compactMap { m -> String? in
+            let to = String(m.dropFirst(2).prefix(2))
+            guard to != move.to, let piece = after[to], piece.isUppercase == moverWhite else { return nil }
+            return to
+        })
+        if !targets.isEmpty {
+            var parts = fenBefore.split(separator: " ").map(String.init)
+            if parts.count >= 4 {
+                parts[1] = parts[1] == "w" ? "b" : "w"
+                parts[3] = "-"
+            }
+            let flipped = parts.joined(separator: " ")
+            for sq in targets {
+                lost = max(lost, seeGain(fen: applied.fen, square: sq) - seeGain(fen: flipped, square: sq))
+            }
+        }
+        let result = lost - gained
+        cacheLock.lock()
+        if sacrificeCache.count > 2000 { sacrificeCache.removeAll() }
+        sacrificeCache[key] = result
+        cacheLock.unlock()
+        return result
     }
 
     static func isSacrifice(fenBefore: String, uci: String) -> Bool {
@@ -149,7 +188,9 @@ enum ReviewLogic {
         if !playedBest(p), loss(p) > brilliantMaxLoss { return false }
         if WinningChances.winPercent(Double(p.evalBefore)) >= brilliantMaxWinBefore { return false }
         if WinningChances.winPercent(Double(-p.evalAfter)) < brilliantMinWinAfter { return false }
-        return isSacrifice(fenBefore: p.fenBefore, uci: p.uci)
+        let sac = materialSacrificed(fenBefore: p.fenBefore, uci: p.uci)
+        if sac >= brilliantMinSacrifice { return true }
+        return sac >= brilliantMinOnlyMoveSacrifice && isGreat(p)
     }
 
     /// `isGreat`.
@@ -239,36 +280,103 @@ enum ReviewLogic {
         return BetterJudgement(outcome: .worse, ok: false, originalFine: fine, playedLoss: playedLoss, altLoss: alt)
     }
 
-    /// `betterMessage`.
+    /// `betterMessage`: in words, no percentages.
     static func betterMessage(_ j: BetterJudgement, altSan: String, playedSan: String) -> String {
-        func pct(_ n: Double) -> String { "\(Int(n.rounded()))%" }
         if j.outcome == .same {
             return j.originalFine
                 ? "\(altSan) is the move you played, and it was fine."
-                : "\(altSan) is the move you played. It gives up \(pct(j.playedLoss))."
+                : "\(altSan) is the move you played, and it was the problem."
         }
-        let lead = j.originalFine ? "\(playedSan) was fine: it kept the position. " : ""
+        let lead = j.originalFine ? "\(playedSan) was fine. " : ""
         switch j.outcome {
         case .best: return "\(lead)\(altSan) is the engine's move."
-        case .holds: return "\(lead)\(altSan) holds\(j.originalFine ? " too" : ""): within 5% of the best."
-        case .better: return "\(lead)\(altSan) is better than \(playedSan), but still gives up \(pct(j.altLoss))."
+        case .holds: return "\(lead)\(altSan) is also one of the best moves."
+        case .better: return "\(lead)\(altSan) is better than \(playedSan), but the engine finds a stronger move."
         default:
-            return j.originalFine
-                ? "\(lead)\(altSan) would give up \(pct(j.altLoss))."
-                : "\(altSan) doesn't hold it either: it gives up \(pct(j.altLoss))."
+            return j.originalFine ? "\(lead)\(altSan) would be a mistake here." : "\(altSan) doesn't fix it either."
         }
     }
 
-    /// `revealLine`.
-    static func revealLine(_ p: ReviewPly, verdict: ReviewClass, bestSan: String?) -> String {
+    /// `standing`: where the mover stands, from their winning chances.
+    enum Standing: Int { case losing = 0, worse, equal, better, winning
+        init(winPct: Double) {
+            if winPct >= 75 { self = .winning }
+            else if winPct >= 58 { self = .better }
+            else if winPct > 42 { self = .equal }
+            else if winPct > 25 { self = .worse }
+            else { self = .losing }
+        }
+        var a: String {
+            switch self {
+            case .winning: "a winning position"
+            case .better: "a better position"
+            case .equal: "an equal position"
+            case .worse: "a worse position"
+            case .losing: "a losing position"
+            }
+        }
+        var one: String {
+            switch self {
+            case .winning: "a winning one"
+            case .better: "a better one"
+            case .equal: "an equal one"
+            case .worse: "a worse one"
+            case .losing: "a losing one"
+            }
+        }
+    }
+
+    private static func damageLine(_ before: Standing, _ after: Standing, mine: Bool) -> String {
+        if after.rawValue >= before.rawValue {
+            if before == .winning || before == .better { return "This gave up part of the advantage." }
+            if before == .equal { return "This handed the opponent the easier game." }
+            return "This made a difficult position worse."
+        }
+        if before == .winning && after == .equal { return "This threw away the win." }
+        if before == .better && after == .equal { return mine ? "This let your opponent back in." : "This let you back in." }
+        if before == .winning && after == .better { return "This let much of the advantage slip." }
+        return "This turned \(before.a) into \(after.one)."
+    }
+
+    private static func onlyMoveGoal(_ before: Standing) -> String {
+        switch before {
+        case .winning, .better: "keep the advantage"
+        case .equal: "keep the balance"
+        default: "stay in the game"
+        }
+    }
+
+    /// `revealLine`: what the move did, in plain words, and the engine's move when it wasn't played.
+    static func revealLine(_ p: ReviewPly, verdict: ReviewClass, bestSan: String?, mine: Bool = true) -> String {
         let lost = loss(p)
-        var s: String
-        if lost >= 10 { s = "It gave up \(Int(lost.rounded()))% winning chances." }
-        else if verdict == .brilliant { s = "A real sacrifice, and the engine agrees." }
-        else if verdict == .great { s = "The only move that keeps it: everything else gives up at least 10%." }
-        else { s = "It kept the position." }
-        if let bestSan, let best = p.bestMove, best != p.uci, lost >= 5 { s += " The engine's move: \(bestSan)." }
-        return s
+        let best = playedBest(p)
+        let other = (bestSan != nil && p.bestMove != nil && !best) ? bestSan : nil
+        switch verdict {
+        case .brilliant:
+            return best ? "Brilliant. A real sacrifice, and the best move." : "Brilliant. A real sacrifice, and one of the best moves."
+        case .great:
+            return "This was the only move to \(onlyMoveGoal(Standing(winPct: WinningChances.winPercent(Double(p.evalBefore)))))."
+        case .good:
+            if best { return "This was the best move in the position." }
+            if lost <= excellentMaxLoss { return "One of the best moves." }
+            return other.map { "A solid move. The engine preferred \($0)." } ?? "A solid move."
+        default:
+            let line = damageLine(Standing(winPct: WinningChances.winPercent(Double(p.evalBefore))),
+                                  Standing(winPct: WinningChances.winPercent(Double(-p.evalAfter))), mine: mine)
+            return other.map { "\(line) \($0) was the move." } ?? line
+        }
+    }
+
+    /// `moveQualityLabel`: Best / Excellent split out of Good.
+    static func moveQualityLabel(_ p: ReviewPly, verdict: ReviewClass) -> String {
+        guard verdict == .good else { return verdict.label }
+        if playedBest(p) { return "Best" }
+        return loss(p) <= excellentMaxLoss ? "Excellent" : "Good"
+    }
+
+    /// `evalChangeText`: "+1.2 → +0.9", from White's side.
+    static func evalChangeText(_ p: ReviewPly) -> String {
+        "\(formatEval(p.evalBefore, sideToMove: p.mover)) → \(formatEval(p.evalAfter, sideToMove: p.mover.opposite))"
     }
 
     /// `canSaveToTraining`: your move, and the engine preferred another.
