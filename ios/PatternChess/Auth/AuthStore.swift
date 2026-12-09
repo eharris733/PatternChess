@@ -361,6 +361,21 @@ final class AuthStore {
         return result
     }
 
+    /// The sign-in methods on this account (better-auth `list-accounts`
+    /// provider ids: google, lichess, apple, credential), for Account → Sign-in methods.
+    func linkedProviders() async throws -> [String] {
+        struct Linked: Decodable { let providerId: String }
+        guard let token = tokenBox.get() else { throw APIError(status: 401, code: "unauthorized", message: "Sign in first") }
+        var req = URLRequest(url: APIConfig.baseURL.appendingPathComponent("api/auth/list-accounts"))
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await client.perform(req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200, let accounts = try? JSONDecoder().decode([Linked].self, from: data) else {
+            throw APIError(status: status, code: "list_accounts_failed", message: "Couldn't load your sign-in methods.")
+        }
+        return accounts.map(\.providerId)
+    }
+
     /// better-auth's `GET /api/auth/list-accounts`.
     private func isLinkedToApple(token: String) async throws -> Bool {
         struct Linked: Decodable { let providerId: String }

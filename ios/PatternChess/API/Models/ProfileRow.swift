@@ -1,7 +1,9 @@
 import Foundation
 
 /// Pixel-avatar parts (`profiles.avatar` JSON; src/lib/avatar.ts `AvatarParts`).
-/// NULL in the profile means "the default one", generated from the user id.
+/// NULL in the profile means "the default one", generated from the user id
+/// (`Avatar.resolve`). `back` (wings) came later: stored avatars without it
+/// read as "none", and a save always writes it, so it is never dropped.
 struct AvatarParts: Codable, Hashable, Sendable {
     var background: String
     var skin: String
@@ -12,6 +14,39 @@ struct AvatarParts: Codable, Hashable, Sendable {
     var outfit: String
     var outfitColor: String
     var accessory: String
+    var back: String
+
+    init(background: String, skin: String, hair: String, hairColor: String, eyes: String, mouth: String,
+         outfit: String, outfitColor: String, accessory: String, back: String = "none") {
+        self.background = background
+        self.skin = skin
+        self.hair = hair
+        self.hairColor = hairColor
+        self.eyes = eyes
+        self.mouth = mouth
+        self.outfit = outfit
+        self.outfitColor = outfitColor
+        self.accessory = accessory
+        self.back = back
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        background = try c.decode(String.self, forKey: .background)
+        skin = try c.decode(String.self, forKey: .skin)
+        hair = try c.decode(String.self, forKey: .hair)
+        hairColor = try c.decode(String.self, forKey: .hairColor)
+        eyes = try c.decode(String.self, forKey: .eyes)
+        mouth = try c.decode(String.self, forKey: .mouth)
+        outfit = try c.decode(String.self, forKey: .outfit)
+        outfitColor = try c.decode(String.self, forKey: .outfitColor)
+        accessory = try c.decode(String.self, forKey: .accessory)
+        back = try c.decodeIfPresent(String.self, forKey: .back) ?? "none"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case background, skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, back
+    }
 }
 
 /// The caller's `profiles` row (`SELECT *`), returned by profile.get,
@@ -209,20 +244,28 @@ enum ProfileField: String, CaseIterable, Sendable {
     case contactEmail = "contact_email"
     case eventsState = "events_state"
     case eventsCountry = "events_country"
+    /// Email language: en | es | pt, or null for English.
+    case locale
+    /// Onboarding answers object (src/lib/onboardingQuestions.ts).
+    case onboardingAnswers = "onboarding_answers"
 }
 
 extension ProfileRow {
     /// The row with a `profile.update` patch applied locally, for the columns
-    /// the app shows right away (daily plan, training prefs). Other columns are
-    /// left to the server's returned row.
+    /// the app shows right away (daily plan, training prefs, look, email,
+    /// community, avatar). Other columns are left to the server's returned row.
     func applying(_ patch: [ProfileField: RPCValue?]) -> ProfileRow {
         var row = self
         for (field, value) in patch {
-            var string: String?, int: Int?, bool: Bool?
+            var string: String?, int: Int?, bool: Bool?, strings: [String]?
             switch value {
             case .string(let s)?: string = s
             case .int(let n)?: int = n
             case .bool(let b)?: bool = b
+            case .array(let items)?: strings = items.compactMap { item -> String? in
+                if case .string(let s)? = item { return s }
+                return nil
+            }
             default: break
             }
             switch field {
@@ -235,6 +278,23 @@ extension ProfileRow {
             case .showAnswerOnMiss: row.showAnswerOnMiss = bool
             case .soundsEnabled: row.soundsEnabled = bool
             case .preferredRatedOnly: row.preferredRatedOnly = bool
+            case .preferredTimeControls: row.preferredTimeControls = strings ?? []
+            case .leaderboardOptOut: row.leaderboardOptOut = bool
+            case .followedInstagram: row.followedInstagram = bool
+            case .flair: row.flair = string
+            case .theme: row.theme = string
+            case .pieceSet: row.pieceSet = string
+            case .emailOptIn: row.emailOptIn = bool
+            case .emailHour: row.emailHour = int
+            case .eventsCountry: row.eventsCountry = string
+            case .eventsState: row.eventsState = string
+            case .avatar:
+                // `.of(parts)` round-trips through JSON; nil = back to the default.
+                if case .encodable(let e)? = value, let data = try? JSONEncoder().encode(e) {
+                    row.avatar = try? JSONDecoder().decode(AvatarParts.self, from: data)
+                } else {
+                    row.avatar = nil
+                }
             default: break
             }
         }
