@@ -61,7 +61,10 @@ final class GuestModeUITests: XCTestCase {
 
     func testGuestPlaysABotThenHitsTheTodayWall() throws {
         let wall = app.descendants(matching: .any)["account-wall-today"].firstMatch
-        // "Just play a bot" opens Play, with no account: the first villain is open.
+        // "Just play a bot" opens the Play hub; Checkham City's first villain is open with no account.
+        let city = app.buttons["pathway-checkham-city"]
+        wait(city, 20)
+        city.tap()
         let pawnguin = app.buttons["bot-pawnguin"]
         wait(pawnguin, 20)
         XCTAssertEqual(pawnguin.value as? String, "open")

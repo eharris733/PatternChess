@@ -101,7 +101,7 @@ final class AppRouter {
             openEndgames(planRun: true)
             return true
         case .play:
-            // In the app: the bot ladder (the next villain is highlighted).
+            // In the app: the Play tab (both pathways, the next opponent on each).
             drill = nil
             showEndgames = false
             tab = .play
@@ -180,7 +180,7 @@ struct SignedInRoot: View {
                     switch tab {
                     case .today: AnyView(NavigationStack { TodayView() })
                     case .train: AnyView(NavigationStack { TrainHubView() })
-                    case .play: AnyView(NavigationStack { BotLadderView() })
+                    case .play: AnyView(NavigationStack { PlayHubView() })
                     case .insights: AnyView(NavigationStack { InsightsView() })
                     case .games: AnyView(NavigationStack { GamesView() })
                     }
@@ -214,15 +214,20 @@ struct SignedInRoot: View {
                 .environment(auth)
         }
         .fullScreenCover(item: $router.botGame) { request in
-            if let bot = BotRoster.shared.bot(request.botId) {
-                BotGameView(bot: bot)
-                    .paywallSheet()
-                    .environment(app)
-                    .environment(router)
-                    .environment(store)
-                    .environment(auth)
-                    .environment(sync)
+            // Bot ids are unique across both pathways.
+            Group {
+                if let bot = BotRoster.shared.bot(request.botId) {
+                    BotGameView(bot: bot)
+                } else if let challenger = Story.shared.bot(request.botId) {
+                    StoryGameView(bot: challenger)
+                }
             }
+            .paywallSheet()
+            .environment(app)
+            .environment(router)
+            .environment(store)
+            .environment(auth)
+            .environment(sync)
         }
         .sheet(isPresented: $router.showAccount) {
             AccountView()

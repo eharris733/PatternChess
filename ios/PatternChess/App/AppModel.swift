@@ -14,7 +14,7 @@ final class AppModel {
     private(set) var counts: TodayCounts?
     private(set) var totals: TrainingTotals?
     private(set) var gameCount: Int?
-    /// Villains beaten on the bot ladder (the plan's Play step names the next one).
+    /// Bots beaten in either pathway (the plan's Play step names the next one).
     private(set) var botsBeaten: Set<String> = []
     /// The profile didn't load.
     private(set) var loadFailure: Error?
@@ -56,7 +56,8 @@ final class AppModel {
         input.supporterPending = !supporterLoaded
         input.guest = isGuestAccount
         input.hasPlayTarget = hasLinkedAccount
-        input.nextVillain = BotRoster.shared.next(beaten: botsBeaten)?.name
+        // The next opponent in the pathway played last (the web's nextOpponent).
+        input.nextVillain = Pathways.nextOpponent(beaten: botsBeaten, pathway: Pathways.last())?.name
         if let c = counts {
             input.drillsToday = c.positionsToday
             input.dueCount = c.dueTrain
