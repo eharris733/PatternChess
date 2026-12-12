@@ -5,6 +5,9 @@
 //
 //   node scripts/social/rage/portraits.mjs marketing/social/out/rage/portraits
 //   node scripts/social/rage/render.ts [--only 1-free-pawn] [--sheet]
+//
+// With no --only it renders the current batch (week2.ts); --only matches any
+// video by id prefix, the first eight included.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +15,7 @@ import { Canvas, GlobalFonts, loadImage, type Image, type SKRSContext2D } from '
 import { Chess, type Square } from 'chess.js';
 import { renderSoundtrack, type BeatSection, type SfxCue, type SfxKind } from './sfx.ts';
 import { VIDEOS, type At, type Ev, type Expr, type Video, type Who } from './videos.ts';
+import { WEEK2 } from './week2.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const OUT = join(ROOT, 'marketing/social/out/rage');
@@ -25,6 +29,7 @@ const RED = '#E0241B';
 const HERO_BLUE = '#1E3A8A';
 const LIGHT = '#f0d9b5';
 const DARK = '#b58863';
+const GREEN = '#2FBF4A';
 
 // --- assets --------------------------------------------------------------------
 
@@ -71,12 +76,17 @@ function hash(n: number): number {
 
 // --- game state ----------------------------------------------------------------
 
-interface Ply { t: number; from: string; to: string; fenBefore: string; fenAfter: string; capture: boolean; check: boolean }
+interface Ply { t: number; from: string; to: string; fenBefore: string; fenAfter: string; capture: boolean; check: boolean; set?: boolean }
 
 function buildPlies(v: Video): Ply[] {
-  const c = new Chess();
+  const c = v.startFen ? new Chess(v.startFen) : new Chess();
   const out: Ply[] = [];
-  for (const e of v.events.filter((e) => e.k === 'move').sort((a, b) => a.t - b.t)) {
+  for (const e of v.events.filter((e) => e.k === 'move' || e.k === 'set').sort((a, b) => a.t - b.t)) {
+    if (e.k === 'set') {
+      c.load(e.fen);
+      out.push({ t: e.t, from: '', to: '', fenBefore: e.fen, fenAfter: e.fen, capture: false, check: c.inCheck(), set: true });
+      continue;
+    }
     const before = c.fen();
     const m = c.move((e as Extract<Ev, { k: 'move' }>).san);
     out.push({ t: e.t, from: m.from, to: m.to, fenBefore: before, fenAfter: c.fen(), capture: !!m.captured, check: c.inCheck() });
@@ -281,7 +291,12 @@ class Renderer {
   }
 
   portraitImg(who: Who, expr: Expr): Image {
-    return this.a.portraits[`${who === 'hero' ? 'bishopman' : this.v.villain}-${expr}`];
+    return this.a.portraits[`${who === 'hero' ? 'bishopman' : who === 'villain' ? this.v.villain : who}-${expr}`];
+  }
+
+  /** When the scene (board, list or tier list) takes over from the intro. */
+  get start(): number {
+    return this.v.coldOpen ? 0 : 3.4;
   }
 
   // ---- camera
@@ -333,12 +348,12 @@ class Renderer {
     ctx.rotate(cam.rot);
     ctx.scale(cam.s, cam.s);
     ctx.translate(-cam.fx, -cam.fy);
-    if (t < 2.2) this.intro(t);
-    else if (t < 3.4) this.versus(t);
-    else if (t < this.v.endAt) this.game(t);
-    else this.endCard(t);
+    if (t >= this.v.endAt) this.endCard(t);
+    else if (t >= this.start) this.scene(t);
+    else if (t < 2.2) this.intro(t);
+    else this.versus(t);
     ctx.restore();
-    if (t >= 3.4 && t < this.v.endAt) this.overlays(t);
+    if (t >= this.start && t < this.v.endAt) this.overlays(t);
     this.post(t);
   }
 
@@ -428,6 +443,12 @@ class Renderer {
     }
   }
 
+  scene(t: number): void {
+    if (this.v.layout === 'list') this.list(t);
+    else if (this.v.layout === 'tier') this.tier(t);
+    else this.game(t);
+  }
+
   game(t: number): void {
     const ctx = this.ctx;
     const g = this.isGrey(t);
@@ -456,8 +477,8 @@ class Renderer {
     let idx = -1;
     for (let i = 0; i < this.plies.length; i++) if (this.plies[i].t <= t) idx = i;
     const ply = idx >= 0 ? this.plies[idx] : null;
-    const anim = ply ? clamp((t - ply.t) / 0.16) : 1;
-    if (ply) {
+    const anim = ply && !ply.set ? clamp((t - ply.t) / 0.16) : 1;
+    if (ply && !ply.set) {
       ctx.fillStyle = 'rgba(255, 214, 0, 0.45)';
       for (const sq of [ply.from, ply.to]) {
         const [x, y] = squareRect(sq, this.L, this.white);
@@ -472,7 +493,7 @@ class Renderer {
         ctx.fillRect(x, y, u, u);
       }
     }
-    const fen = ply ? (anim < 1 ? ply.fenBefore : ply.fenAfter) : new Chess().fen();
+    const fen = ply ? (anim < 1 ? ply.fenBefore : ply.fenAfter) : (this.v.startFen ?? new Chess().fen());
     const pos = new Chess(fen);
     // king in check: red radial
     if (ply && anim >= 1 && ply.check) {
@@ -637,16 +658,37 @@ class Renderer {
     // meter
     if (this.v.meter) this.meter(t);
     if (this.v.counterLabel) this.counter(t);
+    const badge = this.active('badge', t).at(-1);
+    if (badge) this.badge(t, badge);
+    const choice = this.active('choice', t).at(-1);
+    if (choice) this.choice(t, choice);
+    const note = this.active('note', t).at(-1);
+    if (note && !choice && !this.active('bubble', t).length) {
+      ctx.save();
+      ctx.globalAlpha = clamp((t - note.t) / 0.2);
+      memeText(ctx, note.text, W / 2, 1345, 40, 800, { font: 'Mono', lw: 8 });
+      ctx.restore();
+    }
     // caption
     const cap = this.active('caption', t).at(-1);
     if (cap) {
-      const s = pop(t - cap.t, 0.14);
+      const s = cap.t === 0 && this.v.coldOpen ? 1 : pop(t - cap.t, 0.14);
       const wob = Math.sin((t - cap.t) * 20) * 0.015 * Math.exp(-(t - cap.t) * 4);
+      let size = 96, lift = 0;
+      if (this.v.coldOpen) {
+        // one line where it fits (down to 68 px), so the caption never reaches the badge under it
+        const fits = [96, 80, 68].find((px) => {
+          ctx.font = `${px}px Anton`;
+          return wrap(ctx, cap.text, 980).length === 1;
+        });
+        size = fits ?? 80;
+        if (!fits) lift = 44;
+      }
       ctx.save();
-      ctx.translate(W / 2, this.v.layout === 'chat' ? 1000 - 60 : 300);
+      ctx.translate(W / 2, (this.v.layout === 'chat' ? 1000 - 60 : 300) - lift);
       ctx.rotate(wob);
       ctx.scale(s, s);
-      memeText(ctx, cap.text, 0, 0, 96, 980);
+      memeText(ctx, cap.text, 0, 0, size, 980);
       ctx.restore();
     }
     // pows
@@ -681,6 +723,261 @@ class Renderer {
     for (const r of this.active('react', t)) this.react(t, r);
     // confetti
     for (const c of this.of('confetti')) if (t >= c.t) this.confetti(t - c.t);
+  }
+
+  /** The pill above the board: a rating, a score, a spinning Elo. */
+  badge(t: number, b: Extract<Ev, { k: 'badge' }>): void {
+    const ctx = this.ctx;
+    const frame = Math.floor(t * 12);
+    let i = 0;
+    const txt = b.text.replace(/#+/g, () => String(300 + Math.floor(hash(frame + i++ * 31) * 1900)));
+    ctx.save();
+    ctx.translate(W / 2, 426);
+    ctx.font = '62px Anton';
+    const pw = b.who ? 86 : 0;
+    const w = ctx.measureText(txt).width + 56 + pw;
+    const s = Math.min(b.t === 0 ? 1 : 1 + 0.45 * Math.exp(-(t - b.t) * 9), 1000 / w);
+    ctx.scale(s, s);
+    const h = 84;
+    ctx.fillStyle = INK;
+    ctx.fillRect(-w / 2 + 8, -h / 2 + 8, w, h);
+    ctx.fillStyle = b.color ?? '#FFFFFF';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = INK;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    if (b.who) {
+      ctx.drawImage(this.portraitImg(b.who, 'neutral'), -w / 2 + 6, -h / 2 + 6, h - 12, h - 12);
+      ctx.lineWidth = 4;
+      ctx.strokeRect(-w / 2 + 6, -h / 2 + 6, h - 12, h - 12);
+    }
+    const dark = !b.color || b.color === '#FFFFFF' || b.color === GOLD || b.color === PAPER;
+    ctx.fillStyle = dark ? INK : '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, pw / 2, 3);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  /** Two answers under the board and a bar that drains while the viewer decides. */
+  choice(t: number, c: Extract<Ev, { k: 'choice' }>): void {
+    const ctx = this.ctx;
+    const age = t - c.t;
+    const left = clamp(1 - age / c.count);
+    const done = age >= c.count;
+    // countdown bar
+    const bx = 140, by = 1304, bw = 800, bh = 18;
+    ctx.fillStyle = INK;
+    ctx.fillRect(bx - 4, by - 4, bw + 8, bh + 8);
+    ctx.fillStyle = left > 0.34 ? GOLD : RED;
+    ctx.fillRect(bx, by, bw * left, bh);
+    const btn = (label: string, x: number, color: string, on: boolean, dim: boolean) => {
+      const s = pop(age, 0.16) * (on ? 1.08 + 0.04 * Math.sin(age * 16) : 1);
+      const w = 380, h = 104;
+      ctx.save();
+      ctx.translate(x + w / 2, 1386);
+      ctx.scale(s, s);
+      ctx.globalAlpha = dim ? 0.35 : 1;
+      ctx.fillStyle = INK;
+      ctx.fillRect(-w / 2 + 9, -h / 2 + 9, w, h);
+      ctx.fillStyle = color;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.lineWidth = on ? 10 : 6;
+      ctx.strokeStyle = on ? '#FFFFFF' : INK;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = dim ? 0.35 : 1;
+      memeText(ctx, label, x + w / 2, 1390, label.length > 9 ? 54 : 74, w - 30, { font: 'Anton', lw: 10 });
+      ctx.restore();
+    };
+    btn(c.a, 140, GREEN, done && c.reveal === 'a', done && c.reveal === 'b');
+    btn(c.b, 560, RED, done && c.reveal === 'b', done && c.reveal === 'a');
+    if (!done) {
+      const n = Math.ceil(c.count - age);
+      const k = 1 - (c.count - age - (n - 1));
+      ctx.save();
+      ctx.globalAlpha = 0.85 * (1 - k * 0.6);
+      ctx.translate(W / 2, this.L.by + this.L.bs / 2);
+      ctx.scale(1 + k * 0.5, 1 + k * 0.5);
+      memeText(ctx, String(n), 0, 0, 380, 600, { font: 'Bangers', fill: '#FFFFFF', lw: 30 });
+      ctx.restore();
+    }
+  }
+
+  /** List video: a standing headline, then one numbered card per entry. */
+  list(t: number): void {
+    const ctx = this.ctx;
+    sunburst(ctx, W / 2, 900, this.v.color, shade(this.v.color, 0.16), t * 0.25, 20);
+    halftone(ctx, 0.13);
+    if (this.v.listTitle) memeText(ctx, this.v.listTitle, W / 2, 310, 84, 940, { font: 'Bangers', lw: 14 });
+    const items = this.of('item');
+    const it = items.filter((e) => t >= e.t && t < e.t + e.dur).at(-1);
+    if (!it) return;
+    const age = t - it.t;
+    const out = clamp((age - (it.dur - 0.14)) / 0.14);
+    const k = easeOut(clamp(age / 0.22));
+    const x0 = 70, y0 = 520, cw = 870, chh = 800;
+    ctx.save();
+    ctx.translate(lerp(W, 0, k) - out * W, 0);
+    ctx.rotate(lerp(0.05, 0, k));
+    // card
+    ctx.fillStyle = INK;
+    ctx.fillRect(x0 + 16, y0 + 16, cw, chh);
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(x0, y0, cw, chh);
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = INK;
+    ctx.strokeRect(x0, y0, cw, chh);
+    // number, hanging off the card's corner
+    const ns = 1 + 0.6 * Math.exp(-age * 9);
+    ctx.save();
+    ctx.translate(x0 + 120, y0 + 40);
+    ctx.rotate(-0.1);
+    ctx.scale(ns, ns);
+    starburst(ctx, 0, 0, 130, RED, 12);
+    memeText(ctx, String(it.n), 0, 6, it.n >= 10 ? 150 : 190, 300, { font: 'Bangers', fill: GOLD, lw: 20 });
+    ctx.restore();
+    // title
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = INK;
+    const tsz = it.title.length > 26 ? 78 : 92;
+    ctx.font = `${tsz}px Anton`;
+    const tl = wrap(ctx, it.title, cw - 110);
+    let y = y0 + 240;
+    for (const l of tl) {
+      ctx.fillText(l, x0 + 55, y);
+      y += tsz * 1.12;
+    }
+    y += 18;
+    ctx.fillStyle = RED;
+    ctx.fillRect(x0 + 55, y - 30, 150, 12);
+    y += 40;
+    if (it.stat) {
+      ctx.fillStyle = INK;
+      ctx.font = '96px Anton';
+      ctx.fillText(it.stat, x0 + 55, y + 30);
+      y += 110;
+      if (it.bar != null) {
+        const bw = cw - 110;
+        ctx.fillStyle = INK;
+        ctx.fillRect(x0 + 55, y, bw, 50);
+        ctx.fillStyle = GOLD;
+        ctx.fillRect(x0 + 61, y + 6, (bw - 12) * clamp(it.bar) * easeOut(clamp((age - 0.15) / 0.5)), 38);
+        y += 96;
+      }
+    }
+    if (it.body) {
+      ctx.fillStyle = INK;
+      ctx.font = '700 52px Inter';
+      const shown = Math.floor(clamp((age - 0.25) / 0.9) * it.body.length);
+      let left = shown;
+      for (const l of wrap(ctx, it.body, cw - 110)) {
+        ctx.fillText(l.slice(0, Math.max(0, left)), x0 + 55, y);
+        left -= l.length + 1;
+        y += 68;
+      }
+    }
+    // Bishopman reacts from the card's corner
+    portrait(ctx, this.portraitImg('hero', it.expr ?? 'neutral'), x0 + cw - 110, y0 + chh + 30, 190, GOLD, 0.05);
+    ctx.restore();
+    // progress pips
+    const total = this.v.listCount ?? items.length;
+    const done = items.filter((e) => e.t <= t).length;
+    const gap = Math.min(70, 480 / total);
+    for (let i = 0; i < total; i++) {
+      const px = 430 - ((total - 1) * gap) / 2 + i * gap;
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(px + 3, 1393, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = i < done ? GOLD : '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(px, 1390, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+    }
+  }
+
+  /** Tier list: rows S to D; each chip is shown big, then drops into its row. */
+  tier(t: number): void {
+    const ctx = this.ctx;
+    sunburst(ctx, W / 2, 900, this.v.color, shade(this.v.color, 0.14), t * 0.2, 20);
+    halftone(ctx, 0.13);
+    if (this.v.listTitle) memeText(ctx, this.v.listTitle, W / 2, 310, 84, 940, { font: 'Bangers', lw: 14 });
+    const tiers = this.v.tiers ?? [];
+    const top = 450, rowH = 176, left = 70, right = 950, labelW = 150;
+    const SHOW = 0.9, FLY = 0.28;
+    ctx.font = '800 38px Inter';
+    // chip slots per row, in placement order
+    const slots = new Map<Extract<Ev, { k: 'place' }>, { x: number; y: number; w: number }>();
+    tiers.forEach((tr, r) => {
+      let x = left + labelW + 18, line = 0;
+      for (const p of this.of('place').filter((p) => p.tier === tr.id)) {
+        const w = ctx.measureText(p.text).width + 44;
+        if (x + w > right - 8) {
+          x = left + labelW + 18;
+          line++;
+        }
+        slots.set(p, { x, y: top + r * rowH + 18 + line * 74, w });
+        x += w + 14;
+      }
+    });
+    tiers.forEach((tr, r) => {
+      const y = top + r * rowH;
+      ctx.fillStyle = INK;
+      ctx.fillRect(left + 10, y + 10, right - left, rowH - 12);
+      ctx.fillStyle = '#26262B';
+      ctx.fillRect(left, y, right - left, rowH - 12);
+      ctx.fillStyle = tr.color;
+      ctx.fillRect(left, y, labelW, rowH - 12);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = INK;
+      ctx.strokeRect(left, y, right - left, rowH - 12);
+      ctx.strokeRect(left, y, labelW, rowH - 12);
+      memeText(ctx, tr.id, left + labelW / 2, y + (rowH - 12) / 2 + 4, 120, 200, { font: 'Bangers', fill: INK, lw: 0.01 });
+    });
+    const chip = (text: string, x: number, y: number, w: number, s: number, color: string) => {
+      ctx.save();
+      ctx.translate(x + w / 2, y + 32);
+      ctx.scale(s, s);
+      ctx.fillStyle = INK;
+      roundRect(ctx, -w / 2 + 6, -32 + 6, w, 64, 14);
+      ctx.fill();
+      ctx.fillStyle = color;
+      roundRect(ctx, -w / 2, -32, w, 64, 14);
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.font = '800 38px Inter';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 2);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    };
+    let flying: (() => void) | null = null;
+    for (const [p, sl] of slots) {
+      const age = t - p.t;
+      if (age < 0) continue;
+      if (age >= SHOW + FLY) {
+        const land = 1 + 0.25 * Math.exp(-(age - SHOW - FLY) * 12);
+        chip(p.text, sl.x, sl.y, sl.w, land, PAPER);
+        continue;
+      }
+      flying = () => {
+        const k = age < SHOW ? 0 : easeOut((age - SHOW) / FLY);
+        const cx = lerp(W / 2 - sl.w / 2, sl.x, k), cy = lerp(1375 - 32, sl.y, k);
+        const s = lerp(Math.min(1.9, 900 / sl.w) * pop(age, 0.16), 1, k);
+        chip(p.text, cx, cy, sl.w, s, GOLD);
+      };
+    }
+    flying?.();
   }
 
   coin(t: number, c: Extract<Ev, { k: 'coin' }>): void {
@@ -884,33 +1181,57 @@ class Renderer {
     const age = t - this.v.endAt;
     sunburst(ctx, W / 2, 960, this.v.color, shade(this.v.color, 0.28), t * 1.2, 22);
     halftone(ctx, 0.16);
+    const end = this.v.end;
     const vs = lerp(2.4, 1, pop(age, 0.2));
     ctx.save();
-    ctx.translate(W / 2 + 90, 930);
+    ctx.translate(end?.hero ? W / 2 : W / 2 + 90, end ? 850 : 930);
     ctx.scale(vs, vs);
-    portrait(ctx, this.portraitImg('villain', 'smug'), 0, 0, 560, PAPER, 0.05);
+    if (end?.hero) portrait(ctx, this.portraitImg('hero', 'smug'), 0, 0, 460, GOLD, -0.04);
+    else portrait(ctx, this.portraitImg('villain', 'smug'), 0, 0, end ? 440 : 560, PAPER, 0.05);
     ctx.restore();
-    const hs = pop(age - 0.25, 0.18);
-    ctx.save();
-    ctx.translate(250, 1150);
-    ctx.scale(hs, hs);
-    ctx.rotate(-0.12 + Math.sin(age * 14) * 0.04);
-    portrait(ctx, this.portraitImg('hero', 'shocked'), 0, 0, 300, GOLD);
-    ctx.restore();
+    if (!end?.hero) {
+      const hs = pop(age - 0.25, 0.18);
+      ctx.save();
+      ctx.translate(250, end ? 1010 : 1150);
+      ctx.scale(hs, hs);
+      ctx.rotate(-0.12 + Math.sin(age * 14) * 0.04);
+      portrait(ctx, this.portraitImg('hero', 'shocked'), 0, 0, end ? 260 : 300, GOLD);
+      ctx.restore();
+    }
     const ts = pop(age - 0.1, 0.16);
     ctx.save();
-    ctx.translate(W / 2, 410);
+    ctx.translate(W / 2, end ? 440 : 410);
     ctx.scale(ts, ts);
-    memeText(ctx, 'SAVE CHECKHAM CITY', 0, 0, 150, 900, { font: 'Bangers', fill: GOLD, lw: 20 });
+    const title = end?.title ?? 'SAVE CHECKHAM CITY';
+    memeText(ctx, title, 0, 0, title.length > 20 ? 116 : 150, 940, { font: 'Bangers', fill: GOLD, lw: 20 });
     ctx.restore();
+    if (end?.sub && age > 0.7) {
+      ctx.save();
+      ctx.globalAlpha = clamp((age - 0.7) / 0.2);
+      const [line, site] = end.sub.split('\n');
+      ctx.fillStyle = INK;
+      ctx.fillRect(0, 1142, W, site ? 128 : 84);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 38px Mono';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(line, W / 2, 1184);
+      if (site) {
+        ctx.font = '56px Anton';
+        ctx.fillStyle = GOLD;
+        ctx.fillText(site, W / 2, 1238);
+      }
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
     if (age > 0.45) {
       const ls = pop(age - 0.45, 0.16);
       const bounce = Math.abs(Math.sin(age * 7)) * 16;
       ctx.save();
-      ctx.translate(W / 2, 1345 + bounce * 0);
+      ctx.translate(W / 2, (end?.sub ? 1362 : 1345) + bounce * 0);
       ctx.scale(ls, ls);
-      const txt = 'LINK IN BIO';
-      ctx.font = '96px Anton';
+      const txt = end?.cta ?? 'LINK IN BIO';
+      ctx.font = `${txt.length > 16 ? 72 : 96}px Anton`;
       const w = ctx.measureText(txt).width + 90;
       ctx.fillStyle = INK;
       ctx.fillRect(-w / 2 + 12, -66 + 12, w, 132);
@@ -923,7 +1244,11 @@ class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(txt, 0, 4);
-      // arrow down
+      // arrow down (not under a comment call, which sits lower)
+      if (end?.sub) {
+        ctx.restore();
+        return;
+      }
       ctx.translate(0, 110 + bounce);
       ctx.fillStyle = GOLD;
       ctx.beginPath();
@@ -961,7 +1286,7 @@ class Renderer {
       ctx.globalAlpha = 1;
     }
     // white flash on hard cuts between sections
-    for (const cut of [2.2, 3.4, this.v.endAt]) {
+    for (const cut of this.v.coldOpen ? [this.v.endAt] : [2.2, 3.4, this.v.endAt]) {
       const age = t - cut;
       if (age >= 0 && age < 0.07) {
         ctx.fillStyle = '#FFFFFF';
@@ -975,11 +1300,16 @@ class Renderer {
   // ---- audio
   soundtrack(): { music: BeatSection[]; cues: SfxCue[]; ducks: number[] } {
     const v = this.v;
-    const music: BeatSection[] = [
-      { t0: 0, t1: 1.55, bpm: 140, style: 'fanfare' },
-      { t0: 2.2, t1: v.mateAt, bpm: 140, style: 'phonk' },
-      { t0: v.endAt, t1: v.duration, bpm: 140, style: 'double' },
-    ];
+    const music: BeatSection[] = v.coldOpen
+      ? [
+          { t0: 0, t1: v.mateAt, bpm: 140, style: 'phonk' },
+          { t0: v.endAt, t1: v.duration, bpm: 140, style: 'double' },
+        ]
+      : [
+          { t0: 0, t1: 1.55, bpm: 140, style: 'fanfare' },
+          { t0: 2.2, t1: v.mateAt, bpm: 140, style: 'phonk' },
+          { t0: v.endAt, t1: v.duration, bpm: 140, style: 'double' },
+        ];
     const cues: SfxCue[] = [];
     const ducks: number[] = [];
     const add = (t: number, kind: SfxKind | SfxKind[] | undefined, extra: Partial<SfxCue> = {}) => {
@@ -989,17 +1319,20 @@ class Renderer {
         if (k === 'boom' || k === 'clash' || k === 'airhorn') ducks.push(t);
       }
     };
-    // intro
-    add(0, ['whoosh', 'boom']);
-    add(0.12, 'stab', { pitch: 1 });
-    add(0.6, 'stab', { pitch: 1.12 });
-    add(1.05, 'stab', { pitch: 1.26 });
-    add(1.55, ['scratch', 'bonk']);
-    add(1.8, 'babble', { pitch: 1.3 });
-    add(2.2, ['whoosh']);
-    add(2.42, ['clash']);
-    add(2.6, babbleFor(v.villain), { pitch: 1 });
-    add(3.4, 'whoosh');
+    if (v.coldOpen) add(0, ['whoosh', 'stab']);
+    else {
+      // intro
+      add(0, ['whoosh', 'boom']);
+      add(0.12, 'stab', { pitch: 1 });
+      add(0.6, 'stab', { pitch: 1.12 });
+      add(1.05, 'stab', { pitch: 1.26 });
+      add(1.55, ['scratch', 'bonk']);
+      add(1.8, 'babble', { pitch: 1.3 });
+      add(2.2, ['whoosh']);
+      add(2.42, ['clash']);
+      add(2.6, babbleFor(v.villain), { pitch: 1 });
+      add(3.4, 'whoosh');
+    }
     add(v.endAt, ['boom', 'airhorn']);
     add(v.endAt + 0.25, 'boing');
     add(v.endAt + 0.45, 'pop');
@@ -1007,16 +1340,32 @@ class Renderer {
     for (const e of this.evs) {
       add(e.t, e.sfx);
       if (e.k === 'move') {
-        const p = this.plies.find((p) => p.t === e.t)!;
+        const p = this.plies.find((p) => p.t === e.t && !p.set)!;
         add(e.t + 0.15, p.capture ? 'capture' : 'move');
       }
       if (e.k === 'bubble') {
+        const id = e.who === 'villain' ? v.villain : e.who;
         add(e.t, 'pop');
-        add(e.t + 0.05, e.who === 'hero' ? 'babble' : babbleFor(v.villain), { pitch: e.who === 'hero' ? 1.25 : 1 });
-        if (v.villain === 'pawnguin') add(e.t + 0.4, 'wak');
-        if (v.villain === 'en-purrsant') add(e.t + 0.45, 'meow');
-        if (v.villain === 'queen-octopus') add(e.t + 0.4, 'bloop');
-        if (v.villain === 'clown-with-the-crown') add(e.t + 0.55, 'honk', { pitch: 1.2 });
+        add(e.t + 0.05, e.who === 'hero' ? 'babble' : babbleFor(id), { pitch: e.who === 'hero' ? 1.25 : 1 });
+        if (id === 'pawnguin') add(e.t + 0.4, 'wak');
+        if (id === 'en-purrsant') add(e.t + 0.45, 'meow');
+        if (id === 'queen-octopus') add(e.t + 0.4, 'bloop');
+        if (id === 'clown-with-the-crown') add(e.t + 0.55, 'honk', { pitch: 1.2 });
+      }
+      if (e.k === 'set') add(e.t, 'slide', { gain: 0.7 });
+      if (e.k === 'badge') add(e.t, 'pop', { pitch: 1.2, gain: 0.7 });
+      if (e.k === 'choice') {
+        add(e.t, 'boing');
+        for (let i = 0; i < e.count; i++) add(e.t + i, 'snip', { pitch: 1 + i * 0.12 });
+        if (e.reveal) add(e.t + e.count, e.reveal === 'a' ? 'ding' : 'bonk');
+      }
+      if (e.k === 'item') {
+        add(e.t, 'whoosh', { gain: 0.7 });
+        add(e.t + 0.12, 'stab', { pitch: 1 + (e.n % 5) * 0.06 });
+      }
+      if (e.k === 'place') {
+        add(e.t, 'pop');
+        add(e.t + 1.15, 'bonk', { gain: 0.8 });
       }
       if (e.k === 'chat') add(e.t, e.who === 'hero' ? 'snip' : 'msg');
       if (e.k === 'typing') add(e.t, 'typing');
@@ -1105,10 +1454,15 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
   const sheet = args.includes('--sheet');
-  const vids = VIDEOS.filter((v) => !only || v.id.startsWith(only));
+  const vids = only ? [...VIDEOS, ...WEEK2].filter((v) => v.id.startsWith(only)) : WEEK2;
+  const cast = new Set<string>(['bishopman']);
+  for (const v of vids) {
+    cast.add(v.villain);
+    for (const e of v.events) if ('who' in e && e.who && e.who !== 'hero' && e.who !== 'villain') cast.add(e.who);
+  }
   const assets: Assets = {
     pieces: await loadPieces(),
-    portraits: await loadPortraits(['bishopman', ...new Set(vids.map((v) => v.villain))]),
+    portraits: await loadPortraits([...cast]),
     wordmark: await loadImage(readFileSync(join(ROOT, 'scripts/social/assets/wordmark.png'))),
   };
   for (const v of vids) {

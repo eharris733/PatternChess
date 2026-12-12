@@ -1,10 +1,12 @@
 // Beat sheets for the Checkham City rage shorts. Times are absolute seconds.
 // Every video shares: hero intro 0–2.2 s, VS splash 2.2–3.4 s, the game, then
-// the "SAVE CHECKHAM CITY / LINK IN BIO" end card from `endAt`.
+// the "SAVE CHECKHAM CITY / LINK IN BIO" end card from `endAt`. A `coldOpen`
+// video (week2.ts) skips the intro and splash: its first frame is the hook.
 import type { SfxKind } from './sfx.ts';
 
 export type Expr = 'neutral' | 'smug' | 'shocked';
-export type Who = 'hero' | 'villain';
+/** The hero, the video's villain, or any portrait id ("pawnguin"). */
+export type Who = 'hero' | 'villain' | (string & {});
 export type At = string | [number, number]; // a square ("e5") or canvas x,y
 
 interface Base { t: number; sfx?: SfxKind | SfxKind[] }
@@ -31,6 +33,19 @@ export type Ev = Base & (
   | { k: 'confetti' }
   | { k: 'coin'; dur: number; face: 'HEADS' | 'TAILS'; label: string }
   | { k: 'sfx' }
+  // --- week 2 formats
+  /** Puts the board back on a position (three ratings, "the fix"). */
+  | { k: 'set'; fen: string }
+  /** A pill above the board. `#` runs spin through random digits; `who` adds a portrait. */
+  | { k: 'badge'; dur: number; text: string; color?: string; who?: Who }
+  /** Two answer buttons under the board with a countdown of `count` s; `reveal` lights one up after it. */
+  | { k: 'choice'; dur: number; count: number; a: string; b: string; reveal?: 'a' | 'b' }
+  /** A small line under the board (sources, credits). */
+  | { k: 'note'; dur: number; text: string }
+  /** One entry of a list video. `bar` (0–1) draws a share bar under `stat`. */
+  | { k: 'item'; dur: number; n: number; title: string; body?: string; stat?: string; bar?: number; expr?: Expr }
+  /** Drops a chip into a tier-list row. */
+  | { k: 'place'; tier: string; text: string }
 );
 
 export interface Video {
@@ -40,7 +55,19 @@ export interface Video {
   color: string;
   orientation: 'white' | 'black';
   introTwist: string;
-  layout: 'board' | 'chat';
+  layout: 'board' | 'chat' | 'list' | 'tier';
+  /** No hero intro or VS splash: the video starts on its hook at t = 0. */
+  coldOpen?: boolean;
+  /** The board's first position (default: the starting position). */
+  startFen?: string;
+  /** The standing headline of a list or tier-list video. */
+  listTitle?: string;
+  /** How many entries a list video counts through (for the progress pips). */
+  listCount?: number;
+  /** Tier-list rows, top to bottom. */
+  tiers?: { id: string; color: string }[];
+  /** End-card words (default: SAVE CHECKHAM CITY / LINK IN BIO). `hero` shows Bishopman alone. */
+  end?: { title: string; cta: string; sub?: string; hero?: boolean };
   meter?: boolean;
   counterLabel?: string;
   mateAt: number;
@@ -447,7 +474,7 @@ const pawnRacket: Video = {
 };
 
 // 8. Two Knights flips a coin every move. Bishopman copies him (Petrov trap).
-const coinFlip: Video = {
+export const coinFlip: Video = {
   id: '8-two-knights',
   villain: 'two-knights',
   villainName: 'TWO KNIGHTS',
