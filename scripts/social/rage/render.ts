@@ -696,14 +696,18 @@ class Renderer {
       const wob = Math.sin((t - cap.t) * 20) * 0.015 * Math.exp(-(t - cap.t) * 4);
       let size = 96, lift = 0;
       if (this.v.coldOpen) {
-        // one line where it fits (down to 68 px), so the caption never reaches the badge under it
-        const fits = [96, 80, 68].find((px) => {
+        // One line at 96 or 80 px; else two lines at 76 px, lifted just enough to clear the
+        // badge and stay under the apps' top bar; 68 px on one line only as a last resort.
+        const lines = (px: number) => {
           ctx.font = `${px}px Anton`;
-          return wrap(ctx, cap.text, 980).length === 1;
-        });
-        // two lines: 76 px, lifted just enough to clear the badge and stay under the apps' top bar
-        size = fits ?? 76;
-        if (!fits) lift = 26;
+          return wrap(ctx, cap.text, 980).length;
+        };
+        const one = [96, 80].find((px) => lines(px) === 1);
+        if (one) size = one;
+        else if (lines(76) <= 2) {
+          size = 76;
+          lift = 26;
+        } else size = 68;
       }
       ctx.save();
       ctx.translate(W / 2, (this.v.layout === 'chat' ? 1000 - 60 : 300) - lift);
