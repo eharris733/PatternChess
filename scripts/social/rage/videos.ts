@@ -34,8 +34,8 @@ export type Ev = Base & (
   | { k: 'coin'; dur: number; face: 'HEADS' | 'TAILS'; label: string }
   | { k: 'sfx' }
   // --- week 2 formats
-  /** Puts the board back on a position (three ratings, "the fix"). */
-  | { k: 'set'; fen: string }
+  /** Puts the board back on a position (three ratings, "the fix"); `orient` turns the board from then on. */
+  | { k: 'set'; fen: string; orient?: 'white' | 'black' }
   /** A pill above the board. `#` runs spin through random digits; `who` adds a portrait. */
   | { k: 'badge'; dur: number; text: string; color?: string; who?: Who }
   /** Two answer buttons under the board with a countdown of `count` s; `reveal` lights one up after it. */

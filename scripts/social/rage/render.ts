@@ -269,7 +269,7 @@ class Renderer {
   readonly a: Assets;
   readonly plies: Ply[];
   readonly L: Layout;
-  readonly white: boolean;
+  white: boolean;
   readonly evs: Ev[];
   readonly canvas = new Canvas(W, H);
   readonly ctx: SKRSContext2D;
@@ -341,6 +341,9 @@ class Renderer {
   // ---- frame
   paint(t: number): void {
     const ctx = this.ctx;
+    // a `set` with `orient` turns the board for everything after it
+    const turned = this.of('set').filter((e) => e.orient && e.t <= t).at(-1);
+    this.white = (turned?.orient ?? this.v.orientation) === 'white';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = INK;
     ctx.fillRect(0, 0, W, H);

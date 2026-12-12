@@ -71,7 +71,7 @@ readable inside 1.5 s, so each one is the first frame.
 | w2-10-wc-game5 | "Even the best get this wrong" | THE WORLD CHAMPION GOT THIS WRONG. WILL YOU? | The natural trade in a 0.00 position loses the game | Would you have traded? |
 | w2-11-trap-two-knights | "Chess hack" | CHESS HACK: COPY EVERY MOVE | The hack loses the queen on move 5 | Did you copy too? |
 | w2-12-top5-not-improving | Call-out + stop rule | STUCK AT YOUR RATING? STOP DOING THESE 5. | Number 1 is the thing everyone thinks is studying | Comment "blunder" |
-| w2-13-top10-blunders | "We checked N games" | THE #1 BLUNDER IS NOT A TACTIC | The top mistake is a missed quiet move, not a missed trick | Comment your number |
+| w2-13-top10-blunders | "We checked N games" | THE #1 BLUNDER IS NOT A HANGING PIECE | The top mistake is a missed quiet move, almost twice as common as a hung piece | Comment your number |
 | w2-14-tier-list | Tier list from an authority | I'M 2370. I RANKED HOW YOU TRAIN. | Opens on game review in C tier | Comment your S tier |
 
 ## Where the content comes from
@@ -92,7 +92,35 @@ readable inside 1.5 s, so each one is the first frame.
   37,277 games (2026-12-12). A blunder can carry more than one tag. Each example
   is a real anonymous position, checked with Stockfish at depth 20+.
 
-The example positions are listed here once they are chosen.
+The video runs 75 s (6.4 s a blunder), so the carousel is the lead format: 12 slides in
+`slides/w2-13-top10-blunders/` (hook, one per blunder, end card; `NN-9x16.png` for TikTok,
+`NN-4x5.png` for Instagram).
+
+Each example is one real, anonymous position between move 6 and move 20, and every line was
+checked with Stockfish 16 at depth 22. The player who errs sits at the bottom of the board.
+
+| # | Blunder | Count | Position (FEN) | Played | Answer |
+|---|---|---|---|---|---|
+| 10 | Free piece, not taken | 5,489 | `r1b2rk1/2p2pp1/p4q1p/1p1n4/8/P2P4/BPP2PPP/RN1Q1RK1 w - - 0 15` | Nc3 | Bxd5 wins a knight |
+| 9 | Missed a pin | 5,532 | `r1bqk2r/pppp1ppp/2nb1n2/8/2P5/2Q1PN2/PP3PPP/RNB1KB1R b KQkq - 4 6` | O-O | Bb4 pins the queen |
+| 8 | Walked into a pin | 6,104 | `2k2b2/pp5r/4pnp1/3rN2p/3n1B2/3P4/PPP2P2/RN2R1K1 w - - 2 20` | Nxg6 | Rg7 pins the knight |
+| 7 | A trapped piece | 6,509 | `r4rk1/pp2b1pp/1qn1p3/5p1b/3P4/P1N1PN1P/1P2B1P1/R2Q1RK1 b - - 0 15` | Qxb2 | Na4 traps the queen |
+| 6 | Missed a fork | 7,337 | `r1bqk2r/pp2bppp/2p5/4N1P1/2P1P3/3B4/PP5P/RN1QK2R b KQkq - 0 12` | Qd4 | Qa5+ hits king and knight |
+| 5 | Walked into a fork | 10,496 | `rn1q1rk1/pb2ppbp/1p1p2p1/3N4/2BNPP2/8/PPP3PP/R2Q1RK1 b - - 0 12` | Qc8 | Nxe7+ forks king and queen |
+| 4 | Missed a discovered attack | 10,820 | `r2qk2r/pppb4/4p2p/3p2p1/3b4/2NB4/PPP2PPP/R2Q1RK1 w kq - 0 13` | Qg4 | Bg6+ and the queen takes on d4 |
+| 3 | Allowed a discovered attack | 11,352 | `r1bq1rk1/pp3ppp/3b1p2/3p4/8/5N1P/PPP2PP1/R1BQ1RK1 w - - 0 12` | Qxd5 | Bh2+ wins the queen |
+| 2 | Left a piece hanging | 16,965 | `r1bqr1k1/1p1n1ppp/2pb1p2/p7/3P1B2/3B1P2/PPPQN1PP/2KR3R b - - 0 11` | a4 | Bxd6 |
+| 1 | Missed the quiet move | 30,071 | `r1b2rk1/p1p2pp1/1p1bp2p/3Pq3/P1P5/4BB2/5PPP/R2Q1RK1 w - - 2 16` | Bd4 | Qxh2 mate; only g3 held |
+
+What the counts mean, so the copy stays honest:
+
+- The tags overlap: one blunder can carry several, so the ten counts do not add up to a total.
+- "Missed the quiet move" is the app's `defensiveMistake` tag: the best move was neither a
+  capture nor a check, and the position was not already winning. It is a broad tag, which is
+  why the hook says "not a hanging piece" (30,071 against 16,965) and never "not a tactic".
+- The #1 example is a mate in one that was ignored. The #3 and #4 examples share a shape
+  (a bishop check that uncovers the queen on the d-file).
+- "A trapped piece" counts both trapping and getting trapped; pins are pins to the king.
 
 ## Tier list: how to record it
 
@@ -156,7 +184,7 @@ TikTok adds `#chesstok`.
 | w2-10-wc-game5.mp4 | `#worldchesschampionship #sindarov #gukesh #chessendgame` (no `#chesspuzzle`) | The World Champion got this wrong. Game 5, match level at 2–2, the engine says 0.00, and Gukesh offers the queen trade with 31...Qd2. After 32.Qxd2 Rxd2 33.axb5 axb5 34.Ra8+ Ke7 35.Rh8 the h7 pawn falls and the rook ending is lost. 31...bxa4 held. Would you have traded? |
 | w2-11-trap-two-knights.mp4 | `#petrovdefense #chessopenings #chesstraps` | Chess hack: copy every move. In the Petrov it loses the queen: 1.e4 e5 2.Nf3 Nf6 3.Nxe5 Nxe4?? 4.Qe2 Nf6?? 5.Nc6+ and the discovered check wins it. Play 3...d6 first, then take on e4. Did you copy too? |
 | w2-12-top5-not-improving.mp4 | `#chessimprovement #chesstips` | See "Top 5 caption" below. |
-| w2-13-top10-blunders.mp4 (and the carousel) | `#chessimprovement #chesstips` | We tagged 89,928 blunders from 37,277 real games. Number one is not a tactic. It is missing the one quiet move that held the position: 30,071 times, almost twice as often as leaving a piece hanging (16,965). Every slide is a real position. Which number is yours? |
+| w2-13-top10-blunders.mp4 (and the carousel) | `#chessimprovement #chesstips` | We tagged 89,928 blunders from 37,277 real games. Number one is not a hanging piece. It is missing the one quiet move that held the position: 30,071 times, almost twice as often as leaving a piece hanging (16,965). Every slide is a real position. Which number is yours? |
 | w2-14-tier-list.mp4 | `#chessimprovement #tierlist` | I'm 2370 in blitz and I ranked the ways people try to get better at chess. S tier: drilling your own blunders until they stick. D tier: bullet under 2000 and blitz without increment. What did I get wrong? Comment your S tier. |
 
 ### Top 5 caption (Elliot's script; on screen each habit is one short line)

@@ -690,37 +690,39 @@ interface BlunderSlide {
   explain: string;
 }
 
-/** Seconds one blunder gets: position, the mistake, the answer, then time to read. */
+/** Seconds one blunder gets: the position, the mistake, the answer, then time to read. */
 const SLIDE = 6.4;
 
 function blunderVideo(slides: BlunderSlide[]): Video {
-  const HOOK = 3.8;
+  const HOOK = 4.0;
   const s = seq();
-  const stills: number[] = [1.5];
-  s.add({ k: 'caption', dur: HOOK, text: 'THE #1 BLUNDER IS *NOT A TACTIC*' });
+  const stills: number[] = [2.0];
+  const side = (fen: string) => (fen.split(' ')[1] === 'w' ? 'White' : 'Black');
+  s.add({ k: 'caption', dur: HOOK, text: 'THE #1 BLUNDER IS *NOT A HANGING PIECE*' });
   s.add({ k: 'badge', dur: HOOK, text: 'WE CHECKED 37,277 REAL GAMES' });
-  s.add({ k: 'note', dur: HOOK, text: 'The 10 most common blunders, with a real example of each' });
+  s.add({ k: 'note', dur: HOOK, text: 'The 10 most common blunders, each with a real example' });
   s.wait(HOOK);
   for (const b of slides) {
-    const white = b.fen.split(' ')[1] === 'w';
-    s.add({ k: 'set', fen: b.fen });
+    const who = side(b.fen);
+    // the player who errs sits at the bottom
+    s.add({ k: 'set', fen: b.fen, orient: who === 'White' ? 'white' : 'black' });
     s.add({ k: 'caption', dur: SLIDE, text: `#${b.n} ${b.title}` });
     s.add({ k: 'badge', dur: SLIDE, text: b.times, color: b.n === 1 ? GOLD : '#FFFFFF' });
-    s.add({ k: 'note', dur: 1.5, text: `${white ? 'White' : 'Black'} to move` });
+    s.add({ k: 'note', dur: 1.5, text: `${who} to move` });
     s.add({ k: 'move', san: b.played }, 1.5);
-    s.add({ k: 'note', dur: 1.4, text: `${white ? 'White' : 'Black'} played ${b.played}` }, 1.5);
+    s.add({ k: 'note', dur: 1.9, text: `${who} played ${b.played}` }, 1.5);
     if (b.missed) {
       // back to the position: the move that was there
       s.add({ k: 'set', fen: b.fen }, 2.9);
-      s.add({ k: 'move', san: b.line[0], sfx: 'ding' }, 3.3);
-      for (const [from, to] of b.arrows) s.add({ k: 'arrow', dur: SLIDE - 3.9, from, to, color: GREEN }, 3.8);
+      s.add({ k: 'move', san: b.line[0], sfx: 'ding' }, 3.4);
+      for (const [from, to] of b.arrows) s.add({ k: 'arrow', dur: SLIDE - 4.0, from, to, color: GREEN }, 3.9);
     } else {
-      s.add({ k: 'move', san: b.line[0] }, 2.9);
-      s.add({ k: 'shake', dur: 0.3, amp: 8 }, 2.9);
-      for (const [from, to] of b.arrows) s.add({ k: 'arrow', dur: SLIDE - 3.5, from, to, color: RED }, 3.4);
+      s.add({ k: 'move', san: b.line[0] }, 3.0);
+      s.add({ k: 'shake', dur: 0.3, amp: 8 }, 3.0);
+      for (const [from, to] of b.arrows) s.add({ k: 'arrow', dur: SLIDE - 3.6, from, to, color: RED }, 3.5);
     }
     s.add({ k: 'note', dur: SLIDE - 3.4, text: b.explain }, 3.4);
-    stills.push(+(s.t + SLIDE - 0.4).toFixed(2));
+    stills.push(+(s.t + SLIDE - 0.3).toFixed(2));
     s.wait(SLIDE);
   }
   const mateAt = s.t;
@@ -745,7 +747,21 @@ function blunderVideo(slides: BlunderSlide[]): Video {
   };
 }
 
-const BLUNDERS: BlunderSlide[] = [];
+// One real, anonymous position per motif (move 6 to 20), every line checked with
+// Stockfish 16 at depth 22. The quiet-move tag marks a blunder whose best move was
+// neither a capture nor a check; one blunder can carry several tags.
+const BLUNDERS: BlunderSlide[] = [
+  { n: 10, title: 'FREE PIECE. *NOT TAKEN.*', times: '5,489 TIMES', fen: 'r1b2rk1/2p2pp1/p4q1p/1p1n4/8/P2P4/BPP2PPP/RN1Q1RK1 w - - 0 15', played: 'Nc3', line: ['Bxd5'], missed: true, arrows: [['a2', 'd5']], explain: 'Missed: Bxd5 wins a knight for free' },
+  { n: 9, title: 'MISSED A *PIN*', times: '5,532 TIMES', fen: 'r1bqk2r/pppp1ppp/2nb1n2/8/2P5/2Q1PN2/PP3PPP/RNB1KB1R b KQkq - 4 6', played: 'O-O', line: ['Bb4'], missed: true, arrows: [['b4', 'e1']], explain: 'Missed: Bb4 pins the queen to the king' },
+  { n: 8, title: 'WALKED INTO A *PIN*', times: '6,104 TIMES', fen: '2k2b2/pp5r/4pnp1/3rN2p/3n1B2/3P4/PPP2P2/RN2R1K1 w - - 2 20', played: 'Nxg6', line: ['Rg7'], arrows: [['g7', 'g1']], explain: 'Rg7 pins the knight to the king' },
+  { n: 7, title: 'A *TRAPPED* PIECE', times: '6,509 TIMES', fen: 'r4rk1/pp2b1pp/1qn1p3/5p1b/3P4/P1N1PN1P/1P2B1P1/R2Q1RK1 b - - 0 15', played: 'Qxb2', line: ['Na4'], arrows: [['a4', 'b2']], explain: 'Na4: the queen has no way out' },
+  { n: 6, title: 'MISSED A *FORK*', times: '7,337 TIMES', fen: 'r1bqk2r/pp2bppp/2p5/4N1P1/2P1P3/3B4/PP5P/RN1QK2R b KQkq - 0 12', played: 'Qd4', line: ['Qa5+'], missed: true, arrows: [['a5', 'e1'], ['a5', 'e5']], explain: 'Missed: Qa5+ hits the king and the knight' },
+  { n: 5, title: 'WALKED INTO A *FORK*', times: '10,496 TIMES', fen: 'rn1q1rk1/pb2ppbp/1p1p2p1/3N4/2BNPP2/8/PPP3PP/R2Q1RK1 b - - 0 12', played: 'Qc8', line: ['Nxe7+'], arrows: [['e7', 'g8'], ['e7', 'c8']], explain: 'Nxe7+ forks the king and the queen' },
+  { n: 4, title: 'MISSED A *DISCOVERED ATTACK*', times: '10,820 TIMES', fen: 'r2qk2r/pppb4/4p2p/3p2p1/3b4/2NB4/PPP2PPP/R2Q1RK1 w kq - 0 13', played: 'Qg4', line: ['Bg6+'], missed: true, arrows: [['g6', 'e8'], ['d1', 'd4']], explain: 'Missed: Bg6+ is check, and the queen takes on d4' },
+  { n: 3, title: 'ALLOWED A *DISCOVERED ATTACK*', times: '11,352 TIMES', fen: 'r1bq1rk1/pp3ppp/3b1p2/3p4/8/5N1P/PPP2PP1/R1BQ1RK1 w - - 0 12', played: 'Qxd5', line: ['Bh2+'], arrows: [['h2', 'g1'], ['d8', 'd5']], explain: 'Bh2+ is check, and the queen behind it wins the queen' },
+  { n: 2, title: 'LEFT A PIECE *HANGING*', times: '16,965 TIMES', fen: 'r1bqr1k1/1p1n1ppp/2pb1p2/p7/3P1B2/3B1P2/PPPQN1PP/2KR3R b - - 0 11', played: 'a4', line: ['Bxd6'], arrows: [['f4', 'd6']], explain: 'The bishop on d6 was attacked and undefended' },
+  { n: 1, title: 'MISSED THE *QUIET MOVE*', times: '30,071 TIMES', fen: 'r1b2rk1/p1p2pp1/1p1bp2p/3Pq3/P1P5/4BB2/5PPP/R2Q1RK1 w - - 2 16', played: 'Bd4', line: ['Qxh2#'], arrows: [['e5', 'h2'], ['d6', 'h2']], explain: 'Qxh2 is mate. Only the quiet g3 stopped it.' },
+];
 const top10 = BLUNDERS.length ? blunderVideo(BLUNDERS) : null;
 
 // --- H. Tier list: a plate to talk over ---------------------------------------------------
