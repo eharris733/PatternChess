@@ -62,10 +62,18 @@ export interface Video {
   startFen?: string;
   /** The standing headline of a list or tier-list video. */
   listTitle?: string;
+  /** A line under the headline while a list video's hook is up (who is talking). */
+  listSub?: string;
   /** How many entries a list video counts through (for the progress pips). */
   listCount?: number;
   /** Tier-list rows, top to bottom. */
   tiers?: { id: string; color: string }[];
+  /** Tier list in the top half only: a plate to talk over (green-screen effect). */
+  plate?: boolean;
+  /** Seconds a tier chip stays big before it drops into its row (default 0.9). */
+  tierShow?: number;
+  /** Times to export as still slides with `--stills` (carousel / photo mode). */
+  stills?: number[];
   /** End-card words (default: SAVE CHECKHAM CITY / LINK IN BIO). `hero` shows Bishopman alone. */
   end?: { title: string; cta: string; sub?: string; hero?: boolean };
   meter?: boolean;

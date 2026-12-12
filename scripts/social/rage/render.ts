@@ -8,7 +8,7 @@
 //
 // With no --only it renders the current batch (week2.ts); --only matches any
 // video by id prefix, the first eight included.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Canvas, GlobalFonts, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas';
@@ -30,6 +30,8 @@ const HERO_BLUE = '#1E3A8A';
 const LIGHT = '#f0d9b5';
 const DARK = '#b58863';
 const GREEN = '#2FBF4A';
+/** Seconds a piece takes to cross the board in a week-2 video (week 1: 0.16). */
+const MOVE_SLIDE = 0.42;
 
 // --- assets --------------------------------------------------------------------
 
@@ -477,7 +479,7 @@ class Renderer {
     let idx = -1;
     for (let i = 0; i < this.plies.length; i++) if (this.plies[i].t <= t) idx = i;
     const ply = idx >= 0 ? this.plies[idx] : null;
-    const anim = ply && !ply.set ? clamp((t - ply.t) / 0.16) : 1;
+    const anim = ply && !ply.set ? clamp((t - ply.t) / (this.v.coldOpen ? MOVE_SLIDE : 0.16)) : 1;
     if (ply && !ply.set) {
       ctx.fillStyle = 'rgba(255, 214, 0, 0.45)';
       for (const sq of [ply.from, ply.to]) {
@@ -664,13 +666,31 @@ class Renderer {
     if (choice) this.choice(t, choice);
     const note = this.active('note', t).at(-1);
     if (note && !choice && !this.active('bubble', t).length) {
+      // a paper plate with dark type: outlined mono text was hard to read at phone size
       ctx.save();
       ctx.globalAlpha = clamp((t - note.t) / 0.2);
-      memeText(ctx, note.text, W / 2, 1345, 40, 800, { font: 'Mono', lw: 8 });
+      ctx.font = '800 50px Inter';
+      const lines = wrap(ctx, note.text, 860).slice(0, 2);
+      const lh = 62;
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 64;
+      const h = lines.length * lh + 34;
+      const cy = 1366;
+      ctx.fillStyle = INK;
+      ctx.fillRect(W / 2 - w / 2 + 8, cy - h / 2 + 8, w, h);
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(W / 2 - w / 2, cy - h / 2, w, h);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = INK;
+      ctx.strokeRect(W / 2 - w / 2, cy - h / 2, w, h);
+      ctx.fillStyle = INK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      lines.forEach((l, i) => ctx.fillText(l, W / 2, cy - ((lines.length - 1) * lh) / 2 + i * lh + 2));
+      ctx.textAlign = 'left';
       ctx.restore();
     }
     // caption
-    const cap = this.active('caption', t).at(-1);
+    const cap = this.v.layout === 'tier' ? undefined : this.active('caption', t).at(-1);
     if (cap) {
       const s = cap.t === 0 && this.v.coldOpen ? 1 : pop(t - cap.t, 0.14);
       const wob = Math.sin((t - cap.t) * 20) * 0.015 * Math.exp(-(t - cap.t) * 4);
@@ -681,8 +701,9 @@ class Renderer {
           ctx.font = `${px}px Anton`;
           return wrap(ctx, cap.text, 980).length === 1;
         });
-        size = fits ?? 80;
-        if (!fits) lift = 44;
+        // two lines: 76 px, lifted just enough to clear the badge and stay under the apps' top bar
+        size = fits ?? 76;
+        if (!fits) lift = 26;
       }
       ctx.save();
       ctx.translate(W / 2, (this.v.layout === 'chat' ? 1000 - 60 : 300) - lift);
@@ -814,11 +835,16 @@ class Renderer {
     if (this.v.listTitle) memeText(ctx, this.v.listTitle, W / 2, 310, 84, 940, { font: 'Bangers', lw: 14 });
     const items = this.of('item');
     const it = items.filter((e) => t >= e.t && t < e.t + e.dur).at(-1);
+    if (!it && items.length && t < items[0].t) {
+      // the hook: the headline, who is talking, and nothing else
+      portrait(ctx, this.portraitImg('hero', 'smug'), W / 2, 880, 520, GOLD, -0.04);
+      if (this.v.listSub) memeText(ctx, this.v.listSub, W / 2, 1290, 84, 940, { font: 'Anton' });
+    }
     if (!it) return;
     const age = t - it.t;
     const out = clamp((age - (it.dur - 0.14)) / 0.14);
     const k = easeOut(clamp(age / 0.22));
-    const x0 = 70, y0 = 520, cw = 870, chh = 800;
+    const x0 = 70, y0 = 500, cw = 870, chh = 860;
     ctx.save();
     ctx.translate(lerp(W, 0, k) - out * W, 0);
     ctx.rotate(lerp(0.05, 0, k));
@@ -870,13 +896,14 @@ class Renderer {
     }
     if (it.body) {
       ctx.fillStyle = INK;
-      ctx.font = '700 52px Inter';
-      const shown = Math.floor(clamp((age - 0.25) / 0.9) * it.body.length);
+      ctx.font = '700 62px Inter';
+      // the title stands alone for a second, then the body types in
+      const shown = Math.floor(clamp((age - 1.1) / 1.1) * it.body.length);
       let left = shown;
       for (const l of wrap(ctx, it.body, cw - 110)) {
         ctx.fillText(l.slice(0, Math.max(0, left)), x0 + 55, y);
         left -= l.length + 1;
-        y += 68;
+        y += 78;
       }
     }
     // Bishopman reacts from the card's corner
@@ -890,11 +917,11 @@ class Renderer {
       const px = 430 - ((total - 1) * gap) / 2 + i * gap;
       ctx.fillStyle = INK;
       ctx.beginPath();
-      ctx.arc(px + 3, 1393, 15, 0, Math.PI * 2);
+      ctx.arc(px + 3, 1418, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = i < done ? GOLD : '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(px, 1390, 15, 0, Math.PI * 2);
+      ctx.arc(px, 1415, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = INK;
@@ -907,11 +934,19 @@ class Renderer {
     const ctx = this.ctx;
     sunburst(ctx, W / 2, 900, this.v.color, shade(this.v.color, 0.14), t * 0.2, 20);
     halftone(ctx, 0.13);
-    if (this.v.listTitle) memeText(ctx, this.v.listTitle, W / 2, 310, 84, 940, { font: 'Bangers', lw: 14 });
+    // A plate keeps the list in the top half: the bottom half is for the person talking
+    // (recorded over it with the apps' green-screen effect).
+    const plate = !!this.v.plate;
+    const cap = this.active('caption', t).at(-1);
+    const title = cap?.text ?? this.v.listTitle;
+    if (title) memeText(ctx, title, W / 2, plate ? 296 : 310, plate ? 80 : 84, plate ? 720 : 940, { font: 'Bangers', lw: plate ? 12 : 14 });
     const tiers = this.v.tiers ?? [];
-    const top = 450, rowH = 176, left = 70, right = 950, labelW = 150;
-    const SHOW = 0.9, FLY = 0.28;
-    ctx.font = '800 38px Inter';
+    const top = plate ? 512 : 450, rowH = plate ? 112 : 176, left = plate ? 50 : 70, right = plate ? 940 : 950, labelW = plate ? 110 : 150;
+    const SHOW = this.v.tierShow ?? 0.9, FLY = 0.28;
+    const chipFont = plate ? '800 34px Inter' : '800 38px Inter';
+    const chipH = plate ? 58 : 64;
+    const bigY = plate ? 436 : 1375;
+    ctx.font = chipFont;
     // chip slots per row, in placement order
     const slots = new Map<Extract<Ev, { k: 'place' }>, { x: number; y: number; w: number }>();
     tiers.forEach((tr, r) => {
@@ -922,7 +957,7 @@ class Renderer {
           x = left + labelW + 18;
           line++;
         }
-        slots.set(p, { x, y: top + r * rowH + 18 + line * 74, w });
+        slots.set(p, { x, y: top + r * rowH + (plate ? 21 : 18) + line * 74, w });
         x += w + 14;
       }
     });
@@ -938,23 +973,23 @@ class Renderer {
       ctx.strokeStyle = INK;
       ctx.strokeRect(left, y, right - left, rowH - 12);
       ctx.strokeRect(left, y, labelW, rowH - 12);
-      memeText(ctx, tr.id, left + labelW / 2, y + (rowH - 12) / 2 + 4, 120, 200, { font: 'Bangers', fill: INK, lw: 0.01 });
+      memeText(ctx, tr.id, left + labelW / 2, y + (rowH - 12) / 2 + 4, plate ? 84 : 120, 200, { font: 'Bangers', fill: INK, lw: 0.01 });
     });
     const chip = (text: string, x: number, y: number, w: number, s: number, color: string) => {
       ctx.save();
-      ctx.translate(x + w / 2, y + 32);
+      ctx.translate(x + w / 2, y + chipH / 2);
       ctx.scale(s, s);
       ctx.fillStyle = INK;
-      roundRect(ctx, -w / 2 + 6, -32 + 6, w, 64, 14);
+      roundRect(ctx, -w / 2 + 6, -chipH / 2 + 6, w, chipH, 14);
       ctx.fill();
       ctx.fillStyle = color;
-      roundRect(ctx, -w / 2, -32, w, 64, 14);
+      roundRect(ctx, -w / 2, -chipH / 2, w, chipH, 14);
       ctx.fill();
       ctx.lineWidth = 5;
       ctx.strokeStyle = INK;
       ctx.stroke();
       ctx.fillStyle = INK;
-      ctx.font = '800 38px Inter';
+      ctx.font = chipFont;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 0, 2);
@@ -972,8 +1007,8 @@ class Renderer {
       }
       flying = () => {
         const k = age < SHOW ? 0 : easeOut((age - SHOW) / FLY);
-        const cx = lerp(W / 2 - sl.w / 2, sl.x, k), cy = lerp(1375 - 32, sl.y, k);
-        const s = lerp(Math.min(1.9, 900 / sl.w) * pop(age, 0.16), 1, k);
+        const cx = lerp(W / 2 - sl.w / 2, sl.x, k), cy = lerp(bigY - chipH / 2, sl.y, k);
+        const s = lerp(Math.min(plate ? 1.75 : 1.9, (plate ? 860 : 900) / sl.w) * pop(age, 0.16), 1, k);
         chip(p.text, cx, cy, sl.w, s, GOLD);
       };
     }
@@ -1300,11 +1335,9 @@ class Renderer {
   // ---- audio
   soundtrack(): { music: BeatSection[]; cues: SfxCue[]; ducks: number[] } {
     const v = this.v;
+    // Week 2: one calm bed under the whole video (the phonk riff fought the reading).
     const music: BeatSection[] = v.coldOpen
-      ? [
-          { t0: 0, t1: v.mateAt, bpm: 140, style: 'phonk' },
-          { t0: v.endAt, t1: v.duration, bpm: 140, style: 'double' },
-        ]
+      ? [{ t0: 0, t1: v.duration, bpm: 84, style: 'calm' }]
       : [
           { t0: 0, t1: 1.55, bpm: 140, style: 'fanfare' },
           { t0: 2.2, t1: v.mateAt, bpm: 140, style: 'phonk' },
@@ -1319,7 +1352,7 @@ class Renderer {
         if (k === 'boom' || k === 'clash' || k === 'airhorn') ducks.push(t);
       }
     };
-    if (v.coldOpen) add(0, ['whoosh', 'stab']);
+    if (v.coldOpen) add(0, 'whoosh', { gain: 0.5 });
     else {
       // intro
       add(0, ['whoosh', 'boom']);
@@ -1333,15 +1366,22 @@ class Renderer {
       add(2.6, babbleFor(v.villain), { pitch: 1 });
       add(3.4, 'whoosh');
     }
-    add(v.endAt, ['boom', 'airhorn']);
-    add(v.endAt + 0.25, 'boing');
-    add(v.endAt + 0.45, 'pop');
-    add(v.endAt + 0.6, babbleFor(v.villain));
+    if (v.coldOpen) {
+      if (v.endAt < v.duration) {
+        add(v.endAt, 'whoosh', { gain: 0.6 });
+        add(v.endAt + 0.3, 'ding', { gain: 0.8 });
+      }
+    } else {
+      add(v.endAt, ['boom', 'airhorn']);
+      add(v.endAt + 0.25, 'boing');
+      add(v.endAt + 0.45, 'pop');
+      add(v.endAt + 0.6, babbleFor(v.villain));
+    }
     for (const e of this.evs) {
       add(e.t, e.sfx);
       if (e.k === 'move') {
         const p = this.plies.find((p) => p.t === e.t && !p.set)!;
-        add(e.t + 0.15, p.capture ? 'capture' : 'move');
+        add(e.t + (v.coldOpen ? MOVE_SLIDE - 0.04 : 0.15), p.capture ? 'capture' : 'move');
       }
       if (e.k === 'bubble') {
         const id = e.who === 'villain' ? v.villain : e.who;
@@ -1353,19 +1393,19 @@ class Renderer {
         if (id === 'clown-with-the-crown') add(e.t + 0.55, 'honk', { pitch: 1.2 });
       }
       if (e.k === 'set') add(e.t, 'slide', { gain: 0.7 });
-      if (e.k === 'badge') add(e.t, 'pop', { pitch: 1.2, gain: 0.7 });
+      if (e.k === 'badge' && e.t > 0) add(e.t, 'pop', { pitch: 1.2, gain: 0.45 });
       if (e.k === 'choice') {
         add(e.t, 'boing');
         for (let i = 0; i < e.count; i++) add(e.t + i, 'snip', { pitch: 1 + i * 0.12 });
         if (e.reveal) add(e.t + e.count, e.reveal === 'a' ? 'ding' : 'bonk');
       }
       if (e.k === 'item') {
-        add(e.t, 'whoosh', { gain: 0.7 });
-        add(e.t + 0.12, 'stab', { pitch: 1 + (e.n % 5) * 0.06 });
+        add(e.t, 'whoosh', { gain: 0.6 });
+        add(e.t + 0.15, 'pop', { pitch: 0.9 });
       }
       if (e.k === 'place') {
         add(e.t, 'pop');
-        add(e.t + 1.15, 'bonk', { gain: 0.8 });
+        add(e.t + (v.tierShow ?? 0.9) + 0.25, 'bonk', { gain: 0.7 });
       }
       if (e.k === 'chat') add(e.t, e.who === 'hero' ? 'snip' : 'msg');
       if (e.k === 'typing') add(e.t, 'typing');
@@ -1375,7 +1415,7 @@ class Renderer {
       }
       if (e.k === 'stamp' && !e.sfx) add(e.t, 'bonk');
       if (e.k === 'pow' && !e.sfx) add(e.t, 'pop', { pitch: 1.3 });
-      if (e.k === 'caption') add(e.t, 'pop', { pitch: 0.8, gain: 0.6 });
+      if (e.k === 'caption' && e.t > 0) add(e.t, 'pop', { pitch: 0.8, gain: v.coldOpen ? 0.35 : 0.6 });
       if (e.k === 'react' && e.who === 'hero' && e.expr === 'shocked') add(e.t + 0.1, 'babble', { pitch: 0.8 });
       if (e.k === 'zoom' && e.cut) add(e.t, 'whoosh', { gain: 0.6 });
     }
@@ -1405,7 +1445,7 @@ function hexA(hex: string, a: number): string {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-async function renderVideo(v: Video, a: Assets, sheet: boolean): Promise<string> {
+async function renderVideo(v: Video, a: Assets, sheet: boolean, noMusic = false, stills = false): Promise<string> {
   const r = new Renderer(v, a);
   mkdirSync(OUT, { recursive: true });
   const wav = join(OUT, `${v.id}.wav`);
@@ -1430,6 +1470,26 @@ async function renderVideo(v: Video, a: Assets, sheet: boolean): Promise<string>
   }
   ff.stdin.end();
   await done;
+  if (noMusic) {
+    // Same picture, effects only: for adding a sound in the Instagram / TikTok app.
+    writeFileSync(wav, renderSoundtrack({ ...r.soundtrack(), music: [] }, v.duration));
+    const dir = join(OUT, 'no-music');
+    mkdirSync(dir, { recursive: true });
+    spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mp4, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', join(dir, `${v.id}.mp4`)], { stdio: 'inherit' });
+  }
+  if (stills && v.stills?.length) {
+    // Carousel slides: the frame at each listed time, full 9:16 and a 4:5 crop of the safe area.
+    const dir = join(OUT, 'slides', v.id);
+    mkdirSync(dir, { recursive: true });
+    for (const [i, st] of v.stills.entries()) {
+      r.paint(st);
+      const nn = String(i + 1).padStart(2, '0');
+      writeFileSync(join(dir, `${nn}-9x16.png`), await r.canvas.encode('png'));
+      const crop = new Canvas(1080, 1350);
+      crop.getContext('2d').drawImage(r.canvas, 0, 150, 1080, 1350, 0, 0, 1080, 1350);
+      writeFileSync(join(dir, `${nn}-4x5.png`), await crop.encode('png'));
+    }
+  }
   if (sheet) {
     const cols = 8, tw = 216, th = 384;
     const rows = Math.ceil(thumbs.length / cols);
@@ -1454,6 +1514,8 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
   const sheet = args.includes('--sheet');
+  const noMusic = args.includes('--no-music');
+  const stills = args.includes('--stills');
   const vids = only ? [...VIDEOS, ...WEEK2].filter((v) => v.id.startsWith(only)) : WEEK2;
   const cast = new Set<string>(['bishopman']);
   for (const v of vids) {
@@ -1467,7 +1529,7 @@ async function main(): Promise<void> {
   };
   for (const v of vids) {
     const t0 = Date.now();
-    const out = await renderVideo(v, assets, sheet);
+    const out = await renderVideo(v, assets, sheet, noMusic, stills);
     console.log(`${out} (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
 }

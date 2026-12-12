@@ -1,6 +1,10 @@
 // Week 2 batch: 14 cold-open shorts that each ask the viewer something in the
 // first frame (concepts and captions: marketing/social/week2-concepts.md).
 //
+// Pacing (v2, after the first drafts read as too fast): one idea on screen at a
+// time, every caption held for its word count (`hold`), a plain move every
+// 1.1 s or slower, a key move alone for 2.5 s or more. No speech bubbles.
+//
 // Where the content comes from, so nobody has to trust a caption:
 // - three ratings: real blunder positions from PatternChess games, the move is
 //   the top choice of the Maia-1100 / 1500 / 1900 net (public/maia), and every
@@ -9,16 +13,67 @@
 //   same losing move (aggregate counts only, never who);
 // - guess the Elo: two real games with the names left out;
 // - World Championship: Sindarov vs Gukesh, 2026, from the official
-//   Lichess broadcast PGN, turning points found with Stockfish.
+//   Lichess broadcast PGN, turning points found with Stockfish;
+// - most common blunders: motif counts over every engine-flagged blunder, one
+//   real anonymous position per motif, each checked with Stockfish at depth 20+.
+import { Chess } from 'chess.js';
 import { coinFlip, type Ev, type Expr, type Video, type Who } from './videos.ts';
 
 const RED = '#E0241B';
 const GOLD = '#F2C230';
 const GREEN = '#2FBF4A';
 
-/** Moves played back to back, `step` seconds apart. */
-function run(t0: number, step: number, line: string): Ev[] {
-  return line.split(' ').map((san, i) => ({ t: +(t0 + i * step).toFixed(2), k: 'move', san }) as Ev);
+/** Seconds between two plain moves. */
+const PLY = 1.1;
+
+/** Seconds a line needs on screen: about three words a second, never under 1.8 s. */
+function hold(text: string): number {
+  const words = text.replace(/\*/g, '').trim().split(/\s+/).length;
+  return +Math.max(1.8, 0.9 + 0.34 * words).toFixed(2);
+}
+
+/** The position after `line` (SAN, space separated) from `fen` (default: the start). */
+function fenAfter(line: string, fen?: string): string {
+  const c = fen ? new Chess(fen) : new Chess();
+  for (const san of line.split(' ')) c.move(san);
+  return c.fen();
+}
+
+type EvBody = Ev extends infer E ? (E extends Ev ? Omit<E, 't'> : never) : never;
+
+/** A timeline built one beat at a time, so two captions never overlap by accident. */
+function seq(t0 = 0) {
+  const ev: Ev[] = [];
+  let t = t0;
+  const api = {
+    ev,
+    get t() {
+      return +t.toFixed(2);
+    },
+    /** An event `dt` seconds from the cursor; the cursor stays. */
+    add(e: EvBody, dt = 0) {
+      ev.push({ ...e, t: +(t + dt).toFixed(2) } as Ev);
+      return api;
+    },
+    /** A caption held long enough to read (plus `extra`); the cursor moves past it. */
+    say(text: string, extra = 0) {
+      const dur = hold(text) + extra;
+      ev.push({ t: +t.toFixed(2), k: 'caption', dur, text });
+      t += dur;
+      return api;
+    },
+    /** A move; the cursor moves on by `gap`. */
+    move(san: string, gap = PLY) {
+      ev.push({ t: +t.toFixed(2), k: 'move', san });
+      t += gap;
+      return api;
+    },
+    wait(s: number) {
+      t += s;
+      return api;
+    },
+  };
+  return api;
 }
 
 const COMMENT_SUB = 'TRAIN YOUR OWN BLUNDERS FREE\nPATTERNCHESS.COM';
@@ -28,8 +83,9 @@ const COMMENT_SUB = 'TRAIN YOUR OWN BLUNDERS FREE\nPATTERNCHESS.COM';
 interface Tier {
   rating: number;
   who: Who;
-  say: string;
   san: string;
+  /** What the move is trying to do, in three or four words. */
+  idea: string;
   /** The engine's answer, when the move is a mistake. */
   reply?: string;
   verdict: string;
@@ -44,39 +100,45 @@ function threeRatings(o: {
   color: string;
   fen: string;
   toMove: 'WHITE' | 'BLACK';
+  hook: string;
   threat: [string, string][];
+  /** One plain line under the board that says what is going on. */
+  threatNote: string;
   tiers: [Tier, Tier, Tier];
+  end: { title: string; cta: string };
 }): Video {
-  const SEG = 5.2;
-  const ev: Ev[] = [
-    { t: 0, k: 'caption', dur: 2.3, text: 'SAME POSITION. *3 RATINGS.*' },
-    { t: 0, k: 'badge', dur: 2.3, text: `${o.toMove} TO MOVE. WHAT DO YOU PLAY?` },
-    ...o.threat.map(([from, to]) => ({ t: 0.5, k: 'arrow', dur: 1.8, from, to, color: RED }) as Ev),
-  ];
+  const HOOK = 4.4;
+  const s = seq();
+  s.add({ k: 'caption', dur: HOOK, text: o.hook });
+  s.add({ k: 'badge', dur: HOOK, text: `${o.toMove} TO MOVE. PICK YOUR MOVE.` });
+  for (const [from, to] of o.threat) s.add({ k: 'arrow', dur: HOOK - 0.9, from, to, color: RED }, 0.9);
+  s.add({ k: 'note', dur: HOOK - 0.9, text: o.threatNote }, 0.9);
+  s.wait(HOOK);
   o.tiers.forEach((tr, i) => {
-    const T = +(2.4 + i * SEG).toFixed(2);
-    if (i > 0) ev.push({ t: T, k: 'set', fen: o.fen });
-    ev.push({ t: T, k: 'badge', dur: SEG - 0.05, text: `RATED ${tr.rating}`, who: tr.who, color: tr.best ? GOLD : '#FFFFFF' });
-    ev.push({ t: T + 0.05, k: 'bubble', dur: 1.7, who: tr.who, expr: 'smug', text: tr.say });
-    ev.push({ t: T + 1.1, k: 'move', san: tr.san, sfx: tr.best ? 'ding' : 'squeak' });
+    if (i > 0) s.add({ k: 'set', fen: o.fen });
+    const intro = `WHAT *${tr.rating}* PLAYS`;
+    const moveLine = `*${tr.san}* ${tr.idea}`;
+    const seg = 1.5 + hold(moveLine) + hold(tr.why) + 0.8;
+    s.add({ k: 'badge', dur: seg, text: `RATED ${tr.rating}`, who: tr.who });
+    s.add({ k: 'caption', dur: 1.5, text: intro });
+    s.wait(1.5);
+    s.move(tr.san, 0);
+    s.say(moveLine);
     if (tr.best) {
-      for (const [from, to] of tr.arrows ?? []) ev.push({ t: T + 1.3, k: 'arrow', dur: 3.6, from, to, color: GREEN });
-      ev.push({ t: T + 1.5, k: 'stamp', dur: 1.2, text: tr.verdict, color: GREEN, size: 140, sfx: 'airhorn' });
-      ev.push({ t: T + 1.5, k: 'punch', amt: 0.1 });
-      ev.push({ t: T + 2.0, k: 'caption', dur: SEG - 2.1, text: tr.why });
+      for (const [from, to] of tr.arrows ?? []) s.add({ k: 'arrow', dur: hold(tr.why) + 0.8, from, to, color: GREEN });
+      s.add({ k: 'badge', dur: hold(tr.why) + 0.8, text: `${tr.rating}: ${tr.verdict}`, who: tr.who, color: GREEN, sfx: 'ding' });
     } else {
-      ev.push({ t: T + 2.0, k: 'move', san: tr.reply!, sfx: 'boom' });
-      ev.push({ t: T + 2.0, k: 'shake', dur: 0.5, amp: 16 });
-      if (i === 0) ev.push({ t: T + 2.0, k: 'impact' });
-      for (const [from, to] of tr.arrows ?? []) ev.push({ t: T + 2.1, k: 'arrow', dur: 2.9, from, to, color: RED });
-      ev.push({ t: T + 2.3, k: 'stamp', dur: 1.1, text: tr.verdict, color: RED, size: 140 });
-      ev.push({ t: T + 2.6, k: 'caption', dur: SEG - 2.7, text: tr.why });
+      s.move(tr.reply!, 0);
+      s.add({ k: 'shake', dur: 0.3, amp: 8 });
+      for (const [from, to] of tr.arrows ?? []) s.add({ k: 'arrow', dur: hold(tr.why) + 0.6, from, to, color: RED }, 0.2);
+      s.add({ k: 'badge', dur: hold(tr.why) + 0.3, text: `${tr.rating}: ${tr.verdict}`, who: tr.who, color: RED }, 0.5);
     }
+    s.say(tr.why, 0.8);
   });
-  const end = +(2.4 + 3 * SEG).toFixed(2);
-  ev.push({ t: end, k: 'set', fen: o.fen });
-  ev.push({ t: end, k: 'caption', dur: 1.7, text: 'WHICH ONE *ARE YOU?*' });
-  ev.push({ t: end, k: 'note', dur: 1.7, text: 'MOVES: MAIA, TRAINED ON HUMAN GAMES' });
+  const end = s.t;
+  s.add({ k: 'set', fen: o.fen });
+  s.add({ k: 'note', dur: 3.2, text: 'Moves: Maia, an AI trained on human games' });
+  s.say('WHICH ONE *WERE YOU?*', 1.4);
   return {
     id: o.id,
     villain: o.villain,
@@ -88,10 +150,10 @@ function threeRatings(o: {
     coldOpen: true,
     startFen: o.fen,
     mateAt: end,
-    endAt: end + 1.7,
-    duration: end + 4.5,
-    end: { title: 'WHICH MOVE DID YOU PICK?', cta: 'COMMENT YOUR MOVE', sub: 'PLAY THE VILLAINS FREE\nPATTERNCHESS.COM' },
-    events: ev,
+    endAt: s.t,
+    duration: +(s.t + 3.6).toFixed(2),
+    end: { ...o.end, sub: 'PLAY THE VILLAINS FREE\nPATTERNCHESS.COM' },
+    events: s.ev,
   };
 }
 
@@ -102,12 +164,15 @@ const threeRook = threeRatings({
   color: '#A3242B',
   fen: 'r1b2rk1/pp1n2pp/1qn1N3/3pp3/1b1P4/3B1N2/PP1B1PPP/R2Q1RK1 b - - 0 13',
   toMove: 'BLACK',
+  hook: 'I CAN GUESS YOUR RATING FROM *ONE MOVE*',
   threat: [['e6', 'f8']],
+  threatNote: 'The knight attacks your rook',
   tiers: [
-    { rating: 1100, who: 'en-purrsant', say: 'My rook is attacked. I move it.', san: 'Re8', reply: 'Bxh7+', verdict: 'BLUNDER', why: '*Bxh7+!* THE ATTACK IS ON', arrows: [['h7', 'g8']] },
-    { rating: 1500, who: 'two-knights', say: 'Trade first. Think later.', san: 'Bxd2', reply: 'Nxf8', verdict: 'MISTAKE', why: '*Nxf8.* DOWN THE EXCHANGE' },
-    { rating: 1900, who: 'clown-with-the-crown', say: 'Attacked? I attack two things back.', san: 'e4', verdict: 'BEST MOVE', best: true, why: '*e4!* FORKS TWO PIECES', arrows: [['e4', 'd3'], ['e4', 'f3']] },
+    { rating: 1100, who: 'en-purrsant', san: 'Re8', idea: 'MOVES THE ROOK', reply: 'Bxh7+', verdict: 'BLUNDER', why: '*Bxh7+!* KING UNDER ATTACK', arrows: [['h7', 'g8']] },
+    { rating: 1500, who: 'two-knights', san: 'Bxd2', idea: 'TRADES FIRST', reply: 'Nxf8', verdict: 'MISTAKE', why: '*Nxf8.* ROOK GONE ANYWAY' },
+    { rating: 1900, who: 'clown-with-the-crown', san: 'e4', idea: 'ATTACKS BACK', verdict: 'BEST MOVE', best: true, why: 'THE PAWN *FORKS* TWO PIECES', arrows: [['e4', 'd3'], ['e4', 'f3']] },
   ],
+  end: { title: 'DID I GUESS IT?', cta: 'COMMENT YOUR RATING' },
 });
 
 // The e-file: develop (-5.9), take the knight (-3.8), or hit the queen (0.1).
@@ -117,12 +182,15 @@ const threePin = threeRatings({
   color: '#2A2A2A',
   fen: 'r2qk1nr/p3bppp/2p5/8/4N3/5N2/PPbBQPPP/R4RK1 b kq - 3 14',
   toMove: 'BLACK',
+  hook: 'TELL ME YOUR RATING *WITHOUT TELLING ME*',
   threat: [['e2', 'e8']],
+  threatNote: 'The queen is lined up with your king',
   tiers: [
-    { rating: 1100, who: 'poisoned-pawn', say: 'Develop a piece. Always.', san: 'Nf6', reply: 'Nxf6+', verdict: 'BLUNDER', why: '*Nxf6+!* THE e-FILE RIPS OPEN', arrows: [['e2', 'e7']] },
-    { rating: 1500, who: 'rookler', say: 'Take the knight. Problem solved.', san: 'Bxe4', reply: 'Qxe4', verdict: 'STILL LOST', why: '*Qxe4.* THE PIN NEVER LEFT', arrows: [['e4', 'e7']] },
-    { rating: 1900, who: 'smothered-mate', say: 'Your queen is the problem. I hit it.', san: 'Bd3', verdict: 'ONLY MOVE', best: true, why: '*Bd3!* HITS THE QUEEN. HOLDS.', arrows: [['d3', 'e2']] },
+    { rating: 1100, who: 'poisoned-pawn', san: 'Nf6', idea: 'DEVELOPS A PIECE', reply: 'Nxf6+', verdict: 'BLUNDER', why: '*Nxf6+!* THE FILE RIPS OPEN', arrows: [['e2', 'e7']] },
+    { rating: 1500, who: 'rookler', san: 'Bxe4', idea: 'TAKES THE KNIGHT', reply: 'Qxe4', verdict: 'STILL LOST', why: '*Qxe4.* THE PIN NEVER LEFT', arrows: [['e4', 'e7']] },
+    { rating: 1900, who: 'smothered-mate', san: 'Bd3', idea: 'HITS THE QUEEN', verdict: 'ONLY MOVE', best: true, why: 'QUEEN MUST MOVE. *IT HOLDS.*', arrows: [['d3', 'e2']] },
   ],
+  end: { title: 'WHICH MOVE DID YOU PICK?', cta: 'COMMENT YOUR MOVE' },
 });
 
 // A pawn to win back: cxd5 (-3.6), castle (-1.4), or Nxd5 (+0.6).
@@ -132,12 +200,15 @@ const threeKnight = threeRatings({
   color: '#5B3A7A',
   fen: 'r2qk2r/pp3pbp/2p2np1/3Pn3/6P1/2NBB2P/PPP1QP2/R3K2R b KQkq - 0 12',
   toMove: 'BLACK',
-  threat: [['e2', 'e8']],
+  hook: '1100 vs 1500 vs 1900. *SAME POSITION.*',
+  threat: [['d5', 'c6']],
+  threatNote: 'You are a pawn down. Win it back?',
   tiers: [
-    { rating: 1100, who: 'en-purrsant', say: 'Pawn takes pawn. Easy.', san: 'cxd5', reply: 'Bb5+', verdict: 'BLUNDER', why: '*Bb5+!* THE KING IS STUCK', arrows: [['b5', 'e8']] },
-    { rating: 1500, who: 'two-knights', say: 'Castle first. Safety.', san: 'O-O', reply: 'dxc6', verdict: 'MISTAKE', why: '*dxc6.* THE PAWN NEVER COMES BACK' },
-    { rating: 1900, who: 'queen-octopus', say: 'Knight takes. With tempo.', san: 'Nxd5', verdict: 'BEST MOVE', best: true, why: '*Nxd5!* PAWN BACK, PIECES OUT' },
+    { rating: 1100, who: 'en-purrsant', san: 'cxd5', idea: 'PAWN TAKES PAWN', reply: 'Bb5+', verdict: 'BLUNDER', why: '*Bb5+!* THE KING IS STUCK', arrows: [['b5', 'e8']] },
+    { rating: 1500, who: 'two-knights', san: 'O-O', idea: 'CASTLES FIRST', reply: 'dxc6', verdict: 'MISTAKE', why: '*dxc6.* THE PAWN STAYS LOST' },
+    { rating: 1900, who: 'queen-octopus', san: 'Nxd5', idea: 'KNIGHT TAKES', verdict: 'BEST MOVE', best: true, why: 'PAWN BACK. *PIECES ACTIVE.*' },
   ],
+  end: { title: 'WHICH MOVE DID YOU PICK?', cta: 'COMMENT YOUR MOVE' },
 });
 
 // --- B. Take it or leave it --------------------------------------------------------
@@ -146,59 +217,56 @@ function takeIt(o: {
   id: string;
   villain: string;
   color: string;
-  /** Moves from the starting position to the question. */
-  setup: string;
-  setupStep: number;
-  question: string;
-  hint: [string, string];
+  startFen: string;
+  /** The opponent's last move, played under the hook so the position has a story. */
+  lead?: string;
+  hook: string;
+  context: string;
+  hints: [string, string][];
+  a: string;
+  b: string;
   /** What real players did, on screen once the countdown ends. */
   fell: string;
   note: string;
   bait: string;
-  /** The punishment: move, optional caption / stamp / bubble. */
-  punish: { san: string; gap?: number; caption?: string; stamp?: string; bubble?: string; arrows?: [string, string][]; big?: boolean }[];
+  /** The punishment, one move at a time. */
+  punish: { san: string; caption?: string; arrows?: [string, string][]; big?: boolean }[];
   fixFen: string;
   fixSan: string;
   fixText: string;
   fixArrow?: [string, string];
-  endTitle: string;
+  end: { title: string; cta: string };
 }): Video {
-  const n = o.setup.split(' ').length;
-  const asked = +(0.25 + n * o.setupStep + 0.25).toFixed(2);
-  const ev: Ev[] = [
-    { t: 0, k: 'caption', dur: asked + 3.5, text: o.question },
-    ...run(0.25, o.setupStep, o.setup),
-    { t: asked, k: 'arrow', dur: 3.4, from: o.hint[0], to: o.hint[1], color: GOLD },
-    { t: asked, k: 'choice', dur: 3.5, count: 3, a: 'YES', b: 'NO', reveal: 'a' },
-  ];
-  let t = +(asked + 3.5).toFixed(2);
-  ev.push({ t, k: 'caption', dur: 1.5, text: o.fell });
-  ev.push({ t, k: 'note', dur: 1.5, text: o.note });
-  ev.push({ t: t + 0.15, k: 'move', san: o.bait, sfx: 'cash' });
-  t += 1.5;
+  const ASK = 2.6, COUNT = 5;
+  const s = seq();
+  s.add({ k: 'caption', dur: ASK + COUNT + 0.4, text: o.hook });
+  s.add({ k: 'badge', dur: ASK + COUNT + 0.4, text: o.context });
+  if (o.lead) s.add({ k: 'move', san: o.lead }, 1.0);
+  s.wait(ASK);
+  for (const [from, to] of o.hints) s.add({ k: 'arrow', dur: COUNT + 0.3, from, to, color: GOLD });
+  s.add({ k: 'choice', dur: COUNT + 0.4, count: COUNT, a: o.a, b: o.b, reveal: 'a' });
+  s.wait(COUNT + 0.4);
+  s.add({ k: 'note', dur: hold(o.fell) + 0.8, text: o.note });
+  s.add({ k: 'move', san: o.bait }, 0.8);
+  s.say(o.fell, 0.8);
   for (const p of o.punish) {
-    ev.push({ t, k: 'move', san: p.san, sfx: p.big ? ['boom', 'clash'] : undefined });
+    const gap = p.caption ? hold(p.caption) + 0.5 : 1.4;
+    s.add({ k: 'move', san: p.san });
     if (p.big) {
-      ev.push({ t, k: 'impact' });
-      ev.push({ t, k: 'shake', dur: 0.6, amp: 20 });
+      s.add({ k: 'flash', color: RED });
+      s.add({ k: 'shake', dur: 0.4, amp: 12 });
     }
-    for (const [from, to] of p.arrows ?? []) ev.push({ t: t + 0.05, k: 'arrow', dur: 1.4, from, to, color: RED });
-    if (p.caption) ev.push({ t: t + 0.05, k: 'caption', dur: (p.gap ?? 0.8) + 0.5, text: p.caption });
-    if (p.stamp) {
-      ev.push({ t: t + 0.1, k: 'stamp', dur: 1.2, text: p.stamp, color: RED, size: 140 });
-      ev.push({ t, k: 'flash', color: RED });
-    }
-    if (p.bubble) ev.push({ t: t + 0.2, k: 'bubble', dur: 1.5, who: 'villain', expr: 'smug', text: p.bubble });
-    t = +(t + (p.gap ?? 0.8)).toFixed(2);
+    for (const [from, to] of p.arrows ?? []) s.add({ k: 'arrow', dur: gap - 0.4, from, to, color: RED }, 0.35);
+    if (p.caption) s.add({ k: 'caption', dur: gap - 0.1, text: p.caption }, 0.1);
+    s.wait(gap);
   }
-  t = +(t + 0.9).toFixed(2);
-  const mateAt = t;
-  ev.push({ t, k: 'set', fen: o.fixFen });
-  ev.push({ t, k: 'caption', dur: 2.4, text: o.fixText });
-  ev.push({ t: t + 0.6, k: 'move', san: o.fixSan, sfx: 'ding' });
-  if (o.fixArrow) ev.push({ t: t + 0.8, k: 'arrow', dur: 1.6, from: o.fixArrow[0], to: o.fixArrow[1], color: GREEN });
-  ev.push({ t: t + 0.9, k: 'stamp', dur: 1.0, text: 'SAFE', color: GREEN, size: 130 });
-  const endAt = +(t + 2.4).toFixed(2);
+  s.wait(0.6);
+  const mateAt = s.t;
+  s.add({ k: 'set', fen: o.fixFen });
+  s.add({ k: 'move', san: o.fixSan, sfx: 'ding' }, 1.5);
+  if (o.fixArrow) s.add({ k: 'arrow', dur: hold(o.fixText), from: o.fixArrow[0], to: o.fixArrow[1], color: GREEN }, 2.0);
+  s.add({ k: 'badge', dur: hold(o.fixText) + 0.2, text: 'SAFE', color: GREEN }, 2.0);
+  s.say(o.fixText, 2.2);
   return {
     id: o.id,
     villain: o.villain,
@@ -208,11 +276,12 @@ function takeIt(o: {
     introTwist: '',
     layout: 'board',
     coldOpen: true,
+    startFen: o.startFen,
     mateAt,
-    endAt,
-    duration: +(endAt + 2.8).toFixed(2),
-    end: { title: o.endTitle, cta: 'COMMENT YES OR NO', sub: COMMENT_SUB },
-    events: ev,
+    endAt: s.t,
+    duration: +(s.t + 3.6).toFixed(2),
+    end: { ...o.end, sub: COMMENT_SUB },
+    events: s.ev,
   };
 }
 
@@ -221,23 +290,26 @@ const takeG6 = takeIt({
   id: 'w2-04-take-g6',
   villain: 'queen-octopus',
   color: '#5B3A7A',
-  setup: 'e4 e5 Qh5',
-  setupStep: 0.4,
-  question: 'KICK THE QUEEN WITH *g6?*',
-  hint: ['g7', 'g6'],
-  fell: '*22 PLAYERS* PLAYED IT',
-  note: 'REAL PATTERNCHESS GAMES',
+  startFen: fenAfter('e4 e5'),
+  lead: 'Qh5',
+  hook: 'POV: THE QUEEN COMES OUT ON *MOVE 2*',
+  context: 'KICK IT WITH g6?',
+  hints: [['g7', 'g6']],
+  a: 'YES',
+  b: 'NO',
+  fell: '*22 PLAYERS* PLAYED g6',
+  note: 'Counted in real PatternChess games',
   bait: 'g6',
   punish: [
-    { san: 'Qxe5+', gap: 1.6, caption: '*FORK.* KING AND ROOK', arrows: [['e5', 'e8'], ['e5', 'h8']], big: true, bubble: 'Thank you for the rook.' },
-    { san: 'Qe7', gap: 0.7 },
-    { san: 'Qxh8', gap: 0.8, stamp: 'ROOK GONE' },
+    { san: 'Qxe5+', caption: '*FORK.* KING AND ROOK.', arrows: [['e5', 'e8'], ['e5', 'h8']], big: true },
+    { san: 'Qe7' },
+    { san: 'Qxh8', caption: 'THE ROOK IS *GONE*' },
   ],
-  fixFen: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2',
+  fixFen: fenAfter('e4 e5 Qh5'),
   fixSan: 'Nc6',
-  fixText: 'THE FIX: *Nc6.* GUARD e5 FIRST.',
+  fixText: 'GUARD THE PAWN FIRST: *Nc6*',
   fixArrow: ['c6', 'e5'],
-  endTitle: 'WOULD YOU HAVE KICKED THE QUEEN?',
+  end: { title: 'WOULD YOU HAVE PLAYED g6?', cta: 'COMMENT YES OR NO' },
 });
 
 // The e4 pawn looks free after 3.c3: Qa4+ picks up the knight.
@@ -245,54 +317,81 @@ const takePawn = takeIt({
   id: 'w2-05-take-pawn',
   villain: 'poisoned-pawn',
   color: '#2F7A3A',
-  setup: 'e4 d6 Nf3 Nf6 c3',
-  setupStep: 0.32,
-  question: 'FREE PAWN ON e4. *TAKE IT?*',
-  hint: ['f6', 'e4'],
+  startFen: fenAfter('e4 d6 Nf3 Nf6'),
+  lead: 'c3',
+  hook: "FREE PAWN. *YOU'D TAKE IT, RIGHT?*",
+  context: 'MOVE 3. BLACK TO PLAY.',
+  hints: [['f6', 'e4']],
+  a: 'TAKE IT',
+  b: 'LEAVE IT',
   fell: 'REAL PLAYERS *TOOK IT*',
-  note: '4 PLAYERS IN PATTERNCHESS GAMES',
+  note: '4 players in PatternChess games',
   bait: 'Nxe4',
   punish: [
-    { san: 'Qa4+', gap: 1.6, caption: '*CHECK.* AND THE KNIGHT.', arrows: [['a4', 'e8'], ['a4', 'e4']], big: true, bubble: 'Every free pawn has thorns.' },
-    { san: 'Nc6', gap: 0.7 },
-    { san: 'Qxe4', gap: 0.8, stamp: 'KNIGHT GONE' },
+    { san: 'Qa4+', caption: '*CHECK.* AND THE KNIGHT HANGS.', arrows: [['a4', 'e8'], ['a4', 'e4']], big: true },
+    { san: 'Nc6' },
+    { san: 'Qxe4', caption: 'A KNIGHT FOR *ONE PAWN*' },
   ],
-  fixFen: 'rnbqkb1r/ppp1pppp/3p1n2/8/4P3/2P2N2/PP1P1PPP/RNBQKB1R b KQkq - 0 3',
+  fixFen: fenAfter('e4 d6 Nf3 Nf6 c3'),
   fixSan: 'e5',
-  fixText: 'THE FIX: LEAVE IT. *PLAY e5.*',
-  endTitle: 'WOULD YOU HAVE TAKEN IT?',
+  fixText: 'LEAVE IT. *PLAY e5.*',
+  end: { title: 'WOULD YOU HAVE TAKEN IT?', cta: 'COMMENT TAKE OR LEAVE' },
 });
 
 // Fried Liver: 7...Kg8 walks into a queen sacrifice and mate.
+const FRIED = fenAfter('e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7');
 const takeKing = takeIt({
   id: 'w2-06-take-king',
   villain: 'smothered-mate',
   color: '#2A2A2A',
-  setup: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+',
-  setupStep: 0.22,
-  question: 'CHECK. *RUN TO g8?*',
-  hint: ['f7', 'g8'],
-  fell: 'REAL PLAYERS *RAN*',
-  note: '4 PLAYERS IN PATTERNCHESS GAMES',
+  startFen: FRIED,
+  lead: 'Qf3+',
+  hook: 'CHECK. *RUN BACK* OR *WALK FORWARD?*',
+  context: 'YOU ARE A KNIGHT UP',
+  hints: [['f7', 'g8'], ['f7', 'e6']],
+  a: 'BACK',
+  b: 'FORWARD',
+  fell: 'REAL PLAYERS *RAN BACK*',
+  note: '4 players in PatternChess games',
   bait: 'Kg8',
   punish: [
-    { san: 'Qxd5+', gap: 1.3, caption: 'A *QUEEN SACRIFICE?*', arrows: [['d5', 'g8']], big: true, bubble: "Let's talk about your king's future." },
-    { san: 'Qxd5', gap: 0.9, caption: 'FREE QUEEN *LOL*' },
-    { san: 'Bxd5+', gap: 0.8 },
-    { san: 'Be6', gap: 0.8, caption: 'BLOCKED IT. *FINE.*' },
-    { san: 'Bxe6#', gap: 0.9, stamp: 'CHECKMATE', big: true },
+    { san: 'Qxd5+', caption: 'A *QUEEN SACRIFICE?*', arrows: [['d5', 'g8']], big: true },
+    { san: 'Qxd5', caption: 'FREE QUEEN. *SURE.*' },
+    { san: 'Bxd5+', caption: 'CHECK *AGAIN*', arrows: [['d5', 'g8']] },
+    { san: 'Be6', caption: 'BLOCK IT...' },
+    { san: 'Bxe6#', caption: '*MATE.* THE SAFE SQUARE LOST.', big: true },
   ],
-  fixFen: 'r1bq1b1r/ppp2kpp/2n5/3np3/2B5/5Q2/PPPP1PPP/RNB1K2R b KQ - 1 7',
+  fixFen: fenAfter('Qf3+', FRIED),
   fixSan: 'Ke6',
-  fixText: 'THE FIX: *Ke6.* YES, FORWARD.',
+  fixText: 'THE MOVE: *Ke6.* YES, FORWARD.',
   fixArrow: ['e6', 'd5'],
-  endTitle: 'WOULD YOU HAVE RUN?',
+  end: { title: 'BACK OR FORWARD?', cta: 'COMMENT WHAT YOU PICKED' },
 });
 
 // --- C. Guess the Elo ----------------------------------------------------------------
 
-function guessElo(o: { id: string; villain: string; color: string; mateAt: number; reveal: string; big: string; shock: string; events: Ev[] }): Video {
-  const R = o.mateAt + 1.7;
+function guessElo(o: {
+  id: string;
+  villain: string;
+  color: string;
+  startFen: string;
+  hook: string;
+  reveal: string;
+  big: string;
+  shock: string;
+  /** The clues, built on a timeline that starts under the hook. */
+  build: (s: ReturnType<typeof seq>) => void;
+}): Video {
+  const HOOK = 3.6;
+  const s = seq();
+  s.add({ k: 'caption', dur: HOOK, text: o.hook });
+  o.build(s);
+  const mateAt = s.t;
+  s.say('SO... *WHAT ELO?*', 1.2);
+  const R = s.t;
+  s.add({ k: 'badge', dur: 4.0, text: o.reveal, color: GOLD });
+  s.add({ k: 'stamp', dur: 1.3, text: o.big, color: GOLD, size: 190, sfx: 'ding' });
+  s.add({ k: 'react', dur: 2.4, who: 'hero', expr: 'shocked', text: o.shock }, 1.6);
   return {
     id: o.id,
     villain: o.villain,
@@ -302,217 +401,212 @@ function guessElo(o: { id: string; villain: string; color: string; mateAt: numbe
     introTwist: '',
     layout: 'board',
     coldOpen: true,
-    mateAt: R,
-    endAt: R + 2.6,
-    duration: R + 5.4,
+    startFen: o.startFen,
+    mateAt,
+    endAt: R + 4.0,
+    duration: +(R + 7.6).toFixed(2),
     end: { title: 'DID YOU GUESS IT?', cta: 'COMMENT YOUR GUESS', sub: 'REAL GAME. NAMES LEFT OUT.\nPATTERNCHESS.COM' },
-    events: [
-      { t: 0, k: 'caption', dur: 2.0, text: 'GUESS THE *ELO*' },
-      { t: 0, k: 'badge', dur: R, text: 'ELO: #' },
-      ...o.events,
-      { t: o.mateAt, k: 'caption', dur: 1.7, text: 'SO... *WHAT ELO?*', sfx: 'riser' },
-      { t: R, k: 'badge', dur: 2.6, text: o.reveal, color: GOLD },
-      { t: R, k: 'stamp', dur: 1.0, text: o.big, color: GOLD, size: 190, sfx: ['boom', 'airhorn'] },
-      { t: R, k: 'impact' },
-      { t: R + 1.1, k: 'react', dur: 1.5, who: 'hero', expr: 'shocked', text: o.shock },
-    ],
+    events: [{ t: 0, k: 'badge', dur: R, text: 'GUESS THE ELO: #' }, ...s.ev],
   };
 }
 
 // 529 vs 571: a hanging queen nobody takes, a free bishop ignored, a fork answered with a5.
+const G550 = 'e4 e5 Qh5 Nc6 Bc4 Nh6 g4 g6 Qh4 d5 g5 Ng8 exd5 Nce7 Nf3 h5 Nxe5 f6 d6 Qxd6';
 const elo550 = guessElo({
   id: 'w2-07-elo-hanging-queen',
   villain: 'pawnguin',
   color: '#1F6F8B',
-  mateAt: 16.8,
+  startFen: fenAfter(G550.split(' ').slice(0, 8).join(' ')),
+  hook: 'THE QUEEN HANGS. *NOBODY NOTICES.*',
   reveal: '529 vs 571',
   big: '529',
   shock: 'BOTH UNDER 600',
-  events: [
-    ...run(0.4, 0.3, 'e4 e5 Qh5 Nc6 Bc4 Nh6'),
-    { t: 2.5, k: 'move', san: 'g4' },
-    { t: 3.0, k: 'move', san: 'g6' },
-    { t: 3.7, k: 'move', san: 'Qh4', sfx: 'boing' },
-    { t: 3.75, k: 'caption', dur: 1.5, text: 'QUEEN *HANGING*' },
-    { t: 3.8, k: 'arrow', dur: 1.4, from: 'd8', to: 'h4', color: RED },
-    { t: 3.8, k: 'glow', dur: 1.4, squares: ['h4'], color: RED },
-    { t: 5.3, k: 'move', san: 'd5', sfx: 'squeak' },
-    { t: 5.35, k: 'caption', dur: 1.4, text: "...BLACK *DIDN'T TAKE IT*" },
-    { t: 5.4, k: 'pow', dur: 0.8, text: '??', at: 'd5', color: GOLD },
-    { t: 6.8, k: 'move', san: 'g5' },
-    { t: 7.4, k: 'move', san: 'Ng8', sfx: 'squeak' },
-    { t: 7.45, k: 'caption', dur: 1.4, text: 'FREE BISHOP. *IGNORED.*' },
-    { t: 7.5, k: 'arrow', dur: 1.3, from: 'd5', to: 'c4', color: RED },
-    { t: 8.9, k: 'caption', dur: 2.6, text: 'IT GETS *WORSE*' },
-    ...run(8.9, 0.42, 'exd5 Nce7 Nf3 h5 Nxe5 f6 d6 Qxd6'),
-    { t: 12.4, k: 'move', san: 'Nf7', sfx: 'boom' },
-    { t: 12.4, k: 'shake', dur: 0.5, amp: 16 },
-    { t: 12.45, k: 'caption', dur: 1.2, text: 'FORK: *QUEEN AND ROOK*' },
-    { t: 12.5, k: 'arrow', dur: 1.1, from: 'f7', to: 'd6', color: RED },
-    { t: 12.5, k: 'arrow', dur: 1.1, from: 'f7', to: 'h8', color: RED },
-    { t: 13.7, k: 'move', san: 'a5', sfx: 'honk' },
-    { t: 13.75, k: 'caption', dur: 1.1, text: 'BLACK PLAYED *a5*' },
-    { t: 13.8, k: 'pow', dur: 0.8, text: '??', at: 'a5', color: GOLD },
-    { t: 14.9, k: 'move', san: 'Nxd6+', sfx: ['boom', 'cash'] },
-    { t: 14.9, k: 'impact' },
-    { t: 15.5, k: 'move', san: 'cxd6' },
-    { t: 15.9, k: 'move', san: 'Bb5+' },
-    { t: 15.95, k: 'caption', dur: 0.85, text: 'BLACK *RESIGNED*' },
-  ],
+  build: (s) => {
+    s.add({ k: 'move', san: 'Qh4' }, 1.3);
+    s.add({ k: 'arrow', dur: 4.4, from: 'd8', to: 'h4', color: RED }, 2.0);
+    s.add({ k: 'glow', dur: 4.4, squares: ['h4'], color: RED }, 2.0);
+    s.wait(3.6);
+    s.say('CLUE 1: A *FREE QUEEN*', 0.4);
+    s.add({ k: 'move', san: 'd5' });
+    s.add({ k: 'pow', dur: 1.4, text: '??', at: 'd5', color: GOLD }, 0.5);
+    s.say('BLACK PLAYS *d5* INSTEAD', 0.4);
+    s.add({ k: 'arrow', dur: 5.2, from: 'd5', to: 'c4', color: RED });
+    s.say('CLUE 2: A *FREE BISHOP*', 0.3);
+    s.move('g5', 1.2).move('Ng8', 0.1);
+    s.say('*NOBODY* TAKES IT', 0.5);
+    s.add({ k: 'set', fen: fenAfter(G550) });
+    s.say('A FEW MOVES LATER...');
+    s.add({ k: 'move', san: 'Nf7' });
+    s.add({ k: 'arrow', dur: 5.4, from: 'f7', to: 'd6', color: RED }, 0.5);
+    s.add({ k: 'arrow', dur: 5.4, from: 'f7', to: 'h8', color: RED }, 0.5);
+    s.say('CLUE 3: *FORK.* QUEEN AND ROOK.', 0.3);
+    s.add({ k: 'move', san: 'a5' });
+    s.add({ k: 'pow', dur: 1.4, text: '??', at: 'a5', color: GOLD }, 0.5);
+    s.say('BLACK PLAYS *a5*', 0.5);
+    s.add({ k: 'move', san: 'Nxd6+' });
+    s.add({ k: 'shake', dur: 0.4, amp: 12 });
+    s.say('THE QUEEN IS *GONE*', 0.5);
+  },
 });
 
 // 1550 vs 1609: a Danish Gambit, two piece sacrifices, then a mate in one walked into.
+const G1550 = 'e4 e5 d4 exd4 c3 Nc6 Bc4 dxc3 Nf3 cxb2 Bxb2 Qe7 O-O Qb4 Bxf7+ Kxf7 Ne5+ Ke8 Ba3 Qd4 Qh5+ g6';
+const cut = (line: string, n: number) => line.split(' ').slice(0, n).join(' ');
 const elo1550 = guessElo({
   id: 'w2-08-elo-all-in',
   villain: 'clown-with-the-crown',
   color: '#A3242B',
-  mateAt: 16.6,
+  startFen: fenAfter(cut(G1550, 10)),
+  hook: 'GUESS THE ELO. *YOU WILL GUESS TOO LOW.*',
   reveal: '1550 vs 1609',
   big: '1550',
   shock: 'NOT 600. 1550.',
-  events: [
-    ...run(0.4, 0.27, 'e4 e5 d4 exd4 c3 Nc6 Bc4 dxc3 Nf3 cxb2 Bxb2'),
-    { t: 2.0, k: 'caption', dur: 1.7, text: 'GAMBIT: *TWO PAWNS* GONE' },
-    ...run(3.8, 0.4, 'Qe7 O-O Qb4'),
-    { t: 5.3, k: 'move', san: 'Bxf7+', sfx: ['boom', 'cash'] },
-    { t: 5.3, k: 'shake', dur: 0.5, amp: 16 },
-    { t: 5.35, k: 'caption', dur: 1.5, text: 'SACS THE *BISHOP*' },
-    ...run(6.2, 0.5, 'Kxf7 Ne5+ Ke8 Ba3 Qd4 Qh5+ g6'),
-    { t: 9.9, k: 'move', san: 'Nxg6', sfx: ['boom', 'cash'] },
-    { t: 9.9, k: 'shake', dur: 0.5, amp: 16 },
-    { t: 9.95, k: 'caption', dur: 1.5, text: 'SACS THE *KNIGHT*' },
-    ...run(10.7, 0.5, 'hxg6 Qxg6+ Kd8'),
-    { t: 12.3, k: 'move', san: 'Bxf8' },
-    { t: 12.35, k: 'caption', dur: 1.2, text: '*ALL IN*' },
-    { t: 12.9, k: 'move', san: 'Qe5' },
-    { t: 13.7, k: 'move', san: 'Bg7', sfx: 'squeak' },
-    { t: 13.75, k: 'caption', dur: 1.1, text: 'ATTACKS THE *ROOK...*' },
-    { t: 14.2, k: 'arrow', dur: 0.7, from: 'e5', to: 'h2', color: RED },
-    { t: 14.3, k: 'zoom', dur: 0.6, at: 'h2', scale: 1.4 },
-    { t: 14.9, k: 'move', san: 'Qxh2#', sfx: ['boom', 'clash'] },
-    { t: 14.9, k: 'impact' },
-    { t: 14.9, k: 'flash', color: RED },
-    { t: 14.9, k: 'shake', dur: 0.8, amp: 24 },
-    { t: 14.95, k: 'stamp', dur: 1.1, text: 'CHECKMATE', color: RED },
-    { t: 15.0, k: 'caption', dur: 1.5, text: '*MATE IN ONE.* WALKED INTO IT.' },
-  ],
+  build: (s) => {
+    s.add({ k: 'move', san: 'Bxb2' }, 1.3);
+    s.wait(3.6);
+    s.say('CLUE 1: *2 PAWNS* GIVEN AWAY', 0.3);
+    s.add({ k: 'set', fen: fenAfter(cut(G1550, 14)) });
+    s.wait(1.2);
+    s.add({ k: 'move', san: 'Bxf7+' });
+    s.add({ k: 'shake', dur: 0.4, amp: 12 });
+    s.say('CLUE 2: SACS THE *BISHOP*', 0.5);
+    s.add({ k: 'set', fen: fenAfter(G1550) });
+    s.say('A FEW CHECKS LATER...');
+    s.add({ k: 'move', san: 'Nxg6' });
+    s.add({ k: 'shake', dur: 0.4, amp: 12 });
+    s.say('CLUE 3: SACS THE *KNIGHT*', 0.5);
+    s.add({ k: 'caption', dur: 4 * PLY - 0.2, text: '*ALL IN* ON THE ATTACK' }, PLY);
+    s.move('hxg6').move('Qxg6+').move('Kd8').move('Bxf8');
+    s.add({ k: 'move', san: 'Qe5' });
+    s.add({ k: 'arrow', dur: 5.6, from: 'e5', to: 'h2', color: RED }, 0.6);
+    s.say('BLACK THREATENS *MATE ON h2*', 0.4);
+    s.add({ k: 'move', san: 'Bg7' });
+    s.add({ k: 'pow', dur: 1.4, text: '??', at: 'g7', color: GOLD }, 0.5);
+    s.say('CLUE 4: WHITE *IGNORES IT*', 0.5);
+    s.add({ k: 'move', san: 'Qxh2#' });
+    s.add({ k: 'flash', color: RED });
+    s.add({ k: 'shake', dur: 0.5, amp: 14 });
+    s.say('*CHECKMATE.* MISSED MATE IN 1.', 0.6);
+  },
 });
 
 // --- D. World Championship 2026 --------------------------------------------------------
 
 const WC_END_SUB = 'TRAIN YOUR TACTICS FREE\nPATTERNCHESS.COM';
 
+function boardVideo(o: Pick<Video, 'id' | 'villain' | 'color' | 'orientation' | 'startFen' | 'end'>, mateAt: number, s: ReturnType<typeof seq>): Video {
+  return {
+    ...o,
+    villainName: '',
+    introTwist: '',
+    layout: 'board',
+    coldOpen: true,
+    mateAt,
+    endAt: s.t,
+    duration: +(s.t + 3.6).toFixed(2),
+    events: s.ev,
+  };
+}
+
 // Game 12, after 33.Bf2: Sindarov's 33...Qe2+ ended the last decisive game (0-1).
-const wcGame12: Video = {
-  id: 'w2-09-wc-game12',
-  villain: 'rookler',
-  villainName: '',
-  color: '#1E3A8A',
-  orientation: 'black',
-  introTwist: '',
-  layout: 'board',
-  coldOpen: true,
-  startFen: '1k2r3/1ppbrpR1/p2pq3/7p/2PB1b1P/1PPB1P2/P1K2Q2/7R w - - 2 32',
-  mateAt: 14.4,
-  endAt: 17.0,
-  duration: 19.8,
-  end: { title: 'DID YOU SEE THE QUEEN SAC?', cta: 'COMMENT YES OR NO', sub: WC_END_SUB, hero: true },
-  events: [
-    { t: 0, k: 'caption', dur: 2.7, text: 'WORLD CHAMPIONSHIP. *GAME 12.*' },
-    { t: 0, k: 'badge', dur: 6.3, text: 'SINDAROV 6 – 5 GUKESH' },
-    { t: 0.7, k: 'move', san: 'Qg2' },
-    { t: 1.3, k: 'move', san: 'c5' },
-    { t: 1.9, k: 'move', san: 'Bf2' },
-    { t: 2.8, k: 'caption', dur: 3.5, text: 'SINDAROV TO MOVE. *SEE IT?*' },
-    { t: 3.0, k: 'choice', dur: 3.3, count: 3, a: 'I SEE IT', b: 'NO IDEA' },
-    { t: 6.3, k: 'move', san: 'Qe2+', sfx: ['boom', 'clash'] },
-    { t: 6.3, k: 'impact' },
-    { t: 6.3, k: 'flash', color: GOLD },
-    { t: 6.3, k: 'shake', dur: 0.7, amp: 20 },
-    { t: 6.35, k: 'stamp', dur: 1.2, text: 'QUEEN SACRIFICE', color: GOLD, size: 120 },
-    { t: 6.4, k: 'caption', dur: 2.0, text: 'SINDAROV: *Qe2+!!*' },
-    { t: 6.5, k: 'arrow', dur: 1.8, from: 'd3', to: 'e2', color: RED },
-    { t: 8.4, k: 'caption', dur: 1.6, text: 'SINDAROV WINS. *0–1.*' },
-    { t: 8.4, k: 'badge', dur: 1.6, text: 'SINDAROV 7 – 5 GUKESH', color: GOLD },
-    { t: 10.0, k: 'badge', dur: 4.4, text: 'WHY? IF THE BISHOP TAKES...' },
-    { t: 10.2, k: 'move', san: 'Bxe2', sfx: 'cash' },
-    { t: 10.9, k: 'move', san: 'Rxe2+', sfx: 'boom' },
-    { t: 11.6, k: 'move', san: 'Kd1' },
-    { t: 12.3, k: 'move', san: 'Bf5', sfx: 'boom' },
-    { t: 12.35, k: 'caption', dur: 2.0, text: 'FOUR PIECES ON *ONE KING*' },
-    { t: 12.4, k: 'arrow', dur: 1.9, from: 'e2', to: 'f2', color: RED },
-    { t: 12.4, k: 'arrow', dur: 1.9, from: 'f5', to: 'c2', color: RED },
-    { t: 14.4, k: 'caption', dur: 2.5, text: 'ONE DRAW LATER: *CHAMPION*' },
-    { t: 14.4, k: 'badge', dur: 2.5, text: 'FINAL: 7.5 – 5.5', color: GOLD },
-  ],
-};
+const WC12_FEN = fenAfter('Qg2 c5', '1k2r3/1ppbrpR1/p2pq3/7p/2PB1b1P/1PPB1P2/P1K2Q2/7R w - - 2 32');
+const wcGame12 = (() => {
+  const s = seq();
+  s.add({ k: 'caption', dur: 4.4, text: 'THIS MOVE *DECIDED* THE WORLD CHAMPIONSHIP' });
+  s.add({ k: 'badge', dur: 13.2, text: 'GAME 12. SINDAROV 6 – 5 GUKESH' });
+  s.add({ k: 'move', san: 'Bf2' }, 1.3);
+  s.wait(4.4);
+  s.add({ k: 'caption', dur: 5.4, text: 'BLACK TO MOVE. *FIND IT.*' });
+  s.add({ k: 'choice', dur: 5.4, count: 5, a: 'FOUND IT', b: 'NO IDEA' });
+  s.wait(5.4);
+  s.add({ k: 'move', san: 'Qe2+' });
+  s.add({ k: 'flash', color: GOLD });
+  s.add({ k: 'shake', dur: 0.5, amp: 14 });
+  s.add({ k: 'arrow', dur: 2.4, from: 'd3', to: 'e2', color: RED }, 1.0);
+  s.say('*Qe2+!!* A QUEEN SACRIFICE', 0.8);
+  s.add({ k: 'badge', dur: 4 * 1.3 + 3.6, text: 'IF THE BISHOP TAKES...' });
+  s.wait(0.6);
+  s.move('Bxe2', 1.3).move('Rxe2+', 1.3).move('Kd1', 1.3).move('Bf5', 0.1);
+  s.add({ k: 'arrow', dur: 3.2, from: 'e2', to: 'f2', color: RED }, 0.4);
+  s.add({ k: 'arrow', dur: 3.2, from: 'f5', to: 'c2', color: RED }, 0.4);
+  s.say('FOUR PIECES ON *ONE KING*', 1.0);
+  const mateAt = s.t;
+  s.add({ k: 'set', fen: fenAfter('Bf2 Qe2+', WC12_FEN) });
+  s.add({ k: 'badge', dur: 3.0, text: 'SINDAROV 7 – 5 GUKESH', color: GOLD });
+  s.say('SINDAROV WINS. *0–1.*', 0.8);
+  s.add({ k: 'badge', dur: 3.2, text: 'FINAL: 7.5 – 5.5', color: GOLD });
+  s.say('ONE DRAW LATER: *WORLD CHAMPION*', 0.6);
+  return boardVideo(
+    { id: 'w2-09-wc-game12', villain: 'rookler', color: '#1E3A8A', orientation: 'black', startFen: WC12_FEN, end: { title: 'DID YOU FIND IT?', cta: 'COMMENT YES OR NO', sub: WC_END_SUB, hero: true } },
+    mateAt,
+    s,
+  );
+})();
 
 // Game 5: a queen trade in a level position (engine 0.00) that lost a rook ending.
-const WC5_FEN = '3rk3/5p1p/p3p1pP/1p1qP1P1/P1p5/2P1QPK1/1P6/R7 b - - 0 31';
-const wcGame5: Video = {
-  id: 'w2-10-wc-game5',
-  villain: 'rookler',
-  villainName: '',
-  color: '#1E3A8A',
-  orientation: 'black',
-  introTwist: '',
-  layout: 'board',
-  coldOpen: true,
-  startFen: '3rk3/5p1p/p3p1pP/1p1qP1P1/P1p5/2P1Q1K1/1P3P2/R7 w - - 1 31',
-  mateAt: 15.9,
-  endAt: 18.4,
-  duration: 21.2,
-  end: { title: 'WOULD YOU HAVE TRADED?', cta: 'COMMENT YES OR NO', sub: WC_END_SUB, hero: true },
-  events: [
-    { t: 0, k: 'caption', dur: 2.5, text: 'WORLD CHAMPIONSHIP. *GAME 5.*' },
-    { t: 0, k: 'badge', dur: 2.5, text: 'MATCH SCORE: 2 – 2' },
-    { t: 0.9, k: 'move', san: 'f3' },
-    { t: 2.6, k: 'caption', dur: 3.6, text: 'GUKESH: *TRADE QUEENS?*' },
-    { t: 2.6, k: 'badge', dur: 3.6, text: 'ENGINE: 0.00' },
-    { t: 2.8, k: 'arrow', dur: 3.3, from: 'd5', to: 'd2', color: GOLD },
-    { t: 2.8, k: 'choice', dur: 3.4, count: 3, a: 'YES', b: 'NO', reveal: 'a' },
-    { t: 6.2, k: 'caption', dur: 1.7, text: 'THE WORLD CHAMPION SAID *YES*' },
-    { t: 6.35, k: 'move', san: 'Qd2', sfx: 'squeak' },
-    ...run(7.6, 0.5, 'Qxd2 Rxd2 axb5 axb5'),
-    { t: 7.9, k: 'caption', dur: 1.8, text: 'QUEENS OFF. *LOOKS EQUAL.*' },
-    { t: 9.7, k: 'caption', dur: 1.3, text: 'BUT THE ROOK *GETS IN*' },
-    { t: 9.7, k: 'move', san: 'Ra8+', sfx: 'alarm' },
-    { t: 10.3, k: 'move', san: 'Ke7' },
-    { t: 11.0, k: 'move', san: 'Rh8', sfx: 'boom' },
-    { t: 11.0, k: 'shake', dur: 0.5, amp: 16 },
-    { t: 11.05, k: 'caption', dur: 2.3, text: 'THE h7 PAWN *FALLS*' },
-    { t: 11.1, k: 'arrow', dur: 1.4, from: 'h8', to: 'h7', color: RED },
-    { t: 11.9, k: 'move', san: 'Rd8' },
-    { t: 12.6, k: 'move', san: 'Rxh7', sfx: ['cash', 'boom'] },
-    { t: 12.6, k: 'flash', color: RED },
-    { t: 12.65, k: 'stamp', dur: 1.1, text: 'LOST', color: RED },
-    { t: 12.65, k: 'badge', dur: 3.2, text: 'ENGINE: WHITE +3.1', color: RED },
-    { t: 14.0, k: 'caption', dur: 1.8, text: 'SINDAROV WINS. *3 – 2.*' },
-    { t: 15.9, k: 'set', fen: WC5_FEN },
-    { t: 15.9, k: 'caption', dur: 2.4, text: 'THE DRAW: *...bxa4*' },
-    { t: 15.9, k: 'badge', dur: 2.4, text: 'ENGINE: 0.00' },
-    { t: 16.5, k: 'move', san: 'bxa4', sfx: 'ding' },
-    { t: 16.8, k: 'stamp', dur: 1.0, text: 'EQUAL', color: GREEN, size: 130 },
-  ],
-};
+const WC5_START = '3rk3/5p1p/p3p1pP/1p1qP1P1/P1p5/2P1Q1K1/1P3P2/R7 w - - 1 31';
+const wcGame5 = (() => {
+  const s = seq();
+  s.add({ k: 'caption', dur: 4.4, text: 'THE WORLD CHAMPION GOT THIS *WRONG*. WILL YOU?' });
+  s.add({ k: 'badge', dur: 4.4, text: 'GAME 5. MATCH TIED 2 – 2.' });
+  s.add({ k: 'move', san: 'f3' }, 1.3);
+  s.wait(4.4);
+  s.add({ k: 'caption', dur: 5.4, text: 'BLACK TO MOVE: *TRADE QUEENS?*' });
+  s.add({ k: 'badge', dur: 5.4, text: 'ENGINE: 0.00 (EQUAL)' });
+  s.add({ k: 'arrow', dur: 5.3, from: 'd5', to: 'd2', color: GOLD });
+  s.add({ k: 'choice', dur: 5.4, count: 5, a: 'YES', b: 'NO', reveal: 'a' });
+  s.wait(5.4);
+  s.add({ k: 'move', san: 'Qd2' }, 0.8);
+  s.say('GUKESH SAID *YES*', 0.6);
+  s.add({ k: 'caption', dur: 4 * 1.2 - 0.2, text: 'QUEENS OFF. *LOOKS EQUAL.*' }, 0.1);
+  s.move('Qxd2', 1.2).move('Rxd2', 1.2).move('axb5', 1.2).move('axb5', 1.2);
+  s.add({ k: 'caption', dur: 2.5, text: 'BUT THE ROOK *GETS IN*' }, 0.1);
+  s.move('Ra8+', 1.3).move('Ke7', 1.3);
+  s.add({ k: 'caption', dur: 3.8, text: 'THE h7 PAWN *FALLS*' }, 0.1);
+  s.add({ k: 'arrow', dur: 2.4, from: 'h8', to: 'h7', color: RED }, 0.5);
+  s.move('Rh8', 1.4).move('Rd8', 1.3).move('Rxh7', 1.2);
+  s.add({ k: 'badge', dur: 3.2, text: 'ENGINE: WHITE +3.1', color: RED });
+  s.say('*LOST.* SINDAROV LEADS 3 – 2.', 0.6);
+  const mateAt = s.t;
+  s.add({ k: 'set', fen: fenAfter('f3', WC5_START) });
+  s.add({ k: 'badge', dur: 4.0, text: 'ENGINE: 0.00 (EQUAL)', color: GREEN });
+  s.add({ k: 'move', san: 'bxa4', sfx: 'ding' }, 1.4);
+  s.say('THE DRAW WAS *...bxa4*', 1.8);
+  return boardVideo(
+    { id: 'w2-10-wc-game5', villain: 'rookler', color: '#1E3A8A', orientation: 'black', startFen: WC5_START, end: { title: 'WOULD YOU HAVE TRADED?', cta: 'COMMENT YES OR NO', sub: WC_END_SUB, hero: true } },
+    mateAt,
+    s,
+  );
+})();
 
-// --- E. Control: last week's trap format, minus the 3.4 s intro, plus the fix ----------
+// --- E. Control: last week's trap format, minus the 3.4 s intro, slowed, plus the fix ---
 
 const CUT = 3.4;
+const SLOW = 1.6;
+const slow = (t: number) => +((t - CUT) * SLOW).toFixed(2);
+const TRAP_FIX = slow(17.1) + 0.3;
 const trapCold: Video = {
   ...coinFlip,
   id: 'w2-11-trap-two-knights',
   coldOpen: true,
-  mateAt: coinFlip.mateAt - CUT,
-  endAt: 16.3,
-  duration: 19.1,
+  mateAt: slow(coinFlip.mateAt),
+  endAt: TRAP_FIX + 4.6,
+  duration: TRAP_FIX + 8.2,
+  end: { title: 'DID YOU COPY TOO?', cta: 'COMMENT YES OR NO', sub: COMMENT_SUB },
   events: [
-    ...coinFlip.events.map((e) => ({ ...e, t: +(e.t - CUT).toFixed(2) }) as Ev),
-    { t: 13.9, k: 'set', fen: 'rnbqkb1r/pppp1ppp/5n2/4N3/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 0 3' },
-    { t: 13.9, k: 'caption', dur: 2.4, text: 'THE FIX: *3...d6* FIRST' },
-    { t: 14.5, k: 'move', san: 'd6', sfx: 'ding' },
-    { t: 14.7, k: 'arrow', dur: 1.6, from: 'd6', to: 'e5', color: GREEN },
-    { t: 14.8, k: 'stamp', dur: 1.0, text: 'SAFE', color: GREEN, size: 130 },
+    ...coinFlip.events.map((e, i) => {
+      const out = { ...e, t: slow(e.t) } as Ev;
+      if ('dur' in out) out.dur = +(out.dur * SLOW).toFixed(2);
+      if (Array.isArray(out.sfx)) out.sfx = out.sfx.filter((k) => k !== 'airhorn');
+      // the first caption is the hook now
+      if (i === 0 && out.k === 'caption') Object.assign(out, { t: 0, dur: 4.0, text: 'CHESS HACK: *COPY EVERY MOVE*' });
+      return out;
+    }),
+    { t: TRAP_FIX, k: 'set', fen: fenAfter('e4 e5 Nf3 Nf6 Nxe5') },
+    { t: TRAP_FIX, k: 'caption', dur: 4.6, text: 'STOP COPYING: *3...d6* FIRST' },
+    { t: TRAP_FIX + 1.5, k: 'move', san: 'd6', sfx: 'ding' },
+    { t: TRAP_FIX + 2.0, k: 'arrow', dur: 2.6, from: 'd6', to: 'e5', color: GREEN },
+    { t: TRAP_FIX + 2.0, k: 'badge', dur: 2.6, text: 'SAFE', color: GREEN },
   ],
 };
 
@@ -522,20 +616,25 @@ function listVideo(o: {
   id: string;
   color: string;
   title: string;
+  /** Who is talking, under the headline while the hook is up. */
+  sub?: string;
   count: number;
-  items: { n: number; dur: number; title: string; body?: string; stat?: string; bar?: number; expr?: Expr }[];
+  items: { n: number; title: string; body: string; expr?: Expr }[];
   outro: string;
-  outroDur: number;
   end: Video['end'];
 }): Video {
   const ev: Ev[] = [];
-  let t = 0.3;
+  // the headline stands alone first: it is the hook
+  let t = 2.4;
   for (const it of o.items) {
-    ev.push({ t: +t.toFixed(2), k: 'item', ...it });
-    t += it.dur;
+    // title alone (1.1 s), body types in (1.1 s), then reading time
+    const dur = +(2.2 + hold(it.body) + 0.9).toFixed(2);
+    ev.push({ t: +t.toFixed(2), k: 'item', dur, ...it });
+    t += dur;
   }
-  ev.push({ t: +t.toFixed(2), k: 'react', dur: o.outroDur, who: 'hero', expr: 'smug', text: o.outro });
-  const endAt = +(t + o.outroDur).toFixed(2);
+  const outroDur = hold(o.outro) + 1.0;
+  ev.push({ t: +t.toFixed(2), k: 'react', dur: outroDur, who: 'hero', expr: 'smug', text: o.outro });
+  const endAt = +(t + outroDur).toFixed(2);
   return {
     id: o.id,
     villain: 'pawnguin',
@@ -546,58 +645,129 @@ function listVideo(o: {
     layout: 'list',
     coldOpen: true,
     listTitle: o.title,
+    listSub: o.sub,
     listCount: o.count,
     mateAt: endAt,
     endAt,
-    duration: +(endAt + 3.0).toFixed(2),
+    duration: +(endAt + 3.6).toFixed(2),
     end: o.end,
     events: ev,
   };
 }
 
-// Elliot's script; the caption carries the full wording.
+// Elliot's script, cut to one short line per habit; the post caption carries the full wording.
 const top5 = listVideo({
   id: 'w2-12-top5-not-improving',
   color: '#1E3A8A',
-  title: "5 WAYS YOU'RE *NOT* GETTING BETTER AT CHESS",
+  title: 'STUCK AT YOUR RATING? *STOP DOING THESE 5.*',
+  sub: 'FROM A *2370* BLITZ PLAYER',
   count: 5,
   items: [
-    { n: 5, dur: 6.2, title: 'WATCHING VIDEOS WITHOUT PLAYING ALONG', body: "Creators know a lot. But if you don't play the moves yourself, none of it sticks." },
-    { n: 4, dur: 6.2, title: 'BULLET UNDER 2000', body: 'Bullet trains instincts and mouse speed. Under 2000, it mostly trains your mistakes.', expr: 'shocked' },
-    { n: 3, dur: 6.2, title: 'PLAYING WITHOUT INCREMENT', body: 'You lose a third of every game: the endgame turns into premove chaos.' },
-    { n: 2, dur: 5.6, title: 'SOLVING RANDOM PUZZLES', body: 'Ten puzzles a day, and you never go back to the ones you missed.' },
-    { n: 1, dur: 7.4, title: 'ONLY USING GAME REVIEW', body: 'It hands you the answer before you look for it. Find your own idea first. Then check the engine.', expr: 'shocked' },
+    { n: 5, title: 'WATCHING WITHOUT PLAYING ALONG', body: "If you don't play the moves yourself, nothing sticks." },
+    { n: 4, title: 'BULLET UNDER 2000', body: 'It trains speed. And your mistakes.', expr: 'shocked' },
+    { n: 3, title: 'NO INCREMENT', body: 'You skip a third of the game. Endgames turn into premove chaos.' },
+    { n: 2, title: 'RANDOM PUZZLES', body: 'Ten a day, and you never revisit the ones you missed.' },
+    { n: 1, title: 'ONLY USING GAME REVIEW', body: 'You get the answer before you look for it. Think first, then check.', expr: 'shocked' },
   ],
-  outro: 'I BUILT A FREE TRAINER AROUND THE FIX. IT GOT ME TO 2370 BLITZ.',
-  outroDur: 3.4,
+  outro: 'I BUILT A FREE TRAINER AROUND THE FIX. IT TOOK ME TO *2370* BLITZ.',
   end: { title: 'WANT MY FULL GUIDE?', cta: "COMMENT 'BLUNDER'", sub: 'FREE TRAINER\nPATTERNCHESS.COM', hero: true },
 });
 
+// --- G. The 10 most common blunders, one real example each ---------------------------------
 // Motif counts over 89,928 engine-flagged blunders from 37,277 games (D1, 2026-12-12).
-const TOP = 30071;
-const top10 = listVideo({
-  id: 'w2-13-top10-blunders',
-  color: '#A3242B',
-  title: 'THE 10 MOST COMMON BLUNDERS IN *37,277* REAL GAMES',
-  count: 10,
-  items: [
-    { n: 10, dur: 2.3, title: "DIDN'T TAKE A FREE PIECE", stat: '5,489 TIMES', bar: 5489 / TOP },
-    { n: 9, dur: 2.3, title: 'MISSED A PIN', stat: '5,532 TIMES', bar: 5532 / TOP },
-    { n: 8, dur: 2.3, title: 'WALKED INTO A PIN', stat: '6,104 TIMES', bar: 6104 / TOP },
-    { n: 7, dur: 2.3, title: 'TRAPPED PIECES', stat: '6,509 TIMES', bar: 6509 / TOP },
-    { n: 6, dur: 2.3, title: 'MISSED A FORK', stat: '7,337 TIMES', bar: 7337 / TOP },
-    { n: 5, dur: 2.3, title: 'WALKED INTO A FORK', stat: '10,496 TIMES', bar: 10496 / TOP },
-    { n: 4, dur: 2.4, title: 'MISSED A DISCOVERED ATTACK', stat: '10,820 TIMES', bar: 10820 / TOP },
-    { n: 3, dur: 2.6, title: 'WALKED INTO A DISCOVERED ATTACK', stat: '11,352 TIMES', bar: 11352 / TOP, expr: 'shocked' },
-    { n: 2, dur: 3.0, title: 'LEFT A PIECE HANGING', stat: '16,965 TIMES', bar: 16965 / TOP, expr: 'shocked' },
-    { n: 1, dur: 4.4, title: 'MISSED THE QUIET DEFENSIVE MOVE', stat: '30,071 TIMES', bar: 1, body: 'No tactic to find. One calm move held. They played another.', expr: 'shocked' },
-  ],
-  outro: 'WHICH ONE IS YOURS?',
-  outroDur: 1.8,
-  end: { title: 'WHICH ONE IS YOURS?', cta: 'COMMENT YOUR NUMBER', sub: 'FIND YOURS FREE\nPATTERNCHESS.COM', hero: true },
-});
 
+interface BlunderSlide {
+  n: number;
+  title: string;
+  times: string;
+  fen: string;
+  /** The move the player made. */
+  played: string;
+  /** What punished it (`allowed`), or the move that was there instead (`missed`). */
+  line: string[];
+  missed?: boolean;
+  arrows: [string, string][];
+  explain: string;
+}
+
+/** Seconds one blunder gets: position, the mistake, the answer, then time to read. */
+const SLIDE = 6.4;
+
+function blunderVideo(slides: BlunderSlide[]): Video {
+  const HOOK = 3.8;
+  const s = seq();
+  const stills: number[] = [1.5];
+  s.add({ k: 'caption', dur: HOOK, text: 'THE #1 BLUNDER IS *NOT A TACTIC*' });
+  s.add({ k: 'badge', dur: HOOK, text: 'WE CHECKED 37,277 REAL GAMES' });
+  s.add({ k: 'note', dur: HOOK, text: 'The 10 most common blunders, with a real example of each' });
+  s.wait(HOOK);
+  for (const b of slides) {
+    const white = b.fen.split(' ')[1] === 'w';
+    s.add({ k: 'set', fen: b.fen });
+    s.add({ k: 'caption', dur: SLIDE, text: `#${b.n} ${b.title}` });
+    s.add({ k: 'badge', dur: SLIDE, text: b.times, color: b.n === 1 ? GOLD : '#FFFFFF' });
+    s.add({ k: 'note', dur: 1.5, text: `${white ? 'White' : 'Black'} to move` });
+    s.add({ k: 'move', san: b.played }, 1.5);
+    s.add({ k: 'note', dur: 1.4, text: `${white ? 'White' : 'Black'} played ${b.played}` }, 1.5);
+    if (b.missed) {
+      // back to the position: the move that was there
+      s.add({ k: 'set', fen: b.fen }, 2.9);
+      s.add({ k: 'move', san: b.line[0], sfx: 'ding' }, 3.3);
+      for (const [from, to] of b.arrows) s.add({ k: 'arrow', dur: SLIDE - 3.9, from, to, color: GREEN }, 3.8);
+    } else {
+      s.add({ k: 'move', san: b.line[0] }, 2.9);
+      s.add({ k: 'shake', dur: 0.3, amp: 8 }, 2.9);
+      for (const [from, to] of b.arrows) s.add({ k: 'arrow', dur: SLIDE - 3.5, from, to, color: RED }, 3.4);
+    }
+    s.add({ k: 'note', dur: SLIDE - 3.4, text: b.explain }, 3.4);
+    stills.push(+(s.t + SLIDE - 0.4).toFixed(2));
+    s.wait(SLIDE);
+  }
+  const mateAt = s.t;
+  s.add({ k: 'react', dur: 3.2, who: 'hero', expr: 'smug', text: 'WHICH ONE IS *YOURS?*' });
+  s.wait(3.2);
+  return {
+    id: 'w2-13-top10-blunders',
+    villain: 'pawnguin',
+    villainName: '',
+    color: '#A3242B',
+    orientation: 'white',
+    introTwist: '',
+    layout: 'board',
+    coldOpen: true,
+    startFen: slides[0].fen,
+    mateAt,
+    endAt: s.t,
+    duration: +(s.t + 3.6).toFixed(2),
+    stills: [...stills, +(s.t + 2.5).toFixed(2)],
+    end: { title: 'WHICH ONE IS YOURS?', cta: 'COMMENT YOUR NUMBER', sub: 'FIND YOURS FREE\nPATTERNCHESS.COM', hero: true },
+    events: s.ev,
+  };
+}
+
+const BLUNDERS: BlunderSlide[] = [];
+const top10 = BLUNDERS.length ? blunderVideo(BLUNDERS) : null;
+
+// --- H. Tier list: a plate to talk over ---------------------------------------------------
+// The list sits in the top half; the bottom half is empty for the person talking
+// (recorded over the plate with the green-screen effect, script in week2-concepts.md).
 // Draft ranking from the Top 5 script's opinions: Elliot to confirm every row.
+
+/** Seconds per item: the chip is big while it is being talked about, then drops into its row. */
+const TIER_SLOT = 5;
+const TIER_ITEMS = [
+  ['C', 'Game review button'],
+  ['D', 'Bullet under 2000'],
+  ['B', 'Random puzzles'],
+  ['C', 'Watching videos'],
+  ['A', 'Increment games'],
+  ['B', 'Opening study'],
+  ['D', 'No-increment blitz'],
+  ['A', 'Self-analysis first'],
+  ['S', 'Drilling your own blunders'],
+] as const;
+const TIER_START = 3.0;
+const TIER_DONE = TIER_START + TIER_ITEMS.length * TIER_SLOT;
 const tierList: Video = {
   id: 'w2-14-tier-list',
   villain: 'pawnguin',
@@ -606,8 +776,10 @@ const tierList: Video = {
   orientation: 'white',
   introTwist: '',
   layout: 'tier',
+  plate: true,
+  tierShow: TIER_SLOT - 1.2,
   coldOpen: true,
-  listTitle: 'WAYS TO GET BETTER AT CHESS, *RANKED*',
+  listTitle: "I'M 2370. I RANKED HOW YOU *TRAIN.*",
   tiers: [
     { id: 'S', color: '#FF7F7F' },
     { id: 'A', color: '#FFBF7F' },
@@ -615,25 +787,14 @@ const tierList: Video = {
     { id: 'C', color: '#BFFF7F' },
     { id: 'D', color: '#7FBFFF' },
   ],
-  mateAt: 23.0,
-  endAt: 23.0,
-  duration: 26.0,
-  end: { title: 'WHAT DID I GET WRONG?', cta: 'COMMENT YOUR S TIER', sub: 'FREE TRAINER\nPATTERNCHESS.COM', hero: true },
+  mateAt: TIER_DONE + 4.5,
+  // no end card: the plate ends on the full list and the comment prompt
+  endAt: TIER_DONE + 4.5,
+  duration: TIER_DONE + 4.5,
+  stills: [TIER_START + 2, TIER_DONE + 2],
   events: [
-    ...(
-      [
-        ['B', 'Random puzzles'],
-        ['C', 'Watching videos'],
-        ['D', 'Bullet under 2000'],
-        ['A', 'Increment games'],
-        ['C', 'Game review button'],
-        ['B', 'Opening study'],
-        ['D', 'No-increment blitz'],
-        ['A', 'Self-analysis first'],
-        ['S', 'Drilling your own blunders'],
-      ] as const
-    ).map(([tier, text], i) => ({ t: +(0.6 + i * 2.2).toFixed(2), k: 'place', tier, text }) as Ev),
-    { t: 20.8, k: 'react', dur: 2.2, who: 'hero', expr: 'smug', text: 'S TIER: YOUR OWN BLUNDERS, UNTIL THEY STICK' },
+    ...TIER_ITEMS.map(([tier, text], i) => ({ t: TIER_START + i * TIER_SLOT, k: 'place', tier, text }) as Ev),
+    { t: TIER_DONE + 0.5, k: 'caption', dur: 4.0, text: 'WHAT DID I GET *WRONG?* COMMENT.' },
   ],
 };
 
@@ -643,5 +804,7 @@ export const WEEK2: Video[] = [
   elo550, elo1550,
   wcGame12, wcGame5,
   trapCold,
-  top5, top10, tierList,
+  top5,
+  ...(top10 ? [top10] : []),
+  tierList,
 ];

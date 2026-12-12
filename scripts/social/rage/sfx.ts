@@ -12,7 +12,8 @@ export type SfxKind =
 export interface SfxCue { t: number; kind: SfxKind; seed?: number; gain?: number; pitch?: number }
 
 /** Beat section: plays from t0 to t1 at the given intensity. */
-export interface BeatSection { t0: number; t1: number; bpm: number; style: 'phonk' | 'fanfare' | 'double' }
+/** `calm` is the week-2 bed: slow electric-piano chords, a soft kick, no cowbell. */
+export interface BeatSection { t0: number; t1: number; bpm: number; style: 'phonk' | 'fanfare' | 'double' | 'calm' }
 
 const TAU = Math.PI * 2;
 
@@ -348,6 +349,55 @@ function fanfareChord(root: number, len: number): Float32Array {
   return envelope(out, 0.02, 0.4, len * 0.4);
 }
 
+/** Fades the last `ms` of a buffer to zero, so a note that is cut short never clicks. */
+function tail(buf: Float32Array, ms = 40): Float32Array {
+  const n = Math.min(buf.length, Math.round((ms / 1000) * SR));
+  for (let i = 0; i < n; i++) buf[buf.length - 1 - i] *= i / n;
+  return buf;
+}
+
+/** One soft electric-piano note: a sine with a quiet octave and a slow tremolo. */
+function keys(midi: number, len: number): Float32Array {
+  const f = note(midi);
+  const a = osc(len, () => f, 'sine');
+  const b = osc(len, () => f * 2.001, 'sine');
+  const c = osc(len, () => f * 0.999, 'tri');
+  const out = sum(len, [a, 0.6], [b, 0.12], [c, 0.18]);
+  for (let i = 0; i < out.length; i++) out[i] *= 1 - 0.12 * (0.5 + 0.5 * Math.sin((TAU * 4.5 * i) / SR));
+  lowpass(out, 1600);
+  return tail(envelope(out, 0.012, len * 0.45, len * 0.25), 80);
+}
+
+/** Calm bed in C major: Fmaj7, Em7, Dm7, Cmaj7, one bar each, with a sparse arpeggio on top. */
+function renderCalm(out: Float32Array, s: BeatSection): void {
+  const beat = 60 / s.bpm;
+  const chords = [
+    [53, 57, 60, 64],
+    [52, 55, 59, 62],
+    [50, 53, 57, 60],
+    [48, 52, 55, 59],
+  ];
+  for (let bar = 0, t = s.t0; t < s.t1 - 1e-6; bar++, t += beat * 4) {
+    const ch = chords[bar % 4];
+    const len = Math.min(beat * 4, s.t1 - t) + 0.6;
+    ch.forEach((m, i) => mixInto(out, keys(m, len), t + i * 0.018, 0.2));
+    // bass: the root, an octave down, on beats 1 and 3
+    for (const b of [0, 2]) {
+      if (t + b * beat >= s.t1) break;
+      const bass = tail(envelope(osc(beat * 1.6, () => note(ch[0] - 12), 'sine'), 0.01, 0.5, beat * 0.5), 60);
+      mixInto(out, bass, t + b * beat, 0.3);
+      mixInto(out, kick808(46, 0.3), t + b * beat, 0.22);
+    }
+    // soft off-beat tick and a three-note arpeggio answering the chord
+    for (const b of [1, 3]) if (t + b * beat < s.t1) mixInto(out, hat(300 + bar * 4 + b), t + b * beat, 0.07);
+    const arp = [ch[2] + 12, ch[3] + 12, ch[1] + 12];
+    arp.forEach((m, i) => {
+      const at = t + (2.5 + i * 0.5) * beat;
+      if (at < s.t1 && bar % 2 === 1) mixInto(out, keys(m, beat * 1.4), at, 0.1);
+    });
+  }
+}
+
 function renderMusic(sections: readonly BeatSection[], duration: number): Float32Array {
   const out = new Float32Array(Math.round(duration * SR));
   // F minor phonk cowbell riff (16 sixteenths), 808 roots follow it.
@@ -356,6 +406,10 @@ function renderMusic(sections: readonly BeatSection[], duration: number): Float3
   const roots = [41, 41, 44, 39];
   for (const s of sections) {
     const step = 60 / s.bpm / 4; // sixteenth
+    if (s.style === 'calm') {
+      renderCalm(out, s);
+      continue;
+    }
     if (s.style === 'fanfare') {
       const chords = [60, 65, 67, 72];
       for (let k = 0, t = s.t0; t < s.t1; k++, t += step * 4) {
