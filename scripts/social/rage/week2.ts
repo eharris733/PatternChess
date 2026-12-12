@@ -601,7 +601,9 @@ const trapCold: Video = {
       // the first caption is the hook now
       if (i === 0 && out.k === 'caption') Object.assign(out, { t: 0, dur: 4.0, text: 'CHESS HACK: *COPY EVERY MOVE*' });
       return out;
-    }),
+    })
+      // one idea at a time: the hook, the moves, the punishment (no coin, no speech bubbles)
+      .filter((e) => e.k !== 'bubble' && e.k !== 'coin'),
     { t: TRAP_FIX, k: 'set', fen: fenAfter('e4 e5 Nf3 Nf6 Nxe5') },
     { t: TRAP_FIX, k: 'caption', dur: 4.6, text: 'STOP COPYING: *3...d6* FIRST' },
     { t: TRAP_FIX + 1.5, k: 'move', san: 'd6', sfx: 'ding' },
