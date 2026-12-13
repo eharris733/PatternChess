@@ -55,12 +55,26 @@ export interface CourseDay extends Partial<CourseSegment> {
   locked?: boolean;
 }
 
+export interface CourseVideo {
+  title: string;
+  /** Printed before "views": "2.7 million". */
+  views?: string;
+  /** The date (YYYY-MM-DD) the view count was read. */
+  viewsAsOf?: string;
+}
+
 export interface Course {
   slug: string;
   title: string;
   summary: string;
   topic: CourseTopic;
   creator: { name: string; channelUrl: string };
+  /**
+   * The one well-known video a course is cut from, shown as the creator's own
+   * pitch: its YouTube title and its view count as we print it ("2.7 million").
+   * The count is the creator's public figure on `viewsAsOf`; never round it up.
+   */
+  video?: CourseVideo;
   /** Only `granted` courses ship to production users. */
   permission: { status: CoursePermission; date: string | null };
   /** Every day has an interactive lesson (set by `npm run courses:sync`); video-only courses stay hidden. */
@@ -94,6 +108,12 @@ export function courseShown(course: Course, showPending: boolean): boolean {
 /** Interactive courses that are granted, plus pending ones when this build shows them (dev, preview). */
 export function visibleCourses(courses: readonly Course[], showPending: boolean): Course[] {
   return courses.filter((c) => courseShown(c, showPending));
+}
+
+/** "2.7 million views on YouTube", or null when the course advertises no count. */
+export function courseViewsLabel(course: Course): string | null {
+  const views = course.video?.views?.trim();
+  return views ? `${views} views on YouTube` : null;
 }
 
 export function isSupporterDay(day: number): boolean {

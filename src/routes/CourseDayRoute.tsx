@@ -19,7 +19,7 @@ import {
 } from '../components/youtube/YouTubeEmbed';
 import { useAuth } from '../auth/useAuth';
 import { availableCourse, courseTopicLabel } from '../lib/courses';
-import { isSupporterDay, type Course, type CourseSegment } from '../lib/courseCatalog';
+import { courseViewsLabel, isSupporterDay, type Course, type CourseSegment } from '../lib/courseCatalog';
 import { courseMistakesLabel } from '../lib/courseDrill';
 import { hasLesson } from '../lib/courseLessons';
 import { dayStatuses, nextDay, type DayStatus } from '../lib/coursePacing';
@@ -404,6 +404,8 @@ export function CourseDayRoute() {
     </div>
   );
 
+  const viewsLabel = courseViewsLabel(course);
+
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-6" data-testid="course-day">
       <BackLink to="/courses" label="Courses" />
@@ -418,6 +420,18 @@ export function CourseDayRoute() {
           </a>{' '}
           on YouTube. Subscribe to their channel for the full videos.
         </p>
+        {course.video && (
+          <p className="text-text-primary" data-testid="course-video-proof">
+            From the video <span className="font-semibold">{course.video.title}</span>
+            {viewsLabel && (
+              <>
+                {' '}
+                <span className="font-mono text-sm tabular-nums">({viewsLabel})</span>
+              </>
+            )}
+            .
+          </p>
+        )}
       </header>
 
       {/* While the lesson drill runs it takes the full width, board and coach
