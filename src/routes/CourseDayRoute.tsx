@@ -1,5 +1,5 @@
 import type { LearnStudy } from '../models/learn';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import clsx from 'clsx';
@@ -37,6 +37,7 @@ import { useSupporter } from '../hooks/useSupporter';
 import { ApiError } from '../lib/api';
 import type { TrainingFocus } from './training/trainingFocus';
 import { track } from '../lib/analytics';
+import { reloadForVideoFrames } from '../lib/videoFrames';
 
 const SIDE = { white: 'White', black: 'Black' } as const;
 
@@ -185,6 +186,11 @@ function Takeaway({ text }: { text: string }) {
  */
 export function CourseDayRoute() {
   const { slug, day: dayParam } = useParams();
+  // Safari and Firefox can't show the clip in a cross-origin isolated page:
+  // course days are served without COEP, so a visit from inside the app reloads once.
+  useLayoutEffect(() => {
+    reloadForVideoFrames();
+  }, [slug, dayParam]);
   const navigate = useNavigate();
   const { guard } = useQuotaGuard();
   const course = availableCourse(slug);

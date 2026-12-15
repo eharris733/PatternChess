@@ -31,3 +31,9 @@
   # The course embeds the creator's YouTube video, which COEP require-corp
   # blocks outside Chrome's credentialless iframes. No engine runs here.
   ! Cross-Origin-Embedder-Policy
+# Course days embed the creator's video too: Safari (every iPhone browser) and
+# Firefox block it under COEP. The engine falls back to single-threaded here;
+# CourseDayRoute reloads once when entered from an isolated page
+# (src/lib/videoFrames.ts, mirrored in vite.config.ts/.js).
+/courses/*
+  ! Cross-Origin-Embedder-Policy

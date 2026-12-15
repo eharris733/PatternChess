@@ -3,19 +3,24 @@ import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { devBookProxy } from './scripts/devBookProxy.mjs';
 
+// Pages that embed a YouTube video go without COEP (Safari and Firefox block the
+// frame otherwise). Keep in step with public/_headers and src/lib/videoFrames.ts.
+const isVideoFramePath = (url: string | undefined): boolean =>
+  /^\/courses\/[^/?#]+/.test(url ?? '') || /^\/c\//.test(url ?? '');
+
 const crossOriginIsolation = {
   name: 'cross-origin-isolation',
   configureServer(server: any) {
-    server.middlewares.use((_req: any, res: any, next: any) => {
-      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    server.middlewares.use((req: any, res: any, next: any) => {
+      if (!isVideoFramePath(req.url)) res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       next();
     });
   },
   configurePreviewServer(server: any) {
-    server.middlewares.use((_req: any, res: any, next: any) => {
-      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    server.middlewares.use((req: any, res: any, next: any) => {
+      if (!isVideoFramePath(req.url)) res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       next();

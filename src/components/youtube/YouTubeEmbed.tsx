@@ -55,8 +55,8 @@ export function useYouTubePlayer(videoId: string | null, opts: { start?: number;
  * The 16:9 player frame. The app is cross-origin isolated (COEP require-corp,
  * for multi-threaded Stockfish), which blocks third-party frames:
  * `credentialless` lets Chrome load YouTube anyway while the page stays
- * isolated. public/_headers also drops COEP on the public /c/* demos, which run
- * no engine, so other browsers play those too.
+ * isolated. Safari and Firefox lack it, so course days and the /c/* demos are
+ * served without COEP (src/lib/videoFrames.ts).
  */
 export function YouTubeEmbed({
   player,
