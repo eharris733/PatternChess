@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
 import type { AppEnv } from '../db';
-import { ALL_COURSES, FREE_COURSE_DAYS } from '../../../src/lib/courseCatalog';
+import { ALL_COURSES, FREE_COURSE_DAYS, type Course } from '../../../src/lib/courseCatalog';
 import { RpcError } from './core';
 import { handlers } from './courses';
 import { openTestD1, type TestD1 } from './testD1';
@@ -196,12 +196,37 @@ describe('courses.dayContent', () => {
     await rejects(call('courses.dayContent', bob, { slug, day: locked }), 403, 'supporters_only');
   });
 
-  it('never serves free days (they are public) and 404s a missing lesson', async () => {
+  it('serves free days to everyone once open (the iOS app reads them here)', async () => {
+    kv.set(`course-day:${slug}:1`, JSON.stringify({ youtubeId: 'abcdefghijk', takeaway: 'Free lesson.', lesson: 'free-abc', lessonStudy: { slug: 'free-abc', chapterData: [] } }));
+    expect(await call('courses.dayContent', bob, { slug, day: 1 })).toMatchObject({ takeaway: 'Free lesson.', lessonStudy: { slug: 'free-abc' } });
+    // Day 2 waits for day 1, like everywhere else.
+    await rejects(call('courses.dayContent', bob, { slug, day: 2 }), 403, 'not_open');
+  });
+
+  it('404s a missing lesson', async () => {
     makeSupporter(alice.id);
-    await rejects(call('courses.dayContent', alice, { slug, day: 1 }), 400);
     for (let d = 1; d < locked; d++) seedDone(alice.id, d, '2026-01-0' + d);
     kv.clear();
     await rejects(call('courses.dayContent', alice, { slug, day: locked }), 404);
+    await rejects(call('courses.dayContent', alice, { slug, day: 1 }), 404);
+  });
+});
+
+describe('courses.catalog', () => {
+  it('lists the courses this environment shows, later days by title only', async () => {
+    const { freeDays, courses } = await call<{ freeDays: number; courses: Course[] }>('courses.catalog', bob);
+    expect(freeDays).toBe(FREE_COURSE_DAYS);
+    expect(courses.map((c) => c.slug)).toContain(slug);
+    expect(courses.every((c) => c.interactive)).toBe(true);
+    const later = courses.find((c) => c.slug === slug)!.days[FREE_COURSE_DAYS];
+    expect(later).toMatchObject({ locked: true });
+    expect(later).not.toHaveProperty('youtubeId');
+  });
+
+  it('hides pending courses without the preview flag', async () => {
+    env.VITE_SHOW_PENDING_COURSES = undefined;
+    const { courses } = await call<{ courses: Course[] }>('courses.catalog', bob);
+    expect(courses.every((c) => c.permission.status === 'granted')).toBe(true);
   });
 });
 

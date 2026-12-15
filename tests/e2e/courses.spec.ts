@@ -586,3 +586,43 @@ test('/c/:slug opens creator demos only, never a course-day lesson', async ({ pa
   await expect(page.getByText('Punishing the Sicilian Pin Variation').first()).toBeVisible();
   await expect(page.getByTestId('course-not-found')).toHaveCount(0);
 });
+
+test.describe('course days on phones and in Safari/Firefox', () => {
+  test('a course day is served without COEP, the rest of the app keeps it', async ({ page }) => {
+    await stub(page);
+    const day = await page.goto('/courses/french-complete-repertoire/1');
+    expect(day?.headers()['cross-origin-embedder-policy']).toBeUndefined();
+    const list = await page.goto('/courses');
+    expect(list?.headers()['cross-origin-embedder-policy']).toBe('require-corp');
+  });
+
+  test('without credentialless iframes, opening a day from the app reloads it so the clip can load', async ({ page }) => {
+    // Safari and Firefox: no credentialless iframes.
+    await page.addInitScript(() => {
+      delete (HTMLIFrameElement.prototype as unknown as Record<string, unknown>).credentialless;
+    });
+    await stub(page);
+    await page.goto('/courses');
+    expect(await page.evaluate(() => self.crossOriginIsolated)).toBe(true);
+    const card = page.locator('[data-testid=course-card][data-slug=french-complete-repertoire]').first();
+    await card.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/courses\/french-complete-repertoire\/1$/);
+    await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => self.crossOriginIsolated)).toBe(false);
+    await expect(page.getByTestId('course-video').locator('iframe')).toHaveAttribute('src', /v5O0qL4Z6KY/);
+  });
+
+  test('on a phone the note sits right under the board, before the chapter card', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await stub(page);
+    await page.goto('/courses/french-complete-repertoire/1');
+    await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
+    const board = await page.locator('cg-board').boundingBox();
+    const coach = await page.getByTestId('course-coach').boundingBox();
+    const chapter = await page.getByTestId('course-chapter-label').boundingBox();
+    expect(coach!.y).toBeGreaterThan(board!.y + board!.height);
+    expect(coach!.y).toBeLessThan(chapter!.y);
+    // The board was brought up under the top bar, so the note starts on screen.
+    await expect.poll(async () => (await page.getByTestId('course-coach').boundingBox())!.y).toBeLessThan(664);
+  });
+});

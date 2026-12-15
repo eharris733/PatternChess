@@ -114,7 +114,8 @@ export function LessonPlayer({
       const el = rootRef.current;
       if (!el || window.scrollY > 0) return;
       const board = el.querySelector('cg-board') ?? el;
-      if (board.getBoundingClientRect().bottom > window.innerHeight) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const target = el.querySelector<HTMLElement>('[data-testid=course-progress]') ?? el;
+      if (board.getBoundingClientRect().bottom > window.innerHeight) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }, 400);
     return () => clearTimeout(t);
   }, []);
@@ -305,7 +306,7 @@ export function LessonPlayer({
     <div ref={rootRef} tabIndex={-1} className="flex flex-col gap-5 outline-none scroll-mt-20 lg:scroll-mt-4">
       <header className="flex flex-col gap-2">
         {header}
-        <div className="flex items-center gap-3" data-testid="course-progress">
+        <div className="flex items-center gap-3 scroll-mt-2 lg:scroll-mt-4" data-testid="course-progress">
           <div className="flex-1 h-2 bg-surface border border-text-primary/30" aria-hidden>
             <div
               className="h-full bg-accent transition-all duration-300"
@@ -319,8 +320,9 @@ export function LessonPlayer({
       </header>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,500px)]">
-          {/* Keep the whole board above the fold: header + progress take ~230px. */}
-          <div className="w-full mx-auto" style={{ maxWidth: 'max(320px, calc(100vh - 240px))' }}>
+          {/* Keep the whole board above the fold: header + progress take ~230px.
+              Phones leave room under it for the note and its button. */}
+          <div className="w-full mx-auto max-w-[max(280px,calc(100svh_-_340px))] lg:max-w-[max(320px,calc(100vh_-_240px))]">
             <BoardPanel
               fen={boardFen}
               orientation={chapter.orientation}
@@ -351,7 +353,7 @@ export function LessonPlayer({
                 Restart
               </button>
             </div>
-            <div className="card !p-4 flex flex-col gap-3" data-testid="course-coach">
+            <div className="card !p-4 flex flex-col gap-3 order-first lg:order-none" data-testid="course-coach">
               {status && (
                 <p
                   className={clsx(
@@ -368,7 +370,7 @@ export function LessonPlayer({
                   <p className="text-sm font-mono text-text-primary leading-relaxed" data-testid="course-leadin">
                     {numbered(STANDARD_FEN, leadIn.slice(0, Math.max(1, leadPly)).map((m) => m.san))}
                   </p>
-                  <button type="button" className="btn-outline self-start" onClick={skipLeadIn}>
+                  <button type="button" className="btn-outline self-start max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:ring-8 max-lg:ring-surface max-lg:bg-surface" onClick={skipLeadIn}>
                     Skip <SpaceHint />
                   </button>
                 </>
@@ -438,7 +440,7 @@ export function LessonPlayer({
                           )}
                         </>
                       )}
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-2 max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:ring-8 max-lg:ring-surface">
                         <button type="button" className="btn-primary" onClick={drill.retry} data-testid="course-retry">
                           Try again <SpaceHint />
                         </button>
@@ -480,7 +482,7 @@ export function LessonPlayer({
                   {!preview && drill.phase === 'explain' && (
                     <button
                       type="button"
-                      className="btn-primary"
+                      className="btn-primary max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:ring-8 max-lg:ring-surface"
                       onClick={drill.next}
                       data-testid="course-continue"
                     >
@@ -488,7 +490,7 @@ export function LessonPlayer({
                     </button>
                   )}
                   {!preview && drill.phase === 'done' && (
-                    <button type="button" className="btn-primary" onClick={afterDone} data-testid="course-next">
+                    <button type="button" className="btn-primary max-lg:sticky max-lg:bottom-3 max-lg:z-10 max-lg:ring-8 max-lg:ring-surface" onClick={afterDone} data-testid="course-next">
                       {hasNextRun ? 'Next line' : isLast ? finishLabel : 'Next chapter'} <SpaceHint />
                     </button>
                   )}
@@ -509,7 +511,7 @@ export function LessonPlayer({
 
 function SpaceHint() {
   return (
-    <kbd className="ml-1 px-1.5 py-0.5 text-[0.65rem] font-mono border border-current/40 opacity-80">Space</kbd>
+    <kbd className="ml-1 hidden px-1.5 py-0.5 text-[0.65rem] font-mono border border-current/40 opacity-80 [@media(hover:hover)]:inline">Space</kbd>
   );
 }
 
