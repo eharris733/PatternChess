@@ -1,0 +1,56 @@
+[Event "The pawn duo"]
+[ChapterName "Build the pawn duo"]
+[Orientation "white"]
+
+{ [%ts 2:15] Before I get into the specifics, before I get into the examples, let me first start with a definition. What exactly am I referring to when I say pawn duo? }
+1. e4 { [%ts 2:29] The pawn duo is when you have two pawns on the same rank, right next to each other. }
+1... Nh6
+2. d4 { [%ts 2:37] This is what we might call a d- and e-pawn duo… It's the most common pawn duo in chess, having both of your central pawns up on your fourth rank. }
+2... Ng8 { [%ts 2:40] This is also known as an ideal pawn center. It's another term we could be using, but from here on out I'll be referring to it as a pawn duo. }
+*
+
+[Event "The pawn duo"]
+[ChapterName "Black's pawn duo"]
+[Orientation "black"]
+
+{ [%ts 3:00] If we're to look at it from Black's perspective, just making some passing moves, some dummy moves on the White side… }
+1. Na3
+1... d5
+2. Nb1
+2... e5 { [%ts 3:07] This would be the ideal pawn center, or the pawn duo, for Black: both central pawns up to the fourth rank. }
+*
+
+[Event "The pawn duo"]
+[ChapterName "Push one, keep it protected"]
+[Orientation "white"]
+[LeadIn "1.e4 Nh6 2.d4 Ng8"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 2 3"]
+
+{ [%ts 4:28] Let's have a look at what this pawn duo is currently doing… They're controlling four squares. That's nice, but it's not just that… It's not just the squares they control, but also what they can do, what prospects they have, the flexibility they have. }
+3. e5 { [%ts 5:08] Suppose one moves forward: notice that it has now support by the other pawn. That's nice to have, coordination in chess… And this pawn here, what we might regard as a head pawn, is now controlling two new squares that are now deeper in the enemy position. }
+( 3. d5 { [%ts 5:41] Similarly, we can move forward with this pawn. We have the support, and we're controlling two squares deeper into the enemy position. So it's very nice to have a pawn duo, not only because of the squares they control, but also because of the flexibility they have. } )
+*
+
+[Event "The pawn duo"]
+[ChapterName "The c- and d-pawn duo"]
+[Orientation "white"]
+
+{ [%ts 6:34] Let me just point out that beyond this pawn duo, the one with the d and e pawn… the next most common is this one right here. }
+1. d4
+1... Nh6
+2. c4 { [%ts 6:50] These are the two most frequent pawn duos you will see in chess: a c and d pawn duo, and also this d and e pawn duo. Those are the two pawn duos I'm going to focus on the most. }
+2... Ng8 { [%ts 8:05] Having your c-pawn contribute to forming a pawn duo, a c and d pawn structure, this is quite common and not going to be weakening once you castle on the kingside. }
+*
+
+[Event "The pawn duo"]
+[ChapterName "Keep the f-pawn home"]
+[Orientation "white"]
+[LeadIn "1.e4 Nh6"]
+[SetUp "1"]
+[FEN "rnbqkb1r/pppppppp/7n/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2"]
+
+{ [%ts 6:14] They are a big deal in chess, this pawn duo, so much so that… nearly every chess opening will address a pawn duo, will combat a pawn duo, challenge a pawn duo. }
+2. d4 { [%ts 7:45] So when we castle kingside, we would really like to have these three pawns stay home… It's a nice home for your king. It's the best arrangement to have your pawns close to your king. }
+( 2. f4 $6 { [%ts 7:11] If we have a look at this pawn duo right here, this is not as common, and one reason for this… is because this f-pawn will often like to stay home, because… he likes to castle kingside. That's easily done… compared to castling queenside, where you would need to move three pieces. } 2... e6 3. Nf3 d5 4. Nc3 )
+*

@@ -1,0 +1,33 @@
+[Event "Focus and the clock"]
+[ChapterName "Thirty seconds left"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "r3r1k1/pp3p2/1b3n1p/3B2pb/3P4/2N2PBq/PPPQ1P2/R4RK1 b - - 0 1"]
+
+{ [%ts 13:27] Here we have a position from a student… and this student gets a winning position with black. Yes, we are down a pawn but you can see that white's king is very very weak and we have a lot of pressure on the white king… you can shortly stop the video if you want to think about it for yourself. }
+1... Nxd5 $1 { [%ts 13:45] [%cal Gf6d5] …is to just take the bishop on d5. }
+( 1... Bxf3 $2 { [%ts 14:10] But this student had little time left. 30 seconds to be precise against… 7 minutes… What happens in the game is Bxf3. [It's] the right idea, but oops, bishop is taking and that's a blunder… That's a face palm moment during the game. } 2. Bxf3 )
+2. Nxd5
+2... Bxf3 $1 { [%ts 13:53] [%cal Gh3g2,Gh3h1] And now we're taking that pawn. And look at this. Look at this. We get a checkmate. Basically forced. }
+3. Nf6+ { [%ts 13:59] Yes, white can give a spite check. }
+3... Kh8 $1 { [%ts 14:01] We move the king away. And now there will be a checkmate on either g2 or h1. So that's beautiful. }
+( 3... Kg7 { Also mates soon. } )
+( 3... Kf8 { Also mates soon. } )
+*
+
+[Event "Focus and the clock"]
+[ChapterName "Every rook is hanging"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "r3r1k1/pB3p2/1b5p/8/3Pn1p1/2N3Bq/PPPQ1P2/R4RK1 w - - 1 4"]
+
+{ [%ts 14:43] And so pushes the pawn. Bxb7. Another pawn away. Now, knight e4 trying to attack… some last-ditch effort to attack, but what does he miss? }
+4. Nxe4 $1 { [%ts 14:58] Knight takes e4. }
+( 4. Bxe4 { Also wins. } )
+4... Rxe4 { [%ts 15:00] Okay, rook takes. And now either rook is hanging. }
+5. Bxe4 $1 { [%ts 15:03] [%cal Gb7e4,Gb7a8] So again, blundering a full rook as well, taking this. }
+( 5. Bxa8 { Also wins a whole rook. } )
+5... Re8
+6. Bc6 { [%ts 15:06] And now after Re8, Bc6, he saw enough and resigned. That's what happens when you're low on time. You need to work on not getting into time trouble in the first place. }
+( 6. Bg2 { Also good, by the engine. } )
+*

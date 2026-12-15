@@ -15,7 +15,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@HangingPawns"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "opening",
         "keys": [
@@ -60,7 +60,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@HangingPawns"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "opening",
         "keys": [
@@ -100,7 +100,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@GMIgorSmirnov"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "opening",
         "keys": [
@@ -140,7 +140,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@GMIgorSmirnov"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "opening",
         "keys": [
@@ -185,7 +185,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@STLChessClub"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "opening",
         "keys": [
@@ -229,7 +229,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@STLChessClub"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "opening",
         "keys": [
@@ -269,7 +269,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@Dr.CansClinic"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "motif",
         "keys": [
@@ -310,7 +310,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@GMIgorSmirnov"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "motif",
         "keys": [
@@ -346,7 +346,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@ChessNetwork"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "motif",
         "keys": [
@@ -387,7 +387,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@ChessVibesOfficial"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "motif",
         "keys": [
@@ -428,7 +428,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@ChessNetwork"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "phase",
         "keys": [
@@ -468,7 +468,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@GMnoelstuder"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": false,
       "topic": {
         "type": "phase",
         "keys": [
@@ -508,7 +508,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@JohnBartholomewChess"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "phase",
         "keys": [
@@ -553,7 +553,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "channelUrl": "https://www.youtube.com/@JohnBartholomewChess"
       },
       "permission": "pending",
-      "interactive": null,
+      "interactive": true,
       "topic": {
         "type": "phase",
         "keys": [
@@ -581,6 +581,91 @@ export const COURSE_CATALOG: WorkerCatalog = {
         {
           "day": 4,
           "title": "Think before you trade into a pawn ending",
+          "takeaway": null
+        }
+      ]
+    },
+    {
+      "slug": "french-complete-repertoire",
+      "title": "French Defense: A Complete Repertoire",
+      "creator": {
+        "name": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
+      },
+      "permission": "granted",
+      "interactive": true,
+      "topic": {
+        "type": "opening",
+        "keys": [
+          "French Defense"
+        ],
+        "color": "black",
+        "endgameType": null
+      },
+      "days": [
+        {
+          "day": 1,
+          "title": "The McCutcheon: 6.Bd2",
+          "takeaway": "Against 3.Nc3 you meet 4.Bg5 with 4...Bb4, the McCutcheon. After 5.e5 h6 6.Bd2 Black takes on c3 and jumps into e4, and ...c5 hits White's centre whichever way White recaptured."
+        },
+        {
+          "day": 2,
+          "title": "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3",
+          "takeaway": "When the bishop retreats, Black still plays ...Ne4. Against 6.Bh4 you push ...g5 and ...f5; against 6.Bc1 and 6.Be3 the knight on e4 and the ...c5 break give Black active play."
+        },
+        {
+          "day": 3,
+          "title": "The McCutcheon: when White takes on f6",
+          "takeaway": null
+        },
+        {
+          "day": 4,
+          "title": "The Advance: 5...Bd7 and the Milner-Barry",
+          "takeaway": null
+        },
+        {
+          "day": 5,
+          "title": "The Advance: 6.a3 and 7.b4",
+          "takeaway": null
+        },
+        {
+          "day": 6,
+          "title": "The Advance: 6.Be2",
+          "takeaway": null
+        },
+        {
+          "day": 7,
+          "title": "The Advance: 5.Be3, 5.f4 and 4.Qg4",
+          "takeaway": null
+        },
+        {
+          "day": 8,
+          "title": "The Tarrasch: 3...Be7 and 4.Ngf3",
+          "takeaway": null
+        },
+        {
+          "day": 9,
+          "title": "The Tarrasch: 4.Bd3",
+          "takeaway": null
+        },
+        {
+          "day": 10,
+          "title": "The Tarrasch: 4.c3 c5 5.exd5",
+          "takeaway": null
+        },
+        {
+          "day": 11,
+          "title": "The Tarrasch: 4.c3 c5 5.dxc5",
+          "takeaway": null
+        },
+        {
+          "day": 12,
+          "title": "The Tarrasch: 4.e5",
+          "takeaway": null
+        },
+        {
+          "day": 13,
+          "title": "The King's Indian Attack",
           "takeaway": null
         }
       ]

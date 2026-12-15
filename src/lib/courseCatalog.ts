@@ -63,6 +63,8 @@ export interface Course {
   creator: { name: string; channelUrl: string };
   /** Only `granted` courses ship to production users. */
   permission: { status: CoursePermission; date: string | null };
+  /** Every day has an interactive lesson (set by `npm run courses:sync`); video-only courses stay hidden. */
+  interactive?: boolean;
   days: CourseDay[];
 }
 
@@ -82,9 +84,16 @@ export function courseBySlug(slug: string | null | undefined, courses: readonly 
   return courses.find((c) => c.slug === slug) ?? null;
 }
 
-/** Granted courses, plus pending ones when this build shows them (dev, preview). */
+/** Whether this environment shows the course: granted, or pending where the preview flag is on. */
+export function courseShown(course: Course, showPending: boolean): boolean {
+  // A course with any video-only day stays hidden: every day plays out on the board.
+  if (!course.interactive) return false;
+  return course.permission.status === 'granted' || (showPending && course.permission.status === 'pending');
+}
+
+/** Interactive courses that are granted, plus pending ones when this build shows them (dev, preview). */
 export function visibleCourses(courses: readonly Course[], showPending: boolean): Course[] {
-  return courses.filter((c) => c.permission.status === 'granted' || (showPending && c.permission.status === 'pending'));
+  return courses.filter((c) => courseShown(c, showPending));
 }
 
 export function isSupporterDay(day: number): boolean {

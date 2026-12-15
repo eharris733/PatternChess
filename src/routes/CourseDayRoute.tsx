@@ -257,7 +257,10 @@ export function CourseDayRoute() {
 
   const markDone = () => {
     setReplay(false);
-    if (lessonDone) return;
+    if (lessonDone) {
+      document.querySelector('[data-testid=course-drill]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     complete.mutate(
       { slug: course.slug, day, localDate: today },
       {
@@ -329,7 +332,9 @@ export function CourseDayRoute() {
     ) : (
       <Skeleton className="aspect-video w-full" />
     );
-  } else if (lessonData && (!lessonDone || replay)) {
+  } else if (lessonData && (!lessonDone || replay || !justFinished)) {
+    // A day with a lesson is always on the board, finished or not; only the
+    // moment you finish it does the page step aside for "Now your games".
     drilling = true;
     lessonStep = (
       <div className="flex flex-col gap-3" data-testid="course-lesson-drill">
@@ -344,8 +349,8 @@ export function CourseDayRoute() {
           onFinish={markDone}
           header={
             <p className="text-sm text-text-primary">
-              Play through the positions from {possessive(course.creator.name)} video. Stockfish checked every move,
-              and each note links back to its moment in the video.
+              Play through the positions from {possessive(course.creator.name)} video. The notes are in their own
+              words, each linked to its moment in the video, and Stockfish checked every move.
             </p>
           }
         />
@@ -366,7 +371,7 @@ export function CourseDayRoute() {
               </span>
               {lessonData && (
                 <button type="button" className="btn-outline" onClick={() => setReplay(true)} data-testid="course-replay">
-                  Replay the lesson drill
+                  Replay the lesson
                 </button>
               )}
             </>

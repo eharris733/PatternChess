@@ -22,16 +22,34 @@
 //   printed so the author can add them as accepted alternatives (from the top
 //   5 lines, or every legal move with ≤ 7 pieces).
 //
-// Notes (the chapter intro and every move comment):
-//   - every note carries a [%ts] inside the day's clip (--clip, or found
-//     from the course catalogs by the lesson's slug); only a note on a
-//     learner alternative (an engine addition, "Also good…") may go without;
+// Notes (the chapter intro and every move comment). A note with a [%ts] is
+// shown as a quote of the creator; one without is an engine note:
+//   - a quote is the creator's own words (quoteMatch in
+//     src/learn/transcriptMatch.ts): ≥ 75% of it sits in verbatim runs of
+//     the transcript from 45 s before its [%ts] to 90 s after. Fillers,
+//     stutters, "…" cuts, SAN for spoken moves and fixed mis-hearings are
+//     free; [bracketed] insertions don't count (≤ 8 words). Third-person
+//     summaries ("Can points out…") fail. The transcript is found from the
+//     learn catalog's `source` (fetch it with npm run course:video -- <id>);
+//   - every [%ts] is inside the day's clip (--clip, or found from the course
+//     catalogs by the lesson's slug);
+//   - an engine note (no [%ts]) is allowed only on a learner alternative the
+//     drill accepts ("Also good…") or a learner move marked ?/??/?! the video
+//     never discusses; the intro and opponent notes are always quotes;
 //   - a note on an opponent move says more than the move itself
-//     (isFillerNote): each one is a pause the learner clicks through;
-//   - the transcript around that moment backs the note up (matchNote in
-//     src/learn/transcriptMatch.ts): a square it names is spoken within 45 s,
-//     or its content words are. The transcript is found from the learn
-//     catalog's `source` (fetch it with npm run course:video -- <id>).
+//     (isFillerNote): each one is a pause the learner clicks through.
+//   Quotes over 60 words and engine notes over 30 are listed for trimming.
+//
+// Refutations: a learner move marked ?/??/?! with no continuation gets the
+// engine's line printed as a suggestion to paste under it (the lesson player
+// asks the engine at runtime when there's none, but an authored line is
+// better, and the creator's own line is best).
+//
+// Coverage (uncoveredBoardTalk): every stretch of the clip where the creator
+// names squares needs a lesson moment within 60 s before or 20 s after, so the
+// lesson goes through every position the video shows. Waive a stretch the
+// frames show is no new position with a [CoverageWaiver "m:ss-m:ss"] tag on
+// any chapter (or --allow-gap m:ss-m:ss[,…] for a one-off run).
 //
 // Trainability: each chapter has ≥ 1 learner decision and the lesson ≥ 3 (a floor,
 // never a target: never pad a line past what the creator shows to reach it),
@@ -46,7 +64,19 @@ import { parse } from '@mliebelt/pgn-parser';
 import { Chess } from 'chess.js';
 import { chapterFromGame, isStandardChapter, type ParsedGame } from '../src/learn/pgnToTree.ts';
 import { chapterDecisions } from '../src/learn/lessonRuns.ts';
-import { formatClock, isFillerNote, matchNote, parseClock, spokenBetween, type TranscriptSegment } from '../src/learn/transcriptMatch.ts';
+import {
+  formatClock,
+  isFillerNote,
+  noteWordCount,
+  parseClock,
+  QUOTE_MAX_INSERTED,
+  QUOTE_MAX_WORDS,
+  QUOTE_MIN_SCORE,
+  quoteMatch,
+  spokenBetween,
+  uncoveredBoardTalk,
+  type TranscriptSegment,
+} from '../src/learn/transcriptMatch.ts';
 import { classify, winningChancesLost } from '../src/chess/winningChances.ts';
 import { BAD_MOVE_NAGS, type LearnChapter, type LearnNode } from '../src/models/learn.ts';
 
@@ -69,6 +99,7 @@ const root = resolve(dirname(new URL(import.meta.url).pathname), '..');
 interface Line {
   cp: number; // side-to-move POV, mate mapped to ±(10000 - n)
   uci: string;
+  pv: string[];
 }
 
 const pieceCount = (fen: string) => fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
@@ -103,7 +134,7 @@ class Engine {
 
   async init(): Promise<void> {
     await this.send('uci', /uciok/);
-    this.proc.stdin!.write('setoption name Threads value 6\nsetoption name Hash value 512\n');
+    this.proc.stdin!.write(`setoption name Threads value ${process.env.STOCKFISH_THREADS ?? 6}\nsetoption name Hash value 512\n`);
     await this.send('isready', /readyok/);
   }
 
@@ -131,19 +162,20 @@ class Engine {
     const best = new Map<number, Line & { depth: number }>();
     for (const l of out.split('\n')) {
       if (/ (lower|upper)bound /.test(l)) continue;
-      const m = / depth (\d+) .*multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+)/.exec(l);
+      const m = / depth (\d+) .*multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+(?: \S+)*)/.exec(l);
       if (!m) continue;
       const d = Number(m[1]);
       const slot = Number(m[2]);
       const v = Number(m[4]);
       const cp = m[3] === 'cp' ? v : v > 0 ? 10000 - v : -10000 - v;
-      if ((best.get(slot)?.depth ?? -1) <= d) best.set(slot, { cp, uci: m[5], depth: d });
+      const pv = m[5].trim().split(' ');
+      if ((best.get(slot)?.depth ?? -1) <= d) best.set(slot, { cp, uci: pv[0], pv, depth: d });
     }
     const top = Math.max(0, ...[...best.values()].map((l) => l.depth));
     const res = [...best.entries()]
       .filter(([, l]) => l.depth >= top - 1)
       .sort((a, b) => a[0] - b[0])
-      .map(([, l]) => ({ cp: l.cp, uci: l.uci }));
+      .map(([, l]) => ({ cp: l.cp, uci: l.uci, pv: l.pv }));
     this.cache.set(fen, { multipv, lines: res });
     return res;
   }
@@ -164,6 +196,24 @@ class Engine {
 function san(fen: string, uci: string): string {
   const c = new Chess(fen);
   return c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+}
+
+/** A PV as numbered PGN movetext from `fen` ("1... Bxg2+ 2. Kxg2 Bxf4"), up to `plies`. */
+function pgnLine(fen: string, pv: string[], plies: number): string {
+  const c = new Chess(fen);
+  const out: string[] = [];
+  for (const uci of pv.slice(0, plies)) {
+    const [, side, , , , moveNo] = c.fen().split(' ');
+    let m;
+    try {
+      m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    } catch {
+      break;
+    }
+    if (side === 'w') out.push(`${moveNo}. ${m.san}`);
+    else out.push(out.length ? m.san : `${moveNo}... ${m.san}`);
+  }
+  return out.join(' ');
 }
 
 const fmt = (cp: number) => (Math.abs(cp) >= 9000 ? `#${cp > 0 ? 10000 - cp : -(10000 + cp)}` : (cp / 100).toFixed(2));
@@ -239,9 +289,13 @@ interface NoteRow {
   ts: number | null;
   text: string;
   excerpt: string;
+  /** "92%" for a quote, "engine" for an engine note. */
+  quoted: string;
   ok: boolean;
   problem: string;
 }
+
+const ENGINE_NOTE_MAX_WORDS = 30;
 
 async function check(engine: Engine, pgnPath: string) {
   const entry = lessonEntry(pgnPath);
@@ -265,27 +319,44 @@ async function check(engine: Engine, pgnPath: string) {
   const rows: Row[] = [];
   const notes: NoteRow[] = [];
   const unspoken: string[] = [];
+  const long: string[] = [];
+  const refutations: string[] = [];
   const decisions: Array<{ chapter: string; n: number }> = [];
 
-  // `engineNote`: a note on an accepted alternative the author added from the
-  // engine ("Also good…"); it may go without a video moment.
-  const checkNote = (chapter: string, where: string, text: string | undefined, ts: number | undefined, engineNote = false) => {
+  // `engineNoteOk`: an engine note (no [%ts]) is allowed here — a learner
+  // alternative the drill accepts, or a marked mistake the video never discusses.
+  const checkNote = (chapter: string, where: string, text: string | undefined, ts: number | undefined, engineNoteOk = false) => {
     if (!text) return;
     let problem = '';
     let excerpt = '';
-    if (ts == null && engineNote) excerpt = '(engine note, no video moment)';
-    else if (ts == null) problem = 'no [%ts]';
-    else {
+    let quoted = '';
+    const words = noteWordCount(text);
+    if (ts == null) {
+      quoted = 'engine';
+      if (engineNoteOk) {
+        excerpt = '(engine note, no video moment)';
+        if (words > ENGINE_NOTE_MAX_WORDS) long.push(`${chapter} @ ${where}: engine note of ${words} words (keep it under ${ENGINE_NOTE_MAX_WORDS})`);
+      } else {
+        problem = 'no [%ts]: only an accepted alternative or a marked mistake may carry an engine note; quote the creator here';
+      }
+    } else {
       if (clip && (ts < clip.start || (clip.end != null && ts > clip.end))) {
         problem = `[%ts ${formatClock(ts)}] is outside the clip ${formatClock(clip.start)}-${clip.end != null ? formatClock(clip.end) : 'end'}`;
       }
       if (transcript) {
-        const m = matchNote(text, ts, transcript);
-        excerpt = m.excerpt;
-        if (!m.ok && !problem) problem = `transcript near ${formatClock(ts)} doesn't mention ${m.wanted.slice(0, 6).join(', ')}`;
+        const q = quoteMatch(text, ts, transcript);
+        excerpt = q.excerpt;
+        quoted = `${Math.round(q.score * 100)}%`;
+        if (!q.ok && !problem) {
+          problem =
+            q.inserted > QUOTE_MAX_INSERTED
+              ? `${q.inserted} inserted [bracketed] words (max ${QUOTE_MAX_INSERTED}): quote the creator instead`
+              : `not the creator's words: ${quoted} quoted from the transcript near ${formatClock(ts)} (needs ${Math.round(QUOTE_MIN_SCORE * 100)}%); not said: ${q.unmatched.slice(0, 12).join(' ')}`;
+        }
       }
+      if (words > QUOTE_MAX_WORDS) long.push(`${chapter} @ ${where}: quote of ${words} words (trim it under ${QUOTE_MAX_WORDS} with …)`);
     }
-    notes.push({ chapter, where, ts: ts ?? null, text, excerpt, ok: !problem, problem });
+    notes.push({ chapter, where, ts: ts ?? null, text, excerpt, quoted, ok: !problem, problem });
   };
 
   for (const [i, g] of games.entries()) {
@@ -301,8 +372,16 @@ async function check(engine: Engine, pgnPath: string) {
     decisions.push({ chapter: ch.name, n: chapterDecisions(ch) });
 
     // `lastTs`: the nearest video moment above this move (its parent's note,
-    // or the intro); `engineLine`: inside an engine-only alternative.
-    const walk = async (fen: string, nodes: LearnNode[], line: string[], lastTs: number | null, engineLine: boolean) => {
+    // or the intro); `engineLine`: inside an engine-only alternative;
+    // `refutation`: inside the line under a learner mistake (shown, never drilled).
+    const walk = async (
+      fen: string,
+      nodes: LearnNode[],
+      line: string[],
+      lastTs: number | null,
+      engineLine: boolean,
+      refutation = false,
+    ) => {
       if (nodes.length === 0) return;
       const mover = fen.split(' ')[1] === 'w' ? 'white' : 'black';
       const who = mover === ch.orientation ? 'learner' : 'opponent';
@@ -333,11 +412,17 @@ async function check(engine: Engine, pgnPath: string) {
         }
         const path = [...line, n.san].join(' ');
         rows.push({ chapter: ch.name, path, who, marked, loss, best: `${bestSan} ${fmt(bestCp)}`, ok, note });
-        // Only an accepted alternative (an unmarked learner sideline the drill
-        // nudges as good) may carry an engine note without a video moment; a
-        // note on a ?/?? trap is the author's and needs its [%ts].
+        // An engine note (no video moment) may sit on an accepted alternative
+        // (an unmarked learner sideline the drill nudges as good) or on a
+        // learner mistake the creator never discusses; anything else quotes him.
         const acceptedAlt = who === 'learner' && n !== nodes[0] && !marked && n.children.length === 0;
-        checkNote(ch.name, path, n.comment, n.ts, acceptedAlt);
+        const learnerMistake = who === 'learner' && marked;
+        checkNote(ch.name, path, n.comment, n.ts, acceptedAlt || learnerMistake);
+        // A marked mistake with no line under it: suggest the engine's refutation.
+        if (learnerMistake && n.children.length === 0 && !new Chess(n.fen).isGameOver()) {
+          const reply = (await engine.lines(n.fen, 1))[0];
+          if (reply) refutations.push(`${ch.name}: after ${path}, add ${pgnLine(n.fen, reply.pv, 4)} (${fmt(-reply.cp)} for the learner)`);
+        }
         // A note on an opponent move pauses the drill: it has to say something.
         if (who === 'opponent' && n.comment && isFillerNote(n.comment)) {
           const last = notes.at(-1)!;
@@ -348,16 +433,15 @@ async function check(engine: Engine, pgnPath: string) {
         // spoken from just before the nearest note to two minutes after it.
         // An engine-only line (no video moment) need not be spoken; a trap
         // the author wrote a note on is from the video, so it must be.
-        const engineAlt =
-          engineLine || (who === 'learner' && n !== nodes[0] && n.ts == null && !(marked && n.comment));
+        const engineAlt = engineLine || (who === 'learner' && n !== nodes[0] && n.ts == null);
         const at = n.ts ?? lastTs;
-        if (transcript && !engineAlt && at != null) {
+        if (transcript && !engineAlt && !refutation && at != null) {
           const token = n.san.startsWith('O-O') ? 'castle' : n.uci.slice(2, 4);
           if (!spokenBetween(transcript, at - 20, at + 120, token)) unspoken.push(`${ch.name}: ${path} (${token} not spoken near ${formatClock(at)})`);
         }
-        await walk(n.fen, n.children, [...line, n.san], n.ts ?? lastTs, engineAlt);
+        await walk(n.fen, n.children, [...line, n.san], n.ts ?? lastTs, engineAlt, refutation || learnerMistake);
       }
-      if (who === 'learner') {
+      if (who === 'learner' && !refutation) {
         const listed = new Set(nodes.map((n) => n.uci));
         for (const l of top) {
           if (listed.has(l.uci)) continue;
@@ -375,6 +459,28 @@ async function check(engine: Engine, pgnPath: string) {
   }
   const total = decisions.reduce((s, d) => s + d.n, 0);
   if (total < MIN_LESSON_DECISIONS) problems.push(`lesson has ${total} learner decisions; needs ${MIN_LESSON_DECISIONS}`);
+
+  // Coverage: every stretch where the creator talks through a position needs a lesson moment.
+  // Waivers live in the PGN ([CoverageWaiver "m:ss-m:ss"] on any chapter) so a re-check agrees.
+  const headerWaivers = games.flatMap((g) => {
+    const v = (g.tags as Record<string, unknown> | undefined)?.CoverageWaiver;
+    return typeof v === 'string' ? [v] : [];
+  });
+  const allowGaps = [flag('--allow-gap') ?? '', ...headerWaivers]
+    .join(',')
+    .split(',')
+    .filter(Boolean)
+    .map((r) => {
+      const [a, b] = r.split('-');
+      return { from: parseClock(a), to: parseClock(b) };
+    });
+  const moments = notes.flatMap((n) => (n.ts != null ? [n.ts] : []));
+  const gaps = clip && transcript ? uncoveredBoardTalk(transcript, moments, clip, {}, allowGaps) : [];
+  for (const g of gaps) {
+    problems.push(
+      `board talk at ${formatClock(g.from)}-${formatClock(g.to)} (${g.squares.join(' ')}) has no lesson moment: add the position, or a [CoverageWaiver] tag after checking the frames`,
+    );
+  }
 
   const failed = rows.filter((r) => !r.ok);
   const badNotes = notes.filter((n) => !n.ok);
@@ -397,19 +503,38 @@ async function check(engine: Engine, pgnPath: string) {
         `| ${esc(r.chapter)} | ${r.path}${r.marked ? ' (marked bad)' : ''} | ${r.who} | ${r.loss.toFixed(1)}% | ${r.best} | ${r.ok ? 'ok' : `FAIL: ${r.note}`} |`,
     ),
     '',
+    '## Coverage',
+    '',
+    'Stretches of the clip where the creator names squares with no lesson moment within 60 s before or 20 s after.',
+    '',
+    ...(gaps.length ? gaps.map((g) => `- ${formatClock(g.from)}-${formatClock(g.to)}: ${g.squares.join(' ')}. "${esc(g.excerpt)}"`) : ['(none)']),
+    ...(allowGaps.length ? ['', `Waived by the author ([CoverageWaiver]): ${allowGaps.map((a) => `${formatClock(a.from)}-${formatClock(a.to)}`).join(', ')}.`] : []),
+    '',
     '## Moves not heard in the video',
     '',
     'Each move\'s square should be spoken near its note. These were not: check the frames, or cut a line the creator never plays.',
     '',
     ...(unspoken.length ? unspoken.map((u) => `- ${u}`) : ['(none)']),
     '',
+    '## Suggested refutations',
+    '',
+    'Marked mistakes with no line under them. Paste the engine line (or the creator\'s own, if the video plays one) as the move\'s continuation.',
+    '',
+    ...(refutations.length ? refutations.map((r) => `- ${r}`) : ['(none)']),
+    '',
+    '## Long notes',
+    '',
+    ...(long.length ? long.map((l) => `- ${l}`) : ['(none)']),
+    '',
     '## Notes vs transcript',
     '',
-    '| Chapter | At | Time | Note | Transcript | Result |',
-    '|---|---|---|---|---|---|',
+    `A quote needs ${Math.round(QUOTE_MIN_SCORE * 100)}% of its words in verbatim runs of the transcript.`,
+    '',
+    '| Chapter | At | Time | Note | Quoted | Transcript | Result |',
+    '|---|---|---|---|---|---|---|',
     ...notes.map(
       (n) =>
-        `| ${esc(n.chapter)} | ${esc(n.where)} | ${n.ts != null ? formatClock(n.ts) : '-'} | ${esc(n.text)} | ${esc(n.excerpt)} | ${n.ok ? 'ok' : `FAIL: ${n.problem}`} |`,
+        `| ${esc(n.chapter)} | ${esc(n.where)} | ${n.ts != null ? formatClock(n.ts) : '-'} | ${esc(n.text)} | ${n.quoted || '-'} | ${esc(n.excerpt)} | ${n.ok ? 'ok' : `FAIL: ${n.problem}`} |`,
     ),
     '',
     `${rows.length} moves checked, ${failed.length} failed; ${notes.length} notes, ${badNotes.length} failed; ${problems.length} other problem(s).`,
@@ -421,6 +546,8 @@ async function check(engine: Engine, pgnPath: string) {
   for (const r of failed) console.error(`  ✗ ${r.chapter}: ${r.path} — ${r.note} (best ${r.best})`);
   for (const n of badNotes) console.error(`  ✗ ${n.chapter} @ ${n.where}: ${n.problem}`);
   for (const u of unspoken) console.error(`  ? not heard: ${u}`);
+  for (const l of long) console.error(`  ? long: ${l}`);
+  for (const r of refutations) console.error(`  + refutation: ${r}`);
   console.log(
     `${rows.length} moves checked, ${failed.length} failed; ${notes.length} notes, ${badNotes.length} failed; ${total} learner decisions; ${unspoken.length} move(s) not heard in the video (review); ${problems.length} other problem(s). Report: ${relative(root, report)}`,
   );

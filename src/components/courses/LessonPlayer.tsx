@@ -4,7 +4,9 @@ import { BoardPanel } from '../BoardPanel';
 import { parseUciMove } from '../../chess/moveUtils';
 import type { LearnNode, LearnStudy } from '../../models/learn';
 import { splitCommentLines, type CommentLine } from '../../learn/commentLines';
-import { countChapterMoments, drillFen, useLearnDrillStore } from '../../state/learnDrillStore';
+import { countChapterMoments, drillFen, setLessonEngine, useLearnDrillStore } from '../../state/learnDrillStore';
+import { stockfishLessonEngine } from '../../learn/lessonEngine';
+import { useDrillFeedbackPrefs } from '../../hooks/useDrillFeedbackPrefs';
 import { YouTubeEmbed, useYouTubePlayer, youtubeIdFromUrl, type YouTubePlayer } from '../youtube/YouTubeEmbed';
 
 function lastMoveOf(node: LearnNode | undefined): [string, string] | null {
@@ -42,10 +44,12 @@ function uciPair(uci: string): [string, string] {
   return [m.from, m.to];
 }
 
-/** A move line from a comment, stepping on the board. */
+/** A move line on the board: one quoted in a note, or a wrong move's refutation. */
 interface LinePreview {
   line: CommentLine;
   ply: number;
+  /** Steps on by itself (false: holds at `ply`). */
+  auto: boolean;
 }
 
 export interface LessonPlayerProps {
@@ -69,8 +73,11 @@ export interface LessonPlayerProps {
 /**
  * The interactive lesson player shared by the creator-course demo (/c/:slug)
  * and course days (/courses/:slug/:day): each chapter's lead-in autoplays,
- * then `learnDrillStore` drills the main line, pausing on the creator's notes
- * (paraphrased in the PGN comments, `[%ts]` links back to the video).
+ * then `learnDrillStore` drills the main line, pausing on the creator's notes.
+ * A note with a `[%ts]` is the creator's own words, shown as a quote with
+ * their name and a link to the moment; one without is an engine note. A wrong
+ * move stays on the board and its refutation plays out (the authored line, or
+ * the engine's), then "Try again".
  */
 export function LessonPlayer({
   study: course,
@@ -85,10 +92,19 @@ export function LessonPlayer({
   // Plies of the chapter's lead-in shown so far; null once the drill runs.
   const [leadPly, setLeadPly] = useState<number | null>(null);
   const [preview, setPreview] = useState<LinePreview | null>(null);
+  const refutationLine = useRef<CommentLine | null>(null);
   const chapter = chapters[index];
   const leadIn = chapter.leadIn ?? [];
   const drill = useLearnDrillStore();
   const rootRef = useRef<HTMLDivElement>(null);
+  const { autoplay } = useDrillFeedbackPrefs();
+  const speaker = course.source?.speaker ?? course.source?.channel ?? course.author;
+
+  // The drill asks the engine about wrong moves while a lesson is open.
+  useEffect(() => {
+    setLessonEngine(stockfishLessonEngine);
+    return () => setLessonEngine(null);
+  }, []);
 
   // The board is sized to the viewport; when the page header pushes it below
   // the fold, bring the player to the top once so board and coach both show.
@@ -110,7 +126,7 @@ export function LessonPlayer({
       setLeadPly(0);
     } else {
       setLeadPly(null);
-      useLearnDrillStore.getState().start(chapter, { runs: true });
+      useLearnDrillStore.getState().start(chapter, { runs: true, refute: true });
     }
     return () => useLearnDrillStore.getState().reset();
   }, [chapter]);
@@ -120,16 +136,16 @@ export function LessonPlayer({
     if (leadPly == null) return;
     if (leadPly >= leadIn.length) {
       setLeadPly(null);
-      useLearnDrillStore.getState().start(chapter, { runs: true });
+      useLearnDrillStore.getState().start(chapter, { runs: true, refute: true });
       return;
     }
     const t = setTimeout(() => setLeadPly(leadPly + 1), leadPly === 0 ? 700 : LEAD_IN_MS);
     return () => clearTimeout(t);
   }, [leadPly, leadIn.length, chapter]);
 
-  // Step a clicked line, then hold its final position.
+  // Step a line, then hold its final position.
   useEffect(() => {
-    if (!preview || preview.ply >= preview.line.moves.length) return;
+    if (!preview || !preview.auto || preview.ply >= preview.line.moves.length) return;
     const t = setTimeout(
       () => setPreview((p) => (p ? { ...p, ply: p.ply + 1 } : p)),
       preview.ply === 0 ? 400 : LINE_STEP_MS,
@@ -139,6 +155,20 @@ export function LessonPlayer({
 
   // A new message or move ends any line being shown.
   useEffect(() => setPreview(null), [drill.message, drill.path]);
+
+  // A wrong move: keep it on the board, then play its refutation (with the
+  // autoplay setting off, hold on the wrong move until Replay).
+  const refutation = drill.phase === 'refute' ? drill.refutation : null;
+  useEffect(() => {
+    if (!refutation) {
+      setPreview((p) => (p?.line.fen && p.line === refutationLine.current ? null : p));
+      return;
+    }
+    const line: CommentLine = { fen: refutation.fromFen, moves: [refutation.wrong, ...refutation.moves] };
+    refutationLine.current = line;
+    setPreview({ line, ply: 1, auto: !refutation.pending && autoplay && refutation.moves.length > 0 });
+    // The autoplay setting is read once per refutation, not re-applied when it changes.
+  }, [refutation]);
 
   const isLast = index + 1 >= chapters.length;
   const skipLeadIn = () => setLeadPly(leadIn.length);
@@ -155,6 +185,7 @@ export function LessonPlayer({
   const primary = useRef<() => void>(() => {});
   primary.current = () => {
     if (leadPly != null) skipLeadIn();
+    else if (drill.phase === 'refute') drill.retry();
     else if (preview) setPreview(null);
     else if (drill.phase === 'explain') drill.next();
     else if (drill.phase === 'done') afterDone();
@@ -218,6 +249,25 @@ export function LessonPlayer({
     [drill.message, lineStarts],
   );
 
+  const messageText = segments.map((seg, i) =>
+    seg.line ? (
+      <button
+        key={i}
+        type="button"
+        onClick={() => setPreview({ line: seg.line!, ply: 0, auto: true })}
+        className={clsx(
+          'font-semibold underline decoration-dotted underline-offset-2 hover:text-accent',
+          preview?.line === seg.line && 'text-accent',
+        )}
+        data-testid="course-line"
+      >
+        {seg.text}
+      </button>
+    ) : (
+      <span key={i}>{seg.text}</span>
+    ),
+  );
+
   let boardFen: string;
   let boardLastMove: [string, string] | null;
   if (leadPly != null) {
@@ -243,6 +293,10 @@ export function LessonPlayer({
             : 'Chapter complete.'
         : drill.phase === 'opponent'
           ? 'Opponent is replying…'
+          : drill.phase === 'refute'
+            ? drill.refutation?.pending
+              ? 'Checking the move…'
+              : 'Not the move here.'
           : drill.phase === 'explain'
             ? null
             : `Your move as ${side}.`;
@@ -291,7 +345,7 @@ export function LessonPlayer({
                 onClick={() => {
                   setPreview(null);
                   setLeadPly(leadIn.length > 0 ? 0 : null);
-                  if (leadIn.length === 0) drill.start(chapter, { runs: true });
+                  if (leadIn.length === 0) drill.start(chapter, { runs: true, refute: true });
                 }}
               >
                 Restart
@@ -302,7 +356,7 @@ export function LessonPlayer({
                 <p
                   className={clsx(
                     'text-sm font-semibold',
-                    drill.phase === 'done' ? 'text-correct' : 'text-text-primary',
+                    drill.phase === 'done' ? 'text-correct' : drill.phase === 'refute' ? 'text-incorrect' : 'text-text-primary',
                   )}
                   data-testid="course-status"
                 >
@@ -325,29 +379,82 @@ export function LessonPlayer({
                       Instead: {branchLabel}
                     </p>
                   )}
-                  {drill.message && (
-                    <p className="text-sm text-text-primary leading-relaxed" data-testid="course-message">
-                      {segments.map((seg, i) =>
-                        seg.line ? (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => setPreview({ line: seg.line!, ply: 0 })}
-                            className={clsx(
-                              'font-semibold underline decoration-dotted underline-offset-2 hover:text-accent',
-                              preview?.line === seg.line && 'text-accent',
-                            )}
-                            data-testid="course-line"
-                          >
-                            {seg.text}
-                          </button>
-                        ) : (
-                          <span key={i}>{seg.text}</span>
-                        ),
-                      )}
+                  {drill.message &&
+                    (drill.messageTs != null ? (
+                      <figure className="border-l-4 border-accent pl-3 flex flex-col gap-1" data-testid="course-quote">
+                        <blockquote className="text-sm text-text-primary leading-relaxed" data-testid="course-message">
+                          “{messageText}”
+                        </blockquote>
+                        <figcaption className="text-xs text-text-primary flex flex-wrap items-center gap-x-1">
+                          <span data-testid="course-speaker">— {speaker}</span>
+                          <span aria-hidden>·</span>
+                          {video.src ? (
+                            <button
+                              type="button"
+                              onClick={() => video.seek(drill.messageTs!)}
+                              className="font-mono underline underline-offset-2 hover:text-accent"
+                              data-testid="course-watch"
+                              title="Watch this moment in the video"
+                            >
+                              ▶ {clock(drill.messageTs)}
+                            </button>
+                          ) : (
+                            <span className="font-mono">{clock(drill.messageTs)}</span>
+                          )}
+                        </figcaption>
+                      </figure>
+                    ) : (
+                      <p className="text-sm text-text-primary leading-relaxed" data-testid="course-message">
+                        <span className="pill !py-0 mr-2 align-middle">Engine</span>
+                        {messageText}
+                      </p>
+                    ))}
+                  {drill.aside && (
+                    <p className="text-sm text-text-primary" data-testid="course-aside">
+                      {drill.aside}
                     </p>
                   )}
-                  {preview && (
+                  {drill.phase === 'refute' && drill.refutation && (
+                    <div className="flex flex-col gap-2 border-t border-text-primary/20 pt-3" data-testid="course-refutation">
+                      {drill.refutation.pending ? (
+                        <p className="text-sm text-text-primary">Engine is checking the move…</p>
+                      ) : (
+                        <>
+                          {drill.refutation.moves.length > 0 && (
+                            <p className="text-sm text-text-primary">
+                              <span className="label mr-2">{drill.refutation.fromEngine ? 'Engine' : 'Refutation'}</span>
+                              <span className="font-mono" data-testid="course-refutation-line">
+                                {numbered(drill.refutation.fromFen, [
+                                  drill.refutation.wrong.san,
+                                  ...drill.refutation.moves.map((m) => m.san),
+                                ])}
+                              </span>
+                            </p>
+                          )}
+                          {drill.refutation.engineText && (
+                            <p className="text-sm text-text-primary" data-testid="course-refutation-text">
+                              {drill.refutation.engineText}
+                            </p>
+                          )}
+                        </>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className="btn-primary" onClick={drill.retry} data-testid="course-retry">
+                          Try again <SpaceHint />
+                        </button>
+                        {!drill.refutation.pending && drill.refutation.moves.length > 0 && preview && (
+                          <button
+                            type="button"
+                            className="pill"
+                            onClick={() => setPreview({ line: preview.line, ply: 0, auto: true })}
+                          >
+                            Replay
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {preview && drill.phase !== 'refute' && (
                     <div
                       className="flex flex-wrap items-center gap-2 border-t border-text-primary/20 pt-3"
                       data-testid="course-line-preview"
@@ -361,7 +468,7 @@ export function LessonPlayer({
                       <button
                         type="button"
                         className="pill"
-                        onClick={() => setPreview({ line: preview.line, ply: 0 })}
+                        onClick={() => setPreview({ line: preview.line, ply: 0, auto: true })}
                       >
                         Replay
                       </button>
@@ -369,16 +476,6 @@ export function LessonPlayer({
                         Back to the lesson <SpaceHint />
                       </button>
                     </div>
-                  )}
-                  {video.src && drill.messageTs != null && drill.message && (
-                    <button
-                      type="button"
-                      onClick={() => video.seek(drill.messageTs!)}
-                      className="text-xs font-mono uppercase tracking-tight underline underline-offset-2 self-start"
-                      data-testid="course-watch"
-                    >
-                      Watch this moment ({clock(drill.messageTs)})
-                    </button>
                   )}
                   {!preview && drill.phase === 'explain' && (
                     <button

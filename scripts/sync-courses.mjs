@@ -151,6 +151,9 @@ const courses = catalog.courses.map((c) => {
     },
     creator: { name: c.creator.name, channelUrl: c.creator.channelUrl },
     permission: { status: c.permission.status, date: c.permission.date ?? null },
+    // Listed only when every day has an interactive lesson (visibleCourses):
+    // nobody lands on a video-only day.
+    interactive: c.days.every((d, i) => (i + 1 <= freeDays ? d.lesson != null : locked?.[String(i + 1)]?.lesson != null)),
     days,
   };
 });
@@ -164,7 +167,10 @@ if (existsSync(supporterDir)) {
 
 writeFileSync(out, JSON.stringify({ freeDays, courses }, null, 2) + '\n');
 const granted = courses.filter((c) => c.permission.status === 'granted').length;
-console.log(`wrote ${courses.length} course(s) (${granted} granted) to src/generated/courses-catalog.json`);
+const interactive = courses.filter((c) => c.interactive).map((c) => c.slug);
+console.log(`wrote ${courses.length} course(s) (${granted} granted, ${interactive.length} interactive) to src/generated/courses-catalog.json`);
+const videoOnly = courses.filter((c) => !c.interactive).map((c) => c.slug);
+if (videoOnly.length > 0) console.log(`  hidden until every day has a lesson: ${videoOnly.join(', ')}`);
 if (dry) process.exit(0);
 
 const wrangler = (...args) =>

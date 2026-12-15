@@ -1,0 +1,46 @@
+[Event "What counts as a blunder"]
+[ChapterName "The engine's double question mark"]
+[Orientation "white"]
+[LeadIn "1.e4 e5 2.Nc3 Nf6 3.f4 exf4"]
+
+{ [%ts 1:24] So, here we get a position… my student is playing the white pieces, playing the Vienna… and he plays d4 in this position right here… And the computer is saying this is a blunder. How does this work? }
+4. e5 $1 { [%ts 2:01] [%cal Ge5f6] …the move e5 that is very strong because the knight doesn't have the d5, e4, g4 or h5 squares. These are all protected. }
+( 4. d4 $6 { [%ts 2:19] Now this is not a blunder because it's not so obvious depending on which rating you are on. e5 is not the most obvious move in the position and so d4 is a totally fine move… Not something you need to worry about. } 4... Bb4 5. Bd3 d5 6. e5 )
+4... Ng8 { [%ts 2:12] So the knight needs to drop back… }
+5. Nf3 { [%ts 2:14] …only now we can play d4 for example or maybe first Nf3 to avoid this check and then we play d4. }
+( 5. Bc4 { Also good, by the engine. } )
+( 5. Qe2 { Also good, by the engine. } )
+*
+
+[Event "What counts as a blunder"]
+[ChapterName "Pin the knight"]
+[Orientation "black"]
+[LeadIn "1.e4 e5 2.Nc3 Nf6 3.f4 exf4 4.d4"]
+
+{ [%ts 2:41] Now, black plays d6. And again, we see blunder… And what other move would you have to play? }
+4... Bb4 $1 { [%ts 3:00] [%cal Gb4c3] Well, you have to play Bb4, pinning this knight, attacking this pawn. }
+( 4... d6 $6 { [%ts 2:44] And again, this is not a proper blunder because if you're looking at the game afterwards and you see d6, it's not like you're going, "Oh, yeah, it's so obvious d6 is bad." } 5. Bxf4 Be7 6. e5 Bg4 )
+5. Bd3 { [%ts 3:05] But it's not like black is completely winning… white can still defend this pawn, for example. And the game continues. }
+*
+
+[Event "What counts as a blunder"]
+[ChapterName "The threat on d4"]
+[Orientation "white"]
+[LeadIn "1.e4 e5 2.Nc3 Nf6 3.f4 exf4 4.d4 d6 5.Bxf4 Bg4 6.Nf3 Qe7 7.Bd3 Nc6"]
+
+{ [%ts 3:38] So in this position, black moves the knight out to c6 and attacks the pawn on d4. The knight is controlling the square on d4, but there is a pin. }
+8. Be3 $1 { [%ts 3:49] [%cal Gf4e3] So here, black's threat is just capturing a free pawn on d4. Most players should be able to see that threat. }
+( 8. Bg5 { Also good, by the engine: it pins the knight on f6 first. } )
+( 8. O-O $4 { [%ts 3:59] What my student does is simply ignoring that threat and castling and gets a double question mark. And for the first time, yes, we can say this is a blunder… } 8... Nxd4 { [%ts 4:07] …when black takes on d4, you can face palm yourself because you probably immediately realize you can't recapture. You just blundered a pawn. } )
+*
+
+[Event "What counts as a blunder"]
+[ChapterName "Before and after e5"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "r3kb1r/pppq1ppp/3p1n2/3N4/4PB2/3B1P1b/PPP4P/R2QR1K1 w kq - 0 12"]
+
+{ [%ts 4:39] White is to move now. White has initiative. White has kind of counterplay for that pawn that we blundered away. So what is my student doing? }
+12. e5 $4 { [%ts 4:48] [%cal Re5f6] Pushing e5. Can you see why this is a blunder? }
+12... Nxd5 $1 { [%ts 4:51] The knight is taking on d5. The knight doesn't have any piece protecting it anymore. And this again, we just gave away a full piece… Before e5, this knight was controlled… it's not controlled anymore… Is this kind of a face palm moment? Because if it is, then it's a blunder. }
+*

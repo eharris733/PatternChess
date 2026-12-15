@@ -1,15 +1,16 @@
 [Event "Advance, Fantasy, Exchange and Panov"]
 [ChapterName "The Advance: Short Variation"]
+[CoverageWaiver "17:35-18:42"]
 [Orientation "black"]
 [LeadIn "1.e4 c6 2.d4 d5 3.e5"]
 [SetUp "1"]
 [FEN "rnbqkbnr/pp2pppp/2p5/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3"]
 
-{ [%ts 13:45] After d5, White doesn't have to play Nc3. The Advance Variation is now about as common as the main line, and Stjepan says it gives White the biggest advantage if played properly: White counts on more space and more piece activity. }
-3... Bf5 { [%ts 14:18] Black's most common move. It gives Black an improved French: the French's problem bishop gets outside the pawn chain on f5 before the e-pawn moves. }
+{ [%ts 13:36] After d5, White doesn't have to go for the main line with Nc3. By far the most common variation today… is [e5], and this is the Advance Variation… This position gives White the biggest advantage if played properly… White will extend his pawn structure further on, have a lot more space and a lot more piece activity. }
+3... Bf5 { [%ts 14:08] After Black's most common move in this position, Bf5, Black has a very improved French Defense structure. If you know the French Defense, you know that the biggest problem is the bishop on c8, and in this position, after the bishop develops to f5, the bishop is… outside of the pawn chain. }
 ( 3... c5 ) ( 3... e6 ) ( 3... a6 ) ( 3... Qc7 )
-4. Nf3 { [%ts 14:35] The main move, the Short Variation. Nigel Short used it with great success from the 90s; before that White played a much more aggressive line (next chapter). }
-4... e6 { [%ts 14:59] Black closes the structure. It's extremely solid and hard to penetrate, and Black has a clear plan: break with c5 and develop the knights to d7 and e7. }
+4. Nf3 { [%ts 14:35] The main move is Nf3 in this position, and this is the so-called Short Variation, and this wasn't played that often until the 90s, until Nigel Short, the English grandmaster, employed it with great success in his own games, and before this White used to play a much more aggressive line. }
+4... e6 { [%ts 14:59] Black plays e6, closing down his pawn structure, and you can see that Black has a lot of chances here, because he has such a solid structure and it's extremely hard to penetrate, and Black has a clear plan of pushing c5… developing his knight to d7 and to e7. }
 ( 4... a6 ) ( 4... Bg4 ) ( 4... Qd7 ) ( 4... h5 )
 5. Be2
 5... Nd7
@@ -18,7 +19,7 @@
 6... Ne7
 ( 6... a5 ) ( 6... a6 ) ( 6... Nh6 ) ( 6... Bg6 ) ( 6... Be7 )
 7. Nbd2
-7... c5 { [%ts 15:28] Striking in the center. White has a lot of options here: c4, taking on c5, Qe1, Re1. This is the starting position of the Short Variation. }
+7... c5 { [%ts 15:26] And now c5, striking in the center. From here on White could reply with either c4, he could take… There are a lot of lines for White, but this is just the, let's say, starting position of the Short Variation. }
 ( 7... h6 ) ( 7... Qc7 ) ( 7... Rc8 ) ( 7... Qb6 ) ( 7... Ng6 )
 *
 
@@ -29,25 +30,25 @@
 [SetUp "1"]
 [FEN "rn1qkbnr/pp2pppp/2p5/3pPb2/3P4/2N5/PPP2PPP/R1BQKBNR b KQkq - 2 4"]
 
-{ [%ts 15:48] The old way of meeting the Advance: Nc3. It gives White a lot of attacking chances, so Black has to be extra careful. }
-4... e6 { [%ts 16:05] Played in 99% of games from here, before White pushes g4. }
+{ [%ts 15:46] Another move after Bf5 for White would be Nc3, and this is the old way of playing against the Advance Variation, and this line offers White a lot of attacking chances, and Black has to be extra careful. }
+4... e6 { [%ts 15:56] The continuation which is played in 99% of the games starting from this position is, once again, e6 for Black. }
 ( 4... h5 ) ( 4... a6 ) ( 4... Nd7 ) ( 4... h6 )
-5. g4 { [%ts 16:05] White pushes on the kingside at once. The pawn on g4 is defended by the queen, so it can't be taken. }
+5. g4 { [%ts 16:04] And now White pushes on the kingside immediately with g4. The pawn of course is defended by the queen, and it can't be taken. }
 5... Bg6
-6. Nge2 { [%ts 16:13] Preparing Nf4 to challenge the bishop on g6. }
-6... c5 { [%ts 16:21] Black has to strike in the center and seek counterplay immediately. If he doesn't, he'll just be smashed on the kingside without any chances. }
+6. Nge2 { [%ts 16:13] Nge2, preparing to play Nf4, challenging the bishop on g6. }
+6... c5 { [%ts 16:19] c5, striking in the center, and Black has to do this to seek counterplay immediately. If he doesn't, then he will be just smashed on the kingside without any chances. }
 ( 6... Nd7 ) ( 6... Be7 ) ( 6... h6 ) ( 6... Ne7 )
-7. h4 { [%ts 16:29] Now h4 threatens to trap the bishop with h5, so Black has to react. }
-7... h5 { [%ts 16:33] The best reaction: sacrifice a pawn on h5. }
-( 7... h6 { [%ts 16:33] Stjepan finds h6 too passive, giving White a lot of play, though the engine rates it close. Play his h5. } )
-8. Nf4
-8... Bh7 { [%ts 16:45] Allowing Nxg6 fxg6 would be horrible, so the bishop retreats and Black gives up the h5 pawn. }
+7. h4 { [%ts 16:28] h4: this is now threatening to trap the bishop, so Black has to react. }
+7... h5 { [%ts 16:32] The best way to react is to play h5, sacrificing a pawn. }
+( 7... h6 { [%ts 16:35] h6 is too passive, and it gives White a lot of play. } )
+8. Nf4 { [%ts 16:42] Nf4, attacking the bishop. }
+8... Bh7 { [%ts 16:45] Allowing Nxg6 and playing fxg6 is just horrible and immediately losing, so Black will [retreat] and give up the h5 pawn. }
 ( 8... cxd4 ) ( 8... Nc6 )
 9. Nxh5
 9... cxd4
 ( 9... Nc6 ) ( 9... Qa5 ) ( 9... a6 )
-10. Nb5 { [%ts 17:00] The knight heads for b5, eyeing c7 and the pawn on d4. }
-10... Nc6 { [%ts 17:02] The starting position of this line. Black has given up a pawn, but in any late middlegame or endgame he'll be much better: his central pawns dominate half the board, and White's king is very unsafe. }
+10. Nb5
+10... Nc6 { [%ts 17:02] This is sort of the starting position of this line, and you can see that Black has given up a pawn, but in any late middlegame or endgame he will be much better, because his central pawn structure is very dominant and it's controlling half the board, and White's king is very much unsafe as well. }
 ( 10... d3 ) ( 10... a6 )
 *
 
@@ -58,17 +59,17 @@
 [SetUp "1"]
 [FEN "rnbqkbnr/pp2pppp/2p5/3p4/3PP3/5P2/PPP3PP/RNBQKBNR b KQkq - 0 3"]
 
-{ [%ts 19:15] The third most popular reply to d5 is f3, the Fantasy Variation (also called the Tartakower). White reinforces e4 with a pawn and asks Black to take, so he can recapture towards the center. }
-3... dxe4
-( 3... e6 { [%ts 20:37] The more passive way: e6 just solidifies. The downside is that White never has to take on d5, so the bishop on c8 is stuck like in the French. Here, take on e4. } ) ( 3... Qb6 ) ( 3... g6 ) ( 3... a6 )
+{ [%ts 19:13] The third most popular line is, after d5, for White to play f3. This is the so-called Fantasy Variation… It's also known as the Tartakower Variation, but Fantasy is its main name, I think. }
+3... dxe4 { [%ts 19:40] The most common way for Black to play is to take the pawn. }
+( 3... e6 { [%ts 20:35] Another way for Black to play, but a more passive way, is to react to f3 with e6, just solidifying his structure. However, one major downside of this position is that White is never going to take on d5, which means that you have a French Defense bishop stuck on c8. } ) ( 3... Qb6 ) ( 3... g6 ) ( 3... a6 )
 4. fxe4
-4... e5 { [%ts 19:48] The only active move: strike in the center and disrupt White's idea immediately. }
+4... e5 { [%ts 19:45] The only active move Black has here is e5, striking in the center, disrupting White's idea immediately. }
 5. Nf3
-5... Bg4 { [%ts 19:56] Pinning the knight. }
+5... Bg4 { [%ts 19:55] Bg4, pinning the knight. }
 ( 5... exd4 ) ( 5... Be6 ) ( 5... Nf6 )
 6. Bc4
 6... Nd7
-7. c3 { [%ts 20:04] The starting position of the Fantasy main line. Engines think White is slightly better, but Stjepan likes Black: White's pawns are overextended, the diagonal towards his king is weak if he doesn't castle soon, and the center is easy to undermine until White is left with hanging pawns. }
+7. c3 { [%ts 20:01] c3, and this is the starting position of the Fantasy Variation main line, and the engines think White is slightly better, but I like the position for Black, because I think White's pawns are overextended. This diagonal is very weak towards White's king, and if he doesn't castle soon he could get in a lot of trouble. }
 *
 
 [Event "Advance, Fantasy, Exchange and Panov"]
@@ -78,11 +79,11 @@
 [SetUp "1"]
 [FEN "rnbqkbnr/pp2pppp/2p5/3P4/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3"]
 
-{ [%ts 21:26] The Exchange Variation: White trades the central pawns, simplifies, and argues that his extra tempo is enough for a favorable position. }
+{ [%ts 21:24] The third most popular continuation is to exchange the central pawns, and that's the so-called Exchange Variation… White is simplifying the position and just saying that he has an opening advantage with the tempo, and that he will have a favorable position. }
 3... cxd5
-4. c4 { [%ts 22:48] The Panov, or Panov-Botvinnik, Attack: one of the most aggressive ways to fight the Caro-Kann, and a favorite of strong players. White accepts an isolated queen's pawn, but in return Black has nothing left in the center and White gets a lot of piece activity. }
-( 4. Bd3 { [%ts 21:51] Fischer's way: simply develop with Bd3, castle kingside, put the knight on d2 and play c3. Slightly passive, but it gives White chances. } 4... Nc6 ( 4... Nf6 ) ( 4... e6 ) ( 4... a6 ) ( 4... g6 ) 5. c3 5... Nf6 { [%ts 22:15] Black puts the knight on f6 and develops normally. } ( 5... e5 ) ( 5... Qc7 ) ( 5... g6 ) ( 5... e6 ) )
-4... Nf6 { [%ts 23:12] The most common move: develop the knight to f6 and support d5. }
+4. c4 { [%ts 22:38] This position… has become one of the most aggressive ways for White to fight the [Caro-Kann]… With the move c4 White is accepting an isolated queen's pawn, but in exchange for that he is disrupting Black's entire idea of challenging the center, and Black has nothing in the center anymore. }
+( 4. Bd3 { [%ts 21:46] Fischer used to employ one opening idea from this position, which was slightly passive, but it gives White a lot of chances, and that's playing Bd3, simply developing his pieces, castling kingside… placing the knight on d2 and playing c3, solidifying. } 4... Nc6 ( 4... Nf6 ) ( 4... e6 ) ( 4... a6 ) ( 4... g6 ) 5. c3 5... Nf6 { [%ts 22:12] Black will usually fianchetto his dark-squared bishop, place the knight on f6 and develop that way. } ( 5... e5 ) ( 5... Qc7 ) ( 5... g6 ) ( 5... e6 ) )
+4... Nf6 { [%ts 23:10] The most common one is to develop the knight to f6, supporting d5, and Black could also immediately take the pawn, but that's not as good. }
 ( 4... e6 ) ( 4... a6 ) ( 4... g6 ) ( 4... Nc6 )
 5. Nc3
 5... e6

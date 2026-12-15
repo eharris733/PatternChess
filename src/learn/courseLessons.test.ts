@@ -61,3 +61,17 @@ describe.each(lessons.length ? lessons : [{ file: '(none)', study: null as unkno
     }
   });
 });
+
+describe('interactive courses', () => {
+  it('have a built lesson behind every free day', async () => {
+    const { ALL_COURSES, FREE_COURSE_DAYS } = await import('../lib/courseCatalog');
+    const built = new Set(lessons.map((l) => l.file.replace(/\.json$/, '')));
+    for (const course of ALL_COURSES.filter((c) => c.interactive)) {
+      for (const day of course.days.slice(0, FREE_COURSE_DAYS)) {
+        const lesson = day.lesson;
+        expect(lesson, `${course.slug} day ${day.day}`).toBeTruthy();
+        expect(built.has(lesson!), `${course.slug}: ${lesson} built`).toBe(true);
+      }
+    }
+  });
+});

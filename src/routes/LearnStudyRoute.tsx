@@ -169,9 +169,9 @@ function DrillView({
           <p className={clsx('text-sm', drill.phase === 'done' ? 'text-correct' : 'text-text-primary')}>
             {status}
           </p>
-          {drill.message && (
+          {(drill.message || drill.aside) && (
             <p className="text-sm text-text-secondary" data-testid="learn-drill-message">
-              {drill.message}
+              {[drill.message, drill.aside].filter(Boolean).join(' ')}
             </p>
           )}
         </div>

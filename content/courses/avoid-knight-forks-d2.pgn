@@ -1,0 +1,60 @@
+[Event "Tip 4 and a very common fork"]
+[ChapterName "Ne7 meets Ng5"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "r1bqk1nr/pp3ppp/2nb4/2p1p3/2BpP3/3P1NN1/PPP2PPP/R1BQK2R b KQkq - 0 7"]
+
+{ [%ts 6:21] Here's the next example. It is Black to play once again. You may think, how would you play here if you were Black? And we're actually moving on to the next section: common attacking patterns leading to a knight fork. }
+7... Nge7 $2 { [%ts 6:31] The most played move by Black is Ne7, and it's hard to believe that such a natural developing move is actually a decisive blunder… }
+8. Ng5 $1 { [%ts 6:39] [%cal Gg5f7,Gc4f7] …because it overlooks Ng5, and now these two pieces attack the pawn on f7, and there is no way for Black to defend it. }
+8... f6 { [%ts 6:47] Rather, they can move the pawn away… }
+9. Nf7 $1 { [%ts 6:47] [%cal Gf7d8,Gf7h8] …but then here comes this fork, and Black is going to realize that it was a rookie error. They're going to lose their rook in the corner… Think of the Fried Liver attack: we usually have the knight right here on f3, and therefore jumping to g5 is just so simple and natural. }
+*
+
+[Event "Tip 4 and a very common fork"]
+[ChapterName "The fork on c7"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "r1bqkb1r/pp2pppp/2n2n2/1N6/3P4/2P5/5PPP/R1BQKBNR w KQkq - 0 1"]
+
+{ [%ts 7:17] The same fork may appear on the other side of the board, on the queenside. In this position White's got the knight on the right square already. So how can White deliver this fork on c7 right now? The square [is] guarded by the queen. }
+1. d5 $1 { [%ts 7:45] Nevertheless, in this position White can still force this fork, but being a little bit more creative: they can play d5, and that's another common tactical pattern exploiting the same knight fork. }
+( 1. Bf4 $2 { [%ts 7:28] One of the standard ways, as we know, is just to develop a bishop and to provide one more attack to the same square, and in some positions that just wins the game on the spot. However, in the current situation it does not work… } 1... Nd5 { [%ts 7:37] …because Black has this move, Nd5, which guards the square and hits the bishop, and that saves the day for Black. } )
+1... Nxd5 { [%ts 8:16] If instead Black captures it with a knight, can you see the way for White to get it done? }
+( 1... Qxd5 $2 { [%ts 7:58] Initially it may seem like Black is attacking this pawn twice, with their knight and queen, while White defends it only once with their queen. However, if Black captures the pawn… } 2. Nc7+ $1 { [%ts 8:08] [%cal Gc7e8,Gc7d5,Gc7a8] …that leads to the most powerful move ever: a triple fork to the most valuable pieces of Black, and White wins the game. } )
+2. Qxd5 $1 { [%ts 8:18] Yes, they need to sack the queen first, but it's a temporary sacrifice… }
+2... Qxd5
+3. Nc7+ $1 { [%ts 8:24] …because on the next move they get the same fork. They're going to get their queen back, and they end up with an extra piece. }
+*
+
+[Event "Tip 4 and a very common fork"]
+[ChapterName "White to play and win"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "r3kbnr/ppp1pppp/1qn5/1B6/8/2N2Q1P/PPPP1PP1/R1B1K2R w KQkq - 0 1"]
+
+{ [%ts 8:33] This time you're attacking. It's White to move. Can you find a winning move for White here? Well, since we're talking about a knight fork, you may have guessed that you probably need to move the knight. }
+1. Nd5 $1 { [%ts 8:43] The winning move for White here is Nd5. We hit the queen and sacrifice our bishop… }
+1... Qxb5
+2. Nc7+ $1 { [%ts 8:49] [%cal Gc7e8,Gc7b5] …but if Black captures it, there is this Nc7, similar fork… In all these variations we've got the knight standing here on c3, jumping forward, in most cases to b5, aiming for this fork. Sometimes, like in this case, we rerouted the knight through this square, but finally we are aiming at the same square, c7. }
+*
+
+[Event "Tip 4 and a very common fork"]
+[ChapterName "The Jobava trap"]
+[Orientation "white"]
+[LeadIn "1.d4 d5 2.Nc3 Nf6 3.Bf4"]
+
+{ [%ts 9:12] Here's another super common way to make use of the same attacking pattern: the so-called Jobava London system. }
+3... Nc6 { [%ts 9:23] In the Jobava, Nc6 is a super common blunder of Black. It's been played in millions of games, and I hope that by now it's going to be a piece of cake for you to see the winning move for White here. }
+4. Nb5 $1 { [%ts 9:31] [%cal Gb5c7,Gf4c7] It's the move Nb5… It's actually the most common way to deliver a knight fork in chess: jumping with the knight forward, aiming for the square and using our bishop as a supportive piece, and indeed Black is in trouble now. Nxc7 is a threat… we're going to fork the king and rook. }
+4... e5 { [%ts 9:55] If they try e5 to block the diagonal, then at least they're losing the pawn. }
+5. dxe5 $1
+( 5. Bxe5 { Also good: winning the pawn with the bishop works too. } )
+5... Ne4 $2 { [%ts 10:02] And after the knight moves, can you see the way to continue our attack here? }
+6. Qxd5 $1 { [%ts 10:10] [%cal Gd1d5] If their queen is guarding this pawn, sometimes it gives us a hint that we need to deflect the queen, and you can do that with a spectacular move: Qxd5 temporarily sacrifices the queen… }
+( 6. e6 $2 { [%ts 10:43] Qxd5, the correct move, happened in only 9% of games, because most players did not watch this video. The most played move by far is e6, simply trying to open up this diagonal and trying to deliver this Nxc7 fork right on the next move. } 6... Bc5 7. exf7+ Kf8 8. e3 )
+6... Qxd5
+7. Nxc7+ $1 { [%ts 10:18] …but after Nxc7 we finally made it happen… }
+7... Kd8
+8. Nxd5 $1 { [%ts 10:20] …and after the king moves and we capture the queen back, we end up with three extra pawns and a winning position. }
+*
