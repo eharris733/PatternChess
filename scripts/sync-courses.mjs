@@ -8,10 +8,11 @@
 //   src/generated/courses-catalog.json   what the app bundles (committed)
 //   KV patternchess-content              `course-day:<slug>:<n>` → JSON day content
 //                                         (with its built lesson as `lessonStudy`),
-//                                         served to supporters by the
-//                                         courses.dayContent RPC
+//                                         served by the courses.dayContent RPC:
+//                                         days 3+ to supporters only, every day
+//                                         to the iOS app (the web bundles 1-2)
 //
-//   npm run courses:sync                 write the JSON and upload days 3+ to KV
+//   npm run courses:sync                 write the JSON and upload every day to KV
 //   npm run courses:sync -- --dry        write the JSON only
 //   npm run courses:sync -- --local      write the JSON and fill the local KV
 //                                         (.wrangler/state or $STATE, for scripts/dev-api.sh)
@@ -137,7 +138,15 @@ const courses = catalog.courses.map((c) => {
   const days = c.days.map((d, i) => {
     const n = i + 1;
     if (!String(d.title ?? '').trim()) fail(slug, `day ${n} needs a title`);
-    if (n <= freeDays) return { day: n, title: d.title.trim(), ...checkSegment(slug, n, d) };
+    if (n <= freeDays) {
+      const seg = checkSegment(slug, n, d);
+      // The iOS app has no bundle of the free lessons: it reads every day
+      // through courses.dayContent, so free days go to KV too (with their
+      // public lesson). The web keeps reading free days from the bundle.
+      const study = seg.lesson ? { lessonStudy: JSON.parse(readFileSync(lessonFile(seg.lesson, false), 'utf8')) } : {};
+      kvEntries.push({ key: `${KEY_PREFIX}${slug}:${n}`, value: JSON.stringify({ ...seg, ...study }) });
+      return { day: n, title: d.title.trim(), ...seg };
+    }
     if (d.youtubeId || d.takeaway) fail(slug, `day ${n} is supporter-only: move its video and takeaway to content/supporter/courses/${slug}.json`);
     if (!locked) fail(slug, `content/supporter/courses/${slug}.json is missing (gitignored; restore it first)`);
     if (!locked[String(n)]) fail(slug, `content/supporter/courses/${slug}.json has no day ${n}`);
@@ -206,4 +215,4 @@ if (stale.length > 0) {
   writeFileSync(join(tmp, 'delete.json'), JSON.stringify(stale));
   wrangler('bulk', 'delete', join(tmp, 'delete.json'), '--force');
 }
-console.log(`synced ${kvEntries.length} supporter day(s) to ${local ? 'local' : 'remote'} KV; removed ${stale.length} stale key(s)`);
+console.log(`synced ${kvEntries.length} course day(s) to ${local ? 'local' : 'remote'} KV; removed ${stale.length} stale key(s)`);

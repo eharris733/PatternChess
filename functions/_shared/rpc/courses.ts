@@ -1,4 +1,4 @@
-import { ALL_COURSES, courseBySlug, courseShown, isSupporterDay, type Course, type CourseSegment } from '../../../src/lib/courseCatalog';
+import { ALL_COURSES, FREE_COURSE_DAYS, courseBySlug, courseShown, isSupporterDay, type Course, type CourseSegment } from '../../../src/lib/courseCatalog';
 import { dayOpen, isLocalDate, type DayDone } from '../../../src/lib/coursePacing';
 import { all, first, run, nowIso, type AppEnv } from '../db';
 import { hasSupporterPerks } from '../supporterGrants';
@@ -128,15 +128,25 @@ export const handlers: RpcRegistry = {
   }),
 
   /**
-   * A supporter-only lesson (day past the free ones): video segment +
-   * takeaway from KV. Active supporters only, and only once the day is open.
+   * The courses this environment shows (granted everywhere, pending on the
+   * preview), as the web bundles them: free days in full, later days by title.
+   * The iOS app reads its catalog here.
+   */
+  'courses.catalog': userRpc(async (ctx) => {
+    const showPending = (ctx.env as CoursesEnv).VITE_SHOW_PENDING_COURSES === '1';
+    return { freeDays: FREE_COURSE_DAYS, courses: ALL_COURSES.filter((c) => courseShown(c, showPending)) };
+  }),
+
+  /**
+   * One lesson: video segment + takeaway + the built lesson, from KV. Days past
+   * the free ones are for active supporters only; every day only once it is
+   * open. The web reads free days from its bundle; the iOS app reads them here.
    */
   'courses.dayContent': userRpc<{ slug: string; day: number }>(async (ctx, args) => {
     const env = ctx.env as CoursesEnv;
     const course = visibleCourse(env, argString(args, 'slug'));
     const day = argDay(args, course);
-    if (!isSupporterDay(day)) throw badRequest('Free lessons are in the public catalog');
-    if (!(await isActiveSupporter(ctx))) throw forbidden('This lesson is for supporters', 'supporters_only');
+    if (isSupporterDay(day) && !(await isActiveSupporter(ctx))) throw forbidden('This lesson is for supporters', 'supporters_only');
     if (!dayOpen(day, course.days.length, await courseDone(ctx, course.slug))) {
       throw forbidden('Finish the lesson before this one first', 'not_open');
     }
