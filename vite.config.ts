@@ -78,6 +78,20 @@ export default defineConfig((): UserConfig => {
     optimizeDeps: { exclude: ['chessground'] },
     // Hidden source maps: emitted for error tooling but no sourceMappingURL in
     // the shipped JS, so browsers never fetch them.
-    build: { target: 'es2022', sourcemap: 'hidden' },
+    build: {
+      target: 'es2022',
+      sourcemap: 'hidden',
+      // 10-char hashes (was the default 8), 2026-12-15: renames every built file.
+      // A deploy race cached the SPA fallback HTML under a new chunk's name for a
+      // year (/assets/* is immutable), at the edge and in browsers; new names are
+      // the only way past both.
+      rollupOptions: {
+        output: {
+          entryFileNames: 'assets/[name]-[hash:10].js',
+          chunkFileNames: 'assets/[name]-[hash:10].js',
+          assetFileNames: 'assets/[name]-[hash:10][extname]',
+        },
+      },
+    },
   };
 });
