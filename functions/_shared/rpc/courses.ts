@@ -1,4 +1,4 @@
-import { ALL_COURSES, courseBySlug, isSupporterDay, type Course, type CourseSegment } from '../../../src/lib/courseCatalog';
+import { ALL_COURSES, courseBySlug, courseShown, isSupporterDay, type Course, type CourseSegment } from '../../../src/lib/courseCatalog';
 import { dayOpen, isLocalDate, type DayDone } from '../../../src/lib/coursePacing';
 import { all, first, run, nowIso, type AppEnv } from '../db';
 import { hasSupporterPerks } from '../supporterGrants';
@@ -31,12 +31,10 @@ interface ProgressRow {
   completed_at: string;
 }
 
-/** The course, if this environment shows it: granted everywhere, pending only where the preview flag is on. */
+/** The course, if this environment shows it: interactive, and granted everywhere or pending where the preview flag is on. */
 function visibleCourse(env: CoursesEnv, slug: string): Course {
   const course = courseBySlug(slug, ALL_COURSES);
-  if (!course) throw notFound('Unknown course');
-  const status = course.permission.status;
-  if (status === 'granted' || (status === 'pending' && env.VITE_SHOW_PENDING_COURSES === '1')) return course;
+  if (course && courseShown(course, env.VITE_SHOW_PENDING_COURSES === '1')) return course;
   throw notFound('Unknown course');
 }
 

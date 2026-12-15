@@ -1,0 +1,42 @@
+[Event "The Philidor position"]
+[ChapterName "The pitfall: checking too soon"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "4k3/7R/8/4PK2/8/8/8/r7 b - - 0 1"]
+
+{ [%ts 0:12] The Philidor position arises when the defending side's king is optimally placed in front of the advancing pawn. So here White's pawn is trying to promote on e8, and Black's king is right in the way. This is always the first line of defense as the weaker player. }
+1... Rf1+ { [%ts 0:41] Just to illustrate a potential pitfall, let's say that Black checks with Rf1. }
+2. Ke6 $1 { [%ts 0:48] Already this is cause for concern for Black, because White is threatening Rh8. That would lead to a winning king and pawn ending, assuming that Black had to play Rf8 and there was a rook trade, because White plays Kd7 and the pawn just marches on through. }
+2... Rf8 $2 { [%ts 1:05] A move that I've seen people play after Ke6 is they'll often go passive with the rook. They'll play Rf8 in an effort to stop Rh8. }
+3. Ra7 $1 { [%ts 1:13] Here White can display their far greater mobility and swing the rook to the other side of the board, so Ra7, and now Ra8 is unstoppable. White wins. }
+*
+
+[Event "The Philidor position"]
+[ChapterName "Hold the sixth rank"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "4k3/7R/8/4PK2/8/8/8/r7 b - - 0 1"]
+
+{ [%ts 1:43] Fortunately for us though, the Philidor method makes all of this moot, because if Black knows the right technique here, the position is an easy draw. So back to the starting position, with Black to move. }
+1... Ra6 $1 { [%ts 1:51] What Black should do is play Ra6, so occupying the sixth rank, and it turns out that it's not that important to stop the pawn, it's more important to actually destroy the shelter for the white king… White is deprived of the f6 and the e6 squares, so their king cannot come up to try to combine with the rook. }
+( 1... Rf1+ { [%ts 2:07] In the other line, when we were checking on f1, remember that after Ke6 Black was lacking any good checks here… Black can't play Rf6 or Re1. Both those would either lose the rook or get checkmated. } )
+2. e6 { [%ts 2:32] Checks by the white rook are not of any consequence… So what will White do? Well, probably they'll advance the pawn… This pawn is eventually advancing to e6, and here is the point of the Philidor position… After e6 is played, what do you think White's next move is? }
+2... Ra1 $1 { [%ts 3:13] Black needs to use this window of time that they have and move the rook back to a1. We're not giving a check on a5, we're not waiting, we're playing the rook back to a1. }
+( 2... Rb6 $2 { [%ts 3:05] So Black just plays a waiting move, let's say Rb6… } 3. Kf6 { [%ts 3:08] Kf6, and this is much like the position with the pawn on e5 and the king on e6 from earlier. This is bad news, cuz Rh8 is coming, unstoppable. } )
+3. Kf6 { [%ts 3:21] The idea is that… the king comes up to f6… }
+3... Rf1+ $1 { [%ts 3:30] We can now check on f1, but under much improved circumstances. }
+4. Ke5 Re1+ $1 { [%ts 3:35] Now we can keep checking, Re1. }
+5. Kd6 { [%ts 3:44] The big problem for White is that they no longer have that e6 square to go to with their king. They would love it for their pawn to be back on e5, because then they could hide here. }
+5... Rd1+ $1 { [%ts 3:42] Rd1, and we're just hounding this white king with checks… Once we've destroyed that shelter, it's open season on the white king… If the white king gets this far separated from the white pawn, Black can just play Re1, go win the pawn eventually. }
+*
+
+[Event "The Philidor position"]
+[ChapterName "The pawn further back"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "4k3/7R/8/8/4PK2/8/8/r7 b - - 0 1"]
+
+{ [%ts 4:43] Now this is a flexible drawing method. It works with any pawn… You can even use it if the pawn is further back… and if it were Black to move, the method still applies. }
+1... Ra5 $1 { [%ts 5:00] In this case Black would play Ra5, and then after e5 we'd be going right back, and our king is nicely placed in front of the pawn, as close as it can get… As soon as Kf5 is played, we're checking. }
+( 1... Rf1+ { [%ts 5:16] If we were to start with some indifferent move like Rf1 check, or even if we were to make a waiting move, White can advance their king, and they're going to very craftily use this pawn as shelter, even if we check from the side. } )
+*

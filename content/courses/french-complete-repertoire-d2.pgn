@@ -1,0 +1,62 @@
+[Event "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3"]
+[ChapterName "6.Bh4 g5 7.Bg3"]
+[Orientation "black"]
+[LeadIn "1.e4 e6 2.d4 d5 3.Nc3 Nf6 4.Bg5 Bb4 5.e5 h6 6.Bh4"]
+
+{ [%ts 5:07] …the retreat that white plays, because the main theory actually for black is really bad. So I'm going to be showing you the right, correct theory to play. }
+6... g5 7. Bg3 Ne4 8. Ne2 { [%ts 5:16] So we go g5, they go [Bg3], we go Ne4, white goes [Ne2], and now we have to do the key move. }
+8... f5 { [%ts 5:38] With the f5 line, however, black stands really well instead. } ( 8... Nxg3 ) ( 8... Bd7 ) ( 8... h5 )
+( 8... c5 { [%ts 5:26] The theory says, go c5… although in this c5 line, white has very good results to win the game. } )
+9. f3 Nxg3 ( 9... Nxc3 ) 10. hxg3 Bd7 { [%ts 5:40] So now it goes f3. We go Nxg3, h takes g3, black goes now [Bd7]. } ( 10... Be7 ) ( 10... Bf8 ) ( 10... a6 )
+11. a3 Bf8 { [%ts 5:50] a3, and it's really cool, now we go Bf8. Why do we do that? Because we have a square for the queen to go to e7. It's very important to not block the queen from going to square, because of this following line. } ( 11... Ba5 ) ( 11... Bxc3+ )
+12. Qd3 Qe7 { [%ts 6:05] So now white goes [Qd3], to queenside castle, now black goes Qe7. } ( 12... c5 ) ( 12... Bg7 )
+13. O-O-O Nc6 { [%ts 6:18] White goes queenside castling, and we go as black, Nc6. } ( 13... Bg7 ) ( 13... a6 ) ( 13... Na6 )
+14. g4 fxg4 15. fxg4 O-O-O { [%ts 6:22] White goes g4, we take [on] g4… and we go as black, queenside castling… Look at the pawns, they're ugly for him, we have the bishop pair in the case that the game opens up at all. } ( 15... a6 ) ( 15... Bg7 ) ( 15... Qh7 )
+*
+
+[Event "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3"]
+[ChapterName "6.Bc1"]
+[Orientation "black"]
+[LeadIn "1.e4 e6 2.d4 d5 3.Nc3 Nf6 4.Bg5 Bb4 5.e5 h6 6.Bc1"]
+
+{ [%ts 6:40] About Bc1, it's a clever looking move, but it's really easy to treat this one. }
+6... Ne4 ( 6... Nfd7 ) 7. Qg4 Kf8 { [%ts 6:51] So now [Ne4] for black. Now, white goes Qg4 most often, black goes Kf8. Again, this Kf8 move comes up. } ( 7... g6 ) ( 7... g5 ) ( 7... Rg8 )
+8. Ne2 c5 { [%ts 7:01] Then white goes Ne2, black goes now c5, attacking the d4 pawn. } ( 8... h5 ) ( 8... Ba5 )
+9. a3 h5 { [%ts 7:06] White goes a3, putting the question to the bishop, black goes h5, attacking the queen. } ( 9... Ba5 ) ( 9... f5 )
+10. Qf4 Ba5 { [%ts 7:11] White goes Qf4, and black goes Ba5. } ( 10... Bxc3+ )
+*
+
+[Event "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3"]
+[ChapterName "6.Be3 Ne4 7.Qg4"]
+[Orientation "black"]
+[LeadIn "1.e4 e6 2.d4 d5 3.Nc3 Nf6 4.Bg5 Bb4 5.e5 h6 6.Be3"]
+
+{ [%ts 7:38] Let's look at the other retreat, Be3. It's a really clever one, because of the following reasons. }
+6... Ne4 7. Qg4 g6 { [%ts 7:48] After Ne4, Qg4, this is an exception that we have to know that we have to do g6, not Kf8 this time. } ( 7... Kf8 )
+8. a3 h5 ( 8... Bxc3+ ) 9. Qf3 Bxc3+ { [%ts 8:00] So after a3, black goes h5, we've seen this one before. And after Qf3, black goes Bxc3, check. }
+10. bxc3 c5 ( 10... Nxc3 ) 11. Bd3 Nxc3 { [%ts 8:11] Now c5, [Bd3], now we are allowed to do this time Nxc3 line, because we have two pieces in front of the queen. }
+12. dxc5 d4 { [%ts 8:29] White goes d takes c5, black goes now d4, attacking the bishop [on] e3. } ( 12... Nc6 )
+13. Bd2 Nd7 { [%ts 8:38] We go Nd7, trying to take on c5 or e5. } ( 13... Nc6 )
+14. Qf4 Nxc5 { [%ts 8:45] White usually goes Qf4, defending the pawn on e5, and we just take on c5. }
+15. Nf3 Nxd3+ { [%ts 8:50] Nf3, again attacking this pawn d4, we just do Nxd3, check. }
+16. cxd3 Nd5 { [%ts 8:58] And now we go this cool move Nd5, inviting them to take on d4. }
+17. Qxd4 Bd7 { [%ts 9:07] We have this cool maneuver, [Bd7], plans to go [Bc6], have this really good bishop. } ( 17... b5 ) ( 17... O-O )
+18. O-O Bc6 ( 18... O-O ) 19. Bg5 Qb6 { [%ts 9:15] After castles, [Bc6], [Bg5], attacking the queen, we go Qb6, trying to trade off the queens. }
+20. Qh4 Nc3 { [%ts 9:22] If they refuse a trade, we go Nc3, this is a really cool move, because it controls the b1 square from the any [Rb1]s attacking the queen. }
+21. Nd2 Qd4 { [%ts 9:36] So usually, white goes Nd2, we go now Qd4, without the knight defending the square. }
+22. Qxd4 Ne2+ 23. Kh1 Nxd4 24. Nc4 O-O { [%ts 9:44] After Qxd4, we have knight e2, king h1, Nxd4, and after Nc4, trying to do a check, we just castle. } ( 24... Kd7 ) ( 24... Nf5 ) ( 24... Rf8 )
+*
+
+[Event "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3"]
+[ChapterName "6.Be3 Ne4 7.Ne2"]
+[Orientation "black"]
+[LeadIn "1.e4 e6 2.d4 d5 3.Nc3 Nf6 4.Bg5 Bb4 5.e5 h6 6.Be3 Ne4 7.Ne2"]
+
+{ [%ts 10:03] So after Be3, Ne4, there's another move that is Ne2, first of all, not Qg4. }
+7... c5 ( 7... Ba5 ) ( 7... Nxc3 ) 8. a3 cxd4 { [%ts 10:12] In this line, we go c5. After they go a3, we go, pawn takes d4. } ( 8... Ba5 ) ( 8... Nxc3 )
+9. Bxd4 Ba5 ( 9... Nxc3 ) 10. b4 Nxc3 { [%ts 10:21] They take on d4 with the bishop, we go Ba5, and white goes usually b4. Now we have this cool move, Nxc3. } ( 10... Bc7 )
+11. Nxc3 Bb6 { [%ts 10:27] And now Bb6, trying to trade off this bishop for this really central controlled bishop on d4. } ( 11... Bc7 )
+12. Nb5 O-O { [%ts 10:36] After Nb5, we go castles. No Nd6 nonsense. }
+13. Bxb6 Qxb6 ( 13... axb6 ) 14. Qd4 Nc6 { [%ts 10:41] After Bxb6, we go queen b6. After queen d4, we go [Nc6]. } ( 14... Bd7 ) ( 14... Qd8 ) ( 14... Qxd4 )
+15. Qxb6 axb6 { [%ts 10:51] A takes b6, and black has a really good position. Nb4 is threatened, Nxe5 is threatened. }
+*

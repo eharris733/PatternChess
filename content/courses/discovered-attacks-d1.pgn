@@ -1,0 +1,71 @@
+[Event "Discovered Attacks: The concept and first examples"]
+[ChapterName "Unleash the bishop"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "2kr3r/1ppb1p2/pqnp3p/6p1/8/1PNP4/PBPQ1PPP/R4RK1 w - - 0 1"]
+
+{ [%ts 0:32] [%cal Rb2h8] In this position right here, if we look at this bishop on b2, notice how it's lined up with the rook in the corner. If I were to move my knight anywhere on the board then the bishop would be unleashed and it would be attacking the rook. That's called a discovered attack. }
+1. Nd5 $1 { [%ts 1:41] [%cal Gd5b6,Gb2h8] Na4 or Nd5 would be the move, because now I'm attacking two things at the same time. It's kind of like a fork… your opponent can't save both of them. }
+( 1. Na4 { [%ts 1:37] Na4 or Nd5 would be the move, because now I'm attacking two things at the same time. } )
+( 1. Ne2 $2 { [%ts 2:02] I could also move my knight here to create a discovered attack, but that's not going to help me, because now again Black just saves the rook and everything is fine. } 1... Rhg8 )
+1... Qa7 { [%ts 2:14] They don't want to do that, so they're probably going to save their queen… }
+( 1... Rhg8 { [%ts 2:10] If my opponent just saves the rook, they're losing their queen. } 2. Nxb6+ )
+2. Bxh8 { [%ts 2:18] …but now they're losing the rook. You can see the problem for Black: they can't save both pieces. }
+*
+
+[Event "Discovered Attacks: The concept and first examples"]
+[ChapterName "A plain attack"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "2kr3r/1ppb1p2/pqnp3p/6p1/8/1P1P1N2/P1PQ1PPP/R1B2RK1 w - - 0 1"]
+
+{ [%ts 1:02] I want to demonstrate why discovered attacks are so powerful. So if I just change the position to this right here, very similar position, if I wanted to I could… create an attack on the rook. }
+1. Bb2 { [%ts 1:08] If I wanted to I could play Bb2 and create an attack on the rook. }
+1... Rhg8 { [%ts 1:13] Then Black would say oh, I see what you're doing, I'm gonna move my rook. And they save their rook and the game goes on, and that was a really easy threat for my opponent to deal with. }
+*
+
+[Event "Discovered Attacks: The concept and first examples"]
+[ChapterName "Bishop takes e2"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "r2qkbr1/ppp1np2/3p3p/3Pp3/4B1b1/6Q1/PPPNNPPP/R3K2R b - - 0 1"]
+
+{ [%ts 2:30] Whenever you have a long range piece lined up on something of value… even if there are pieces in between… you still want to be thinking about that, and there might be a tactical opportunity available. }
+1... Bxe2 $1 { [%ts 2:58] [%cal Gg8g3] The move is Bxe2, and normally just trading a bishop for a knight is just going to be a trade… But in this case, what did we do when we moved the bishop? We unleashed our rook, which is lining up on White's queen. }
+2. Qe3 { [%ts 3:17] If they would have tried to save their queen, let's say they moved it over here… }
+( 2. Kxe2 2... Rxg3 { [%ts 3:12] We can simply take the queen. We're going to win their queen. } )
+2... Bh5 { [%ts 3:20] Now we can move our bishop away and we just got the knight for free. So we won a piece either way… When you have a long range piece lined up on something of value, even if there's something in between, you want to be looking for a good opportunity. }
+*
+
+[Event "Discovered Attacks: The concept and first examples"]
+[ChapterName "Bishop e5 check"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/1pk2p1p/1p2p1p1/5nP1/2r2P1P/2Br4/1P6/1KR4R w - - 0 1"]
+
+{ [%ts 3:39] Let's look at another one. Here we go, it's White to play. What move should White play here? }
+1. Be5+ $1 { [%ts 3:49] [%cal Gc1c4] Be5+ is a killer move. And by the way, this is not a discovered check, this is a discovered attack that happens to be a check. It's a discovered attack because we're unleashing the piece here, and then it's just kind of a regular check with the bishop. }
+1... Kd7 { [%ts 4:04] When you pair those together, Black has to save the king… }
+2. Rxc4 { [%ts 4:07] …and we simply take the rook for free. Again it's the same idea: look at your long range pieces. Do you have any of them lined up on something of value? And if you do, try to pair that with another good move. In this case it was the check. }
+*
+
+[Event "Discovered Attacks: The concept and first examples"]
+[ChapterName "Queen d3 check"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "Q4b1r/p5pp/4k3/8/4NPn1/6KP/PP4P1/R1Bq4 b - - 0 1"]
+
+{ [%ts 4:24] This one is a little bit more difficult… keep that idea of discovered attacks in the back of your mind and try to find the best move for Black in this position. }
+1... Qd3+ $1 { [%ts 5:17] [%cal Gd3g3] We have our queen and we have White's king kind of exposed a little bit, so if we could maybe force the king to move somewhere that's even more exposed, maybe we could in the future use this idea. That's why the move for this puzzle is Qd3+. }
+( 1... Bd6 $2 { [%ts 4:50] You should probably have noticed the rook lined up with the queen, and so you're probably thinking, let's move the bishop somewhere… However in this position we don't really have any good bishop moves… White's queen could if they wanted to just take our rook, or move the queen away. } 2. Qxh8 )
+2. Kxg4 { [%ts 6:00] The tricky one is if they take our knight. Now we have to figure out what to do, because again none of these bishop moves really make sense. So what should we play here? }
+( 2. Kh4 { [%ts 5:48] Now this is the easy one. If they move here, what should we do? Well, you can probably figure it out now. } 2... Be7+ { [%ts 5:52] We can pair this information that we had before: we go check and we're taking the queen. Pretty straightforward. } )
+( 2. Be3 { [%ts 5:36] The point is that White has no good way to get out of this check. } 2... Qxe3+ { [%ts 5:40] You don't want to give up your bishop for free: we just take it. } )
+2... h5+ $1 { [%ts 6:13] If you said h5+ you are correct. We're throwing in this little move to force the king to move on to one of these dark squares. And why do we care? Because it sets up our discovered attack on the queen. }
+3. Kh4 { [%ts 6:26] The queen is cutting off the escape this way, the king is defending here, the rook is defending here, so the king has to move on one of these dark squares. }
+( 3. Kg5 3... Be7+ )
+3... Be7+ { [%ts 6:35] As soon as they do that, we can go check and take the queen next move, or almost next move. }
+4. Ng5+ { [%ts 6:39] There's one more final little trick: White can block with check on our king. }
+4... Bxg5+ { [%ts 6:43] But we have a very simple solution: we just take it. It's still check. }
+5. fxg5 Rxa8 { [%ts 6:48] And then we do take the queen. So this is a much more advanced one… but going back to the beginning, it all started with the idea of: can I force the king to go somewhere so that I could set up this discovered attack? }
+*

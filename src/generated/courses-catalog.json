@@ -20,6 +20,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
@@ -75,6 +76,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -123,6 +125,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -170,6 +173,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -227,6 +231,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -275,6 +280,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -323,6 +329,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
@@ -373,6 +380,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
@@ -380,7 +388,8 @@
           "youtubeId": "FGx28GrVrY8",
           "start": 0,
           "end": 378,
-          "takeaway": "Forks rarely come from nowhere; they follow a threat you didn't notice. The first three tips cover the knight patterns that set them up."
+          "takeaway": "Forks rarely come from nowhere; they follow a threat you didn't notice. The first three tips cover the knight patterns that set them up.",
+          "lesson": "avoid-knight-forks-d1"
         },
         {
           "day": 2,
@@ -388,7 +397,8 @@
           "youtubeId": "FGx28GrVrY8",
           "start": 378,
           "end": 659,
-          "takeaway": "Tip 4, a fork blunder more than two million players have made, and how to start saving the game once you've been forked."
+          "takeaway": "Tip 4, a fork blunder more than two million players have made, and how to start saving the game once you've been forked.",
+          "lesson": "avoid-knight-forks-d2"
         },
         {
           "day": 3,
@@ -416,6 +426,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -464,6 +475,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
@@ -471,7 +483,8 @@
           "youtubeId": "XTNplr3nwck",
           "start": 0,
           "end": 431,
-          "takeaway": "A discovered attack happens when one piece moves out of the way and uncovers another's attack, so two threats land at once. Start with the idea and simple examples."
+          "takeaway": "A discovered attack happens when one piece moves out of the way and uncovers another's attack, so two threats land at once. Start with the idea and simple examples.",
+          "lesson": "discovered-attacks-d1"
         },
         {
           "day": 2,
@@ -479,7 +492,8 @@
           "youtubeId": "XTNplr3nwck",
           "start": 431,
           "end": 927,
-          "takeaway": "How to set up a discovered attack when it isn't there yet, including removing the defender, then a harder final puzzle."
+          "takeaway": "How to set up a discovered attack when it isn't there yet, including removing the defender, then a harder final puzzle.",
+          "lesson": "discovered-attacks-d2"
         },
         {
           "day": 3,
@@ -511,12 +525,14 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
           "title": "Basic opening ideas",
           "youtubeId": "C_hJS29_IUk",
-          "takeaway": "The opening checklist in its simplest form, aimed at players who know the rules and want a starting plan."
+          "takeaway": "The opening checklist in its simplest form, aimed at players who know the rules and want a starting plan.",
+          "lesson": "opening-principles-d1"
         },
         {
           "day": 2,
@@ -524,7 +540,8 @@
           "youtubeId": "pOjzvVVrxWw",
           "start": 0,
           "end": 512,
-          "takeaway": "The opening is about building a combative structure and developing efficiently. Two pawns side by side in the centre, a pawn duo, are the backbone of that structure."
+          "takeaway": "The opening is about building a combative structure and developing efficiently. Two pawns side by side in the centre, a pawn duo, are the backbone of that structure.",
+          "lesson": "opening-principles-d2"
         },
         {
           "day": 3,
@@ -556,6 +573,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": false,
       "days": [
         {
           "day": 1,
@@ -563,7 +581,8 @@
           "youtubeId": "sY342LJSb5w",
           "start": 0,
           "end": 478,
-          "takeaway": "A real game full of mistakes, then a working definition of a blunder. Knowing what you're trying to prevent is step one."
+          "takeaway": "A real game full of mistakes, then a working definition of a blunder. Knowing what you're trying to prevent is step one.",
+          "lesson": "blunder-check-habits-d1"
         },
         {
           "day": 2,
@@ -571,7 +590,8 @@
           "youtubeId": "sY342LJSb5w",
           "start": 478,
           "end": 965,
-          "takeaway": "The first two causes: losing focus, and time trouble. Studer gives concrete do's and don'ts for playing with focus."
+          "takeaway": "The first two causes: losing focus, and time trouble. Studer gives concrete do's and don'ts for playing with focus.",
+          "lesson": "blunder-check-habits-d2"
         },
         {
           "day": 3,
@@ -604,18 +624,21 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
           "title": "The Lucena position",
           "youtubeId": "mQxterlZPnE",
-          "takeaway": "The standard winning method with rook and pawn against rook: cut off the enemy king, then build a bridge with your rook to shelter your own king from checks."
+          "takeaway": "The standard winning method with rook and pawn against rook: cut off the enemy king, then build a bridge with your rook to shelter your own king from checks.",
+          "lesson": "rook-endgame-essentials-d1"
         },
         {
           "day": 2,
           "title": "The Philidor position",
           "youtubeId": "gkP44VKT9Rw",
-          "takeaway": "The defender's first resource. Learn the common ways to get it wrong, then the correct method for holding the draw."
+          "takeaway": "The defender's first resource. Learn the common ways to get it wrong, then the correct method for holding the draw.",
+          "lesson": "rook-endgame-essentials-d2"
         },
         {
           "day": 3,
@@ -653,6 +676,7 @@
         "status": "pending",
         "date": null
       },
+      "interactive": true,
       "days": [
         {
           "day": 1,
@@ -680,6 +704,102 @@
         {
           "day": 4,
           "title": "Think before you trade into a pawn ending",
+          "locked": true
+        }
+      ]
+    },
+    {
+      "slug": "french-complete-repertoire",
+      "title": "French Defense: A Complete Repertoire",
+      "summary": "Metal Eagle's complete French repertoire for Black in thirteen lessons: the McCutcheon against 3.Nc3, the Advance with 5...Bd7, the Tarrasch with 3...Be7 and the King's Indian Attack.",
+      "topic": {
+        "type": "opening",
+        "keys": [
+          "French Defense"
+        ],
+        "color": "black"
+      },
+      "creator": {
+        "name": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
+      },
+      "permission": {
+        "status": "granted",
+        "date": "2026-12-15"
+      },
+      "interactive": true,
+      "days": [
+        {
+          "day": 1,
+          "title": "The McCutcheon: 6.Bd2",
+          "youtubeId": "v5O0qL4Z6KY",
+          "start": 0,
+          "end": 307,
+          "takeaway": "Against 3.Nc3 you meet 4.Bg5 with 4...Bb4, the McCutcheon. After 5.e5 h6 6.Bd2 Black takes on c3 and jumps into e4, and ...c5 hits White's centre whichever way White recaptured.",
+          "lesson": "french-complete-repertoire-d1"
+        },
+        {
+          "day": 2,
+          "title": "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3",
+          "youtubeId": "v5O0qL4Z6KY",
+          "start": 307,
+          "end": 664,
+          "takeaway": "When the bishop retreats, Black still plays ...Ne4. Against 6.Bh4 you push ...g5 and ...f5; against 6.Bc1 and 6.Be3 the knight on e4 and the ...c5 break give Black active play.",
+          "lesson": "french-complete-repertoire-d2"
+        },
+        {
+          "day": 3,
+          "title": "The McCutcheon: when White takes on f6",
+          "locked": true
+        },
+        {
+          "day": 4,
+          "title": "The Advance: 5...Bd7 and the Milner-Barry",
+          "locked": true
+        },
+        {
+          "day": 5,
+          "title": "The Advance: 6.a3 and 7.b4",
+          "locked": true
+        },
+        {
+          "day": 6,
+          "title": "The Advance: 6.Be2",
+          "locked": true
+        },
+        {
+          "day": 7,
+          "title": "The Advance: 5.Be3, 5.f4 and 4.Qg4",
+          "locked": true
+        },
+        {
+          "day": 8,
+          "title": "The Tarrasch: 3...Be7 and 4.Ngf3",
+          "locked": true
+        },
+        {
+          "day": 9,
+          "title": "The Tarrasch: 4.Bd3",
+          "locked": true
+        },
+        {
+          "day": 10,
+          "title": "The Tarrasch: 4.c3 c5 5.exd5",
+          "locked": true
+        },
+        {
+          "day": 11,
+          "title": "The Tarrasch: 4.c3 c5 5.dxc5",
+          "locked": true
+        },
+        {
+          "day": 12,
+          "title": "The Tarrasch: 4.e5",
+          "locked": true
+        },
+        {
+          "day": 13,
+          "title": "The King's Indian Attack",
           "locked": true
         }
       ]

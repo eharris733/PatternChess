@@ -1,0 +1,80 @@
+[Event "Basic opening ideas"]
+[ChapterName "Seven moves as White"]
+[Orientation "white"]
+
+{ [%ts 1:48] Here are the two rules of thumb that you can follow: one of which is to not move the same piece more than once in the opening, and the other one is to only make enough pawn moves so as to help develop your bishops. Let's take a look at a quick example game. }
+1. d4 { [%ts 2:15] d4: not only does it establish a pawn on one of these four center squares, which is often a very good idea in chess, but also it opens a door for the bishop's development. }
+1... Nf6 { [%ts 2:33] Nf6, a developing move. }
+2. Nf3 { [%ts 2:36] Nf3, developing move. }
+2... d5 { [%ts 2:38] d5, establishing a pawn on one of these four center squares and opening a door for this bishop. }
+3. Bg5 { [%ts 2:46] Bg5, attacking the knight. }
+3... Bf5
+( 3... h6 { [%ts 7:21] Let's say for example instead of developing to this square with the bishop, let's say Black does something different like h6, attacking the bishop. We have a one-point piece attacking a three-point piece. We have to react to that. } 4. Bxf6 { [%ts 7:42] You do have to take into account what your opponent's threats are, and so if a move like this is to come about, the bishop is now going to have to either capture the knight or find a safe square to move to… You could then continue by getting your other pieces out and developing. } ( 4. Bh4 { A safe square works too. The lesson's line takes the knight. } ) )
+4. e3 { [%ts 2:55] e3, opening a door for this bishop. }
+4... Nbd7 { [%ts 2:59] Knight on b8 to d7, a developing move and connecting the knights. Connected knights are often a good thing, because if one is captured, the other one has the option of recapturing it. }
+5. Be2 { [%ts 3:11] Be2, developing move and making way for White to now castle. }
+5... e6 { [%ts 3:20] e6, opening a door for the other bishop. }
+6. O-O { [%ts 3:24] Castle, a developing move, getting the king safe. }
+6... Bd6 { [%ts 3:28] Bd6, a developing move and getting ready to castle. }
+7. Nbd2 { [%ts 3:34] Knight on b1 to d2, and White does a similar thing with his knights, connecting them. }
+7... O-O { [%ts 3:40] …and Black castles. After just these seven moves, three things have been accomplished… They've developed both knights, they've developed both bishops, and they are castled. And this was accomplished by following two rules of thumb. }
+*
+
+[Event "Basic opening ideas"]
+[ChapterName "Seven moves as Black"]
+[Orientation "black"]
+
+{ [%ts 1:32] The opening, which consists of about the first seven moves of a game, should involve bringing your knights and bishops out and getting castled. If you are to follow two rules of thumb, you can accomplish this in nearly every chess game you play. }
+1. d4 { [%ts 2:15] d4: not only does it establish a pawn on one of these four center squares, which is often a very good idea in chess, but also it opens a door for the bishop's development. }
+1... Nf6 { [%ts 2:33] Nf6, a developing move. }
+2. Nf3
+2... d5 { [%ts 2:38] d5, establishing a pawn on one of these four center squares and opening a door for this bishop. }
+3. Bg5 { [%ts 2:46] Bg5, attacking the knight. }
+3... Bf5 { [%ts 2:51] Bf5, development. }
+4. e3
+4... Nbd7 { [%ts 2:59] Knight on b8 to d7, a developing move and connecting the knights. Connected knights are often a good thing, because if one is captured, the other one has the option of recapturing it. }
+5. Be2
+5... e6 { [%ts 3:20] e6, opening a door for the other bishop. }
+6. O-O
+6... Bd6 { [%ts 3:28] Bd6, a developing move and getting ready to castle. }
+7. Nbd2
+7... O-O { [%ts 3:40] …and Black castles. After just these seven moves, three things have been accomplished… They've developed both knights, they've developed both bishops, and they are castled. And this was accomplished by following two rules of thumb. }
+*
+
+[Event "Basic opening ideas"]
+[ChapterName "c4, a multi-purpose move"]
+[Orientation "white"]
+[LeadIn "1.d4 Nf6 2.Nf3 d5 3.Bg5 Bf5 4.e3 Nbd7 5.Be2 e6 6.O-O Bd6 7.Nbd2 O-O"]
+[SetUp "1"]
+[FEN "r2q1rk1/pppn1ppp/3bpn2/3p1bB1/3P4/4PN2/PPPNBPPP/R2Q1RK1 w - - 4 8"]
+
+{ [%ts 4:24] That is essentially the opening phase of the game. What I'm about to show you pretty much starts to get into the middle game, and it's just going to be a quick preview of what that might look like. In this position here, it is White's move. }
+8. c4 { [%ts 4:42] c4. This is a multi-purpose move, and here are its purposes: one of which is to attack Black's center pawn… and open a diagonal for the queen, and the other one being allowing the rook to come [to the c-file], where it would be able to function very well along this file. }
+8... c6 { [%ts 5:15] Let's say Black responds by playing c6, supporting his center pawn. }
+9. cxd5 { [%ts 5:23] Pawn captures pawn, and Black has two different ways of recapturing… well, three different ways. }
+9... cxd5 { [%ts 5:48] Let's just say the pawn on c6 captures, and whenever a pawn makes a capture, files change… After this capture occurred on the d5 square, files changed. This c-file is now considered to be open. }
+( 9... exd5 { [%ts 6:38] Suppose that Black does not capture with the c6 pawn but instead the e6 pawn. How is this different? } 10. Rc1 { [%ts 6:46] Well, it's not any different for White. White is still going to make a rook move to the c-file or maybe bring the queen out to this square… This is considered to be a half-open file for Black, this is considered to be a half-open file for White. } )
+10. Rc1 { [%ts 6:20] From here, play might continue as follows: the rook might come to the open file. Rooks function well on both open and semi-open files. Right here we have just an open file. }
+10... Rc8 { [%ts 6:29] Rook might come to c8. }
+11. Qb3
+11... Qb6 { [%ts 6:31] Qb3, Qb6, and play will continue from here. }
+*
+
+[Event "Basic opening ideas"]
+[ChapterName "Meeting c4"]
+[Orientation "black"]
+[LeadIn "1.d4 Nf6 2.Nf3 d5 3.Bg5 Bf5 4.e3 Nbd7 5.Be2 e6 6.O-O Bd6 7.Nbd2 O-O 8.c4"]
+[SetUp "1"]
+[FEN "r2q1rk1/pppn1ppp/3bpn2/3p1bB1/2PP4/4PN2/PP1NBPPP/R2Q1RK1 b - - 0 8"]
+
+{ [%ts 4:40] Let's say he goes ahead and he or she makes the move c4. This is a multi-purpose move, and here are its purposes: one of which is to attack Black's center pawn… and open a diagonal for the queen. }
+8... c6 { [%ts 5:15] Let's say Black responds by playing c6, supporting his center pawn. }
+9. cxd5 { [%ts 5:23] Pawn captures pawn, and Black has two different ways of recapturing… well, three different ways. }
+9... cxd5 { [%ts 5:48] Let's just say the pawn on c6 captures, and whenever a pawn makes a capture, files change… After this capture occurred on the d5 square, files changed. This c-file is now considered to be open. }
+( 9... Nxd5 $4 { [%ts 5:30] He could recapture with the knight, but that would be a bad choice. You lose the queen. That would not be a good trade for Black: White would get nine, Black would only get three. } 10. Bxd8 Rfxd8 11. e4 Bg4 )
+( 9... exd5 { [%ts 6:38] Suppose that Black does not capture with the c6 pawn but instead the e6 pawn… Things are a little bit different for Black, in that the rook is going to be doing well on this file here. This is considered to be a half-open file for Black. } )
+10. Rc1 { [%ts 6:20] The rook might come to the open file. Rooks function well on both open and semi-open files. }
+10... Rc8 { [%ts 6:29] Rook might come to c8. }
+11. Qb3
+11... Qb6 { [%ts 6:31] Qb3, Qb6, and play will continue from here. }
+*

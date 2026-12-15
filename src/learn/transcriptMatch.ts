@@ -46,10 +46,14 @@ const STOP = new Set(
   ),
 );
 
-/** Lowercase, collapse "e 4" → "e4", drop punctuation. */
+/** Lowercase, collapse "e 4" / "e four" → "e4", drop punctuation. */
+const RANK_WORDS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8' };
+
 function normalize(text: string): string {
   return text
     .toLowerCase()
+    // Captions spell some squares out: "e four" = e4.
+    .replace(/\b([a-h])\s+(one|two|three|four|five|six|seven|eight)\b/g, (_m, f: string, r: string) => `${f}${RANK_WORDS[r]}`)
     .replace(/\b([a-h])\s+([1-8])\b/g, '$1$2')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -136,4 +140,179 @@ export function spokenBetween(segs: TranscriptSegment[], from: number, to: numbe
   if (words.has(token)) return true;
   // "castles" / "castling" for "castle".
   return [...words].some((w) => w.length > token.length && w.startsWith(token) && !/^[a-h][1-8]$/.test(token));
+}
+
+export interface BoardTalkGap {
+  /** Seconds: the first and last uncovered transcript line of the stretch. */
+  from: number;
+  to: number;
+  /** Distinct squares the creator names there. */
+  squares: string[];
+  excerpt: string;
+}
+
+export interface BoardTalkOptions {
+  /** A lesson moment this many seconds before a line still covers it (the creator keeps talking about the position). */
+  lookbackS?: number;
+  /** …or this many seconds after it (the note is pinned where the move is played). */
+  lookaheadS?: number;
+  /** Uncovered lines this close together form one stretch. */
+  joinS?: number;
+  /** A stretch counts once it names this many distinct squares. */
+  minSquares?: number;
+}
+
+/**
+ * Stretches of the clip where the creator talks through concrete chess (names
+ * squares) but the lesson has no moment nearby: a position or line shown in
+ * the video that the lesson skipped. `moments` are the [%ts] seconds of the
+ * lesson's notes. A stretch the author checked (frames) and found to be no new
+ * position is waived with `allow` ranges.
+ */
+export function uncoveredBoardTalk(
+  segs: TranscriptSegment[],
+  moments: number[],
+  clip: { start: number; end: number | null },
+  opts: BoardTalkOptions = {},
+  allow: Array<{ from: number; to: number }> = [],
+): BoardTalkGap[] {
+  const { lookbackS = 60, lookaheadS = 20, joinS = 30, minSquares = 3 } = opts;
+  const end = clip.end ?? Infinity;
+  const sorted = [...moments].sort((a, b) => a - b);
+  const covered = (t: number) => sorted.some((m) => m <= t + lookaheadS && m >= t - lookbackS);
+  const waived = (t: number) => allow.some((a) => t >= a.from && t <= a.to);
+  const lines = segs
+    .filter((s) => s.start >= clip.start && s.start < end)
+    .map((s) => ({ seg: s, squares: [...normalize(s.text).matchAll(SQUARE)].map((m) => m[1]) }))
+    .filter((l) => l.squares.length > 0 && !covered(l.seg.start) && !waived(l.seg.start));
+
+  const gaps: BoardTalkGap[] = [];
+  let group: typeof lines = [];
+  const flush = () => {
+    if (!group.length) return;
+    const squares = [...new Set(group.flatMap((l) => l.squares))];
+    if (squares.length >= minSquares) {
+      const from = group[0].seg.start;
+      const to = group.at(-1)!.seg.start;
+      gaps.push({ from, to, squares, excerpt: windowText(segs, from, to + 5).replace(/\s+/g, ' ').slice(0, 280) });
+    }
+    group = [];
+  };
+  for (const l of lines) {
+    if (group.length && l.seg.start - group.at(-1)!.seg.start > joinS) flush();
+    group.push(l);
+  }
+  flush();
+  return gaps;
+}
+
+// ---------------------------------------------------------------------------
+// Quotes: a lesson note in the creator's own words.
+//
+// A note with a [%ts] is shown as a quote of the creator, so it has to be one:
+// verbatim, or lightly trimmed. `quoteMatch` scores how much of a note is
+// lifted straight from the transcript around its moment. Allowed edits cost
+// nothing: fillers ("folks", "okay", stutters) and move glue ("to", "takes")
+// are dropped on both sides, "…" marks a cut, [bracketed] words are the
+// author's insertions and don't count, SAN reads as speech ("Qxg6+" = "queen
+// g6"), and a fixed mis-hearing ("fianto" → "fianchetto") matches on its first
+// four letters. What's left must sit in runs of ≥ 4 words the creator said.
+// ---------------------------------------------------------------------------
+
+export interface QuoteMatch {
+  ok: boolean;
+  /** Share of the note's words inside a verbatim run (0–1). */
+  score: number;
+  /** Note words outside every run: the paraphrase, for the review report. */
+  unmatched: string[];
+  /** Words in [bracketed] insertions. */
+  inserted: number;
+  /** Words in the note as shown. */
+  words: number;
+  excerpt: string;
+}
+
+export const QUOTE_MIN_SCORE = 0.75;
+/** Longer than this reads as a wall of text in the lesson panel (a warning). */
+export const QUOTE_MAX_WORDS = 60;
+/** More inserted words than this is the author talking, not the creator. */
+export const QUOTE_MAX_INSERTED = 8;
+const QUOTE_RUN = 4;
+
+/** Dropped on both sides: spoken filler, and move glue SAN doesn't carry. */
+const QUOTE_SKIP = new Set(
+  'folks guys okay ok um uh yeah right to takes take captures capture check checks indeed please'.split(' '),
+);
+
+/** "Qxg6+" → "queen g6", "exd5" → "e d5", "O-O" → "castles", "1...Bxg6" → "bishop g6". */
+export function spokenSan(text: string): string {
+  return text
+    .replace(/\b\d+\s*\.(\.\.)?\s*/g, ' ')
+    .replace(/(^|[\s(…."'])\.\.\.(?=[KQRBNa-hO])/g, '$1')
+    .replace(/\bO-O-O\b[+#]?/g, ' castles long ')
+    .replace(/\bO-O\b[+#]?/g, ' castles ')
+    .replace(/\b([KQRBN])([a-h]?[1-8]?)x?([a-h][1-8])(?:=([QRBN]))?[+#]?(?![a-z0-9])/g, (_m, p: string, _d: string, sq: string) =>
+      ` ${PIECE_WORDS[p]} ${sq} `,
+    )
+    .replace(/\b([a-h])x([a-h][1-8])(?:=([QRBN]))?[+#]?(?![a-z0-9])/g, ' $1 $2 ')
+    .replace(/\b([a-h][1-8])=([QRBN])[+#]?/g, (_m, sq: string, p: string) => ` ${sq} ${PIECE_WORDS[p]} `)
+    .replace(/\b([a-h][1-8])[+#]/g, ' $1 ');
+}
+
+function quoteTokens(text: string): string[] {
+  const out: string[] = [];
+  for (const w of normalize(text).split(' ')) {
+    if (!w || QUOTE_SKIP.has(w)) continue;
+    if (out.at(-1) === w) continue; // "very very very" / stutters
+    out.push(w);
+  }
+  return out;
+}
+
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length >= 5 && b.length >= 5 && a.slice(0, 4) === b.slice(0, 4)) return true;
+  // "castle" / "castles" / "castling", "piece" / "pieces".
+  return a.length >= 4 && b.length >= 4 && (a === `${b}s` || b === `${a}s`);
+}
+
+/** Words of a note as the learner reads it ([bracketed] insertions included). */
+export function noteWordCount(note: string): number {
+  return note
+    .replace(/…/g, ' ')
+    .split(/\s+/)
+    .filter((w) => /[a-z0-9]/i.test(w)).length;
+}
+
+/**
+ * How much of `note` is the creator's own words, from the transcript between
+ * 45 s before `ts` and 90 s after it (a quote can run on past its moment).
+ */
+export function quoteMatch(note: string, ts: number, segs: TranscriptSegment[], minScore = QUOTE_MIN_SCORE): QuoteMatch {
+  const excerpt = windowText(segs, ts - 5, ts + 25).replace(/\s+/g, ' ').slice(0, 280);
+  const insertions = [...note.matchAll(/\[([^\]%][^\]]*)\]/g)].map((m) => m[1]);
+  const inserted = insertions.reduce((n, s) => n + noteWordCount(s), 0);
+  const body = spokenSan(note.replace(/\[[^\]]*\]/g, ' ').replace(/…/g, ' '));
+  const mine = quoteTokens(body);
+  const theirs = quoteTokens(windowText(segs, ts - 45, ts + 90));
+  const covered = new Array<boolean>(mine.length).fill(false);
+  const need = Math.min(QUOTE_RUN, mine.length);
+  for (let i = 0; i < mine.length; i++) {
+    for (let j = 0; j < theirs.length; j++) {
+      let len = 0;
+      while (i + len < mine.length && j + len < theirs.length && sameWord(mine[i + len], theirs[j + len])) len++;
+      if (len >= need && len > 0) for (let k = i; k < i + len; k++) covered[k] = true;
+    }
+  }
+  const hits = covered.filter(Boolean).length;
+  const score = mine.length ? hits / mine.length : 1;
+  const unmatched = mine.filter((_, k) => !covered[k]);
+  return {
+    ok: score >= minScore && inserted <= QUOTE_MAX_INSERTED,
+    score,
+    unmatched,
+    inserted,
+    words: noteWordCount(note),
+    excerpt,
+  };
 }

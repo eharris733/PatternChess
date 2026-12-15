@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '@mliebelt/pgn-parser';
 import { chapterFromGame, type ParsedGame } from '../learn/pgnToTree';
-import { countChapterMoments, countMoments, useLearnDrillStore } from './learnDrillStore';
+import { countChapterMoments, countMoments, setLessonEngine, useLearnDrillStore } from './learnDrillStore';
 
 // White learner. Intro beat; 1.e4 (quiz, with a sound comment-only sideline
 // 1.d4 and a marked trap 1.f3); 1...c5 commented (beat); 2.Nf3 (quiz, note).
@@ -47,7 +47,8 @@ describe('learnDrillStore beats', () => {
     expect(s().phase).toBe('yourMove');
     expect(s().path).toHaveLength(0);
     expect(s().totalMisses).toBe(0);
-    expect(s().message).toBe('Fine too. Good move. Now find the main move.');
+    expect(s().message).toBe('Fine too.');
+    expect(s().aside).toBe('Good move. Now find the main move.');
   });
 
   it('rejects a marked trap with its comment', () => {
@@ -162,5 +163,83 @@ describe('learnDrillStore runs', () => {
     s().start(runsChapter);
     expect(s().runs).toHaveLength(1);
     expect(s().nextRun()).toBe(false);
+  });
+});
+
+describe('learnDrillStore refutations (course lessons)', () => {
+  // White learner: 1.Rd1 is the move; 1.f4? hangs the queen to ...Bxg2+, and
+  // the author wrote the refutation under it.
+  const REFUTE_PGN = `[Event "t"]
+[SetUp "1"]
+[FEN "4r1k1/pb3pp1/1p2p2p/2p3b1/8/5PP1/PPP3QP/2R4K w - - 0 1"]
+1. Rd1 ( 1. f4 $4 { [%ts 5:21] What you're missing is the sniper bishop on b7. } 1... Bxg2+ 2. Kxg2 ) ( 1. Rf1 $2 ) *`;
+  const ch = chapterFromGame((parse(REFUTE_PGN, { startRule: 'games' }) as unknown as ParsedGame[])[0], 0);
+  const flush = () => vi.waitFor(() => expect(s().refutation?.pending ?? false).toBe(false));
+
+  afterEach(() => {
+    setLessonEngine(null);
+    s().reset();
+  });
+
+  it('plays the authored refutation under a marked move, with its note', () => {
+    s().start(ch, { runs: true, refute: true });
+    s().play('f3f4');
+    expect(s().phase).toBe('refute');
+    expect(s().totalMisses).toBe(1);
+    expect(s().message).toMatch(/sniper bishop/);
+    expect(s().messageTs).toBe(321);
+    const r = s().refutation!;
+    expect(r.wrong.san).toBe('f4');
+    expect(r.moves.map((m) => m.san)).toEqual(['Bxg2+', 'Kxg2']);
+    expect(r.fromEngine).toBe(false);
+    expect(r.engineText).toBe('Black wins the queen.');
+    s().retry();
+    expect(s().phase).toBe('yourMove');
+    expect(s().refutation).toBeNull();
+    expect(s().shapes[0]).toMatchObject({ orig: 'f3', dest: 'f4', brush: 'red' });
+  });
+
+  it('asks the engine about a marked move with no line under it', async () => {
+    setLessonEngine({
+      analyse: async (fen) => (fen.startsWith('4r1k1/pb3pp1') && fen.includes(' w ') ? { cp: 500, pv: ['c1d1'] } : { cp: 300, pv: ['g5f4', 'g3f4'] }),
+    });
+    s().start(ch, { runs: true, refute: true });
+    s().play('c1f1');
+    expect(s().refutation?.pending).toBe(true);
+    await flush();
+    expect(s().refutation?.fromEngine).toBe(true);
+    expect(s().refutation?.moves.map((m) => m.san)).toEqual(['Bf4', 'gxf4']);
+    expect(s().totalMisses).toBe(1);
+  });
+
+  it('accepts an off-tree move the engine rates as good, without a miss', async () => {
+    setLessonEngine({ analyse: async () => ({ cp: 0, pv: [] }) });
+    s().start(ch, { runs: true, refute: true });
+    s().play('c1e1');
+    await vi.waitFor(() => expect(s().phase).toBe('yourMove'));
+    expect(s().totalMisses).toBe(0);
+    expect(s().aside).toMatch(/Good move too/);
+  });
+
+  it('refutes a bad off-tree move with the engine line and a plain sentence', async () => {
+    setLessonEngine({
+      analyse: async (fen) =>
+        fen.includes(' w ') ? { cp: 600, pv: ['c1d1'] } : { cp: 900, pv: ['b7g2', 'h1g2'] },
+    });
+    s().start(ch, { runs: true, refute: true });
+    s().play('g2f2'); // Qf2: walks off, but say the engine hates it
+    await flush();
+    expect(s().phase).toBe('refute');
+    expect(s().totalMisses).toBe(1);
+    expect(s().message).toBeNull();
+    expect(s().refutation?.engineText).toMatch(/winning chances|wins/);
+  });
+
+  it('without an engine, still answers an off-tree miss and counts it', () => {
+    s().start(ch, { runs: true, refute: true });
+    s().play('c1e1');
+    expect(s().phase).toBe('refute');
+    expect(s().refutation?.pending).toBe(false);
+    expect(s().totalMisses).toBe(1);
   });
 });

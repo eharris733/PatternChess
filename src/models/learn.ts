@@ -86,6 +86,8 @@ export interface LearnStudyMeta {
     channel: string;
     channelUrl: string;
     title: string;
+    /** How the lesson player attributes the creator's quotes ("Dr. Can"); defaults to `channel`. */
+    speaker?: string;
   };
 }
 

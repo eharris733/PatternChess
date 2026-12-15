@@ -1,0 +1,59 @@
+[Event "Tips 1 to 3"]
+[ChapterName "Which recapture?"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "r2qkbnr/ppp1pppp/8/3P4/1nB3b1/2N2N2/PPP2PPP/R1BQK2R b KQkq - 0 6"]
+
+{ [%ts 0:00] In this position your opponent captures your knight. What would you do? }
+6... Bxf3
+7. gxf3 $1 { [%ts 0:08] A knight is the trickiest chess piece, and those types of blunders are actually the most frequent. Today I'd love to share with you some simple, actionable tips on how to stop blunders like that. }
+( 7. Qxf3 $4 { [%ts 0:00] 60% of players recaptured with the queen, blundering this move… } 7... Nxc2+ { [%ts 0:08] …a knight fork, losing a pawn and a rook in the corner. } )
+*
+
+[Event "Tips 1 to 3"]
+[ChapterName "Opposite colors"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/3n4/4k3/8/8/3QK3/8/8 w - - 0 1"]
+
+{ [%ts 0:24] Let's say you're playing this position as White. Where would you move your king? Please think about this. By the way, we're starting off from these basic, simple endgame positions just because here it is easier to see those patterns, and later of course we'll see how the same patterns work out throughout the game. }
+1. Kf4 $1 { [%ts 1:13] A knight only attacks squares of the same color, in this case dark squares. Therefore a knight cannot even theoretically fork pieces standing on opposite colors, such as your king and queen… If you wish to avoid any kind of forks without calculating anything, even if you have seconds left on the clock, just keep them on opposite colors. }
+( 1. Kd4 { [%ts 1:38] As long as I keep my king on a dark color, let's say move it here, or here, I don't even have to calculate anything. I know for a fact that Black will not be able to fork me. } )
+( 1. Kd2 { Also a dark square, so the knight can never fork your king and queen. } )
+( 1. Kf2 { Also a dark square, so the knight can never fork your king and queen. } )
+( 1. Ke4 $4 { [%ts 0:41] One of the most natural things for White to do here, especially if you're low on time and it was a blitz game, is just to advance the king forward… } 1... Nc5+ { [%ts 0:49] But then you can indeed overlook that knight fork, and all of a sudden you lost your queen. } )
+( 1. Kf3 $4 { [%ts 0:57] Similarly, if you move your king right here, that would also fail to the same fork. Again, a knight is super tricky, so we've got to be extremely careful, especially when you're low on time. } 1... Ne5+ )
+*
+
+[Event "Tips 1 to 3"]
+[ChapterName "The safest square"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/3nk3/P7/8/1K6/8/8/8 w - - 0 1"]
+
+{ [%ts 1:54] It is White to play, and you need to win the game. By the way, your pawn moves up… How would you win this game as White? … What is the safest square for your king here? And by saying the safest, I mean that it takes the longest for a knight to deliver a check to your king. }
+1. Kb5 $1 { [%ts 3:23] Long story short, the safest square for your king is this square, b5, known as a diagonal opposition… Now from here it takes three moves for a knight to deliver a check… We're close to the action, but also it's extremely hard for a knight to deliver any forks. }
+( 1. a7 $2 { [%ts 2:03] The first intent might be to just push your passed pawn forward, but if you do that, the knight is right on time to control this square… } 1... Nb6 { [%ts 2:11] …and you can't win. After this, Black will bring their king over. } )
+( 1. Ka5 $2 { [%ts 2:51] We're trying to keep it as far away from the [knight] as possible. Is this really safe? Well, it's a little bit better, but not really safe. This time it takes only two moves for a knight to deliver a check. } 1... Nb8 { [%ts 3:07] For example, he can go Nb8. One move from here, it also threatens the pawn… } 2. a7 { [%ts 3:15] …and if we wish to save it, we fail to yet another fork. } 2... Nc6+ { [%ts 3:19] It only took Black two moves to deliver this check, and we blunder the fork. He's going to capture our pawn and save the game. } )
+*
+
+[Event "Tips 1 to 3"]
+[ChapterName "Restrict the knight first"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "3n4/6k1/8/8/P7/8/6B1/6K1 w - - 0 1"]
+
+{ [%ts 4:21] Here's the third way to restrict a knight. It is still White to move; the pawn is still moving that way. How would you play here if you're White? }
+1. Bd5 $1 { [%ts 4:45] The correct way is to restrict the knight first by going Bd5. This way you took away any squares where a knight could possibly go to, therefore the knight becomes totally useless, and after that you win the game easily by just advancing your pawn. }
+( 1. a5 $2 { [%ts 4:29] If you just try the most straightforward approach, just to advance your passed pawn forward, in this case they may use the knight to stop your pawn. } 1... Ne6 { [%ts 4:37] The knight cannot go across this diagonal, but they can reroute it like that, and now they do control this square as well as attack your pawn. Therefore they will be able to trade a knight for a pawn and to achieve a theoretical draw. } )
+*
+
+[Event "Tips 1 to 3"]
+[ChapterName "Pawn to c3"]
+[Orientation "white"]
+[LeadIn "1.e4 e5 2.Nf3 Nc6 3.Bb5 d6 4.O-O Bd7"]
+
+{ [%ts 5:05] The same idea, keeping your piece two squares away from a knight, works out not only with a bishop but also with a king, a queen or a pawn. Think of a position like that, which is very standard, maybe out of the Italian game or the Ruy Lopez or something like that. }
+5. c3 $1 { [%ts 5:34] GMs usually instead play c3… There are two main reasons. One is, yes, White is hoping to grab the center after d4, but the second reason is exactly to restrict this knight, because… we took away all the forward squares where this knight could possibly go to. }
+( 5. Nc3 { [%ts 5:26] Nc3 feels such a natural move, bringing the knight into play, following standard opening rules. } )
+*

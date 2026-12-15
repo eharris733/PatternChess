@@ -68,14 +68,26 @@ function parseJson3(raw: Json3): TranscriptSegment[] {
 function fetchTranscript(): TranscriptSegment[] {
   const jsonPath = join(dir, 'transcript.json');
   if (existsSync(jsonPath)) return JSON.parse(readFileSync(jsonPath, 'utf8'));
-  execFileSync(
-    'yt-dlp',
-    ['--no-update', '--skip-download', '--write-auto-subs', '--write-subs', '--sub-langs', process.env.SUB_LANGS ?? 'en', '--sub-format', 'json3', '-o', join(dir, 'captions.%(ext)s'), url],
-    { stdio: ['ignore', 'ignore', 'inherit'] },
-  );
-  const files = readdirSync(dir).filter((f) => f.startsWith('captions.') && f.endsWith('.json3'));
-  // Prefer the creator's own English track, then the original-language auto track.
-  const pick = files.find((f) => f === 'captions.en.json3') ?? files.find((f) => f.includes('en-orig')) ?? files[0];
+  const captionFiles = () => readdirSync(dir).filter((f) => f.startsWith('captions.') && f.endsWith('.json3'));
+  // Captions already on disk (the speaker's own en-orig track) need no fetch.
+  if (!captionFiles().some((f) => f.includes('en-orig'))) {
+    try {
+      execFileSync(
+        'yt-dlp',
+        ['--no-update', '--skip-download', '--write-auto-subs', '--write-subs', '--sub-langs', process.env.SUB_LANGS ?? 'en-orig,en', '--sub-format', 'json3', '-o', join(dir, 'captions.%(ext)s'), url],
+        { stdio: ['ignore', 'ignore', 'inherit'] },
+      );
+    } catch (e) {
+      // One track can fail (YouTube 429s) while another landed: use what we have.
+      if (captionFiles().length === 0) throw e;
+    }
+  }
+  const files = captionFiles();
+  // Prefer what the creator actually said (en-orig: speech recognition on the
+  // original audio). Plain "en" can be YouTube's machine translation of an
+  // auto-dubbed track ("horse" for knight, "tower" for rook), which lessons
+  // must never quote; it's only a fallback for videos with no English audio.
+  const pick = files.find((f) => f.includes('en-orig')) ?? files.find((f) => f === 'captions.en.json3') ?? files[0];
   if (!pick) throw new Error(`no English captions for ${id}`);
   const segs = parseJson3(JSON.parse(readFileSync(join(dir, pick), 'utf8')));
   writeFileSync(jsonPath, `${JSON.stringify(segs)}\n`);

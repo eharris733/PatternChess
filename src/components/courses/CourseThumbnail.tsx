@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import clsx from 'clsx';
-import type { Course } from '../../lib/courseCatalog';
+import { courseViewsLabel, type Course } from '../../lib/courseCatalog';
 import { courseKindLabel, courseThumbnailVideo, youtubeThumbnailUrl } from '../../lib/courses';
 
 // YouTube's own still for the course's first lesson. i.ytimg.com answers with
@@ -40,6 +40,7 @@ function PlayGlyph({ className }: { className?: string }) {
 export function CourseThumbnail({ course, className }: { course: Course; className?: string }) {
   const { src, fail } = useThumbnailSrc(courseThumbnailVideo(course), QUALITIES);
   const lessons = course.days.length;
+  const views = courseViewsLabel(course);
   return (
     <div
       className={clsx('relative aspect-video overflow-hidden bg-neutral-900', className)}
@@ -75,6 +76,14 @@ export function CourseThumbnail({ course, className }: { course: Course; classNa
           </span>
           <span className="truncate">{course.creator.name}</span>
         </span>
+        {views && (
+          <span
+            className="self-start border-2 border-gold-dark bg-black/70 px-2 py-0.5 font-mono text-[11px] uppercase tracking-tight tabular-nums text-white"
+            data-testid="course-views"
+          >
+            {views}
+          </span>
+        )}
       </div>
     </div>
   );

@@ -87,7 +87,8 @@
         "url": "https://www.youtube.com/watch?v=QFggixdt3JQ",
         "channel": "Hanging Pawns",
         "channelUrl": "https://www.youtube.com/@HangingPawns",
-        "title": "Sicilian Pin Variation (and why it's bad for black)"
+        "title": "Sicilian Pin Variation (and why it's bad for black)",
+        "speaker": "Hanging Pawns"
       },
       "enabled": true
     },
@@ -111,7 +112,8 @@
         "url": "https://www.youtube.com/watch?v=aLyRWZPXUzI",
         "channel": "John Bartholomew",
         "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
-        "title": "Chess Endgame Fundamentals: King + Pawn vs. King"
+        "title": "Chess Endgame Fundamentals: King + Pawn vs. King",
+        "speaker": "John Bartholomew"
       },
       "enabled": true
     },
@@ -135,7 +137,8 @@
         "url": "https://www.youtube.com/watch?v=aLyRWZPXUzI",
         "channel": "John Bartholomew",
         "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
-        "title": "Chess Endgame Fundamentals: King + Pawn vs. King"
+        "title": "Chess Endgame Fundamentals: King + Pawn vs. King",
+        "speaker": "John Bartholomew"
       },
       "enabled": true
     },
@@ -161,7 +164,8 @@
         "url": "https://www.youtube.com/watch?v=aaOFu52Asq0",
         "channel": "John Bartholomew",
         "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
-        "title": "Opposition, Shouldering, & Reserve Tempi, Oh My!"
+        "title": "Opposition, Shouldering, & Reserve Tempi, Oh My!",
+        "speaker": "John Bartholomew"
       },
       "enabled": true
     },
@@ -186,7 +190,8 @@
         "url": "https://www.youtube.com/watch?v=OEj16fPGhes",
         "channel": "John Bartholomew",
         "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
-        "title": "Why You Should Know the Ramifications of King & Pawn Endings"
+        "title": "Why You Should Know the Ramifications of King & Pawn Endings",
+        "speaker": "John Bartholomew"
       },
       "enabled": true
     },
@@ -212,7 +217,8 @@
         "url": "https://www.youtube.com/watch?v=Jiz7KLKjLas",
         "channel": "Hanging Pawns",
         "channelUrl": "https://www.youtube.com/@HangingPawns",
-        "title": "Caro-Kann Defense (introduction, main variations & ideas) ⎸Chess Openings"
+        "title": "Caro-Kann Defense (introduction, main variations & ideas) ⎸Chess Openings",
+        "speaker": "Hanging Pawns"
       },
       "enabled": true
     },
@@ -238,7 +244,8 @@
         "url": "https://www.youtube.com/watch?v=Jiz7KLKjLas",
         "channel": "Hanging Pawns",
         "channelUrl": "https://www.youtube.com/@HangingPawns",
-        "title": "Caro-Kann Defense (introduction, main variations & ideas) ⎸Chess Openings"
+        "title": "Caro-Kann Defense (introduction, main variations & ideas) ⎸Chess Openings",
+        "speaker": "Hanging Pawns"
       },
       "enabled": true
     },
@@ -265,7 +272,8 @@
         "url": "https://www.youtube.com/watch?v=67gr8tQwGrI",
         "channel": "Hanging Pawns",
         "channelUrl": "https://www.youtube.com/@HangingPawns",
-        "title": "Introduction to the Caro-Kann Defense · Complete Chess Openings"
+        "title": "Introduction to the Caro-Kann Defense · Complete Chess Openings",
+        "speaker": "Hanging Pawns"
       },
       "enabled": true
     },
@@ -292,7 +300,8 @@
         "url": "https://www.youtube.com/watch?v=rdw_TpfN7bc",
         "channel": "Hanging Pawns",
         "channelUrl": "https://www.youtube.com/@HangingPawns",
-        "title": "4 Ways to Attack the Caro-Kann"
+        "title": "4 Ways to Attack the Caro-Kann",
+        "speaker": "Hanging Pawns"
       },
       "enabled": true
     },
@@ -319,7 +328,8 @@
         "url": "https://www.youtube.com/watch?v=rdw_TpfN7bc",
         "channel": "Hanging Pawns",
         "channelUrl": "https://www.youtube.com/@HangingPawns",
-        "title": "4 Ways to Attack the Caro-Kann"
+        "title": "4 Ways to Attack the Caro-Kann",
+        "speaker": "Hanging Pawns"
       },
       "enabled": true
     },
@@ -343,7 +353,8 @@
         "url": "https://www.youtube.com/watch?v=UhKxU9dM72s",
         "channel": "Dr. Can's Chess Clinic (Can Kabadayi)",
         "channelUrl": "https://www.youtube.com/@Dr.CansClinic",
-        "title": "How to Stop Hanging Your Pieces: 3 Common Blunders Explained"
+        "title": "How to Stop Hanging Your Pieces: 3 Common Blunders Explained",
+        "speaker": "Dr. Can"
       },
       "enabled": true
     },
@@ -367,7 +378,8 @@
         "url": "https://www.youtube.com/watch?v=UhKxU9dM72s",
         "channel": "Dr. Can's Chess Clinic (Can Kabadayi)",
         "channelUrl": "https://www.youtube.com/@Dr.CansClinic",
-        "title": "How to Stop Hanging Your Pieces: 3 Common Blunders Explained"
+        "title": "How to Stop Hanging Your Pieces: 3 Common Blunders Explained",
+        "speaker": "Dr. Can"
       },
       "enabled": true
     },
@@ -392,7 +404,8 @@
         "url": "https://www.youtube.com/watch?v=UhKxU9dM72s",
         "channel": "Dr. Can's Chess Clinic (Can Kabadayi)",
         "channelUrl": "https://www.youtube.com/@Dr.CansClinic",
-        "title": "How to Stop Hanging Your Pieces: 3 Common Blunders Explained"
+        "title": "How to Stop Hanging Your Pieces: 3 Common Blunders Explained",
+        "speaker": "Dr. Can"
       },
       "enabled": true
     },
@@ -417,7 +430,854 @@
         "url": "https://www.youtube.com/watch?v=L8vOzBbP7_E",
         "channel": "Dr. Can's Chess Clinic (Can Kabadayi)",
         "channelUrl": "https://www.youtube.com/@Dr.CansClinic",
-        "title": "The Simple Mental Checklist That Stops Chess Blunders"
+        "title": "The Simple Mental Checklist That Stops Chess Blunders",
+        "speaker": "Dr. Can"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "avoid-knight-forks-d1",
+      "studyId": "yt-FGx28GrVrY8-avoid-knight-forks-d1",
+      "title": "Tips 1 to 3",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "Remote Chess Academy (GM Igor Smirnov)",
+      "description": "GM Igor Smirnov's first three tips: which recapture to choose, keeping king and queen on opposite colours, and taking the knight's squares away first.",
+      "pgnFile": "content/courses/avoid-knight-forks-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Avoid Knight Forks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=FGx28GrVrY8",
+        "channel": "Remote Chess Academy (GM Igor Smirnov)",
+        "channelUrl": "https://www.youtube.com/@GMIgorSmirnov",
+        "title": "6 Easy Tips to Avoid KNIGHT FORKS in Chess",
+        "speaker": "GM Igor Smirnov"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "avoid-knight-forks-d2",
+      "studyId": "yt-FGx28GrVrY8-avoid-knight-forks-d2",
+      "title": "Tip 4 and a very common fork",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "Remote Chess Academy (GM Igor Smirnov)",
+      "description": "Smirnov's fourth tip and one of the most common forks in club games, from the c7 fork to the Jobava London trap.",
+      "pgnFile": "content/courses/avoid-knight-forks-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Avoid Knight Forks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=FGx28GrVrY8",
+        "channel": "Remote Chess Academy (GM Igor Smirnov)",
+        "channelUrl": "https://www.youtube.com/@GMIgorSmirnov",
+        "title": "6 Easy Tips to Avoid KNIGHT FORKS in Chess",
+        "speaker": "GM Igor Smirnov"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "avoid-knight-forks-d3",
+      "studyId": "yt-FGx28GrVrY8-avoid-knight-forks-d3",
+      "title": "Tips 5 and 6: fighting back",
+      "category": "strategy",
+      "level": "intermediate",
+      "author": "Remote Chess Academy (GM Igor Smirnov)",
+      "description": "Fighting back after a fork lands: counterattack, challenge the attackers, and a game Smirnov won after being forked.",
+      "pgnFile": "content/supporter/courses/lessons/avoid-knight-forks-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Avoid Knight Forks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=FGx28GrVrY8",
+        "channel": "Remote Chess Academy (GM Igor Smirnov)",
+        "channelUrl": "https://www.youtube.com/@GMIgorSmirnov",
+        "title": "6 Easy Tips to Avoid KNIGHT FORKS in Chess",
+        "speaker": "GM Igor Smirnov"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "discovered-attacks-d1",
+      "studyId": "yt-XTNplr3nwck-discovered-attacks-d1",
+      "title": "The concept and first examples",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "Chess Vibes",
+      "description": "What a discovered attack is, shown on Chess Vibes' first examples: move the front piece with a threat and let the one behind it strike.",
+      "pgnFile": "content/courses/discovered-attacks-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Discovered Attacks and Double Checks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=XTNplr3nwck",
+        "channel": "Chess Vibes",
+        "channelUrl": "https://www.youtube.com/@ChessVibesOfficial",
+        "title": "Discovered Attack Chess Tactic - Concepts, Principles and Examples",
+        "speaker": "Chess Vibes"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "discovered-attacks-d2",
+      "studyId": "yt-XTNplr3nwck-discovered-attacks-d2",
+      "title": "Building one from scratch",
+      "category": "strategy",
+      "level": "intermediate",
+      "author": "Chess Vibes",
+      "description": "Setting one up from scratch: line the pieces up, trade off a defender first, then unleash the attack.",
+      "pgnFile": "content/courses/discovered-attacks-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Discovered Attacks and Double Checks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=XTNplr3nwck",
+        "channel": "Chess Vibes",
+        "channelUrl": "https://www.youtube.com/@ChessVibesOfficial",
+        "title": "Discovered Attack Chess Tactic - Concepts, Principles and Examples",
+        "speaker": "Chess Vibes"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "discovered-attacks-d3",
+      "studyId": "yt-Hepn0i06e0w-discovered-attacks-d3",
+      "title": "Discovered check and double check",
+      "category": "strategy",
+      "level": "intermediate",
+      "author": "Chess Vibes",
+      "description": "Discovered check and double check: when the uncovered piece gives check, the moving piece can go almost anywhere.",
+      "pgnFile": "content/supporter/courses/lessons/discovered-attacks-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Discovered Attacks and Double Checks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=Hepn0i06e0w",
+        "channel": "Chess Vibes",
+        "channelUrl": "https://www.youtube.com/@ChessVibesOfficial",
+        "title": "Concepts + Examples of Discovered and Double Checks - Full Chess Lesson",
+        "speaker": "Chess Vibes"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "discovered-attacks-d4",
+      "studyId": "yt-Hepn0i06e0w-discovered-attacks-d4",
+      "title": "Harder examples, including smothered mate",
+      "category": "strategy",
+      "level": "advanced",
+      "author": "Chess Vibes",
+      "description": "Harder discovered and double checks, including smothered-mate patterns and a long forcing finish.",
+      "pgnFile": "content/supporter/courses/lessons/discovered-attacks-d4.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Discovered Attacks and Double Checks course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=Hepn0i06e0w",
+        "channel": "Chess Vibes",
+        "channelUrl": "https://www.youtube.com/@ChessVibesOfficial",
+        "title": "Concepts + Examples of Discovered and Double Checks - Full Chess Lesson",
+        "speaker": "Chess Vibes"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "blunder-check-habits-d1",
+      "studyId": "yt-sY342LJSb5w-blunder-check-habits-d1",
+      "title": "What counts as a blunder",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "GM Noel Studer",
+      "description": "GM Noel Studer on what counts as a blunder, through a former student's Vienna game: the threats he missed and the moves that met them.",
+      "pgnFile": "content/courses/blunder-check-habits-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Blunder-Check Habits course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=sY342LJSb5w",
+        "channel": "GM Noel Studer",
+        "channelUrl": "https://www.youtube.com/@GMnoelstuder",
+        "title": "How to Actually Avoid Blunders in Chess",
+        "speaker": "GM Noel Studer"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "blunder-check-habits-d2",
+      "studyId": "yt-sY342LJSb5w-blunder-check-habits-d2",
+      "title": "Focus and the clock",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "GM Noel Studer",
+      "description": "Focus and the clock: a time-scramble game where the blunder check would have found mate, and one where every rook was hanging.",
+      "pgnFile": "content/courses/blunder-check-habits-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Blunder-Check Habits course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=sY342LJSb5w",
+        "channel": "GM Noel Studer",
+        "channelUrl": "https://www.youtube.com/@GMnoelstuder",
+        "title": "How to Actually Avoid Blunders in Chess",
+        "speaker": "GM Noel Studer"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "blunder-check-habits-d3",
+      "studyId": "yt-sY342LJSb5w-blunder-check-habits-d3",
+      "title": "Tunnel vision and overcomplicating",
+      "category": "strategy",
+      "level": "intermediate",
+      "author": "GM Noel Studer",
+      "description": "Tunnel vision and overcomplicating: what the last move changed, whose plan you're following, and Studer's own missed mate in one.",
+      "pgnFile": "content/supporter/courses/lessons/blunder-check-habits-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Blunder-Check Habits course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=sY342LJSb5w",
+        "channel": "GM Noel Studer",
+        "channelUrl": "https://www.youtube.com/@GMnoelstuder",
+        "title": "How to Actually Avoid Blunders in Chess",
+        "speaker": "GM Noel Studer"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "opening-principles-d1",
+      "studyId": "yt-C_hJS29_IUk-opening-principles-d1",
+      "title": "Basic opening ideas",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "ChessNetwork",
+      "description": "ChessNetwork's basic opening ideas in a model game: develop, castle, then find a multi-purpose move like c4 and know how to meet it.",
+      "pgnFile": "content/courses/opening-principles-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the What to Do in the Opening course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=C_hJS29_IUk",
+        "channel": "ChessNetwork",
+        "channelUrl": "https://www.youtube.com/@ChessNetwork",
+        "title": "Basic Opening Ideas (Chess Tips)",
+        "speaker": "ChessNetwork"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "opening-principles-d2",
+      "studyId": "yt-pOjzvVVrxWw-opening-principles-d2",
+      "title": "The pawn duo",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "ChessNetwork",
+      "description": "The pawn duo: two centre pawns side by side, the squares they control, and when to push one.",
+      "pgnFile": "content/courses/opening-principles-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the What to Do in the Opening course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=pOjzvVVrxWw",
+        "channel": "ChessNetwork",
+        "channelUrl": "https://www.youtube.com/@ChessNetwork",
+        "title": "What to do in a chess opening? - Beginner to Chess Master #5",
+        "speaker": "ChessNetwork"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "opening-principles-d3",
+      "studyId": "yt-pOjzvVVrxWw-opening-principles-d3",
+      "title": "Challenging and managing the centre",
+      "category": "strategy",
+      "level": "beginner",
+      "author": "ChessNetwork",
+      "description": "Challenging the opponent's centre directly and managing your own, through the Scotch, the Sicilian and the Queen's Gambit.",
+      "pgnFile": "content/supporter/courses/lessons/opening-principles-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the What to Do in the Opening course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=pOjzvVVrxWw",
+        "channel": "ChessNetwork",
+        "channelUrl": "https://www.youtube.com/@ChessNetwork",
+        "title": "What to do in a chess opening? - Beginner to Chess Master #5",
+        "speaker": "ChessNetwork"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "opening-principles-d4",
+      "studyId": "yt-pOjzvVVrxWw-opening-principles-d4",
+      "title": "Indirect challenges and pawn breaks",
+      "category": "strategy",
+      "level": "intermediate",
+      "author": "ChessNetwork",
+      "description": "Indirect challenges and pawn breaks: c6 then d5, e6 then d5, and breaking with c5 and f6 against the French Advance.",
+      "pgnFile": "content/supporter/courses/lessons/opening-principles-d4.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the What to Do in the Opening course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=pOjzvVVrxWw",
+        "channel": "ChessNetwork",
+        "channelUrl": "https://www.youtube.com/@ChessNetwork",
+        "title": "What to do in a chess opening? - Beginner to Chess Master #5",
+        "speaker": "ChessNetwork"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endgame-essentials-d1",
+      "studyId": "yt-mQxterlZPnE-rook-endgame-essentials-d1",
+      "title": "The Lucena position",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "John Bartholomew",
+      "description": "John Bartholomew's Lucena position: cut off the enemy king, then build a bridge with your rook to shelter your own king from checks.",
+      "pgnFile": "content/courses/rook-endgame-essentials-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endgame Essentials course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=mQxterlZPnE",
+        "channel": "John Bartholomew",
+        "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
+        "title": "Chess Endgame Fundamentals: Lucena Position",
+        "speaker": "John Bartholomew"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endgame-essentials-d2",
+      "studyId": "yt-gkP44VKT9Rw-rook-endgame-essentials-d2",
+      "title": "The Philidor position",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "John Bartholomew",
+      "description": "The Philidor position: the common ways to get it wrong, then holding the sixth rank until the pawn advances.",
+      "pgnFile": "content/courses/rook-endgame-essentials-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endgame Essentials course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=gkP44VKT9Rw",
+        "channel": "John Bartholomew",
+        "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
+        "title": "Chess Endgame Fundamentals: Philidor Position",
+        "speaker": "John Bartholomew"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endgame-essentials-d3",
+      "studyId": "yt--xk56Rt-7Rs-rook-endgame-essentials-d3",
+      "title": "Short side, long side",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "John Bartholomew",
+      "description": "Short side, long side: put your king on the short side of the pawn and your rook on the long side, with room to check.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endgame-essentials-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endgame Essentials course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=-xk56Rt-7Rs",
+        "channel": "John Bartholomew",
+        "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
+        "title": "Chess Endgame Fundamentals: Short Side/Long Side Defense",
+        "speaker": "John Bartholomew"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endgame-essentials-d4",
+      "studyId": "yt-fO7yuPeZvJg-rook-endgame-essentials-d4",
+      "title": "First-rank defence",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "John Bartholomew",
+      "description": "First-rank defence: when passive defence holds and when it loses, depending on which pawn you face.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endgame-essentials-d4.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endgame Essentials course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=fO7yuPeZvJg",
+        "channel": "John Bartholomew",
+        "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
+        "title": "Chess Endgame Fundamentals: First-Rank Defense",
+        "speaker": "John Bartholomew"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endgame-essentials-d5",
+      "studyId": "yt-H2DZH4aFklw-rook-endgame-essentials-d5",
+      "title": "The Vancura position",
+      "category": "endgames",
+      "level": "advanced",
+      "author": "John Bartholomew",
+      "description": "The Vancura position: the side-on rook that holds against a rook pawn.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endgame-essentials-d5.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endgame Essentials course; the course permission (pending) governs it.",
+        "grantedAt": "2026-11-26"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=H2DZH4aFklw",
+        "channel": "John Bartholomew",
+        "channelUrl": "https://www.youtube.com/@JohnBartholomewChess",
+        "title": "Chess Endgame Fundamentals: Vancura Position",
+        "speaker": "John Bartholomew"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d1",
+      "studyId": "yt-v5O0qL4Z6KY-french-complete-repertoire-d1",
+      "title": "The McCutcheon: 6.Bd2",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "Why 3...Nf6 and 4...Bb4, then the main 6.Bd2 Bxc3 lines with 7.bxc3 and 7.Bxc3, including the Nxf2 trick.",
+      "pgnFile": "content/courses/french-complete-repertoire-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=v5O0qL4Z6KY",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 1 Nc3 Lines",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d2",
+      "studyId": "yt-v5O0qL4Z6KY-french-complete-repertoire-d2",
+      "title": "The McCutcheon: 6.Bh4, 6.Bc1 and 6.Be3",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "The bishop retreats after 5...h6: 6.Bh4 g5, 6.Bc1 and 6.Be3, each met with ...Ne4.",
+      "pgnFile": "content/courses/french-complete-repertoire-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=v5O0qL4Z6KY",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 1 Nc3 Lines",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d3",
+      "studyId": "yt-v5O0qL4Z6KY-french-complete-repertoire-d3",
+      "title": "The McCutcheon: when White takes on f6",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "6.Bxf6 gxf6 and the wild 6.exf6 hxg5 7.fxg7 Rg8, with 8.h4, 9.Qg4 and 8.Qh5.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=v5O0qL4Z6KY",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 1 Nc3 Lines",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d4",
+      "studyId": "yt-bQut41SpXuI-french-complete-repertoire-d4",
+      "title": "The Advance: 5...Bd7 and the Milner-Barry",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "Why 5...Bd7 comes before ...Qb6, the Milner-Barry gambit 8.O-O Nxd4 and the 8.Bc2 line.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d4.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=bQut41SpXuI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 2 Advanced French",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d5",
+      "studyId": "yt-bQut41SpXuI-french-complete-repertoire-d5",
+      "title": "The Advance: 6.a3 and 7.b4",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "6.a3 f6 with ...Qc7, ...O-O-O and ...c4, then White's 7.b4.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d5.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=bQut41SpXuI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 2 Advanced French",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d6",
+      "studyId": "yt-bQut41SpXuI-french-complete-repertoire-d6",
+      "title": "The Advance: 6.Be2",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "6.Be2 Nge7 with 7.O-O Nf5 and 7.Na3 Nf5 8.Nc2.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d6.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=bQut41SpXuI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 2 Advanced French",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d7",
+      "studyId": "yt-bQut41SpXuI-french-complete-repertoire-d7",
+      "title": "The Advance: 5.Be3, 5.f4 and 4.Qg4",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "5.Be3 Nh6, 5.f4 Nh6 and the must-know 4.Qg4 Nc6 5.Nf3 cxd4 6.Bd3 h5.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d7.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=bQut41SpXuI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 2 Advanced French",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d8",
+      "studyId": "yt-86sHXd8OabI-french-complete-repertoire-d8",
+      "title": "The Tarrasch: 3...Be7 and 4.Ngf3",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "Why 3...Be7 against the Tarrasch, then 4.Ngf3 Nf6 with 5.e5 and 5.Bd3.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d8.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=86sHXd8OabI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 3 Tarrasch",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d9",
+      "studyId": "yt-86sHXd8OabI-french-complete-repertoire-d9",
+      "title": "The Tarrasch: 4.Bd3",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "4.Bd3 c5 with 5.exd5, 5.dxc5 and 5.c3.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d9.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=86sHXd8OabI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 3 Tarrasch",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d10",
+      "studyId": "yt-86sHXd8OabI-french-complete-repertoire-d10",
+      "title": "The Tarrasch: 4.c3 c5 5.exd5",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "advanced",
+      "author": "Metal Eagle Chess",
+      "description": "4.c3 c5 5.exd5 Qxd5 with the ...Qd8 and ...Qh5 retreats.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d10.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=86sHXd8OabI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 3 Tarrasch",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d11",
+      "studyId": "yt-86sHXd8OabI-french-complete-repertoire-d11",
+      "title": "The Tarrasch: 4.c3 c5 5.dxc5",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "advanced",
+      "author": "Metal Eagle Chess",
+      "description": "4.c3 c5 5.dxc5 Bxc5 with 6.Bd3 and 6.Nb3, and the attacking ideas after both castles.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d11.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=86sHXd8OabI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 3 Tarrasch",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d12",
+      "studyId": "yt-86sHXd8OabI-french-complete-repertoire-d12",
+      "title": "The Tarrasch: 4.e5",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "advanced",
+      "author": "Metal Eagle Chess",
+      "description": "4.e5 c5 with 5.Qg4 and 5.c3, ending with a model game.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d12.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=86sHXd8OabI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 3 Tarrasch",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "french-complete-repertoire-d13",
+      "studyId": "yt-bUNSGU3-ff0-french-complete-repertoire-d13",
+      "title": "The King's Indian Attack",
+      "category": "openings",
+      "openingFamilies": ["French Defense"],
+      "color": "black",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "2.d3 c5 with 3.Nf3, 3.Nd2 and 3.g3: the ...g6 setup and the ...e5 break.",
+      "pgnFile": "content/supporter/courses/lessons/french-complete-repertoire-d13.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the French Defense: A Complete Repertoire course; the course permission (granted) governs it.",
+        "grantedAt": "2026-12-15"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=bUNSGU3-ff0",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Complete French Repertoire Part 4 KIA",
+        "speaker": "Metal Eagle"
       },
       "enabled": true
     }

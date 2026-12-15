@@ -119,6 +119,17 @@ const courses = catalog.courses.map((c) => {
   if (t.color != null && t.color !== 'white' && t.color !== 'black') fail(slug, 'topic.color must be white | black');
   if (t.endgameType != null && !ENDGAME_TYPES.has(t.endgameType)) fail(slug, `unknown endgameType "${t.endgameType}"`);
 
+  // The video the course is cut from, with its public view count as printed
+  // ("2.7 million"): a claim about the creator's video, so it needs the date read.
+  const v = c.video;
+  if (v != null) {
+    if (!String(v.title ?? '').trim()) fail(slug, 'video needs a title');
+    if (v.views != null && !/^\d+(\.\d)?( (thousand|million|billion)|[KMB])$/.test(String(v.views))) {
+      fail(slug, 'video.views must read like "2.7 million" or "850K"');
+    }
+    if (v.views != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.viewsAsOf ?? ''))) fail(slug, 'video.views needs viewsAsOf (YYYY-MM-DD)');
+  }
+
   const supporterFile = join(supporterDir, `${slug}.json`);
   const locked = existsSync(supporterFile) ? JSON.parse(readFileSync(supporterFile, 'utf8')).days ?? {} : null;
   if (!Array.isArray(c.days) || c.days.length === 0) fail(slug, 'needs days');
@@ -150,7 +161,13 @@ const courses = catalog.courses.map((c) => {
       ...(t.endgameType ? { endgameType: t.endgameType } : {}),
     },
     creator: { name: c.creator.name, channelUrl: c.creator.channelUrl },
+    ...(v != null
+      ? { video: { title: String(v.title).trim(), ...(v.views != null ? { views: String(v.views), viewsAsOf: v.viewsAsOf } : {}) } }
+      : {}),
     permission: { status: c.permission.status, date: c.permission.date ?? null },
+    // Listed only when every day has an interactive lesson (visibleCourses):
+    // nobody lands on a video-only day.
+    interactive: c.days.every((d, i) => (i + 1 <= freeDays ? d.lesson != null : locked?.[String(i + 1)]?.lesson != null)),
     days,
   };
 });
@@ -164,7 +181,10 @@ if (existsSync(supporterDir)) {
 
 writeFileSync(out, JSON.stringify({ freeDays, courses }, null, 2) + '\n');
 const granted = courses.filter((c) => c.permission.status === 'granted').length;
-console.log(`wrote ${courses.length} course(s) (${granted} granted) to src/generated/courses-catalog.json`);
+const interactive = courses.filter((c) => c.interactive).map((c) => c.slug);
+console.log(`wrote ${courses.length} course(s) (${granted} granted, ${interactive.length} interactive) to src/generated/courses-catalog.json`);
+const videoOnly = courses.filter((c) => !c.interactive).map((c) => c.slug);
+if (videoOnly.length > 0) console.log(`  hidden until every day has a lesson: ${videoOnly.join(', ')}`);
 if (dry) process.exit(0);
 
 const wrangler = (...args) =>

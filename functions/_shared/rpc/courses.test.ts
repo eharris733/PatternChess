@@ -14,7 +14,7 @@ const date = (offsetDays = 0) => new Date(Date.now() + offsetDays * DAY).toISOSt
 const today = date(0);
 
 // A course with at least one supporter-only day.
-const course = ALL_COURSES.find((c) => c.days.length > FREE_COURSE_DAYS + 1)!;
+const course = ALL_COURSES.find((c) => c.interactive && c.days.length > FREE_COURSE_DAYS + 1)!;
 const slug = course.slug;
 
 let db: TestD1;
@@ -122,11 +122,18 @@ describe('courses.completeDay + pacing', () => {
 
 describe('courses.setFocus', () => {
   it('switches the followed course', async () => {
-    const other = ALL_COURSES.find((c) => c.slug !== slug && c.permission.status === 'pending')!;
+    const other = ALL_COURSES.find((c) => c.slug !== slug && c.interactive && c.permission.status === 'pending')!;
     await call('courses.setFocus', alice, { slug });
     await call('courses.setFocus', alice, { slug: other.slug });
     expect((await call<{ focus: string | null }>('courses.progress', alice)).focus).toBe(other.slug);
     expect(db.sqlite.prepare('SELECT count(*) AS n FROM course_focus').get()).toEqual({ n: 1 });
+  });
+
+  it('refuses a course that still has a video-only day', async () => {
+    const videoOnly = ALL_COURSES.find((c) => !c.interactive && c.permission.status === 'pending');
+    if (!videoOnly) return;
+    await rejects(call('courses.setFocus', alice, { slug: videoOnly.slug }), 404);
+    await rejects(call('courses.completeDay', alice, { slug: videoOnly.slug, day: 1, localDate: today }), 404);
   });
 
   it('sets and clears the caller focus only', async () => {

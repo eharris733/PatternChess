@@ -275,16 +275,16 @@ const SUPPORTER_LESSON = {
   ],
 };
 
-/** Serve the catalog with `slug` day 1 pointing at the fixture lesson, and the lesson itself. */
-async function withLessonDay(page: Page, slug: string) {
+/** Serve the catalog with `slug`'s free days pointing at the fixture lesson, and the lesson itself. */
+async function withLessonDay(page: Page, slug: string, lesson: object = TINY_LESSON) {
   const catalog = JSON.parse(readFileSync('src/generated/courses-catalog.json', 'utf8'));
   const course = catalog.courses.find((c: { slug: string }) => c.slug === slug);
-  course.days[0].lesson = LESSON_SLUG;
+  for (const day of course.days) if (!day.locked) day.lesson = LESSON_SLUG;
   await page.route(/\/src\/generated\/courses-catalog\.json/, (route) =>
     route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(catalog)};` }),
   );
   await page.route(new RegExp(`/src/generated/course-lessons/${LESSON_SLUG}\\.json`), (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(TINY_LESSON)};` }),
+    route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(lesson)};` }),
   );
 }
 
@@ -312,9 +312,8 @@ test.describe('courses', () => {
     await expect(recs.locator('[data-testid=course-card][data-slug=caro-kann-foundations]')).toContainText(
       'You play the Caro-Kann Defense in 40% of your games as Black.',
     );
-    await expect(recs.locator('[data-testid=course-card][data-slug=sicilian-essentials]')).toContainText(
-      'You play the Sicilian Defense in 60% of your games as Black.',
-    );
+    // A course with any video-only day stays hidden, however well it matches.
+    await expect(page.locator('[data-testid=course-card][data-slug=sicilian-essentials]')).toHaveCount(0);
     await expect(recs.locator('[data-testid=course-card][data-slug=avoid-knight-forks]')).toContainText(
       '14 of your blunders (70%) are tagged "Allowed fork" or "Missed fork".',
     );
@@ -359,18 +358,26 @@ test.describe('courses', () => {
     expect(await page.locator('[data-testid=course-card] [data-testid=course-thumb] img').count()).toBe(await all.count());
   });
 
-  test('a watch-only day: clip with credit, then your games, and the next lesson opens at once', async ({ page }) => {
+  test('a lesson day: play the lesson with the clip, then your games; a finished day stays on the board', async ({ page }) => {
+    // Built from the day's own video, so the day's clip plays alongside.
+    await withLessonDay(page, 'avoid-knight-forks', {
+      ...TINY_LESSON,
+      source: { ...TINY_LESSON.source, url: 'https://www.youtube.com/watch?v=FGx28GrVrY8' },
+    });
     const state = await stub(page);
     await page.goto('/courses/avoid-knight-forks');
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/1$/);
+    await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
+    await expect(page.getByTestId('course-complete')).toHaveCount(0);
     const frame = page.getByTestId('course-video').locator('iframe');
     await expect(frame).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/FGx28GrVrY8\?.*end=378/);
     await expect(frame).toHaveAttribute('credentialless', '');
     await expect(page.getByTestId('course-credit').getByRole('link')).toHaveAttribute('href', /youtube\.com\/@GMIgorSmirnov/);
-    await expect(page.getByTestId('course-takeaway')).toBeVisible();
     await expect(page.getByTestId('course-mistakes')).toHaveText('2 mistakes with this pattern');
 
-    await page.getByTestId('course-complete').click();
+    await page.getByTestId('course-continue').click();
+    await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
+    await page.getByTestId('course-next').click();
     await expect(page.getByTestId('course-day-done')).toContainText('Lesson done. Now your games.');
     const done = state.rec.callsTo('courses.completeDay')[0];
     expect(done?.args).toEqual({ slug: 'avoid-knight-forks', day: 1, localDate: today });
@@ -384,15 +391,72 @@ test.describe('courses', () => {
     await page.getByTestId('course-drill-start').click();
     await expect(page).toHaveURL(/\/training$/);
     await expect.poll(() => state.rec.callsTo('blunders.byIds')[0]?.args.ids).toEqual(['b-fork-1', 'b-fork-2']);
-    await expect(page.getByRole('button', { name: 'Back to the lesson' }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Back to the lesson' }).first().click();
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/1$/);
+    // Back on a finished day: the lesson board, never the bare video.
+    await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
+    await expect(page.locator('cg-board')).toBeVisible();
 
     await page.getByRole('link', { name: 'Next lesson' }).click();
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/2$/);
-    await expect(page.getByTestId('course-video')).toBeVisible();
-    await page.getByTestId('course-complete').click();
-    await expect(state.rec.callsTo('courses.completeDay')).toHaveLength(2);
+    await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
+  });
+
+  test('a wrong move stays on the board: the creator quote, the refutation, then Try again', async ({ page }) => {
+    // 1.g4?? is marked, quoted, and the author wrote its refutation: 1...e5 2.f3 Qh4#.
+    const g4 = {
+      id: 'n2',
+      san: 'g4',
+      uci: 'g2g4',
+      fen: 'rnbqkbnr/pppppppp/8/8/6P1/8/PPPPPP1P/RNBQKBNR b KQkq - 0 1',
+      nags: [4],
+      comment: 'Never weaken your king like this.',
+      ts: 20,
+      children: [
+        {
+          id: 'n3',
+          san: 'e5',
+          uci: 'e7e5',
+          fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/8/PPPPPP1P/RNBQKBNR w KQkq - 0 2',
+          children: [
+            {
+              id: 'n4',
+              san: 'f3',
+              uci: 'f2f3',
+              fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2',
+              children: [
+                { id: 'n5', san: 'Qh4#', uci: 'd8h4', fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', children: [] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const chapter = TINY_LESSON.chapterData[0];
+    await withLessonDay(page, 'caro-kann-foundations', {
+      ...TINY_LESSON,
+      source: { ...TINY_LESSON.source, speaker: 'Hanging Pawns' },
+      chapterData: [{ ...chapter, moves: [...chapter.moves, g4] }],
+    });
+    await stub(page, { games: true });
+    await page.goto('/courses/caro-kann-foundations/1');
+    // The intro is a quote of the creator, with their name and the moment.
+    await expect(page.getByTestId('course-quote')).toContainText('Start by taking the centre.');
+    await expect(page.getByTestId('course-speaker')).toHaveText('— Hanging Pawns');
+    await page.getByTestId('course-continue').click();
+
+    await dragMove(page, { file: 6, rank: 2 }, { file: 6, rank: 4 });
+    await expect(page.getByTestId('course-status')).toHaveText('Not the move here.');
+    await expect(page.getByTestId('course-quote')).toContainText('Never weaken your king like this.');
+    await expect(page.getByTestId('course-watch')).toContainText('0:20');
+    await expect(page.getByTestId('course-refutation-line')).toHaveText('1.g4 e5 2.f3 Qh4#');
+    await expect(page.getByTestId('course-refutation-text')).toHaveText('Black mates.');
+
+    await page.getByTestId('course-retry').click();
+    await expect(page.getByTestId('course-status')).toHaveText('Your move as White.');
+    await expect(page.getByTestId('course-refutation')).toHaveCount(0);
+    await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
+    await expect(page.getByTestId('course-next')).toContainText('Finish the lesson');
   });
 
   test('a day with a lesson PGN: play the lesson drill, then your mistakes in this opening', async ({ page }) => {
@@ -438,7 +502,7 @@ test.describe('courses', () => {
     await expect(plan.locator('[data-plan-step]').first()).toHaveAttribute('data-testid', 'plan-step-lesson');
     await lesson.getByRole('button', { name: 'Next lesson' }).click();
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/2$/);
-    await expect(page.getByTestId('course-video')).toBeVisible();
+    await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
     expect(state.rec.callsTo('courses.progress').length).toBeGreaterThan(0);
   });
 

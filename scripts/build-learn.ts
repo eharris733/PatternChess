@@ -72,6 +72,8 @@ interface VideoSource {
   channel: string;
   channelUrl: string;
   title: string;
+  /** How the lesson player attributes quotes ("Dr. Can"); defaults to the channel. */
+  speaker?: string;
 }
 
 interface CatalogEntry {

@@ -17,9 +17,8 @@ import {
   youtubeWatchUrl,
   type YouTubePlayer,
 } from '../components/youtube/YouTubeEmbed';
-import { useAuth } from '../auth/useAuth';
 import { availableCourse, courseTopicLabel } from '../lib/courses';
-import { isSupporterDay, type Course, type CourseSegment } from '../lib/courseCatalog';
+import { courseViewsLabel, isSupporterDay, type Course, type CourseSegment } from '../lib/courseCatalog';
 import { courseMistakesLabel } from '../lib/courseDrill';
 import { hasLesson } from '../lib/courseLessons';
 import { dayStatuses, nextDay, type DayStatus } from '../lib/coursePacing';
@@ -57,12 +56,6 @@ function emptyDrillText(course: Course): string {
 /** "Hanging Pawns'" / "ChessNetwork's". */
 function possessive(name: string): string {
   return name.endsWith('s') ? `${name}'` : `${name}'s`;
-}
-
-function playUrl(lichess: string | null, chesscom: string | null): string | null {
-  if (lichess) return 'https://lichess.org/';
-  if (chesscom) return 'https://www.chess.com/play/online';
-  return null;
 }
 
 function DayList({
@@ -194,7 +187,6 @@ export function CourseDayRoute() {
   const { slug, day: dayParam } = useParams();
   const navigate = useNavigate();
   const { guard } = useQuotaGuard();
-  const { profile } = useAuth();
   const course = availableCourse(slug);
   const progress = useCourseProgress();
   const today = useCourseToday();
@@ -251,13 +243,15 @@ export function CourseDayRoute() {
   const justFinished = complete.isSuccess && complete.variables?.day === day;
   const finishedCourse = done.length >= total;
   const ids = drill.positions.map((b) => b.id);
-  const play = playUrl(profile?.lichessUsername ?? null, profile?.chesscomUsername ?? null);
   const nextMeta = day < total ? course.days[day] : null;
   const dayTitle = `${course.title}, day ${day}: ${meta!.title}`;
 
   const markDone = () => {
     setReplay(false);
-    if (lessonDone) return;
+    if (lessonDone) {
+      document.querySelector('[data-testid=course-drill]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     complete.mutate(
       { slug: course.slug, day, localDate: today },
       {
@@ -329,7 +323,9 @@ export function CourseDayRoute() {
     ) : (
       <Skeleton className="aspect-video w-full" />
     );
-  } else if (lessonData && (!lessonDone || replay)) {
+  } else if (lessonData && (!lessonDone || replay || !justFinished)) {
+    // A day with a lesson is always on the board, finished or not; only the
+    // moment you finish it does the page step aside for "Now your games".
     drilling = true;
     lessonStep = (
       <div className="flex flex-col gap-3" data-testid="course-lesson-drill">
@@ -344,8 +340,8 @@ export function CourseDayRoute() {
           onFinish={markDone}
           header={
             <p className="text-sm text-text-primary">
-              Play through the positions from {possessive(course.creator.name)} video. Stockfish checked every move,
-              and each note links back to its moment in the video.
+              Play through the positions from {possessive(course.creator.name)} video. The notes are in their own
+              words, each linked to its moment in the video, and Stockfish checked every move.
             </p>
           }
         />
@@ -366,7 +362,7 @@ export function CourseDayRoute() {
               </span>
               {lessonData && (
                 <button type="button" className="btn-outline" onClick={() => setReplay(true)} data-testid="course-replay">
-                  Replay the lesson drill
+                  Replay the lesson
                 </button>
               )}
             </>
@@ -399,6 +395,8 @@ export function CourseDayRoute() {
     </div>
   );
 
+  const viewsLabel = courseViewsLabel(course);
+
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-6" data-testid="course-day">
       <BackLink to="/courses" label="Courses" />
@@ -413,6 +411,18 @@ export function CourseDayRoute() {
           </a>{' '}
           on YouTube. Subscribe to their channel for the full videos.
         </p>
+        {course.video && (
+          <p className="text-text-primary" data-testid="course-video-proof">
+            From the video <span className="font-semibold">{course.video.title}</span>
+            {viewsLabel && (
+              <>
+                {' '}
+                <span className="font-mono text-sm tabular-nums">({viewsLabel})</span>
+              </>
+            )}
+            .
+          </p>
+        )}
       </header>
 
       {/* While the lesson drill runs it takes the full width, board and coach
@@ -465,18 +475,9 @@ export function CourseDayRoute() {
                 </div>
               </>
             ) : (
-              <>
-                <p className="text-text-primary" data-testid="course-drill-empty">
-                  {emptyDrillText(course)}
-                </p>
-                {play && (
-                  <div>
-                    <a href={play} target="_blank" rel="noopener noreferrer" className="btn-outline">
-                      Play a game
-                    </a>
-                  </div>
-                )}
-              </>
+              <p className="text-text-primary" data-testid="course-drill-empty">
+                {emptyDrillText(course)}
+              </p>
             )}
           </section>
 

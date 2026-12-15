@@ -1,0 +1,64 @@
+[Event "Discovered Attacks: Building one from scratch"]
+[ChapterName "Set one up with check"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/3q4/4p3/1R3r2/p6k/5P2/2Q5/6K1 w - - 0 1"]
+
+{ [%ts 7:22] When you first look at the position you're probably thinking there's no discovered attacks, and there's not. But what we can do is set up one… What you want to be thinking about is what moves might I want to play, and then would there be a discovered attack to follow that up. }
+1. Qxa4+ $1 { [%ts 8:08] [%cal Ga4d7] Why does that one jump out at me? Not because I'm taking a pawn… The reason this one jumps out at me is because of the diagonal here, where my queen is now lined up with my opponent's queen, and this sets up a nice follow-up. }
+( 1. Qc4+ $2 { [%ts 8:59] I could have played this move, but then the king's gonna run, and now what am I gonna do? Well, yes, I can take here, but that's just a trade. Probably gonna lose that endgame, because Black has the extra pawn. } 1... Kg5 2. Rxf5+ exf5 )
+1... Kg5 { [%ts 8:27] Black's king, if we look at this, they don't want to go forward… So they have to go backwards. }
+( 1... Kg3 { [%ts 8:29] They don't want to go forward… [if] they go forward this is just checkmate. } 2. Qg4# )
+( 1... Kh3 { [%ts 8:33] Same thing if they go here: checkmate. } 2. Qg4# )
+2. Rxf5+ $1 { [%ts 8:38] By going backwards they've now stepped into a check with my rook, which remember is the only thing separating these queens. And so all I have to do is take that, and then I get the queen for free. }
+2... exf5 3. Qxd7 { [%ts 8:50] You can see how there wasn't a discovered attack immediately apparent, but we could create one essentially by going here, as opposed to going here or going here. }
+*
+
+[Event "Discovered Attacks: Building one from scratch"]
+[ChapterName "Trade first"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "1r2r1k1/pp1n1ppp/2p2n2/q2p2B1/2PP2b1/1Q2PN2/P3BPPP/2R1R1K1 b - - 0 1"]
+
+{ [%ts 9:20] Here's the position. It's Black to play. What move should you play here?… Remember, the theme is discovered attacks. What kind of discovered attacks do we have? }
+1... Bxf3 $1 { [%ts 9:39] So how can we pair that knowledge? Well, we can trade first, and if White doesn't want to lose a piece, they're gonna have to take us back. }
+( 1... dxc4 $2 { [%ts 9:32] There's a queen lined up with a bishop, that's kind of a discovered attack. Now you might be thinking, well yeah, it's defended, and that's not really good for me. } 2. Bxc4 )
+2. Bxf3 { [%ts 9:46] Now we've eliminated the defender, and now we can go back to: there's my discovered attack. Now what do I need to do with this pawn? }
+2... dxc4 $1 { [%ts 9:53] Take here with the attack on the queen. }
+3. Qxc4 3... Qxg5 { [%ts 9:57] After White saves the queen, we take the piece for free. And you can see how these discovered attacks come in all shapes and sizes. Sometimes it's a rook, sometimes it's a bishop, sometimes it's a queen on a rank like this. }
+*
+
+[Event "Discovered Attacks: Building one from scratch"]
+[ChapterName "Queen g4"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "3r1bkr/1b4p1/R6p/1ppqN3/3pN3/8/1PP1QPPP/4R1K1 w - - 0 1"]
+
+{ [%ts 10:50] First of all, there's a lot happening in this position. Black has an attack on a rook, our knight is being attacked, there's also, if you notice this, a battery here that we have to be careful about, that could lead to checkmate… However, we do have a very nice threat on Black's king. }
+1. Qg4 $1 { [%ts 11:13] [%cal Gg4g8] Qg4 is a very nice move, because we're pinning the pawn, so that Nf6+ is checkmate. It's also a fork, and it's very difficult for Black to stop that. }
+( 1. Ng3 $4 { [%ts 11:01] …that could lead to checkmate if we just play a careless move like this. We're gonna get checkmated. } 1... Qxg2# )
+1... Qxe5 { [%ts 11:36] One of the logical moves to stop this would be to take our knight. However, if they do that, what are we gonna do? }
+( 1... Bxa6 2. Nf6# )
+2. Nf6+ $1 { [%ts 11:45] [%cal Ge1e5] Because we have the discovered attack, go there anyway. }
+2... Qxf6 { [%ts 11:51] And if they take us, we have this over here. }
+( 2... Kf7 { [%ts 11:47] We don't care that Black's gonna move away or whatever… } 3. Rxe5 { [%ts 11:49] …because we're going to take the queen. } )
+3. Rxf6 { [%ts 11:58] The takeaway that I wanted you to remember is that if we notice that, if the queen takes here, I've got this check with a discovered attack, we can use that as knowledge to say, I don't need to worry about my knight, and I could go on the offensive. }
+*
+
+[Event "Discovered Attacks: Building one from scratch"]
+[ChapterName "Knight d6 check"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "r3kb1r/2qp1ppp/p3p3/2pbP3/2N5/8/PPP2PPP/R1BQR1K1 w kq - 0 1"]
+
+{ [%ts 12:26] Now let's go to the final position, or the first position that I showed you in this video. So with the knowledge that we've learned already, what do you think the best move for White in this position is? }
+1. Nd6+ $1 { [%ts 12:40] The move is Nd6+… Remember what I said about looking at the long range pieces. When I look at my rook, I see that there's a king back there. That should trigger something in my brain to say, you know what, there might be a tactic here. }
+1... Bxd6 { [%ts 13:21] What Black would like to do is take, and then just take, and everything be fine. However, there's a couple of things going on. }
+( 1... Kd8 { [%ts 13:13] Black has a tough decision to make. You don't want to move your king, because now you can't castle. } 2. Nxf7+ { [%ts 13:18] You get forked. } )
+2. Qxd5 $1 { [%ts 13:52] After Nd6+, after Bxd6, instead of taking back we have a really, really nice move: Qxd5. }
+( 2. exd6 $2 { [%ts 13:35] What Black could do is not take the pawn, just move the queen, and now they actually have a nice position. } 2... Qc6 { [%ts 13:38] They have this battery lined up on us. This is very solid… everything is good for Black. Black's gonna castle probably next move, and then the game goes on. } )
+2... exd5 { [%ts 14:02] The point is that if Black takes the queen, now they've opened up that rook. }
+( 2... Be7 { [%ts 14:33] Black can't just ignore this and try to save the bishop now, because their rook is under attack as well. } 3. Qxa8+ )
+3. exd6+ $1 { [%ts 14:10] This is actually a discovered check. Technically it's not a discovered attack, it's a discovered check, because it is check, but the same idea applies. We're going to take there, create the check, and we're gonna win our queen back. }
+3... Kd8 4. dxc7+ { [%ts 14:24] At the end of the day, after the dust settles, we have an extra bishop… Even in positions where it doesn't look like you have a discovered attack or discovered check available, a lot of times if you look a little deeper… maybe you do. }
+*

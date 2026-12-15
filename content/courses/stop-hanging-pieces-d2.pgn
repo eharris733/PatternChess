@@ -4,11 +4,11 @@
 [SetUp "1"]
 [FEN "1k1r3r/ppp1npp1/5q2/7p/2Pp3N/PP2P1P1/4QPBP/1R4K1 w - - 0 1"]
 
-{ [%ts 7:45] The third way to hang a piece. White is about to take on d4 with the pawn, and then you have to recapture: with the rook or with the queen? Avoid the blunder. }
-1. exd4 { [%ts 8:13] [%csl Ye7] Look at the knight on e7. It's attacked once, by the queen on e2, and guarded once, by your queen on f6. Equal attackers and defenders is what Can calls a loose piece. A move ago it was protected, because the e3 pawn blocked the file; exd4 made it loose. }
-1... Rxd4 $1 { [%ts 9:27] Take back with the rook. The knight on e7 is still a loose piece, but it isn't hanging, so you don't lose anything. Stay careful: with a loose piece, watch for double attacks and remove-the-defender tricks. }
-( 1... g5 { Also good by the engine: it hits the knight on h4 first. Can takes back with the rook. } )
-( 1... Qxd4 $4 { [%ts 9:11] Your queen was the main guard of the loose knight on e7. Move her away and you turn a loose piece into a hanging one: Qxe7. } )
+{ [%ts 7:41] Now let's look at a third way of creating a hanging piece in chess. [After exd4,] should Black take on d4 with the rook or with the queen? That's my question to you right now. Please avoid the blunder. }
+1. exd4 { [%ts 8:05] [%csl Ye7] What is a loose piece? Loose piece are those pieces that have equal number of attackers and defenders… Look at the knight on e7. It's attacked once, guarded only once by the queen on f6. This makes this knight a loose piece. Notice it becomes a loose piece the moment White takes on d4 with the pawn. }
+1... Rxd4 $1 { [%ts 9:27] If you take back [with] the rook, then it's a much safer move because yes, the knight is still loose piece, but it's not hanging… When we are playing with a loose piece, you have to be very careful to not to allow a double attack or remove the defender tactics. }
+( 1... g5 { The engine rates this as good too: g5 hits the knight on h4 first. } )
+( 1... Qxd4 $4 { [%ts 8:59] I'm pretty sure you notice Qxd4 [is a] blunder… yourself is creating a hanging piece on e7. Your queen was the main guard of the loose knight on e7. } 2. Qxe7 )
 *
 
 [Event "Stop Hanging Pieces: Positions 4 and 5"]
@@ -17,9 +17,9 @@
 [SetUp "1"]
 [FEN "1k1r3r/ppp1npp1/5q2/7p/2PP3N/PP4P1/4QPBP/1R4K1 b - - 0 1"]
 
-{ [%ts 8:54] Now play White. Black has to recapture on d4. Can says moves like the next one are the norm in beginner games, because people don't track which pieces are loose. }
-1... Qxd4 $4 { [%ts 9:11] Black's queen was the main guard of the knight on e7, and it just walked away. The loose piece is now hanging. }
-2. Qxe7 $1 { [%ts 9:19] [%cal Ge2e7] Take it. Black turned a loose knight into a hanging one by moving its defender. }
+{ [%ts 9:51] If you look at beginner games, these moves are the norm rather than an exception. You see those blunders over and over again because people have no understanding of the safety of… the loose pieces, hanging pieces, and protected pieces in chess. }
+1... Qxd4 $4
+2. Qxe7 $1 { [%ts 9:15] [%cal Ge2e7] By moving the queen away from defense of that knight, you're directly turning that loose piece into a hanging piece. Again, can you see it? This is a different way of creating hanging piece in chess. }
 *
 
 [Event "Stop Hanging Pieces: Positions 4 and 5"]
@@ -28,12 +28,12 @@
 [SetUp "1"]
 [FEN "rnbqkbnr/pp1p1ppp/8/4p3/2BpP3/5N2/PPP2PPP/RNBQK2R w KQkq - 0 5"]
 
-{ [%ts 11:05] Should White grab the pawn on e5? Blunder-check Nxe5 with Can's terms. Right now the knight on f3 is very protected: attacked zero times and guarded twice. You have Black. }
-5. Nxe5 $2 { [%ts 11:46] On e5 the knight becomes loose, with zero attackers and zero defenders. It can't be captured directly, but care is required. Find the double attack. }
-5... Qa5+ $1 { [%ts 13:00] [%cal Ga5e1,Ga5e5] Qa5+ hits the king on e1 and the loose knight on e5 at once. White must answer the check, so there's no time to save the knight. }
-6. c3
-( 6. Bd2 { [%ts 13:41] Any answer to the check is the same story: the knight is now hanging and White has no time to rescue it. } Qxe5 )
-( 6. Nc3 { [%ts 13:41] Blocking with the knight changes nothing: the knight on e5 is still hanging. } Qxe5 )
-( 6. Nd2 { [%ts 13:41] The same here: White deals with the check, and the knight on e5 falls. } Qxe5 )
-6... Qxe5 { [%ts 14:06] The hanging knight on e5 is captured. A loose piece plus a king in the center gave Black the double attack. }
+{ [%ts 11:05] In this position, [should] White grab the pawn on e5? I want you to blunder check the move Nxe5 by going through my definition of a protected piece, loose piece and hanging piece… What will that knight become on e5 if you take that pawn? }
+5. Nxe5 $2 { [%ts 11:50] The knight becomes a loose piece. Why? Because you will have zero attackers and zero defenders on e5… The knight cannot be captured directly by an enemy piece on that square… Tell me one good move for Black that can exploit that loose knight on e5. }
+5... Qa5+ $1 { [%ts 13:00] [%cal Ga5e1,Ga5e5] If you saw the move Qa5+… Qa5 hits your loose knight but also hits the king on e1. Since you must react to the check, your knight will be lost on e5 on the next turn… Double attacks are clearly associated with loose pieces in chess. }
+6. c3 { [%ts 13:33] Once you react to their move, let's say c3, you lose the knight on e5. You see, your knight is now hanging and you have no way to react to it because you must solve your king problem. }
+( 6. Bd2 { [%ts 13:45] Your knight is now becoming a hanging piece. But you have no means to deal with this hanging piece because you must react to their check against your king. } Qxe5 { [%ts 14:14] Whenever your move is creating a loose piece, you must be very careful in seeing double attacks by the opponent… It can be an attack on your king and the loose piece in your position. } )
+( 6. Nc3 { [%ts 13:55] We have to deal with a direct attack against our king in chess. So we have no time to rescue our now hanging knight on e5. } Qxe5 )
+( 6. Nd2 Qxe5 )
+6... Qxe5 { [%ts 15:03] If White asked themselves this question and if White actively noticed they are creating a loose knight on e5 on the next turn, then they could have avoided this blunder. By the way, this blunder looks like a beautiful move… The problem is it's not safe. }
 *
