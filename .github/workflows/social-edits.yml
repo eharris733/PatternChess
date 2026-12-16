@@ -1,0 +1,40 @@
+# Daily: queues the next 3 days of reviewed chess edits (scripts/social/edit/
+# schedule.json) in Buffer as 7:30 pm New York reminders on Instagram, TikTok and
+# YouTube. Each reminder's caption opens with the trending sound to add in the
+# app. Buffer's plan holds 10 scheduled posts, hence the rolling window. Videos
+# are rendered and uploaded to R2 by hand after review; this never renders.
+name: social-edits
+
+on:
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'Print what would be queued, queue nothing'
+        type: boolean
+        default: false
+
+concurrency:
+  group: social-edits
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  queue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Node built-ins only: no npm ci needed
+      - name: Queue reminders
+        run: node scripts/social/edit/schedule.ts --days 3 ${{ inputs.dry && '--dry' || '' }}
