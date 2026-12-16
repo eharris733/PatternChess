@@ -1,0 +1,40 @@
+{
+  "_readme": "One entry per niche. queries: search phrases (100 API units each per page, rerun weekly). channels: @handles or UC… ids to always track. exclude: channels search keeps finding that aren't in the niche. Keys starting with _ are ignored. creator: who --tag and --steal write ideas for (the channel, what it can produce, its material).",
+  "chess": {
+    "queries": [
+      "chess tips",
+      "chess tricks",
+      "chess opening trap",
+      "how to get better at chess",
+      "chess tactics",
+      "chess mistakes beginners make",
+      "chess puzzle"
+    ],
+    "channels": [
+      "@GothamChess",
+      "@GMHikaru",
+      "@ChessVibes",
+      "@annacramling"
+    ],
+    "exclude": [],
+    "regionCode": "US",
+    "language": "en",
+    "searchPages": 1,
+    "minViews": 10000,
+    "minScore": 3,
+    "creator": "PatternChess (patternchess.com), a chess improvement app that finds the mistakes in players' own games and drills them with spaced repetition. Its Shorts channels (YouTube Shorts, Instagram Reels, TikTok) post a daily 1080x1920 puzzle video made automatically: a position from a real game where a player blundered, or a trap several PatternChess players fell for (\"Would you fall for this?\"), narrated by an AI voice with karaoke captions over a rendered 2D board with arrows and highlights, 30-45 seconds. It can render any position or move sequence as an animated board, draw arrows and highlights, overlay text and use a synthetic voice; adding 3D boards, characters or memes takes new work. No face on camera and no filmed footage today, though the founder (rated about 2050) could appear on camera. Material: thousands of real blunders from users' games, which moves PatternChess players most often fall for in common openings, opening book statistics and rating data. Goal: views from chess improvers (roughly 800-2000) that turn into app sign-ups."
+  },
+  "home-cooking": {
+    "queries": [
+      "easy dinner recipe",
+      "meal prep",
+      "cooking hack",
+      "high protein recipe"
+    ],
+    "channels": [],
+    "regionCode": "US",
+    "language": "en",
+    "minViews": 50000,
+    "creator": "A home cook filming on a phone in a small kitchen: hands-only shots, voiceover, text overlays. Budget weeknight recipes."
+  }
+}
