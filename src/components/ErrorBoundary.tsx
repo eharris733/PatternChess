@@ -19,7 +19,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // A route chunk from the previous deploy: reload into the new build.
-    if (isChunkLoadError(error) && reloadForStaleChunk()) {
+    if (isChunkLoadError(error) && reloadForStaleChunk(error)) {
       this.forceUpdate(); // swap the error card for the "loading" note
       return;
     }

@@ -1,6 +1,8 @@
 import { defineConfig, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { devBookProxy } from './scripts/devBookProxy.mjs';
 
 // Pages that embed a YouTube video go without COEP (Safari and Firefox block the
@@ -34,11 +36,46 @@ const crossOriginIsolation = {
 const devPort = Number(process.env.PORT) || 5173;
 const apiTarget = `http://localhost:${Number(process.env.PC_API_PORT) || 8788}`;
 
+// Every build puts its hashed files in its own folder, /s/<build>/ (2026-12-15).
+// During a deploy, a browser holding the new index.html can ask an edge still on
+// the old deployment for a new file; the old deployment answers with the SPA
+// fallback (index.html). When every build shared /assets/*, that HTML went out
+// with the folder's year-long immutable header and was cached under the JS name
+// at the edge and in browsers. Now `_headers` marks only this build's folder
+// immutable (stampAssetHeaders), so a file from another build is never one of
+// its paths: the fallback goes out with the HTML defaults and is revalidated.
+const buildId = (
+  process.env.CF_PAGES_COMMIT_SHA ||
+  (() => {
+    try {
+      return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      return '';
+    }
+  })() ||
+  Date.now().toString(36)
+).slice(0, 10);
+const assetDir = `s/${buildId}`;
+
+/** Writes this build's folder into dist/_headers (public/_headers says `/s/BUILD/*`). */
+const stampAssetHeaders = {
+  name: 'stamp-asset-headers',
+  apply: 'build' as const,
+  closeBundle() {
+    const file = path.resolve(__dirname, 'dist/_headers');
+    if (!existsSync(file)) return;
+    const text = readFileSync(file, 'utf8');
+    if (!text.includes('/s/BUILD/*')) throw new Error('public/_headers lost its /s/BUILD/* rule');
+    writeFileSync(file, text.replace('/s/BUILD/*', `/${assetDir}/*`));
+  },
+};
+
 export default defineConfig((): UserConfig => {
   return {
     plugins: [
       react(),
       crossOriginIsolation,
+      stampAssetHeaders,
       devBookProxy({ root: process.cwd() }),
     ],
     resolve: {
@@ -81,15 +118,13 @@ export default defineConfig((): UserConfig => {
     build: {
       target: 'es2022',
       sourcemap: 'hidden',
-      // 10-char hashes (was the default 8), 2026-12-15: renames every built file.
-      // A deploy race cached the SPA fallback HTML under a new chunk's name for a
-      // year (/assets/* is immutable), at the edge and in browsers; new names are
-      // the only way past both.
+      // This build's own folder: see buildId above.
+      assetsDir: assetDir,
       rollupOptions: {
         output: {
-          entryFileNames: 'assets/[name]-[hash:10].js',
-          chunkFileNames: 'assets/[name]-[hash:10].js',
-          assetFileNames: 'assets/[name]-[hash:10][extname]',
+          entryFileNames: `${assetDir}/[name]-[hash:10].js`,
+          chunkFileNames: `${assetDir}/[name]-[hash:10].js`,
+          assetFileNames: `${assetDir}/[name]-[hash:10][extname]`,
         },
       },
     },

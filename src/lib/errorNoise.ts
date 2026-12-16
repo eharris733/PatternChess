@@ -40,7 +40,7 @@ function httpUrl(url: string): URL | null {
  * True when a frame points at an HTML page of this site rather than a script
  * file: the page itself, or another same-origin route (a client-side
  * navigation can leave the frame on the URL the page loaded with). Routes have
- * no extension; our scripts always do (`/assets/*.js`, `/stockfish/*.js`).
+ * no extension; our scripts always do (`/s/<build>/*.js`, `/stockfish/*.js`).
  */
 function isDocumentFrame(filename: string, page: URL): boolean {
   const u = httpUrl(filename);

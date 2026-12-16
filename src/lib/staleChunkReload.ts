@@ -25,11 +25,37 @@ export function isReloadingForStaleChunk(): boolean {
   return reloading;
 }
 
+/** Same-origin script/style URLs named in a chunk-load error message. */
+export function chunkUrlsIn(message: string, origin: string): string[] {
+  const urls = new Set<string>();
+  for (const m of message.matchAll(/(https?:\/\/[^\s'"()]+|\/[^\s'"()]+)\.(?:js|css)\b/g)) {
+    try {
+      const u = new URL(m[0], origin);
+      if (u.origin === origin) urls.add(u.href);
+    } catch {
+      // not a URL
+    }
+  }
+  return [...urls];
+}
+
+/**
+ * A deploy race can leave the browser holding index.html under a chunk's URL;
+ * a plain reload would read it straight back from the HTTP cache. Re-fetch
+ * those URLs past the cache first (that overwrites the entries), then reload.
+ */
+async function refreshCached(urls: string[]): Promise<void> {
+  if (urls.length === 0) return;
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, 3000));
+  const fetches = Promise.allSettled(urls.map((u) => fetch(u, { cache: 'reload' }))).then(() => undefined);
+  await Promise.race([fetches, timeout]);
+}
+
 /**
  * Reload to fetch the new build, unless we already did so moments ago.
  * Returns whether a reload was started (or is already underway).
  */
-export function reloadForStaleChunk(): boolean {
+export function reloadForStaleChunk(error?: unknown): boolean {
   if (reloading) return true;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
@@ -40,13 +66,14 @@ export function reloadForStaleChunk(): boolean {
     return false;
   }
   reloading = true;
-  window.location.reload();
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  void refreshCached(chunkUrlsIn(message, window.location.origin)).finally(() => window.location.reload());
   return true;
 }
 
 /** Vite fires this when a dynamic import or its preloads fail. */
 export function installStaleChunkReload(): void {
-  window.addEventListener('vite:preloadError', () => {
-    reloadForStaleChunk();
+  window.addEventListener('vite:preloadError', (event) => {
+    reloadForStaleChunk((event as Event & { payload?: unknown }).payload);
   });
 }
