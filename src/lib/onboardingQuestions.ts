@@ -29,11 +29,45 @@ export const COUNTED_CAUSES: readonly CountedCause[] = [
 export const IMPROVEMENT_GOALS = ['ratingMilestone', 'stopThrowing', 'otbPrep', 'fun'] as const;
 export type ImprovementGoal = (typeof IMPROVEMENT_GOALS)[number];
 
+/**
+ * "What do you want to work on most?" (web onboarding, 2026-12-16): up to
+ * three. They order the plan's steps after Blunders and choose which course
+ * to suggest; they never change the counts.
+ */
+export const FOCUS_AREAS = ['blunders', 'openings', 'endgames', 'tactics', 'converting', 'defending'] as const;
+export type FocusArea = (typeof FOCUS_AREAS)[number];
+export const MAX_FOCUS_AREAS = 3;
+
+export const TARGET_TIME_CONTROLS = ['bullet', 'blitz', 'rapid', 'classical'] as const;
+export type TargetTimeControl = (typeof TARGET_TIME_CONTROLS)[number];
+
+/** "Where do you want your blitz rating?" */
+export interface RatingTarget {
+  tc: TargetTimeControl;
+  rating: number;
+  /** The rating when they set it, to show progress later. */
+  from?: number;
+}
+
 /** Stored in `profiles.onboarding_answers` (JSON). */
 export interface OnboardingAnswers {
   lossCause?: LossCause;
   goal?: ImprovementGoal;
+  target?: RatingTarget;
+  focus?: FocusArea[];
   v: 1;
+}
+
+function sanitizeTarget(v: unknown): RatingTarget | null {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const raw = v as Record<string, unknown>;
+  if (!(TARGET_TIME_CONTROLS as readonly unknown[]).includes(raw.tc)) return null;
+  const rating = typeof raw.rating === 'number' ? Math.round(raw.rating) : NaN;
+  if (!Number.isFinite(rating) || rating < 100 || rating > 3500) return null;
+  const out: RatingTarget = { tc: raw.tc as TargetTimeControl, rating };
+  const from = typeof raw.from === 'number' ? Math.round(raw.from) : NaN;
+  if (Number.isFinite(from) && from >= 100 && from <= 3500) out.from = from;
+  return out;
 }
 
 /** Tactic rows tagged with any of these count toward a motif cause. */
@@ -55,7 +89,13 @@ export function sanitizeOnboardingAnswers(v: unknown): OnboardingAnswers | null 
   const out: OnboardingAnswers = { v: 1 };
   if ((LOSS_CAUSES as readonly unknown[]).includes(raw.lossCause)) out.lossCause = raw.lossCause as LossCause;
   if ((IMPROVEMENT_GOALS as readonly unknown[]).includes(raw.goal)) out.goal = raw.goal as ImprovementGoal;
-  return out.lossCause || out.goal ? out : null;
+  const target = sanitizeTarget(raw.target);
+  if (target) out.target = target;
+  if (Array.isArray(raw.focus)) {
+    const focus = [...new Set(raw.focus.filter((f): f is FocusArea => (FOCUS_AREAS as readonly unknown[]).includes(f)))];
+    if (focus.length > 0) out.focus = focus.slice(0, MAX_FOCUS_AREAS);
+  }
+  return out.lossCause || out.goal || out.target || out.focus ? out : null;
 }
 
 /** Per-cause blunder counts (`blunders.causeCounts`); a row can count toward several causes. */

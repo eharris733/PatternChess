@@ -24,7 +24,9 @@ export function GuestAppShell({ children }: { children: ReactNode }) {
   const closeWall = useGuestWallStore((s) => s.closeWall);
   const openWall = useGuestWallStore((s) => s.openWall);
   const used = useTrainingStore((s) => guestPositionsUsed(s.dailyCap, s.goalAttempted));
-  const solved = useTrainingStore((s) => s.goalCorrect);
+  const solved = useTrainingStore((s) =>
+    guestPositionsSolved(guestPositionsUsed(s.dailyCap, s.goalAttempted), s.correctBefore, s.goalCorrect),
+  );
   const queued = useTrainingStore((s) => s.blunders.length - s.currentIndex - 1);
 
   useEffect(() => {
@@ -81,4 +83,9 @@ export function GuestAppShell({ children }: { children: ReactNode }) {
 export function guestPositionsUsed(dailyCap: number | null, goalAttempted: number): number {
   const before = dailyCap == null ? 0 : Math.max(0, GUEST_FREE_POSITIONS - dailyCap);
   return Math.min(GUEST_FREE_POSITIONS, before + goalAttempted);
+}
+
+/** Of those, solved: today's earlier sessions (server count at session start) plus this one. */
+export function guestPositionsSolved(used: number, correctBefore: number, goalCorrect: number): number {
+  return Math.min(used, correctBefore + goalCorrect);
 }

@@ -10,15 +10,16 @@
 //  - The app uses createRoot (not hydrateRoot), so on load React simply
 //    re-renders over the prerendered markup — no hydration-mismatch class of
 //    bugs. The static HTML is for first paint + crawlers; the live app takes over.
-//  - dist/index.html is overwritten with the prerendered home page. It also
-//    remains the SPA fallback (public/_redirects: /* /index.html 200), so gated
-//    routes still boot the client app and RequireAuth redirects as before.
+//  - dist/index.html is overwritten with the prerendered home page. App
+//    routes (listed in public/_redirects) are rewritten to dist/app-shell.html,
+//    the unrendered build output, so they boot without flashing the landing
+//    page; anything else still falls back to index.html.
 //  - We wait on the canonical <link> matching the target path, not just any
 //    <h1>: the preview server serves the fallback HTML for not-yet-written
 //    routes, so a bare h1 wait could snapshot the wrong route before the client
 //    router navigates.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { preview } from 'vite';
@@ -43,6 +44,12 @@ const routes = [
   '/privacy',
   ...readPublishedPosts().map((p) => `/blog/${p.slug}`),
 ];
+
+// The plain SPA shell, kept before index.html becomes the prerendered home
+// page: the app routes listed in public/_redirects boot from it,
+// so /training after an OAuth return never paints the landing page first
+// (2026-12-16).
+copyFileSync(join(distDir, 'index.html'), join(distDir, 'app-shell.html'));
 
 const server = await preview({ root, preview: { port: 4173, strictPort: true } });
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');

@@ -159,6 +159,10 @@ export function SyncIndicator({ collapsed }: { collapsed: boolean }) {
     return t('sync.tapSync');
   })();
 
+  // The profile is still loading (right after sign-in): say nothing rather
+  // than "Connect account" to someone who just gave their username.
+  if (!profile) return null;
+
   return (
     <button
       type="button"

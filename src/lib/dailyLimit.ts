@@ -1,4 +1,4 @@
-import { openingsPerDay, PLAYOUTS_PER_DAY, type CommitmentLevel } from './dailyGoal';
+import { openingsPerDay, playoutsPerDay, type CommitmentLevel } from './dailyGoal';
 
 /**
  * Free players' daily limits (feedback round 3): once a day's plan step is
@@ -15,9 +15,9 @@ export type QuotaKind = 'positions' | 'openings' | 'endgames';
  */
 export const GUEST_FREE_POSITIONS = 5;
 
-/** The openings and endgames limits for a plan (openings: 3 on Casual, else 5). */
+/** The openings and endgames limits for a plan (`openingsPerDay` / `playoutsPerDay`). */
 export function fixedDailyLimit(kind: Exclude<QuotaKind, 'positions'>, level: CommitmentLevel | null | undefined): number {
-  return kind === 'openings' ? openingsPerDay(level) : PLAYOUTS_PER_DAY;
+  return kind === 'openings' ? openingsPerDay(level) : playoutsPerDay(level);
 }
 
 /** Wall-clock parts of `now` in `tz` (falls back to UTC for an unknown zone). */

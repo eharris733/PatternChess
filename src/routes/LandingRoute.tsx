@@ -1,3 +1,4 @@
+import { onboardingInProgress, useGuestOnboardingStore } from '../state/guestOnboardingStore';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
@@ -96,7 +97,9 @@ export function LandingRoute() {
   // it is still setting the new guest up.
   if (session && !loading) {
     if (!session.user.isGuest) return <Navigate to="/dashboard" replace />;
-    if (guest.status === 'idle') return <Navigate to="/training" replace />;
+    if (guest.status === 'idle') {
+      return <Navigate to={onboardingInProgress(useGuestOnboardingStore.getState()) ? '/start' : '/training'} replace />;
+    }
   }
 
   return (

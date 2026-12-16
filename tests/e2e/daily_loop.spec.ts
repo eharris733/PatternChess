@@ -154,15 +154,17 @@ test('banked freezes keep a streak alive over a missed day and show as snowflake
   await expect(freezes.locator('svg')).toHaveCount(2);
 });
 
-test('Obsessed is a Supporter plan: a free player gets the unlock sheet, nothing saved', async ({ page }) => {
+test('Prodigy (20 a day) is a free plan since 2026-12-16: it saves without the unlock sheet', async ({ page }) => {
   const rec = await stub(page);
   await page.goto('/profile#commitment');
   const picker = page.getByTestId('commitment-picker');
-  await expect(picker.getByTestId('commitment-obsessed')).toHaveAttribute('data-locked', 'true');
+  await expect(picker.getByTestId('commitment-obsessed')).not.toHaveAttribute('data-locked', 'true');
   await picker.getByTestId('commitment-obsessed').click();
-  await expect(page.getByTestId('supporter-unlock')).toContainText('The Obsessed plan');
-  await expect(picker.getByTestId('commitment-obsessed')).toHaveAttribute('aria-pressed', 'false');
-  expect(profilePatches(rec).some((p) => p.commitment_level === 'obsessed')).toBe(false);
+  await expect(page.getByTestId('supporter-unlock')).toHaveCount(0);
+  await expect(picker.getByTestId('commitment-obsessed')).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(() => profilePatches(rec).find((p) => p.commitment_level))
+    .toEqual({ commitment_level: 'obsessed', daily_positions_goal: 20, daily_games_goal: 2 });
 });
 
 test('picking a commitment on /profile saves it', async ({ page }) => {
@@ -170,15 +172,15 @@ test('picking a commitment on /profile saves it', async ({ page }) => {
   await page.goto('/profile#commitment');
   const picker = page.getByTestId('commitment-picker');
   await expect(picker).toBeVisible();
-  await picker.getByRole('button', { name: /Obsessed/ }).click();
-  await expect(picker.getByRole('button', { name: /Obsessed/ })).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: /Serious/ }).click();
+  await expect(picker.getByRole('button', { name: /Serious/ })).toHaveAttribute('aria-pressed', 'true');
   // Every level describes the whole day, openings and endgames included.
   await expect(picker.getByTestId('commitment-summary')).toHaveText(
-    'Your day: 30 blunders, 5 opening reviews, 2 endgames, 3 games.',
+    'Your day: 15 blunders, 3 opening reviews, 2 endgames, 1 game.',
   );
   await expect
     .poll(() => profilePatches(rec).find((p) => p.commitment_level))
-    .toEqual({ commitment_level: 'obsessed', daily_positions_goal: 30, daily_games_goal: 3 });
+    .toEqual({ commitment_level: 'serious', daily_positions_goal: 15, daily_games_goal: 1 });
 });
 
 // Regression (2026-11-29, "I was Casual, it moved me to Regular"): the pick

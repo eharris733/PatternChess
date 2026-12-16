@@ -1,9 +1,11 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { GuestShell } from './components/GuestShell';
 import { GuestAppShell } from './components/guest/GuestAppShell';
 import { useAuth } from './auth/useAuth';
+import { useGuestOnboardingStore } from './state/guestOnboardingStore';
+import { peekPlanResume } from './lib/guestLink';
 import { RequireAuth } from './auth/RequireAuth';
 // Public routes are eager: they are prerendered to static HTML, so React should
 // render over that markup immediately without a Suspense fallback flash.
@@ -33,6 +35,8 @@ const CourseDemoRoute = lazy(() =>
   import('./routes/CourseDemoRoute').then((m) => ({ default: m.CourseDemoRoute })),
 );
 const PuzzleRoute = lazy(() => import('./routes/PuzzleRoute').then((m) => ({ default: m.PuzzleRoute })));
+// The onboarding questions after the landing username (2026-12-16).
+const StartRoute = lazy(() => import('./routes/StartRoute').then((m) => ({ default: m.StartRoute })));
 
 // Gated app routes are lazy: they sit behind auth (a brief fallback is fine) and
 // carry the heavy code — recharts (analytics), training-engine glue — that we
@@ -112,9 +116,18 @@ const GUEST_PATHS = /^\/play(\/|$)/;
 function AppLayout() {
   const { session, loading } = useAuth();
   const { pathname } = useLocation();
+  // A real account has nothing left of the guest onboarding.
+  const realUser = !!session && !session.user.isGuest;
+  useEffect(() => {
+    if (realUser && useGuestOnboardingStore.getState().username) useGuestOnboardingStore.getState().clear();
+  }, [realUser]);
   if (!loading && !session && GUEST_PATHS.test(pathname)) return <GuestShell fallback={<RouteFallback />} />;
   // A landing guest (anonymous account) trains in a slim frame of its own.
-  if (session?.user.isGuest) {
+  // While the session loads, a tab that started a guest (and isn't coming
+  // back from signing up) keeps that frame, so a reload never flashes the
+  // full sidebar (2026-12-16).
+  const likelyGuest = loading && useGuestOnboardingStore.getState().started && !peekPlanResume();
+  if (session?.user.isGuest || likelyGuest) {
     return (
       <GuestAppShell>
         <Suspense fallback={<RouteFallback />}>
@@ -137,6 +150,14 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingRoute />} />
       <Route path="/login" element={<LoginRoute />} />
+      <Route
+        path="/start"
+        element={
+          <Suspense fallback={<RouteFallback />}>
+            <StartRoute />
+          </Suspense>
+        }
+      />
       <Route path="/forgot-password" element={<ForgotPasswordRoute />} />
       <Route path="/reset-password" element={<ResetPasswordRoute />} />
       <Route path="/terms" element={<TermsRoute />} />

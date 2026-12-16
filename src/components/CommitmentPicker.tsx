@@ -39,7 +39,7 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const label = useLabel();
   const { isSupporter, isPending: supporterPending } = useSupporter();
-  // Obsessed and custom goals past 20 are Supporter plans (dailyGoal.ts).
+  // Goals past 20 are Supporter plans (dailyGoal.ts).
   const locked = (g: Pick<DailyGoals, 'level' | 'positionsPerDay'>) => !supporterPending && !isSupporter && needsSupporter(g);
   const maxPositions = isSupporter ? POSITIONS_PER_DAY_RANGE.max : FREE_MAX_POSITIONS;
   const askToUnlock = (level: CommitmentLevel) =>

@@ -243,23 +243,31 @@ async function runOneUnlocked(
   }
 }
 
+interface SyncStart {
+  since: Date | null;
+  /** A first import picked back up (games stored, never marked synced). */
+  resumed: boolean;
+}
+
 async function resolveSince(
   platform: Platform,
   username: string,
   profileTs: Date | null,
-): Promise<Date | null> {
+): Promise<SyncStart> {
   // If the games table is empty for this user+platform, treat it as a
   // first-time/post-wipe sync and ignore any stale profile timestamp — that
   // way onboarding (or wipes that didn't clear the profile) pull a real
   // backlog instead of just the handful of games played since last sync.
-  if (!profileTs) return null;
+  // With games stored but no timestamp, the first import never finished (a
+  // guest who signed up mid-import): finish it quietly.
   try {
     const count = await supabaseService.getGameCount(platform, username);
-    if (count === 0) return null;
+    if (count === 0) return { since: null, resumed: false };
+    return profileTs ? { since: profileTs, resumed: false } : { since: null, resumed: true };
   } catch (err) {
     console.warn('[sync] getGameCount failed, falling back to profile timestamp', err);
+    return { since: profileTs, resumed: false };
   }
-  return profileTs;
 }
 
 // 'analyzing' is the long phase (minutes) and was previously not counted as
@@ -284,16 +292,21 @@ async function buildTasks(
   const runChesscom =
     !!chesscomUsername && !isSyncInFlight('chess.com') && !isBusy(providers.chesscom);
   // Resolve both start points in parallel (each may be a count round trip).
-  const [lichessSince, chesscomSince] = await Promise.all([
+  const fixed: SyncStart = { since: forceSince === 'profile' ? null : forceSince, resumed: false };
+  const [lichessStart, chesscomStart] = await Promise.all([
     runLichess && forceSince === 'profile'
       ? resolveSince('lichess', lichessUsername, profile.lastSyncedLichessAt)
-      : forceSince === 'profile' ? null : forceSince,
+      : fixed,
     runChesscom && forceSince === 'profile'
       ? resolveSince('chess.com', chesscomUsername, profile.lastSyncedChesscomAt)
-      : forceSince === 'profile' ? null : forceSince,
+      : fixed,
   ]);
-  if (runLichess) tasks.push(runOne('lichess', lichessUsername, lichessSince, filters, set));
-  if (runChesscom) tasks.push(runOne('chess.com', chesscomUsername, chesscomSince, filters, set));
+  if (runLichess) {
+    tasks.push(runOne('lichess', lichessUsername, lichessStart.since, { ...filters, resumed: lichessStart.resumed }, set));
+  }
+  if (runChesscom) {
+    tasks.push(runOne('chess.com', chesscomUsername, chesscomStart.since, { ...filters, resumed: chesscomStart.resumed }, set));
+  }
   return tasks;
 }
 

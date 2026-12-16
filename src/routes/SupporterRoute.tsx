@@ -15,7 +15,7 @@ import { DEFAULT_SUPPORTER_PLAN, SUPPORTER_PRICING, isSupporterPlan, type Suppor
 import { SupporterPlanChoice } from '../components/supporter/SupporterPlanChoice';
 
 const PERKS: { title: string; body: string }[] = [
-  { title: 'Unlimited training', body: 'No daily limit on positions, opening reviews or endgames, and the Obsessed plan or a custom goal past 20.' },
+  { title: 'Unlimited training', body: 'No daily limit on positions, opening reviews or endgames, and a daily goal past 20 blunders.' },
   { title: 'Every look', body: 'All board themes, piece sets and avatar items, without waiting for path milestones.' },
   { title: 'Courses + articles', body: 'Every course lesson and the article at each path milestone.' },
   { title: 'Flair', body: 'A badge next to your name on your profile and on the leaderboards.' },

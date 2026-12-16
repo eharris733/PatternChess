@@ -28,6 +28,8 @@ import { usePlanStepStart } from '../../hooks/usePlanStepStart';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
 import { BishopmanIcon } from '../icons/BishopmanIcon';
 import { useBotProgress } from '../../hooks/useBotProgress';
+import { useContentReady } from '../../hooks/useContentReady';
+import { UpdatingLine } from '../UpdatingLine';
 import { nextOpponent } from '../../bots/pathways';
 import { useQuery } from '@tanstack/react-query';
 import { getReviewCandidate } from '../../services/db/reviews';
@@ -260,6 +262,7 @@ export function DailyHabitCard() {
   // An unfinished step starts a plan run: it drills what the step needs, then
   // moves on to the next unfinished step by itself. A finished one is extra practice.
   const startStep = usePlanStepStart(plan);
+  useContentReady('today', !plan.drillsPending && !restPending, plan.refreshing);
 
   if (plan.drillsPending) {
     return (
@@ -322,6 +325,7 @@ export function DailyHabitCard() {
           </span>
         )}
       </header>
+      <UpdatingLine active={plan.refreshing} />
 
       {notice && (
         <div className="flex items-start gap-2 border-2 border-accent/40 bg-accent/10 px-3 py-2 text-sm" role="status">

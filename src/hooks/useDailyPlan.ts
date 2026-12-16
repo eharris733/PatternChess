@@ -1,3 +1,4 @@
+import { middleStepOrder } from '../lib/planBuild';
 import { useAuth } from '../auth/useAuth';
 import { useDrillsToday } from './useTrainingActivity';
 import { useDueCount } from './useDueCount';
@@ -8,7 +9,7 @@ import { useGamesPlayedToday } from './useGamesPlayedToday';
 import { useCourseProgress } from './useCourseProgress';
 import { useSupporter } from './useSupporter';
 import { isScenarioDue } from '../models/endgameScenario';
-import { DEFAULT_DAILY_GOALS, effectiveGoals, openingsPerDay, PLAYOUTS_PER_DAY } from '../lib/dailyGoal';
+import { DEFAULT_DAILY_GOALS, effectiveGoals, openingsPerDay, playoutsPerDay } from '../lib/dailyGoal';
 import { availableCourse } from '../lib/courses';
 import { isSupporterDay } from '../lib/courseCatalog';
 import { completedOn, nextDay } from '../lib/coursePacing';
@@ -61,7 +62,7 @@ export function useDailyPlan() {
   const courseProgressQuery = useCourseProgress();
   const supporter = useSupporter();
 
-  // A lapsed supporter's Obsessed/custom plan reads as its free cap (dailyGoal.ts).
+  // A lapsed supporter's goal past 20 reads as its free cap (dailyGoal.ts).
   const storedGoals = profile?.dailyGoals ?? DEFAULT_DAILY_GOALS;
   const goals = supporter.isPending ? storedGoals : effectiveGoals(storedGoals, supporter.isSupporter);
   const play = playTargets(profile?.lichessUsername ?? null, profile?.chesscomUsername ?? null);
@@ -108,7 +109,7 @@ export function useDailyPlan() {
   const scenarios = scenariosQuery.data ?? [];
   const playoutsToday = scenarios.filter((s) => s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today).length;
   const playoutsDue = scenarios.filter((s) => isScenarioDue(s)).length;
-  const endgamesGoal = Math.min(PLAYOUTS_PER_DAY, scenarios.length);
+  const endgamesGoal = Math.min(playoutsPerDay(goals.level), scenarios.length);
   const endgamesIdle = !scenariosPending && scenarios.length === 0;
   const endgamesDone = playoutsToday >= endgamesGoal;
 
@@ -144,8 +145,16 @@ export function useDailyPlan() {
   const counted: { id: PlanStepId; done: boolean }[] = [
     ...(showLesson ? [{ id: 'lesson' as const, done: lessonDoneToday }] : []),
     ...(trainIdle && !trainDone ? [] : [{ id: 'train' as const, done: trainDone }]),
-    ...(openingsIdle ? [] : [{ id: 'openings' as const, done: openingsDone }]),
-    ...(endgamesIdle ? [] : [{ id: 'endgames' as const, done: endgamesDone }]),
+    // Openings and Endgames follow the onboarding focus picks (planBuild.ts).
+    ...middleStepOrder(profile?.onboardingAnswers?.focus).flatMap((id): { id: PlanStepId; done: boolean }[] =>
+      id === 'openings'
+        ? openingsIdle
+          ? []
+          : [{ id: 'openings' as const, done: openingsDone }]
+        : endgamesIdle
+          ? []
+          : [{ id: 'endgames' as const, done: endgamesDone }],
+    ),
     ...(showPlay ? [{ id: 'play' as const, done: playDone }] : []),
   ];
   const stepsTotal = counted.length;
@@ -209,6 +218,12 @@ export function useDailyPlan() {
     allDone,
     nextStep,
     unfinished,
+    /** The counted steps in plan order, each with its done flag (the hand-off checklist). */
+    steps: counted,
+    /** Showing saved counts while a fresh read runs (the plan's "Updating…" line). */
+    refreshing:
+      !pending &&
+      [drillsQuery, dueQuery, scenariosQuery, openingDrillsQuery, gamesTodayQuery].some((q) => q.isFetching),
   };
 }
 

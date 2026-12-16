@@ -60,6 +60,13 @@ export interface SyncFilters {
    * the filters are still the defaults.
    */
   widenIfSlim?: boolean;
+  /**
+   * A first import picked back up: games are already stored but the site was
+   * never marked synced (a guest who signed up mid-import, a reload). It
+   * fetches like a backlog (deduped) but isn't shown as one, so the scan
+   * screen and "first import" UI don't come back (2026-12-16).
+   */
+  resumed?: boolean;
 }
 
 const initial = {
@@ -123,7 +130,7 @@ async function runSync(
     inserted: 0,
     total: backlog ? FIRST_SYNC_GAMES : null,
     error: null,
-    backlog,
+    backlog: backlog && !filters.resumed,
     ...initial,
   };
   const emit = (patch: Partial<ProviderProgress>) => {
@@ -190,7 +197,7 @@ async function runSync(
   // Slim pickings under the default filters (few rated non-bullet games):
   // take bullet and casual games too rather than leave the player with nothing.
   const narrowed = ratedOnly || timeControls.length > 0;
-  if (backlog && filters.widenIfSlim && narrowed && first.length < SLIM_FIRST_IMPORT) {
+  if (backlog && !filters.resumed && filters.widenIfSlim && narrowed && first.length < SLIM_FIRST_IMPORT) {
     ratedOnly = false;
     timeControls = [];
     try {

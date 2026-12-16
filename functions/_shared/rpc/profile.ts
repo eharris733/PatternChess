@@ -372,7 +372,6 @@ export const handlers: RpcRegistry = {
     const patch = sanitizeProfilePatch(args.patch);
     // Obsessed and custom goals past 20 positions are Supporter plans (src/lib/dailyGoal.ts).
     const wantsSupporterPlan =
-      patch.commitment_level === 'obsessed' ||
       (typeof patch.daily_positions_goal === 'number' && patch.daily_positions_goal > FREE_MAX_POSITIONS);
     if (wantsSupporterPlan && !(await hasSupporterPerks(ctx.db, ctx.user.id))) {
       throw forbidden('That plan is for supporters', 'supporter_plan');

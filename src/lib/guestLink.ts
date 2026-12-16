@@ -35,6 +35,26 @@ function storage(): Storage | null {
 
 export function markGuestLinking(mark: Omit<LinkingMark, 'at'>): void {
   storage()?.setItem(LINKING_KEY, JSON.stringify({ ...mark, at: Date.now() }));
+  storage()?.setItem(RESUME_KEY, String(Date.now()));
+}
+
+const RESUME_KEY = 'pc:plan-resume';
+
+/**
+ * The account that just signed up from the wall goes straight back into its
+ * plan (2026-12-16): /training reads it (`peekPlanResume`, then `clearPlanResume`) on its first mount and starts
+ * the Train step's plan run with a "Saved" note, instead of the picker. Kept
+ * apart from the funnel mark, which AuthProvider consumes first.
+ */
+export function peekPlanResume(now = Date.now()): boolean {
+  const raw = storage()?.getItem(RESUME_KEY);
+  if (!raw) return false;
+  const at = Number(raw);
+  return Number.isFinite(at) && now - at <= LINK_WINDOW_MS;
+}
+
+export function clearPlanResume(): void {
+  storage()?.removeItem(RESUME_KEY);
 }
 
 function takeLinkingMark(now: number): LinkingMark | null {

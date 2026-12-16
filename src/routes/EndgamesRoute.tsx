@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useGames } from '../hooks/useGames';
 import { useTrainableEndgameScenarios } from '../hooks/useEndgameScenarios';
+import { useContentReady } from '../hooks/useContentReady';
 import {
   externalAnalysisUrl,
   resolvePlatform,
@@ -52,12 +53,12 @@ import {
   usePlayoutHint,
   useSlipLineViewer,
 } from '../components/endgame/PlayoutPanel';
-import { Skeleton } from '../components/Skeleton';
+import { Skeleton, SkeletonLabel } from '../components/Skeleton';
 import { GameRecord } from '../models/gameRecord';
 import { useT, type Translator } from '../i18n/useT';
 import { useDailyPlan } from '../hooks/useDailyPlan';
 import { isEndgamesPlanRunState, stepAfter, usePlanStepStart } from '../hooks/usePlanStepStart';
-import { nextStepCopy, PlanRunNext } from '../components/insights/PlanRunNext';
+import { nextStepCopy, PlanHandoff, PlanRunNext } from '../components/insights/PlanRunNext';
 
 type ListFilter = 'all' | 'due' | SrBucket;
 
@@ -195,7 +196,7 @@ export function EndgamesRoute() {
   const runDone = planRun != null && planRun.finished >= planRun.target;
   const runNext = runDone ? stepAfter(plan, 'endgames', true) : null;
 
-  // Free players finish PLAYOUTS_PER_DAY play-outs a day (dailyLimit.ts).
+  // Free players finish playoutsPerDay(level) play-outs a day (dailyLimit.ts).
   // Counted from the scenarios played today plus this visit's, so the limit
   // holds before the list refetches. Retrying the current play-out is free.
   const quota = useDailyQuota();
@@ -427,6 +428,8 @@ export function EndgamesRoute() {
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, hasNextDue, runNext]);
+
+  useContentReady('endgames', !gamesQuery.isLoading && !(scenariosQuery.isLoading && !scenarios), !!scenarios && scenariosQuery.isFetching);
 
   // ---- Play-out view ----
   if (selected) {
@@ -662,7 +665,7 @@ export function EndgamesRoute() {
                 </p>
               )}
               {runNext ? (
-                <PlanRunNext plan={plan} step={runNext} onGo={startStep} auto />
+                <PlanHandoff plan={plan} step={runNext} onGo={startStep} />
               ) : hasNextDue ? (
                 <button className="btn-primary" onClick={nextDue} data-testid="next-due">
                   {t('eg.nextDueLeft', { count: reviewQueue?.length ?? 0 })}
@@ -713,7 +716,8 @@ export function EndgamesRoute() {
   // ---- List view ----
   if (gamesQuery.isLoading || (scenariosQuery.isLoading && !scenarios)) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4" aria-busy="true">
+        <SkeletonLabel>{t('skel.endgames')}</SkeletonLabel>
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-24 w-full" />

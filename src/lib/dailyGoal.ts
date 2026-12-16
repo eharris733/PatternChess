@@ -18,47 +18,89 @@ export interface DailyGoals {
 
 export type CommitmentPreset = Exclude<CommitmentLevel, 'custom'>;
 
+/**
+ * The four plans (onboarding overhaul, 2026-12-16): the stored ids stay
+ * casual/regular/serious/obsessed, the names are Consistent / Improver /
+ * Serious / Prodigy, and each one is a number of minutes a day (the
+ * onboarding slider). What a plan asks for:
+ *   Consistent  5 blunders, 1 opening, 1 endgame, 1 game
+ *   Improver   10 blunders, 3 openings, 2 endgames, 1 game
+ *   Serious    15 blunders, 3 openings, 2 endgames, 1 game
+ *   Prodigy    20 blunders, 5 openings, 2 endgames, 2 games
+ */
 export const COMMITMENT_PRESETS: Record<CommitmentPreset, { positionsPerDay: number; gamesPerDay: number }> = {
   casual: { positionsPerDay: 5, gamesPerDay: 1 },
   regular: { positionsPerDay: 10, gamesPerDay: 1 },
-  serious: { positionsPerDay: 20, gamesPerDay: 2 },
-  obsessed: { positionsPerDay: 30, gamesPerDay: 3 },
+  serious: { positionsPerDay: 15, gamesPerDay: 1 },
+  obsessed: { positionsPerDay: 20, gamesPerDay: 2 },
 };
+
+/** Minutes a day each plan stands for (the onboarding slider: 5 / 10 / 15 / 20). */
+export const COMMITMENT_MINUTES: Record<CommitmentPreset, number> = {
+  casual: 5,
+  regular: 10,
+  serious: 15,
+  obsessed: 20,
+};
+
+/** The plan for a minutes-a-day answer (nearest preset). */
+export function levelForMinutes(minutes: number): CommitmentPreset {
+  let best: CommitmentPreset = 'regular';
+  for (const level of COMMITMENT_PRESET_ORDER) {
+    if (Math.abs(COMMITMENT_MINUTES[level] - minutes) < Math.abs(COMMITMENT_MINUTES[best] - minutes)) best = level;
+  }
+  return best;
+}
 
 export const COMMITMENT_PRESET_ORDER: CommitmentPreset[] = ['casual', 'regular', 'serious', 'obsessed'];
 
 export const COMMITMENT_LABEL: Record<CommitmentLevel, string> = {
-  casual: 'Casual',
-  regular: 'Regular',
+  casual: 'Consistent',
+  regular: 'Improver',
   serious: 'Serious',
-  obsessed: 'Obsessed',
+  obsessed: 'Prodigy',
   custom: 'Custom',
 };
 
 /** One line per preset on what it gets you (CommitmentPicker). */
 export const COMMITMENT_TAGLINE: Record<CommitmentPreset, string> = {
-  casual: 'A coffee-break habit, small enough to never skip.',
-  regular: 'Steady progress, done before dinner.',
-  serious: 'For players with a rating target in mind.',
-  obsessed: 'Your opponents should be worried. So should your family.',
+  casual: 'About 5 minutes a day.',
+  regular: 'About 10 minutes a day.',
+  serious: 'About 15 minutes a day.',
+  obsessed: 'About 20 minutes a day.',
 };
 
 /**
  * Opening reviews the plan asks for per day (capped by the drills you have),
- * which is also free players' daily openings limit (dailyLimit.ts). Casual
- * keeps 3; every other plan, custom included, gets 5 (2026-12-05). Read it
- * through `openingsPerDay(level)`.
+ * which is also free players' daily openings limit (dailyLimit.ts). Custom
+ * plans get Improver's. Read it through `openingsPerDay(level)`.
  */
-export const OPENINGS_PER_DAY = 5;
-/** Casual's opening reviews per day. */
-export const CASUAL_OPENINGS_PER_DAY = 3;
+export const OPENINGS_BY_LEVEL: Record<CommitmentLevel, number> = {
+  casual: 1,
+  regular: 3,
+  serious: 3,
+  obsessed: 5,
+  custom: 3,
+};
 
 /** The plan's opening reviews per day for a commitment level (missing = the default plan). */
 export function openingsPerDay(level: CommitmentLevel | null | undefined): number {
-  return level === 'casual' ? CASUAL_OPENINGS_PER_DAY : OPENINGS_PER_DAY;
+  return OPENINGS_BY_LEVEL[level ?? 'regular'] ?? OPENINGS_BY_LEVEL.regular;
 }
-/** Endgame play-outs the plan asks for per day (capped by the endgames you have). */
-export const PLAYOUTS_PER_DAY = 2;
+
+/** Endgame play-outs the plan asks for per day (capped by the endgames you have): 1 on Consistent, else 2. */
+export const PLAYOUTS_BY_LEVEL: Record<CommitmentLevel, number> = {
+  casual: 1,
+  regular: 2,
+  serious: 2,
+  obsessed: 2,
+  custom: 2,
+};
+
+/** The plan's endgame play-outs per day for a commitment level (missing = the default plan). */
+export function playoutsPerDay(level: CommitmentLevel | null | undefined): number {
+  return PLAYOUTS_BY_LEVEL[level ?? 'regular'] ?? PLAYOUTS_BY_LEVEL.regular;
+}
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -72,7 +114,7 @@ export function planSummaryParts(
   const parts: { unit: PlanUnit; count: number }[] = [
     { unit: 'positions', count: goals.positionsPerDay },
     { unit: 'openings', count: openingsPerDay(goals.level) },
-    { unit: 'endgames', count: PLAYOUTS_PER_DAY },
+    { unit: 'endgames', count: playoutsPerDay(goals.level) },
   ];
   if (goals.gamesPerDay > 0) parts.push({ unit: 'games', count: goals.gamesPerDay });
   return parts;
@@ -91,16 +133,16 @@ export function planSummary(
   const parts = [
     plural(goals.positionsPerDay, 'blunder', 'blunders'),
     plural(openingsPerDay(goals.level), 'opening review', 'opening reviews'),
-    plural(PLAYOUTS_PER_DAY, 'endgame', 'endgames'),
+    plural(playoutsPerDay(goals.level), 'endgame', 'endgames'),
   ];
   if (goals.gamesPerDay > 0) parts.push(plural(goals.gamesPerDay, 'game', 'games'));
   return parts.join(', ');
 }
 
 /**
- * Free players' plans (feedback round 2): Casual, Regular, Serious, or a
- * custom goal up to Serious's 20 positions. Obsessed and anything bigger are
- * Supporter plans, and free players stop drilling for the day at their goal
+ * Free players' plans: all four presets (Prodigy's 20 blunders is the free
+ * ceiling since 2026-12-16), or a custom goal up to 20 positions. Anything
+ * bigger is a Supporter plan, and free players stop drilling for the day at their goal
  * (TrainingRoute's daily cap). The server enforces the same rule on writes
  * (profile.update), and `effectiveGoals` clamps a lapsed supporter's stored
  * plan on read.
@@ -109,13 +151,12 @@ export const FREE_MAX_POSITIONS = 20;
 
 /** Whether a plan needs Supporter perks. */
 export function needsSupporter(goals: Pick<DailyGoals, 'level' | 'positionsPerDay'>): boolean {
-  return goals.level === 'obsessed' || goals.positionsPerDay > FREE_MAX_POSITIONS;
+  return goals.positionsPerDay > FREE_MAX_POSITIONS;
 }
 
 /** The plan that applies: the stored one, or the free cap of it for a player without perks. */
 export function effectiveGoals(goals: DailyGoals, isSupporter: boolean): DailyGoals {
   if (isSupporter || !needsSupporter(goals)) return goals;
-  if (goals.level === 'obsessed') return { level: 'serious', ...COMMITMENT_PRESETS.serious };
   return { ...goals, positionsPerDay: Math.min(goals.positionsPerDay, FREE_MAX_POSITIONS) };
 }
 

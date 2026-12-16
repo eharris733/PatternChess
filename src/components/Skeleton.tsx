@@ -16,3 +16,12 @@ export function InsightCardSkeleton({ rows = 3 }: { rows?: number }) {
     </section>
   );
 }
+
+/** The line a first-visit skeleton shows: what it is waiting for, never a bare "Loading…". */
+export function SkeletonLabel({ children }: { children: string }) {
+  return (
+    <p className="text-sm text-text-primary" role="status" data-testid="skeleton-label">
+      {children}
+    </p>
+  );
+}

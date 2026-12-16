@@ -76,8 +76,14 @@ const PROFILE_FIELDS_FRESH = [
   'anon_id',
   'last_synced_lichess_at',
   'last_synced_chesscom_at',
+  // The onboarding questions (2026-12-16): time controls above, plus the
+  // plan level and the target/focus answers.
+  'commitment_level',
+  'daily_positions_goal',
+  'daily_games_goal',
+  'onboarding_answers',
 ] as const;
-const PROFILE_FIELDS_IF_EMPTY = ['lichess_username', 'chesscom_username', 'anon_id', 'timezone'] as const;
+const PROFILE_FIELDS_IF_EMPTY = ['lichess_username', 'chesscom_username', 'anon_id', 'timezone', 'onboarding_answers'] as const;
 
 export interface GuestMergeResult {
   /** The target already had games before the merge (a returning player). */

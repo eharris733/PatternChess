@@ -6,7 +6,7 @@ import { stepAfter, usePlanStepStart } from '../../hooks/usePlanStepStart';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { refreshPlanCounts } from '../../state/trainingStore';
 import { TrophyIcon } from '../icons/TrophyIcon';
-import { PlanRunNext } from '../insights/PlanRunNext';
+import { PlanHandoff, PlanRunNext } from '../insights/PlanRunNext';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
 import { fixedDailyLimit } from '../../lib/dailyLimit';
@@ -152,6 +152,7 @@ export function TrainingCompleteScreen({
   const fetchingBlunders = useIsFetching({ queryKey: ['blunders'] });
   const settled = refreshed && !plan.pending && fetchingTraining === 0 && fetchingBlunders === 0;
   const [planDone, setPlanDone] = useState(false);
+  const [stayed, setStayed] = useState(false);
   useEffect(() => {
     if (settled && plan.allDone && claimPlanDone(today)) setPlanDone(true);
   }, [settled, plan.allDone, today]);
@@ -174,6 +175,28 @@ export function TrainingCompleteScreen({
   const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : fixedDailyLimit('openings', plan.goals.level);
 
   const pct = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
+
+  // A plan-run step is done and another waits: the hand-off screen, nothing
+  // else, until "Stay here" brings back the usual summary.
+  if (planRun && stepFinished && nudge && !planDone && !stayed) {
+    return (
+      <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-complete" data-handoff="true">
+        <h1 className="heading-lg text-center">
+          {t(runStep === 'openings' ? 'limit.title.openings' : 'limit.title.positions')}
+        </h1>
+        {totalAttempted > 0 && (
+          <p className="text-center text-text-primary">
+            {t('train.complete.recall', { pct, correct: totalCorrect, total: totalAttempted })}
+          </p>
+        )}
+        <PlanHandoff plan={plan} step={nudge} onGo={startStep} onStay={() => setStayed(true)} />
+        <button className="btn-outline" onClick={onBackToDashboard}>
+          {t('train.complete.backToDashboard')}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-md mx-auto card text-center flex flex-col gap-4" data-testid="training-complete">
       <TrophyIcon className="h-14 w-14 self-center text-gold-dark" />
@@ -228,7 +251,7 @@ export function TrainingCompleteScreen({
           {t('plan.allDone')}
         </p>
       )}
-      {nudge && <PlanRunNext plan={plan} step={nudge} onGo={startStep} auto={planRun} />}
+      {nudge && <PlanRunNext plan={plan} step={nudge} onGo={startStep} auto={planRun && !stayed} />}
       {cappedOut && !planRun && !unlimited && <KeepPlayingFree source="complete" />}
       {cappedOut && !unlimited ? (
         <button

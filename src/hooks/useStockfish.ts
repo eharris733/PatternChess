@@ -80,6 +80,16 @@ export function getOpponentStockfish(): Promise<StockfishWorkerClient> {
  * a play-out is abandoned, restarted, or a move is taken back, so a dead
  * background eval doesn't delay the next position.
  */
+/**
+ * Start loading the drill engine before anyone needs it (onboarding: the
+ * time-control screen; item 9). Fire and forget: a failure is retried by the
+ * next real `getStockfish()` call. Never call it from the signed-out landing
+ * page, which would make every visitor download ~7 MB (UsernameInput.tsx).
+ */
+export function preloadStockfish(): void {
+  getStockfish().catch(() => {});
+}
+
 export function stopOpponentSearch(): void {
   opponentSingleton?.stop();
 }

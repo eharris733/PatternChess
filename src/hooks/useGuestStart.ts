@@ -13,6 +13,31 @@ import {
   type DemoErrorCode,
 } from '../services/landingDemoService';
 import { GuestStartError, startGuestSession } from '../services/guestService';
+import { useGuestOnboardingStore } from '../state/guestOnboardingStore';
+import { importTimeControls } from '../services/playerRatings';
+import { preloadStockfish } from './useStockfish';
+import type { TimeControlCategory } from '../services/chessApiService';
+
+/**
+ * The onboarding's time-control step: become a guest with those time
+ * controls, which starts the import (AuthProvider syncs once the profile
+ * loads). The engine is warmed here so the first analysis doesn't wait.
+ */
+export function useStartGuestImport(): (picked: TimeControlCategory[]) => Promise<void> {
+  const { refreshProfile, refreshSession } = useAuth();
+  return useCallback(
+    async (picked) => {
+      const { platform, username } = useGuestOnboardingStore.getState();
+      if (!platform || !username) throw new GuestStartError('network');
+      preloadStockfish();
+      await startGuestSession(platform, username, importTimeControls(platform, picked));
+      track('guest_started', { platform, time_controls: picked });
+      await refreshSession();
+      await refreshProfile();
+    },
+    [refreshProfile, refreshSession],
+  );
+}
 
 /**
  * The landing form's one action (2026-12-03): check the username has games,
@@ -42,7 +67,6 @@ export interface UseGuestStartReturn {
 
 export function useGuestStart(): UseGuestStartReturn {
   const navigate = useNavigate();
-  const { refreshProfile, refreshSession } = useAuth();
   const [status, setStatus] = useState<GuestStartStatus>('idle');
   const [error, setError] = useState<GuestStartErrorState | null>(null);
   const [input, setInput] = useState<DemoInput | null>(null);
@@ -80,12 +104,12 @@ export function useGuestStart(): UseGuestStartReturn {
       void (async () => {
         try {
           await checkPlayerHasGames(next.platform, next.username, controller.signal);
-          setStatus('starting');
-          await startGuestSession(next.platform, next.username);
-          track('guest_started', { platform: next.platform });
-          await refreshSession();
-          await refreshProfile();
-          navigate('/training', { replace: false });
+          // The questions come next (/start); the guest account and its
+          // import start once the time controls are picked (2026-12-16).
+          useGuestOnboardingStore.getState().begin(next.platform, next.username);
+          busyRef.current = false;
+          setStatus('idle');
+          navigate('/start');
         } catch (e) {
           busyRef.current = false;
           if (controller.signal.aborted) return;
@@ -115,7 +139,7 @@ export function useGuestStart(): UseGuestStartReturn {
       })();
       return true;
     },
-    [navigate, refreshProfile, refreshSession],
+    [navigate],
   );
 
   return { status, error, input, alternative, checkingAlternative, run, reset };

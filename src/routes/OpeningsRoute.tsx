@@ -6,7 +6,7 @@ import { playersHeading } from '../components/openings/TheoryMovesLine';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import type { DrawShape } from 'chessground/draw';
-import { Skeleton } from '../components/Skeleton';
+import { Skeleton, SkeletonLabel } from '../components/Skeleton';
 import { BoardPanel } from '../components/BoardPanel';
 import { MasteryDots } from '../components/MasteryDots';
 import { DeviationCard, moveLabel } from '../components/openings/DeviationCard';
@@ -34,6 +34,8 @@ import { scanItemsLeft, useOpeningScanStore } from '../state/openingScanStore';
 import { useLibraryProgress, type LibraryProgress } from '../hooks/useLibraryProgress';
 import { OpeningsBuildingPanel } from '../components/openings/OpeningsBuildingPanel';
 import { useT } from '../i18n/useT';
+import { useContentReady } from '../hooks/useContentReady';
+import { UpdatingLine } from '../components/UpdatingLine';
 import type { MessageKey } from '../i18n/i18n';
 
 type ColorTab = 'all' | 'white' | 'black';
@@ -184,8 +186,11 @@ function OpeningsHero({
 
 /** The hero's shape (board + sentence + button) while the report loads, so it never pushes the list down. */
 function OpeningsHeroSkeleton() {
+  const t = useT();
   return (
-    <section className="card flex flex-col sm:flex-row gap-5" aria-busy="true" data-testid="openings-hero-skeleton">
+    <section className="card flex flex-col gap-3" aria-busy="true" data-testid="openings-hero-skeleton">
+      <SkeletonLabel>{t('skel.openings')}</SkeletonLabel>
+      <div className="flex flex-col sm:flex-row gap-5">
       <div className="w-full sm:w-56 shrink-0">
         <Skeleton className="aspect-square w-full" />
       </div>
@@ -196,6 +201,7 @@ function OpeningsHeroSkeleton() {
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-5/6" />
         <Skeleton className="h-11 w-48 mt-auto" />
+      </div>
       </div>
     </section>
   );
@@ -509,7 +515,7 @@ export function OpeningsRoute() {
   const masteredCount = allDrills.filter((d) => srBucket(d) === 'mastered').length;
 
   const countReview = () => recordOpeningReview(() => void refreshProfile());
-  // Free players review openingsPerDay(level) openings a day: 3 on Casual, else 5 (dailyLimit.ts).
+  // Free players review openingsPerDay(level) openings a day (dailyLimit.ts).
   const { quota, guard } = useQuotaGuard();
   const openingsLocked = quota.openings.locked;
   const drill = (ids: string[], label: string) => {
@@ -523,6 +529,7 @@ export function OpeningsRoute() {
   // a slim banner covers the rest.
   const hasData = (query.data?.length ?? 0) > 0;
   const firstBuild = !ready && !complete && scan.phase !== 'stopped';
+  useContentReady('openings', !query.isPending && (hasData || scan.phase !== 'idle'), hasData && query.isFetching);
   // While the report loads, the report's own skeleton shows (below), so the
   // page keeps its shape when the data lands instead of swapping layouts.
   if (!ready && !hasData && !query.isPending) {
@@ -578,6 +585,8 @@ export function OpeningsRoute() {
           </div>
         )}
       </header>
+
+      <UpdatingLine active={hasData && query.isFetching && !firstBuild} />
 
       <StatusToast>
         {firstBuild ? (

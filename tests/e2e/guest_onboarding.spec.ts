@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp } from './helpers/api';
+import { E2E_USER, stubApp } from './helpers/api';
 
 /**
  * Guest onboarding (2026-12-03): a landing visitor types a username, becomes a
@@ -50,6 +50,25 @@ const positions = Array.from({ length: 7 }, (_, i) => ({
 }));
 
 async function setup(page: Page, extra: Record<string, unknown>[] = [], tactics = positions.length) {
+  // The time-control step reads the player's ratings; Lichess's percentile pins "Top N%".
+  await page.route('https://lichess.org/api/user/magnus', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'magnus',
+        perfs: {
+          bullet: { games: 300, rating: 1810 },
+          blitz: { games: 1200, rating: 1765 },
+          rapid: { games: 90, rating: 1840 },
+          classical: { games: 0, rating: 1500, prov: true },
+        },
+      }),
+    }),
+  );
+  await page.route('https://lichess.org/api/user/magnus/perf/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ percentile: 78.8 }) }),
+  );
   // Lichess: one game for the landing check (max=1), nothing for the import.
   await page.route('https://lichess.org/api/games/user/**', (route) => {
     const max = new URL(route.request().url()).searchParams.get('max');
@@ -104,10 +123,19 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
   await page.mouse.up();
 }
 
+/** Landing username → the onboarding questions (defaults, nothing skipped) → the first drill. */
 async function startAsGuest(page: Page) {
   await page.goto('/');
   await page.locator('#demo-username').fill('magnus');
   await page.getByTestId('guest-start').click();
+  await expect(page).toHaveURL(/\/start/, { timeout: 15_000 });
+  // Blitz is pre-selected: the most played time control.
+  await expect(page.getByTestId('onb-tc-blitz')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('onb-tc-next').click();
+  await page.getByTestId('onb-target-next').click();
+  await page.getByTestId('onb-minutes-next').click();
+  await page.getByTestId('onb-focus-next').click();
+  await page.getByTestId('onb-plan-start').click();
   await expect(page).toHaveURL(/\/training/, { timeout: 15_000 });
   await expect(page.getByTestId('guest-app-shell')).toBeVisible();
 }
@@ -132,11 +160,15 @@ test('username → guest training → the sign-up wall after five positions', as
 
   const wall = page.getByTestId('guest-wall');
   await expect(wall).toBeVisible();
-  await expect(wall.getByRole('heading', { name: 'You solved 5 of 5.' })).toBeVisible();
+  await expect(wall.getByRole('heading', { name: 'Save your plan' })).toBeVisible();
+  // The plan's target (1765 → 1770 + 100, blitz) and the server-backed solved count.
+  await expect(page.getByTestId('guest-wall-found')).toContainText("You're 5 blunders into your plan to 1870 blitz.");
+  await expect(page.getByTestId('guest-wall-found')).toHaveAttribute('data-solved', '5');
   await expect(page.getByTestId('guest-wall-google')).toBeVisible();
   await expect(page.getByTestId('guest-wall-lichess')).toBeVisible();
   await expect(page.getByTestId('guest-wall-close')).toHaveCount(0); // no skip
-  // Email sign-up right on the wall, sign-in one switch away.
+  // Email sign-up one tap away, sign-in one switch further.
+  await page.getByTestId('guest-wall-email').click();
   const form = page.getByTestId('email-auth-form');
   await expect(form).toHaveAttribute('data-mode', 'signup');
   await page.getByTestId('email-auth-switch').click();
@@ -213,4 +245,108 @@ test.describe('on a phone', () => {
     await expect(sheet).toBeVisible();
     await expect(page.getByTestId('guest-wall-google')).toBeInViewport();
   });
+});
+
+test('the onboarding questions: time controls start the import, answers are saved, the plan follows the picks', async ({ page }) => {
+  const rpc = await setup(page);
+  await page.goto('/');
+  await page.locator('#demo-username').fill('magnus');
+  await page.getByTestId('guest-start').click();
+  await expect(page).toHaveURL(/\/start/, { timeout: 15_000 });
+
+  // Time controls: unskippable, the guest starts with the picks.
+  await expect(page.getByTestId('onb-tc-skip')).toHaveCount(0);
+  await page.getByTestId('onb-tc-blitz').click();
+  await expect(page.getByTestId('onb-tc-next')).toBeDisabled();
+  await page.getByTestId('onb-tc-rapid').click();
+  await page.getByTestId('onb-tc-next').click();
+  const patch = (await rpc.waitFor('profile.update', (a) => 'lichess_username' in (a.patch ?? {}))).args.patch;
+  expect(patch).toMatchObject({ lichess_username: 'magnus', preferred_rated_only: true, preferred_time_controls: ['rapid'] });
+
+  // Target: rapid, 1840 now; Lichess's percentile gives the "Top N%" line.
+  await expect(page.getByRole('heading', { name: 'Where do you want your rapid rating?' })).toBeVisible();
+  await expect(page.getByTestId('onb-target-value')).toHaveText('1940');
+  await expect(page.getByTestId('onb-target-top')).toContainText('Lichess rapid players');
+  await expect(page.getByTestId('onb-build')).toBeVisible();
+  await page.getByTestId('onb-target-next').click();
+
+  // Minutes: 20 is Prodigy.
+  await page.getByTestId('onb-minutes-slider').fill('3');
+  await expect(page.getByTestId('onb-minutes-level')).toHaveText('Prodigy');
+  await page.getByTestId('onb-minutes-next').click();
+
+  // Focus: up to three; Endgames before Openings puts Endgames first.
+  for (const f of ['endgames', 'openings', 'tactics']) await page.getByTestId(`onb-focus-${f}`).click();
+  await expect(page.getByTestId('onb-focus-defending')).toBeDisabled();
+  await page.getByTestId('onb-focus-next').click();
+
+  const goals = (await rpc.waitFor('profile.update', (a) => 'commitment_level' in (a.patch ?? {}))).args.patch;
+  expect(goals).toMatchObject({ commitment_level: 'obsessed', daily_positions_goal: 20, daily_games_goal: 2 });
+  const answers = (await rpc.waitFor('profile.update', (a) => 'onboarding_answers' in (a.patch ?? {}))).args.patch;
+  expect(answers.onboarding_answers).toEqual({
+    v: 1,
+    target: { tc: 'rapid', rating: 1940, from: 1840 },
+    focus: ['endgames', 'openings', 'tactics'],
+  });
+
+  await expect(page.getByRole('heading', { name: 'Your plan to 1940' })).toBeVisible();
+  const steps = page.getByTestId('onb-plan-steps').locator('li');
+  await expect(steps).toHaveCount(4);
+  await expect(steps.nth(0)).toContainText('20 blunders');
+  await expect(steps.nth(1)).toContainText('Endgames');
+  await expect(steps.nth(2)).toContainText('5 opening reviews');
+
+  // The first drill opens with its three tips.
+  await page.getByTestId('onb-plan-start').click();
+  await expect(page).toHaveURL(/\/training/, { timeout: 15_000 });
+  const tip = page.getByTestId('drill-walkthrough-text');
+  await expect(tip).toHaveText('This position is from your game against x.', { timeout: 15_000 });
+  await page.getByTestId('drill-walkthrough-next').click();
+  await expect(tip).toHaveText('You played Kd1 here. It was a blunder.');
+  await page.getByTestId('drill-walkthrough-next').click();
+  await expect(tip).toHaveText('Find a better move for White.');
+  await page.getByTestId('drill-walkthrough-next').click();
+  await expect(page.getByTestId('drill-walkthrough')).toHaveCount(0);
+});
+
+test('a reload on the landing page goes back to the questions', async ({ page }) => {
+  await setup(page);
+  await page.goto('/');
+  await page.locator('#demo-username').fill('magnus');
+  await page.getByTestId('guest-start').click();
+  await page.getByTestId('onb-tc-next').click();
+  await expect(page.getByTestId('onb-target-next')).toBeVisible();
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/start/);
+  await expect(page.getByTestId('onb-target-next')).toBeVisible();
+});
+
+test('after signing up from the wall: straight back into the plan with a "Saved" note, no picker', async ({ page }) => {
+  const today = new Date().toLocaleDateString('en-CA');
+  await page.addInitScript(() => localStorage.setItem('pc:plan-resume', String(Date.now())));
+  await stubApp(page, {
+    user: { ...E2E_USER, id: 'e2e-new' },
+    profile: {
+      id: 'e2e-new',
+      lichess_username: 'magnus',
+      created_at: new Date().toISOString(),
+      autoplay_refutation: false,
+      show_answer_on_miss: false,
+      commitment_level: 'regular',
+      daily_positions_goal: 10,
+      daily_games_goal: 1,
+      last_synced_lichess_at: PAST,
+    },
+    games: [{ ...GAME, user_id: 'e2e-new' }],
+    blunders: positions.map((p) => ({ ...p })),
+    sessions: [{ id: 's0', user_id: 'e2e-new', local_date: today, blunders_attempted: 5, blunders_correct: 4, started_at: PAST }],
+  });
+  await page.goto('/training');
+  await expect(page.getByTestId('resumed-toast')).toHaveText("Saved. 5 of 10 blunders done today. Here's the next one.", {
+    timeout: 15_000,
+  });
+  await expect(page.locator('cg-board')).toBeVisible();
+  await expect(page.getByTestId('focus-openings')).toHaveCount(0);
+  // Read once: a reload is a normal visit.
+  expect(await page.evaluate(() => localStorage.getItem('pc:plan-resume'))).toBeNull();
 });

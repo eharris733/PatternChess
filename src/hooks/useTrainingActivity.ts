@@ -34,6 +34,30 @@ export function useDrillsToday() {
   });
 }
 
+/**
+ * Today's first-attempt positions and how many were solved, summed over
+ * today's sessions. Keyed under ['training', 'drillsToday'] so the same
+ * invalidations refresh it. The guest wall reads it so "You solved N of 5"
+ * survives a reload or remount (2026-12-16; it used to read 0).
+ */
+export function useTodayTally() {
+  const { user, profile } = useAuth();
+  const tz = profile?.timezone ?? detectTimezone();
+  const today = localDate(tz);
+  return useQuery({
+    queryKey: ['training', 'drillsToday', user?.id, today, 'tally'],
+    queryFn: async () => {
+      const sessions = await supabaseService.getTrainingSessionsSince(today);
+      return sessions.reduce(
+        (sum, s) => ({ attempted: sum.attempted + s.blundersAttempted, correct: sum.correct + s.blundersCorrect }),
+        { attempted: 0, correct: 0 },
+      );
+    },
+    enabled: !!user,
+    staleTime: 30_000,
+  });
+}
+
 export function useRecentTrainingSessions(limit = 10) {
   const { user } = useAuth();
   return useQuery({

@@ -1,1 +1,30 @@
-/*    /index.html   200
+# App routes boot from the plain SPA shell (dist/app-shell.html, written by
+# scripts/prerender.mjs before index.html becomes the prerendered landing
+# page), so /training after an OAuth return never paints the landing page
+# first (2026-12-16). Keep these explicit: a catch-all rewrite to anything but
+# /index.html overrides static assets on Pages. Add new app routes here.
+/start            /app-shell   200
+/dashboard        /app-shell   200
+/training         /app-shell   200
+/vault            /app-shell   200
+/endgames         /app-shell   200
+/openings         /app-shell   200
+/openings/*       /app-shell   200
+/play             /app-shell   200
+/play/*           /app-shell   200
+/review/*         /app-shell   200
+/learn            /app-shell   200
+/learn/*          /app-shell   200
+/profile          /app-shell   200
+/leaderboards     /app-shell   200
+/path             /app-shell   200
+/path/*           /app-shell   200
+/courses          /app-shell   200
+/courses/*        /app-shell   200
+/achievements     /app-shell   200
+/analytics        /app-shell   200
+/forgot-password  /app-shell   200
+/reset-password   /app-shell   200
+/p                /app-shell   200
+/c/*              /app-shell   200
+/*                /index.html  200
