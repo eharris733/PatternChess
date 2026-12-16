@@ -22,6 +22,7 @@ import { fallScore, nextCandidate, trapBlunderId } from './select.ts';
 import { pronounce, spokenSan } from './spoken.ts';
 import { COUNTDOWN_SECONDS, frameAt, frameCount, schedule, type VoiceTiming } from './timeline.ts';
 import { chunkWords, normalize, resample, sentences, timeWords, trimSilence } from './voice.ts';
+import { deletableKeys, r2KeysOf } from './r2-cleanup.ts';
 
 // From a real row: Qxh7+ Kxh7 Rh3# (White to move; played Rxc2 instead).
 const MATE_ROW: BlunderRow = {
@@ -450,5 +451,109 @@ describe('plan', () => {
   it('fills tomorrow onward, skipping taken days and never today', () => {
     expect(emptySlots('2026-11-22', 3, new Set(['2026-11-24']))).toEqual(['2026-11-23', '2026-11-25']);
     expect(emptySlots('2026-11-22', 3, new Set())).not.toContain('2026-11-22');
+  });
+});
+
+describe('r2-cleanup', () => {
+  const NOW = new Date('2026-12-15T12:00:00Z');
+  const DAY = 86_400_000;
+  const post = (id: string, status: string, sentDaysAgo: number | null, keys: string[]) => ({
+    id, status, sentAt: sentDaysAgo === null ? null : new Date(NOW.getTime() - sentDaysAgo * DAY).toISOString(), keys,
+  });
+
+  it('reads our keys from the source or from the thumbnail link, never other hosts', () => {
+    expect(r2KeysOf([
+      { source: 'https://social.patternchess.com/rage/7-pawnguin.mp4', thumbnail: null },
+      { source: 'https://buffer-updates-media.s3.amazonaws.com/x.mp4', thumbnail: 'https://images.buffer.com/thumbnail/abc?url=https%3A%2F%2Fsocial.patternchess.com%2Fedit%2Fe1.mp4&offset=1700' },
+      { source: 'https://scontent.cdninstagram.com/v.mp4', thumbnail: 'not a url' },
+    ])).toEqual(['rage/7-pawnguin.mp4', 'edit/e1.mp4']);
+  });
+
+  it('deletes only files whose every post was sent past the grace period', () => {
+    const keys = deletableKeys([
+      post('a', 'sent', 3, ['done.mp4']),
+      post('b', 'sent', 2, ['done.mp4']),
+      post('c', 'sent', 3, ['half.mp4']),
+      post('d', 'scheduled', null, ['half.mp4']),
+      post('e', 'sent', 0.5, ['fresh.mp4']),
+      post('f', 'error', null, ['failed.mp4']),
+      post('g', 'draft', null, ['draft.mp4']),
+    ], NOW, DAY);
+    expect(keys).toEqual(['done.mp4']);
+  });
+});
+
+describe('edit reminders', async () => {
+  const { CLIPS: EDITS, FORMATS, SET_POSITION_EDITS } = await import('./edit/formats.ts');
+  const { Chess } = await import('chess.js');
+  const { caption, reminderText, soundNote, youtubeTitle, CUT_LINE, PLATFORMS } = await import('./edit/posts.ts');
+  const { dueAtFor, upcoming } = await import('./edit/schedule.ts');
+  const plan = (await import('./edit/schedule.json', { with: { type: 'json' } })).default as Record<string, string>;
+
+  it('opens every reminder with the sound note and ends it at the cut line', () => {
+    for (const e of EDITS)
+      for (const p of PLATFORMS) {
+        const text = reminderText(e, p);
+        expect(text.startsWith(`🎵 SOUND: ${e.sound.name}`)).toBe(true);
+        expect(text.split(CUT_LINE)[1].trim()).toBe(caption(e, p));
+        expect(caption(e, p)).not.toContain('🎵');
+      }
+  });
+
+  it('keeps Instagram to five hashtags and the YouTube title under 100 characters', () => {
+    for (const e of EDITS) {
+      expect(caption(e, 'instagram').match(/#\w+/g)!.length).toBeLessThanOrEqual(5);
+      expect(youtubeTitle(e).length).toBeLessThanOrEqual(100);
+      expect(soundNote(e, 'youtube')).toContain(`youtube.com/shorts/${e.sound.ref}`);
+      expect(soundNote(e, 'instagram')).toContain('Trial reel ON');
+    }
+  });
+
+  it('schedules 7:30 pm New York time across daylight saving', () => {
+    expect(dueAtFor('2026-12-15')).toBe('2026-12-15T19:30:00-05:00');
+    expect(dueAtFor('2027-07-01')).toBe('2027-07-01T19:30:00-04:00');
+  });
+
+  it('picks the plan rows inside the window', () => {
+    const p = { '2026-12-14': 'a', '2026-12-15': 'b', '2026-12-17': 'c', '2026-12-18': 'd' };
+    expect(upcoming(p, '2026-12-15', 3)).toEqual([{ date: '2026-12-15', id: 'b' }, { date: '2026-12-17', id: 'c' }]);
+  });
+
+  it('puzzles have exactly one mate in 1, and it is the stated answer', () => {
+    for (const f of FORMATS) if (f.kind === 'puzzle') {
+      const c = new Chess(f.fen, { skipValidation: true });
+      expect(c.moves().filter((x) => x.endsWith('#')), f.id).toEqual([f.answer]);
+      expect(f.post.pin).toContain(f.answer);
+    }
+    const inCheck = new Chess(FORMATS.find((f) => f.id === 'f1-in-check')!.kind === 'puzzle' ? '2r5/6R1/7p/3NPp2/1n4K1/7Q/8/6k1 w - - 0 1' : '');
+    const checks = inCheck.moves().filter((x) => /[+#]$/.test(x));
+    expect(inCheck.inCheck() && checks.length === 5).toBe(true);
+    for (const x of checks.filter((y) => y.endsWith('+'))) { inCheck.move(x); expect(inCheck.moves().some((y) => y.startsWith('Kf2')), x).toBe(true); inCheck.undo(); }
+    const guards = new Chess('nqqqrnbr/pppknppp/rrpnqrnn/pppnnpnr/N5N1/8/6K1/8 w - - 0 1', { skipValidation: true });
+    expect(guards.board().flat().filter((p) => p?.color === 'b')).toHaveLength(32);
+    expect(guards.moves().filter((x) => x.endsWith('+'))).toHaveLength(3);
+  });
+
+  it('the stalemate story is one legal reply, 15 mates on the board, then stalemate', () => {
+    for (const f of FORMATS) if (f.kind === 'story') {
+      const c = new Chess(f.fen);
+      c.move(f.moves[0].san);
+      expect(c.moves()).toEqual([f.moves[1].san]);
+      c.move(f.moves[1].san);
+      expect(c.moves().filter((x) => x.endsWith('#'))).toHaveLength(15);
+      c.move(f.moves[2].san);
+      expect(c.isStalemate()).toBe(true);
+    }
+  });
+
+  it('set-position edits are legal, rewinds included', () => {
+    for (const e of SET_POSITION_EDITS) {
+      const c = new Chess(e.fen);
+      for (const m of e.moves) { if (m.rewind !== undefined) c.load(e.fen!); c.move(m.san); }
+    }
+  });
+
+  it('plans only edits that exist', () => {
+    for (const id of Object.values(plan)) expect(EDITS.some((e) => e.id === id)).toBe(true);
   });
 });

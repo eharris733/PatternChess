@@ -1,0 +1,48 @@
+# Deletes posted videos from R2 (patternchess-social): a file goes once every
+# Buffer post that uses it was sent more than a day ago. Unposted renders and
+# files behind scheduled, draft or failed posts stay. See
+# scripts/social/r2-cleanup.ts.
+name: social-cleanup
+
+on:
+  schedule:
+    - cron: '30 9 * * *'
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'List what would be deleted, delete nothing'
+        type: boolean
+        default: false
+
+concurrency:
+  group: social-cleanup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: npm ci
+        run: |
+          npm ci > step.log 2>&1 || { cat step.log; echo "::error title=npm ci::$(tail -c 1500 step.log | tr '\n' ' ')"; exit 1; }
+
+      - name: Delete posted videos
+        run: |
+          node scripts/social/r2-cleanup.ts ${{ inputs.dry && '--dry' || '' }} > step.log 2>&1 \
+            || { cat step.log; echo "::error title=r2 cleanup::$(tail -c 1500 step.log | tr '\n' ' ')"; exit 1; }
+          cat step.log
