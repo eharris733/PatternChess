@@ -3,6 +3,7 @@ import type { TablesUpdate } from '../../lib/database.types';
 import { currentUserId } from './currentUser';
 import type { DailyGoals } from '../../lib/dailyGoal';
 import type { OnboardingAnswers } from '../../lib/onboardingQuestions';
+import type { OpeningFocus } from '../../lib/openingFocus';
 
 /**
  * Allowlisted column write on the caller's own profile (server:
@@ -58,6 +59,11 @@ export async function updateDailyGoals(goals: DailyGoals): Promise<void> {
 /** The onboarding questions' answers (`profiles.onboarding_answers`, 0012). */
 export async function saveOnboardingAnswers(answers: OnboardingAnswers): Promise<void> {
   await rpc('profile.update', { patch: { onboarding_answers: answers } });
+}
+
+/** /openings "Working on" + left out of the plan (`profiles.opening_focus`, 0026). Use `useOpeningFocus`. */
+export async function saveOpeningFocus(focus: OpeningFocus): Promise<void> {
+  await rpc('profile.update', { patch: { opening_focus: focus } });
 }
 
 /** Training reminder emails on/off (opt-out; the one switch in /profile). */

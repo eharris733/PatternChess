@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp } from './helpers/api';
+import { stubApp, type StubAppOptions } from './helpers/api';
 
 // Endgame trainer: adjudicated play-outs vs the engine. Uses a KQ vs K position
 // where g5-g7 is checkmate (terminal success) and g5-g6 is stalemate (terminal
@@ -100,19 +100,28 @@ const SCENARIO = {
   created_at: PAST,
 };
 
+/** The first visit's walkthrough (auto-start + bubble) already seen. */
+async function skipIntro(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('pc:endgames-intro:e2e-user', 'done'));
+}
+
 async function stubEndgameAuth(
   page: Page,
   opts: {
     blunders: Record<string, unknown>[];
     scenarios: Record<string, unknown>[];
     profile?: Record<string, unknown>;
+    rpc?: StubAppOptions['rpc'];
+    intro?: boolean;
   },
 ) {
-  await stubApp(page, {
+  if (!opts.intro) await skipIntro(page);
+  return stubApp(page, {
     profile: { ...PROFILE, ...opts.profile },
     blunders: opts.blunders,
     endgameScenarios: opts.scenarios,
     games: [GAME],
+    rpc: opts.rpc,
   });
 }
 
@@ -182,21 +191,34 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
   await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO] });
   await page.goto('/endgames');
 
-  // Grouped by endgame family with a static board preview on the card.
-  await expect(page.getByText('Queen endgames')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('Winning — lost')).toBeVisible();
-  await expect(page.locator('li cg-board').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  // One card per scenario: the goal, the type, the game, a board preview.
+  await expect(page.getByRole('heading', { name: 'Endgames you let slip' })).toBeVisible({ timeout: 30_000 });
+  const card = page.getByTestId('endgame-card');
+  await expect(card).toHaveCount(1);
+  await expect(card.getByTestId('endgame-goal-pill')).toHaveText('Win it');
+  await expect(card).toContainText('Queen endgame');
+  await expect(card).toContainText('from your game vs rival');
+  await expect(card.locator('cg-board')).toBeVisible();
+  // Due today, in its own row, with the bot it's played against (no rating: 1500 + 200 → 1800).
+  await expect(page.getByTestId('endgames-due')).toContainText('Due today: 1');
+  await expect(page.getByTestId('endgames-due-next')).toHaveText('Queen endgame vs rival · against Smothered Mate (1800)');
+  await card.getByRole('button', { name: 'Play', exact: true }).click();
 
-  await expect(page.getByText('Convert this win.')).toBeVisible();
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: win it');
+  await expect(page.getByTestId('endgame-goal')).toContainText('Checkmate Smothered Mate');
+  await expect(page.getByTestId('endgame-context')).toContainText('You were winning here against rival on');
+  await expect(page.getByTestId('playout-status')).toHaveText('Your move');
+  await expect(page.getByTestId('endgame-counter')).toHaveText('Endgames');
   await waitForSolving(page);
 
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
-  await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Won', { timeout: 60_000 });
+  await expect(page.getByTestId('playout-detail')).toHaveText('checkmate in 1 move');
+  await expect(page.getByTestId('playout-comes-back')).toHaveText('It comes back in 3 days.');
 
   // The primary action returns to the list (Space does the same).
   await page.getByRole('button', { name: 'Return to list (Space)' }).click();
-  await expect(page.getByText('Queen endgames')).toBeVisible();
+  await expect(page.getByTestId('endgame-card')).toHaveCount(1);
 });
 
 // White Rb1+Ke1 vs black Ra8+Ke8: dead draw, but Rb8+?? drops the rook to Rxb8.
@@ -214,11 +236,12 @@ test('an eval-judged slip shows hint first, then the engine refutation line', as
   await stubEndgameAuth(page, { blunders: [], scenarios: [DRAW_SCENARIO] });
   await page.goto('/endgames');
 
-  await expect(page.getByText('Rook endgames')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('Holdable — lost')).toBeVisible();
+  await expect(page.getByTestId('endgame-card').getByTestId('endgame-goal-pill')).toHaveText('Hold the draw', {
+    timeout: 30_000,
+  });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
 
-  await expect(page.getByText('Hold this draw.')).toBeVisible();
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: hold the draw');
 
   // The hint button is present for the whole play-out — including while the
   // position is still loading or the opponent is thinking (it disables, it
@@ -233,6 +256,8 @@ test('an eval-judged slip shows hint first, then the engine refutation line', as
   // Rb8+?? — hangs the rook; the eval judge calls the slip.
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
   await expect(page.getByText(/That move gives up the draw/)).toBeVisible({ timeout: 60_000 });
+  // A failed hold is a loss.
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Lost');
 
   // The refutation viewer explains the fail, starting with the played move.
   await expect(page.getByText('Why the draw is gone')).toBeVisible();
@@ -270,57 +295,61 @@ test('the dashboard summarizes dropped endgames and links to the trainer', async
   // CTA lands on the trainer list.
   await page.getByRole('button', { name: 'Play them out' }).click();
   await expect(page).toHaveURL(/\/endgames$/);
-  await expect(page.getByText('Winning — lost')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('endgame-card')).toHaveCount(2, { timeout: 30_000 });
 });
 
 // Rook + pawn each: not textbook-drawn material, so the play-out keeps going.
 const RP_DRAW = 'r3k3/p7/8/8/8/8/P7/1R2K3 w - - 0 40';
 
+// White Rb1 + Kd1 vs Ra8 + Ke8 + a pawn on b2: Kc2 is quiet and level; Rxb2
+// leaves rook vs rook, a textbook draw the judge accepts at once.
+const PAWN_ON_B2 = 'r3k3/8/8/8/8/8/1p6/1R1K4 w - - 0 40';
+
 test('the endgames tab filters by endgame type and keeps it in the URL', async ({ page }) => {
   await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO, DRAW_SCENARIO] });
   await page.goto('/endgames');
 
-  const types = page.getByRole('group', { name: 'Filter by endgame type' });
-  const queenHeading = page.getByRole('heading', { name: /Queen endgames/ });
-  const rookHeading = page.getByRole('heading', { name: /Rook endgames/ });
+  const types = page.getByRole('combobox', { name: 'Filter by endgame type' });
+  const cards = page.getByTestId('endgame-card');
   await expect(types).toBeVisible({ timeout: 30_000 });
-  await expect(queenHeading).toBeVisible();
-  await expect(rookHeading).toBeVisible();
+  await expect(types.locator('option')).toHaveText(['All types (2)', 'Rook endgames (1)', 'Queen endgames (1)']);
+  await expect(cards).toHaveCount(2);
+  // The old status chips and labels are gone.
+  await expect(page.getByText('Holdable — lost')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Filter by status' })).toHaveCount(0);
 
-  await types.getByRole('button', { name: /Rook endgames/ }).click();
+  await types.selectOption('rook');
   await expect(page).toHaveURL(/[?&]type=rook\b/);
-  await expect(rookHeading).toBeVisible();
-  await expect(queenHeading).toHaveCount(0);
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('Rook endgame');
 
-  await types.getByRole('button', { name: /All types/ }).click();
+  await types.selectOption('all');
   await expect(page).not.toHaveURL(/type=/);
-  await expect(queenHeading).toBeVisible();
+  await expect(cards).toHaveCount(2);
 });
 
-test('take-back rewinds the user move and the engine reply', async ({ page }) => {
+test('take-back rewinds the user move and the bot reply', async ({ page }) => {
   await stubEndgameAuth(page, {
     blunders: [],
-    scenarios: [{ ...DRAW_SCENARIO, id: 's3', start_fen: RP_DRAW }],
+    scenarios: [{ ...DRAW_SCENARIO, id: 's3', start_fen: PAWN_ON_B2 }],
   });
   await page.goto('/endgames');
 
-  await expect(page.getByText('Rook endgames')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByText('Hold this draw.')).toBeVisible();
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: hold the draw');
 
   const takeBack = page.getByRole('button', { name: 'Take back' });
   await expect(takeBack).toBeDisabled();
   await waitForSolving(page);
 
-  // Rb2 — quiet; the judge passes it and the engine replies.
-  await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 2 });
-  await expect(page.getByText('Judging your move…')).toHaveCount(0, { timeout: 60_000 });
-  await expect(takeBack).toBeEnabled({ timeout: 60_000 });
-  await expect(page.getByText('1 move played')).toBeVisible();
+  // Kc2 — quiet and level; the judge passes it and the bot replies.
+  await dragMove(page, { file: 3, rank: 1 }, { file: 2, rank: 2 });
+  await expect(takeBack).toBeEnabled();
+  await expect(page.getByTestId('playout-status')).toHaveText('Your move', { timeout: 60_000 });
+  await expect(page.locator('cg-board square.last-move')).toHaveCount(2);
 
   await takeBack.click();
   await expect(takeBack).toBeDisabled();
-  await expect(page.getByText('0 moves played')).toBeVisible();
   await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
 });
 
@@ -328,8 +357,7 @@ test('a slip in the endgames tab is logged only on request, then retried', async
   await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO] });
   await page.goto('/endgames');
 
-  await expect(page.getByText('Queen endgames')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
   await waitForSolving(page);
 
   // Qg6?? — stalemate, forfeits the win.
@@ -349,7 +377,7 @@ test('a slip in the endgames tab is logged only on request, then retried', async
   await expect(page.getByText(/Stalemate — the win slipped away/)).toHaveCount(0);
   await waitForSolving(page);
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
-  await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Won', { timeout: 60_000 });
 });
 
 test('show the answer: a slip opens on the move that holds', async ({ page }) => {
@@ -359,8 +387,7 @@ test('show the answer: a slip opens on the move that holds', async ({ page }) =>
     profile: { show_answer_on_miss: true },
   });
   await page.goto('/endgames');
-  await expect(page.getByText('Rook endgames')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
   await waitForSolving(page);
 
   // Rb8+?? — hangs the rook.
@@ -381,6 +408,7 @@ test('show the answer: a slip opens on the move that holds', async ({ page }) =>
 const IN_CHECK = 'r4n1R/5k2/2R1p3/3pPp2/3P1P2/1P4P1/8/rK6 w - - 0 40';
 
 test('a plan run from the dashboard opens a live play-out, even in check', async ({ page }) => {
+  await skipIntro(page);
   await stubApp(page, {
     profile: { ...PROFILE, commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
     games: [{ ...GAME, opponent: 'mdimnn' }],
@@ -392,15 +420,14 @@ test('a plan run from the dashboard opens a live play-out, even in check', async
   await page.getByTestId('plan-step-endgames').getByRole('button').first().click();
   await expect(page).toHaveURL(/\/endgames$/);
 
-  await expect(page.getByText('Hold this draw.')).toBeVisible();
-  await expect(page.getByText('You play White — your move')).toBeVisible();
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: hold the draw');
+  await expect(page.getByTestId('endgame-counter')).toHaveText('Endgames · 1 of 1');
+  await expect(page.getByTestId('playout-status')).toHaveText('Your move');
   await expect(page.getByRole('button', { name: /Hint/i })).toBeVisible();
 
   // Kb2 gets out of check, and the play-out takes the move.
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 2 });
-  await expect(
-    page.getByText(/Judging your move|Double-checking|Opponent thinking|1 move played/).first(),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Take back' })).toBeEnabled({ timeout: 30_000 });
 });
 
 test('a scenario the user cannot move in says so instead of a dead board', async ({ page }) => {
@@ -428,10 +455,10 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
 
   // No list in between: the step's play-out is already on the board.
   await expect(page).toHaveURL(/\/endgames$/);
-  await expect(page.getByText('Convert this win.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: win it', { timeout: 30_000 });
   await waitForSolving(page);
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
-  await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Won', { timeout: 60_000 });
 
   // Play is the last step: the bot ladder, on a tap, never an automatic jump.
   const next = page.getByTestId('complete-next');
@@ -441,33 +468,30 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
   await expect(page).toHaveURL(/\/play$/);
 });
 
-test('a scenario that is not due says so, shows its due date, and can be snoozed', async ({ page }) => {
+test('a scenario that is not due says so and shows its due date; the menu has no snooze', async ({ page }) => {
   const dueAt = new Date(Date.now() + 5 * 86_400_000);
   const row = { ...SCENARIO, cycle_number: 2, times_correct: 2, times_attempted: 2, next_drill_at: dueAt.toISOString() };
-  const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  await skipIntro(page);
   const rec = await stubApp(page, {
     profile: PROFILE,
     blunders: [],
     endgameScenarios: [row],
     games: [GAME],
-    rpc: {
-      'endgameScenarios.snooze': (a) => {
-        if (a.id === row.id) row.next_drill_at = later;
-        return later;
-      },
-    },
   });
   await page.goto('/endgames');
   const dueLabel = dueAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  await expect(page.getByTestId('scenario-due-on')).toHaveText(`Due ${dueLabel}`, { timeout: 30_000 });
+  // Nothing due: the row says when the next one comes back and offers practice.
+  await expect(page.getByTestId('endgames-due')).toContainText('Due today: 0', { timeout: 30_000 });
+  await expect(page.getByTestId('endgames-due-next')).toHaveText(`Next: Queen endgame vs rival · back on ${dueLabel}`);
 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByTestId('sr-not-due')).toHaveText(`Due ${dueLabel}. Solving it now is practice.`);
 
-  await page.getByTestId('snooze-open').click();
-  await page.getByTestId('snooze-30').click();
-  await rec.waitFor('endgameScenarios.snooze', (a) => a.days === 30);
-  // Back on the list; the ladder was never written.
+  // Snooze is gone (2026-12-16): the ⋯ menu only goes back or analyzes.
+  await page.getByTestId('endgame-menu').click();
+  await expect(page.getByTestId('endgame-menu-back')).toBeVisible();
+  await expect(page.getByTestId('snooze-30')).toHaveCount(0);
+  await page.getByTestId('endgame-menu-back').click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   expect(rec.callsTo('endgameScenarios.updateSr')).toHaveLength(0);
 });
@@ -475,15 +499,118 @@ test('a scenario that is not due says so, shows its due date, and can be snoozed
 test('finishing a scenario before it is due is practice: the ladder stays put', async ({ page }) => {
   const dueAt = new Date(Date.now() + 5 * 86_400_000);
   const row = { ...SCENARIO, cycle_number: 2, times_correct: 2, times_attempted: 2, next_drill_at: dueAt.toISOString() };
+  await skipIntro(page);
   const rec = await stubApp(page, { profile: PROFILE, blunders: [], endgameScenarios: [row], games: [GAME] });
   await page.goto('/endgames');
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
   await waitForSolving(page);
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
-  await expect(page.getByText(/point rescued/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Won', { timeout: 60_000 });
 
   const dueLabel = dueAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   await expect(page.getByTestId('sr-practice')).toHaveText(`Practice. Mastery moves when it's due on ${dueLabel}.`);
   const write = await rec.waitFor('endgameScenarios.updateSr');
   expect(write.args.patch).toMatchObject({ cycle_number: 2, times_correct: 2, next_drill_at: dueAt.toISOString() });
+});
+
+test('first visit: the easiest play-out starts by itself under a one-time bubble', async ({ page }) => {
+  await stubEndgameAuth(page, { blunders: [], scenarios: [{ ...DRAW_SCENARIO, start_fen: RP_DRAW }, SCENARIO], intro: true });
+  await page.goto('/endgames');
+
+  // KQ vs K has the fewest pieces: it is on the board, no list in between.
+  const bubble = page.getByTestId('endgames-intro');
+  await expect(bubble).toBeVisible({ timeout: 30_000 });
+  await expect(bubble).toContainText(
+    'These are endgames from your games where you dropped points. Play them out against a bot rated about 200 above you.',
+  );
+  await expect(bubble).toContainText('First time only');
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: win it');
+
+  await page.getByRole('button', { name: 'Play it out' }).click();
+  await expect(bubble).toHaveCount(0);
+  await waitForSolving(page);
+  await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Won', { timeout: 60_000 });
+
+  // Once per user: the next visit opens on the list.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Endgames you let slip' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('endgames-intro')).toHaveCount(0);
+  await expect(page.getByTestId('endgame-card')).toHaveCount(2);
+});
+
+test('the opponent defaults to you + 200 and a picked villain is remembered', async ({ page }) => {
+  await stubEndgameAuth(page, {
+    blunders: [],
+    scenarios: [SCENARIO],
+    rpc: {
+      'bots.progress': () => ({
+        progress: [],
+        beaten: [],
+        story: { rating: { rating: 1000, platform: 'lichess', category: 'blitz', siteRating: 1000 }, selfRating: null, dealAcceptedAt: null, solved: 0 },
+      }),
+    },
+  });
+  await page.goto('/endgames');
+  await expect(page.getByTestId('endgames-due-next')).toContainText('against The Rookler (1200)', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+
+  const select = page.getByRole('combobox', { name: 'Opponent' });
+  await expect(select).toHaveValue('rookler');
+  await expect(select.locator('option:checked')).toHaveText('The Rookler (1200) · you + 200');
+  // Every villain is open here, the ladder locks don't apply.
+  await expect(select.locator('option')).toHaveCount(8);
+  await select.selectOption('two-knights');
+  await expect(page.getByTestId('endgame-goal')).toContainText('Checkmate Two Knights');
+
+  await page.reload();
+  await expect(page.getByTestId('endgames-due-next')).toContainText('against Two Knights (1400)', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Opponent' })).toHaveValue('two-knights');
+});
+
+test('take back while the bot is thinking: the reply never lands, and the play-out is practice', async ({ page }) => {
+  // Hold the bot's net so its reply stays in flight.
+  let release!: () => void;
+  const released = new Promise<void>((r) => (release = r));
+  await page.route('**/maia/*.onnx', async (route) => {
+    await released;
+    await route.continue();
+  });
+  const rec = await stubEndgameAuth(page, {
+    blunders: [],
+    scenarios: [{ ...DRAW_SCENARIO, id: 's4', start_fen: PAWN_ON_B2 }],
+  });
+  await page.goto('/endgames');
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
+  await waitForSolving(page);
+
+  // Kc2: the judge passes it, then the bot thinks (its net is held).
+  await dragMove(page, { file: 3, rank: 1 }, { file: 2, rank: 2 });
+  const status = page.getByTestId('playout-status');
+  await expect(status).toHaveText('Smothered Mate is thinking…');
+  // Past the judge's budget: the bot is the one thinking now.
+  await page.waitForTimeout(3_000);
+  await expect(status).toHaveText('Smothered Mate is thinking…');
+
+  const takeBack = page.getByRole('button', { name: 'Take back' });
+  await takeBack.click();
+  await expect(status).toHaveText('Your move');
+  await expect(takeBack).toBeDisabled();
+  await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
+
+  // The held reply arrives and is ignored.
+  release();
+  await page.waitForTimeout(3_000);
+  await expect(status).toHaveText('Your move');
+  await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
+
+  // Rxb2: rook vs rook, held. With a take-back it is practice.
+  await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 2 });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Held', { timeout: 60_000 });
+  await expect(page.getByTestId('playout-tookback')).toHaveText(
+    'You took back a move, so this one counts as practice.',
+  );
+  const write = await rec.waitFor('endgameScenarios.updateSr');
+  expect(write.args.patch).toMatchObject({ status: 'pending', cycle_number: 0, times_correct: 0 });
 });

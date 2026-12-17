@@ -43,7 +43,7 @@ export const TABLES: Record<string, TableSpec> = {
       'show_answer_on_miss',
       'email_opt_in',
     ],
-    json: ['preferred_time_controls', 'learn_chapters_done', 'avatar', 'path_rewards_claimed', 'onboarding_answers'],
+    json: ['preferred_time_controls', 'learn_chapters_done', 'avatar', 'path_rewards_claimed', 'onboarding_answers', 'opening_focus'],
     ts: [
       'created_at',
       'last_synced_lichess_at',

@@ -17,6 +17,18 @@ export function availableCourse(slug: string | null | undefined): Course | null 
   return AVAILABLE_COURSES.find((c) => c.slug === slug) ?? null;
 }
 
+/**
+ * A course in this build that teaches `family` (and this colour, when the
+ * course is for one side): the /openings card's "Learn the …" link.
+ */
+export function courseForOpening(family: string, color: 'white' | 'black'): Course | null {
+  return (
+    AVAILABLE_COURSES.find(
+      (c) => c.topic.type === 'opening' && c.topic.keys.includes(family) && (!c.topic.color || c.topic.color === color),
+    ) ?? null
+  );
+}
+
 const SIDE = { white: 'White', black: 'Black' } as const;
 const PHASE_NAME: Record<string, string> = { opening: 'Opening phase', middlegame: 'Middlegame', endgame: 'Endgames' };
 

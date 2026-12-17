@@ -53,15 +53,16 @@ function scheduleFrom(now: Date, cycleNumber: number): Date {
  *   position over and over never masters it) and a miss can't reset it (one
  *   slip while practising a long draw hold must not wipe the progress); only
  *   `lastDrilledAt` moves.
+ * - `practice` (an /endgames play-out with a take-back): the same, due or not.
  */
 export function advanceSr(
   item: SrState,
-  opts: { success: boolean; isFirstAttempt: boolean },
+  opts: { success: boolean; isFirstAttempt: boolean; practice?: boolean },
   now: Date = new Date(),
 ): SrOutcome {
   const early = opts.isFirstAttempt && !isSrDue(item, now);
   item.lastDrilledAt = now;
-  if (early) return { practice: true };
+  if (early || opts.practice) return { practice: true };
   if (opts.success) item.timesCorrect++;
   item.timesAttempted++;
   if (opts.isFirstAttempt) {
@@ -108,12 +109,15 @@ export function applyDrillResult(
  */
 export function applyScenarioResult(
   scenario: EndgameScenario,
-  opts: { success: boolean; isFirstAttempt: boolean },
+  opts: { success: boolean; isFirstAttempt: boolean; tookBack?: boolean },
 ): { outcome: SrOutcome; write: Promise<void> } {
-  const outcome = advanceSr(scenario, opts);
+  // A play-out won or held with a take-back is practice: it never climbs the
+  // ladder and never counts as a pass. A miss counts like any miss.
+  const practice = !!opts.tookBack && opts.success;
+  const outcome = advanceSr(scenario, { success: opts.success, isFirstAttempt: opts.isFirstAttempt, practice });
   // A pass is sticky (the rescue achievement counts it); a later fail only
   // moves the ladder.
-  scenario.status = opts.success || scenario.status === 'passed' ? 'passed' : 'failed';
+  if (!practice) scenario.status = opts.success || scenario.status === 'passed' ? 'passed' : 'failed';
   scenario.attempts += 1;
   scenario.lastPlayedAt = scenario.lastDrilledAt;
   return { outcome, write: supabaseService.updateEndgameScenarioSr(scenario) };

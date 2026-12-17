@@ -4,26 +4,24 @@ import { usePgnUploadStore } from '../state/pgnUploadStore';
 import { VaultBrilliantTab } from '../components/vault/VaultBrilliantTab';
 import { VaultGamesTab } from '../components/vault/VaultGamesTab';
 import { VaultPositionsTab } from '../components/vault/VaultPositionsTab';
-import { VaultRepertoireTab } from '../components/vault/VaultRepertoireTab';
 import { VaultStatsTab } from '../components/vault/VaultStatsTab';
 import { clearFilterParams } from '../components/vault/vaultFilters';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
 
-type VaultTab = 'blunders' | 'brilliant' | 'mastered' | 'repertoire' | 'games' | 'stats';
+type VaultTab = 'blunders' | 'brilliant' | 'mastered' | 'games' | 'stats';
 
 const TABS: Array<[VaultTab, MessageKey]> = [
   ['blunders', 'vault.tab.blunders'],
   ['brilliant', 'vault.tab.brilliant'],
   ['mastered', 'vault.tab.mastered'],
-  ['repertoire', 'vault.tab.repertoire'],
   ['games', 'vault.tab.games'],
   ['stats', 'vault.tab.stats'],
 ];
 
 const isTab = (v: string | null): v is VaultTab => TABS.some(([id]) => id === v);
 
-/** Everything you've collected: blunders, brilliant moves, mastered positions, your repertoire, your games, and your stats. */
+/** Everything you've collected: blunders, brilliant moves, mastered positions, your games, and your stats. (The old ?tab=repertoire falls back to Blunders.) */
 export function VaultRoute() {
   const t = useT();
   const [params, setParams] = useSearchParams();
@@ -84,8 +82,6 @@ export function VaultRoute() {
           <VaultStatsTab />
         ) : tab === 'brilliant' ? (
           <VaultBrilliantTab />
-        ) : tab === 'repertoire' ? (
-          <VaultRepertoireTab />
         ) : (
           <VaultPositionsTab key={tab} mode={tab} />
         )}

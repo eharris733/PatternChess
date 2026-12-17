@@ -9,6 +9,10 @@ import { useUpcomingBlunders } from './useUpcomingBlunders';
 import { useGamesPlayedToday } from './useGamesPlayedToday';
 import { useCourseProgress } from './useCourseProgress';
 import { useSupporter } from './useSupporter';
+import { useOpeningFocus } from './useOpeningFocus';
+import { useOpeningTable } from './useOpeningTable';
+import { defaultFocusForTable } from '../lib/openingTable';
+import { planOpeningDrills } from '../lib/openingFocus';
 import { isScenarioDue } from '../models/endgameScenario';
 import { DEFAULT_DAILY_GOALS, effectiveGoals, openingsPerDay, playoutsPerDay } from '../lib/dailyGoal';
 import { availableCourse } from '../lib/courses';
@@ -82,6 +86,12 @@ export function useDailyPlan() {
   );
   const scenariosQuery = useTrainableEndgameScenarios();
   const openingDrillsQuery = useDrillsOfKind('opening');
+  const focusApi = useOpeningFocus();
+  // Never chosen: plan with the same default pick /openings saves on its first
+  // visit (the lowest-scoring of the top four), so day one already has a focus.
+  const needsDefault = focusApi.ready && focusApi.focus === null;
+  const { table: openingTableForDefault } = useOpeningTable({ enabled: needsDefault });
+  const openingFocus = focusApi.focus ?? (needsDefault ? defaultFocusForTable(openingTableForDefault) : null);
   const gamesTodayQuery = useGamesPlayedToday();
   // Never fetched in builds without courses (production until creators agree).
   const courseProgressQuery = useCourseProgress();
@@ -117,10 +127,14 @@ export function useDailyPlan() {
   // have). Practice ahead keeps the step doable when nothing is due.
   const openingsPending = openingDrillsQuery.isPending;
   const openingsLoaded = openingDrillsQuery.isSuccess;
-  const openingDrills = [...(openingDrillsQuery.data?.values() ?? [])].filter((b) => b.kind === 'opening');
-  const openingsToday = openingDrills.filter(
-    (b) => b.lastDrilledAt && localDate(tz, b.lastDrilledAt) === today,
-  ).length;
+  const allOpeningDrills = [...(openingDrillsQuery.data?.values() ?? [])].filter((b) => b.kind === 'opening');
+  const reviewedToday = (b: { lastDrilledAt: Date | null }) => !!b.lastDrilledAt && localDate(tz, b.lastDrilledAt) === today;
+  // Every opening reviewed today, left-out ones included: the free daily limit counts these.
+  const openingsReviewedToday = allOpeningDrills.filter(reviewedToday).length;
+  // The step itself never counts or offers an opening left out of the plan
+  // (/openings "Leave out of plan", src/lib/openingFocus.ts).
+  const openingDrills = planOpeningDrills(allOpeningDrills, openingFocus);
+  const openingsToday = openingDrills.filter(reviewedToday).length;
   const now = Date.now();
   // Same rule as the due queue: next_drill_at <= now (retired rows are
   // already excluded by useDrillsOfKind).
@@ -218,6 +232,7 @@ export function useDailyPlan() {
     openingsPending,
     openingsLoaded,
     openingsToday,
+    openingsReviewedToday,
     openingsDue,
     openingsGoal,
     openingsIdle,

@@ -13,6 +13,7 @@ import {
 } from '../supporterGrants';
 import { sanitizeAvatar } from '../../../src/lib/avatar';
 import { sanitizeOnboardingAnswers } from '../../../src/lib/onboardingQuestions';
+import { sanitizeOpeningFocus } from '../../../src/lib/openingFocus';
 import { PIECE_SETS } from '../../../src/lib/pieceSets';
 import { BOARD_THEMES as ALL_THEMES, LEGACY_BOARD_THEMES } from '../../../src/lib/themeIds';
 import { FREEZE_RUNGS } from '../../../src/lib/rewards';
@@ -126,6 +127,13 @@ const onboardingAnswers: Validator = (v, col) => {
   return answers;
 };
 
+const openingFocus: Validator = (v, col) => {
+  if (v === null) return null;
+  const focus = sanitizeOpeningFocus(v);
+  if (!focus) throw fail(col, 'must be an object');
+  return focus;
+};
+
 const contactEmail: Validator = (v, col) => {
   if (v === null) return null;
   if (typeof v !== 'string') throw fail(col, 'must be a string');
@@ -186,6 +194,8 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   locale: oneOf(['en', 'es', 'pt'], true),
   // onboarding questions (0012); src/lib/onboardingQuestions.ts
   onboarding_answers: onboardingAnswers,
+  // /openings "Working on" + left out of the plan (0026); src/lib/openingFocus.ts
+  opening_focus: openingFocus,
   // OTB events (dashboard card + weekly email); src/lib/usStates.ts
   events_state: oneOf(US_STATE_CODES, true),
   events_country: oneOf(EVENT_COUNTRY_CODES, true),

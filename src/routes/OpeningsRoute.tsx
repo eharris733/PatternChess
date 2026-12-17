@@ -1,77 +1,82 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
 import { DailyLimitCountdown } from '../components/supporter/DailyLimitCountdown';
 import { LockIcon } from '../components/icons/LockIcon';
-import { playersHeading } from '../components/openings/TheoryMovesLine';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import type { DrawShape } from 'chessground/draw';
-import { Skeleton, SkeletonLabel } from '../components/Skeleton';
-import { BoardPanel } from '../components/BoardPanel';
+import { Skeleton } from '../components/Skeleton';
 import { MasteryDots } from '../components/MasteryDots';
-import { DeviationCard, moveLabel } from '../components/openings/DeviationCard';
+import { DeviationCard } from '../components/openings/DeviationCard';
+import { OpeningFocusCard, SideSwatch } from '../components/openings/OpeningFocusCard';
+import { OpeningsTourCard, useOpeningsTour } from '../components/openings/OpeningsTour';
 import {
   costlyExitGames,
-  headlineOpening,
+  isCostly,
   trainableLeaks,
   typicalExitMove,
   type DeviationLeak,
   type OpeningSummary,
 } from '../chess/openingDeviation';
-import { CASTLING_NORMALIZE, isUciMove, parseUciMove, toKey } from '../chess/moveUtils';
 import { formatOpeningDisplay } from '../chess/openingNames';
 import { useOpeningDeviations } from '../hooks/useOpeningDeviations';
 import { isDue, useDrillsOfKind } from '../hooks/useDrillsOfKind';
-import { useRepertoire } from '../hooks/useRepertoire';
+import { useOpeningFocus } from '../hooks/useOpeningFocus';
+import { useOpeningTable } from '../hooks/useOpeningTable';
 import { useAuth } from '../auth/useAuth';
 import { recordOpeningReview } from '../lib/openingReviews';
 import { studiesForOpening } from '../learn/catalog';
 import { useFeature } from '../hooks/useFeature';
 import { srBucket, type Blunder } from '../models/blunder';
-import { repertoireMoveFor, type RepertoireMap } from '../models/repertoire';
+import { openingKey, type OpeningFocusState } from '../lib/openingFocus';
+import { openingEloAtStake } from '../lib/openingElo';
+import { defaultFocusForTable, TOP_OPENINGS, type OpeningRow } from '../lib/openingTable';
+import { courseForOpening } from '../lib/courses';
 import { startOpeningDeviationScan } from '../services/openingDeviationService';
 import { scanItemsLeft, useOpeningScanStore } from '../state/openingScanStore';
 import { useLibraryProgress, type LibraryProgress } from '../hooks/useLibraryProgress';
 import { OpeningsBuildingPanel } from '../components/openings/OpeningsBuildingPanel';
-import { useT } from '../i18n/useT';
+import { useLocaleStore } from '../i18n/localeStore';
+import { useT, type Translator } from '../i18n/useT';
 import { useContentReady } from '../hooks/useContentReady';
 import { UpdatingLine } from '../components/UpdatingLine';
-import type { MessageKey } from '../i18n/i18n';
-
-type ColorTab = 'all' | 'white' | 'black';
-
-const COLOR_TABS: Array<[ColorTab, MessageKey]> = [
-  ['all', 'openings.tab.all'],
-  ['white', 'openings.tab.white'],
-  ['black', 'openings.tab.black'],
-];
+import type { TimeControlCategory } from '../services/chessApiService';
 
 const LEAKS_SHOWN = 5;
 
-function familyName(s: OpeningSummary): string {
+function familyName(s: { family: string }): string {
   return formatOpeningDisplay({ name: s.family, eco: null }) ?? s.family;
 }
 
+const TC_KEY = {
+  bullet: 'gameType.bullet',
+  blitz: 'gameType.blitz',
+  rapid: 'gameType.rapid',
+  classical: 'gameType.classical',
+} as const;
 
-/** Small square in the side's colour — the chess way to say "as White/Black". */
-function SideSwatch({ color }: { color: 'white' | 'black' }) {
-  return (
-    <span
-      aria-hidden
-      className={clsx(
-        'inline-block h-3.5 w-3.5 shrink-0 border-2 border-text-primary',
-        color === 'white' ? 'bg-[#ffffff]' : 'bg-[#1a1a1a]',
-      )}
-    />
-  );
+/** "rapid", "blitz and rapid": the time controls the cards cover, in words. */
+function timeControlWords(tcs: readonly TimeControlCategory[], t: Translator, locale: string): string {
+  const order: TimeControlCategory[] = ['bullet', 'blitz', 'rapid', 'classical'];
+  const words = order.filter((tc) => tcs.includes(tc)).map((tc) => t(TC_KEY[tc]).toLocaleLowerCase(locale));
+  try {
+    return new Intl.ListFormat(locale, { type: 'conjunction' }).format(words);
+  } catch {
+    return words.join(', ');
+  }
 }
 
-/** Arrow for a UCI move; none for a malformed one (it would draw at NaN). */
-function arrow(uci: string, brush: string): DrawShape[] {
-  if (!isUciMove(uci)) return [];
-  const m = parseUciMove(uci);
-  return [{ orig: toKey(m.from), dest: toKey(m.to), brush }];
+/**
+ * Games where the player's own exit from this opening's theory cost them,
+ * counted over `gameIds` (the games the cards cover) when given.
+ */
+function costlyExitsIn(s: OpeningSummary | undefined, gameIds: Set<string> | null): number {
+  if (!s) return 0;
+  if (!gameIds) return costlyExitGames(s);
+  let n = 0;
+  for (const l of s.leaks) if (isCostly(l.worst)) for (const id of l.gameIds) if (gameIds.has(id)) n++;
+  return n;
 }
+
 
 /** Drill rows for the summary's leaks that are still live (not retired). */
 function drillsFor(leaks: DeviationLeak[], drills: Map<string, Blunder> | undefined): Blunder[] {
@@ -86,125 +91,6 @@ function drillsFor(leaks: DeviationLeak[], drills: Map<string, Blunder> | undefi
     }
   }
   return out;
-}
-
-/** The user's saved move at this leak's position, when it differs from what they played. */
-function repertoireNote(leak: DeviationLeak, color: 'white' | 'black', rep: RepertoireMap | undefined) {
-  const saved = repertoireMoveFor(rep, color, leak.fenBefore);
-  if (!saved) return null;
-  const norm = (u: string) => CASTLING_NORMALIZE[u] ?? u;
-  return norm(saved.uci) === norm(leak.playedUci) ? null : saved;
-}
-
-/** "Your biggest opening leak": the aha moment, with one button to start fixing it. */
-function OpeningsHero({
-  summary,
-  drills,
-  drillsPending,
-  onDrill,
-}: {
-  summary: OpeningSummary;
-  drills: Blunder[];
-  /** The drill list is still loading: hold the button's place so nothing jumps. */
-  drillsPending: boolean;
-  onDrill: () => void;
-}) {
-  const t = useT();
-  const costly = trainableLeaks(summary).filter((l) => l.avgChancesLost != null);
-  const top = [...costly].sort((a, b) => b.count - a.count || b.score - a.score)[0];
-  const games = costlyExitGames(summary);
-  const exitMove = typicalExitMove(summary);
-  const shapes = useMemo(
-    () =>
-      top
-        ? [...top.theoryMoves.slice(0, 2).flatMap((t) => arrow(t.uci, 'green')), ...arrow(top.playedUci, 'red')]
-        : [],
-    [top],
-  );
-  if (!top) return null;
-  const main = top.theoryMoves[0];
-
-  return (
-    <section className="card flex flex-col sm:flex-row gap-5" data-testid="openings-hero">
-      <div className="w-full sm:w-56 shrink-0">
-        <BoardPanel
-          fen={top.fenBefore}
-          orientation={summary.color}
-          movableFor={null}
-          shapes={shapes}
-          viewOnly
-          coordinates={false}
-          sounds={false}
-        />
-      </div>
-      <div className="flex flex-col gap-3 min-w-0">
-        <span className="label">{t('openings.hero.label')}</span>
-        <h2 className="heading-lg">
-          {t(exitMove != null ? 'openings.hero.titleBy' : 'openings.hero.title', {
-            family: familyName(summary),
-            color: summary.color === 'white' ? t('openings.hero.white') : t('openings.hero.black'),
-            move: exitMove ?? '',
-            count: games,
-          })}
-        </h2>
-        <p className="text-text-primary">
-          {t.rich(top.count > 1 ? 'openings.hero.mostRepeatedN' : 'openings.hero.mostRepeated', {
-            move: (
-              <span className="font-mono font-semibold text-incorrect">
-                {moveLabel(top.fenBefore, top.moveNumber, top.playedSan)}
-              </span>
-            ),
-            count: top.count,
-          })}
-          {main && (
-            <>
-              {' '}
-              {playersHeading(main.tier, t)}{' '}
-              <span className="font-mono font-semibold text-correct">{main.san}</span>
-              {main.games > 0 ? ` ${t('openings.hero.pctOfTime', { pct: Math.round(main.share) })}` : ''}.
-            </>
-          )}
-        </p>
-        {drillsPending ? (
-          <Skeleton className="h-11 w-48 mt-auto" />
-        ) : (
-          drills.length > 0 && (
-            <button
-              type="button"
-              className="btn-primary self-start mt-auto"
-              onClick={onDrill}
-              data-testid="hero-drill"
-            >
-              {drills.length === 1 ? t('openings.hero.drillOne') : t('openings.hero.drillMany', { count: drills.length })}
-            </button>
-          )
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** The hero's shape (board + sentence + button) while the report loads, so it never pushes the list down. */
-function OpeningsHeroSkeleton() {
-  const t = useT();
-  return (
-    <section className="card flex flex-col gap-3" aria-busy="true" data-testid="openings-hero-skeleton">
-      <SkeletonLabel>{t('skel.openings')}</SkeletonLabel>
-      <div className="flex flex-col sm:flex-row gap-5">
-      <div className="w-full sm:w-56 shrink-0">
-        <Skeleton className="aspect-square w-full" />
-      </div>
-      <div className="flex flex-1 flex-col gap-3 min-w-0">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-7 w-full" />
-        <Skeleton className="h-7 w-2/3" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="h-11 w-48 mt-auto" />
-      </div>
-      </div>
-    </section>
-  );
 }
 
 /**
@@ -225,14 +111,12 @@ function OpeningPatternCard({
   expanded,
   onToggle,
   drillMap,
-  repertoire,
   onDrill,
 }: {
   summary: OpeningSummary;
   expanded: boolean;
   onToggle: () => void;
   drillMap: Map<string, Blunder> | undefined;
-  repertoire: RepertoireMap | undefined;
   onDrill: (ids: string[], label: string) => void;
 }) {
   const t = useT();
@@ -315,7 +199,6 @@ function OpeningPatternCard({
                   color={summary.color}
                   openingLabel={name}
                   drill={leak.blunderId ? (drillMap?.get(leak.blunderId) ?? null) : null}
-                  repertoireMove={repertoireNote(leak, summary.color, repertoire)}
                 />
               ))}
             </ul>
@@ -464,16 +347,8 @@ function ReportUpdatingBanner({
 export function OpeningsRoute() {
   const { refreshProfile, user } = useAuth();
   const t = useT();
+  const locale = useLocaleStore((s) => s.locale);
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
-  const colorParam = params.get('color');
-  const color: ColorTab = colorParam === 'white' || colorParam === 'black' ? colorParam : 'all';
-  const setColor = (next: ColorTab) => {
-    const p = new URLSearchParams(params);
-    if (next === 'all') p.delete('color');
-    else p.set('color', next);
-    setParams(p, { replace: true });
-  };
 
   const scan = useOpeningScanStore();
   const library = useLibraryProgress();
@@ -494,25 +369,42 @@ export function OpeningsRoute() {
   }, [complete, ready, markReady]);
 
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [othersOpen, setOthersOpen] = useState(false);
   const query = useOpeningDeviations();
   const drillsQuery = useDrillsOfKind('opening');
-  const repertoire = useRepertoire();
+  const { table, isPending: tablePending } = useOpeningTable();
+  const focus = useOpeningFocus();
 
-  const summaries = useMemo(
-    () => (query.data ?? []).filter((s) => color === 'all' || s.color === color),
-    [query.data, color],
+  // The four most-played openings get a card; everything else folds away.
+  const top = useMemo(() => (table?.rows ?? []).slice(0, TOP_OPENINGS), [table]);
+  const topKeys = useMemo(() => new Set(top.map((r) => r.key)), [top]);
+  const summaryByKey = useMemo(
+    () => new Map((query.data ?? []).map((s) => [openingKey(s.family, s.color), s] as const)),
+    [query.data],
   );
-  const hero = useMemo(() => headlineOpening(summaries), [summaries]);
-  const heroDrills = useMemo(
-    () => (hero ? drillsFor(trainableLeaks(hero), drillsQuery.data) : []),
-    [hero, drillsQuery.data],
+  const others = useMemo(
+    () => (query.data ?? []).filter((s) => !topKeys.has(openingKey(s.family, s.color))),
+    [query.data, topKeys],
   );
-  const firstKey = summaries[0] ? `${summaries[0].family}|${summaries[0].color}` : null;
-  const openKey = expanded ?? firstKey;
+  const elo = useMemo(() => openingEloAtStake(table?.rows ?? []), [table]);
 
-  const allDrills = useMemo(() => [...(drillsQuery.data?.values() ?? [])], [drillsQuery.data]);
-  const dueCount = allDrills.filter((d) => isDue(d)).length;
-  const masteredCount = allDrills.filter((d) => srBucket(d) === 'mastered').length;
+  // Never chosen: the lowest-scoring of the top four starts as "Working on"
+  // (written once, so the plan follows it too).
+  const wroteDefault = useRef(false);
+  useEffect(() => {
+    if (wroteDefault.current || !focus.ready || focus.focus !== null || top.length === 0) return;
+    wroteDefault.current = true;
+    const first = defaultFocusForTable(table);
+    if (first) focus.save(first);
+  }, [focus, top, table]);
+
+  const drillsOf = useCallback(
+    (key: string) => {
+      const s = summaryByKey.get(key);
+      return s ? drillsFor(trainableLeaks(s), drillsQuery.data) : [];
+    },
+    [summaryByKey, drillsQuery.data],
+  );
 
   const countReview = () => recordOpeningReview(() => void refreshProfile());
   // Free players review openingsPerDay(level) openings a day (dailyLimit.ts).
@@ -524,13 +416,46 @@ export function OpeningsRoute() {
     navigate('/training', { state: { blunderIds: ids, focusLabel: label } });
   };
 
+  const knownKeys = useMemo(() => new Set([...topKeys, ...summaryByKey.keys()]), [topKeys, summaryByKey]);
+  const working = (focus.focus?.working ?? []).filter((k) => knownKeys.has(k));
+  // "Start: <opening>": the first opening being worked on that has exits to drill.
+  const startWith = useMemo(() => {
+    const order = [...top.map((r) => r.key), ...others.map((s) => openingKey(s.family, s.color))];
+    for (const key of order) {
+      if (focus.stateOf(key) !== 'working') continue;
+      const ids = drillsOf(key).map((d) => d.id);
+      if (ids.length === 0) continue;
+      const family = top.find((r) => r.key === key)?.family ?? summaryByKey.get(key)?.family ?? key;
+      return { key, ids, name: familyName({ family }) };
+    }
+    return null;
+  }, [top, others, focus, drillsOf, summaryByKey]);
+
+  const hasData = (query.data?.length ?? 0) > 0;
+  const cardsReady = !tablePending && !query.isPending;
+  const tour = useOpeningsTour(user?.id, cardsReady && top.length > 0);
+  const tcWords = table?.timeControls ? timeControlWords(table.timeControls, t, locale) : null;
+  const tourText = (() => {
+    if (tour.step === 0) {
+      const four = top.length === TOP_OPENINGS;
+      const first = tcWords
+        ? four
+          ? t('openings.tour.fourIn', { tc: tcWords })
+          : t('openings.tour.topIn', { count: top.length, tc: tcWords })
+        : four
+          ? t('openings.tour.four')
+          : t('openings.tour.top', { count: top.length });
+      return elo.total >= 1 ? `${first} ${t('openings.tour.elo', { elo: String(elo.total) })}` : first;
+    }
+    return tour.step === 1 ? t('openings.tour.score') : t('openings.tour.pick');
+  })();
+
   // Until the first full report exists, the building panel shows only while
   // there's nothing to show: the first opening with data replaces it, and
   // a slim banner covers the rest.
-  const hasData = (query.data?.length ?? 0) > 0;
   const firstBuild = !ready && !complete && scan.phase !== 'stopped';
   useContentReady('openings', !query.isPending && (hasData || scan.phase !== 'idle'), hasData && query.isFetching);
-  // While the report loads, the report's own skeleton shows (below), so the
+  // While the report loads, the cards' own skeleton shows (below), so the
   // page keeps its shape when the data lands instead of swapping layouts.
   if (!ready && !hasData && !query.isPending) {
     return (
@@ -548,41 +473,42 @@ export function OpeningsRoute() {
     );
   }
 
+  const setState = (key: string, next: OpeningFocusState) => focus.setState(key, next);
+
+  const actions =
+    startWith ? (
+      <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-wrap justify-end gap-2">
+          {startWith && (
+            <button
+              type="button"
+              className="btn-primary gap-2"
+              onClick={() => drill(startWith.ids, startWith.name)}
+              data-testid="openings-start"
+            >
+              {openingsLocked && <LockIcon className="h-4 w-4" />}
+              {t('openings.focus.start', { opening: startWith.name })}
+            </button>
+          )}
+        </div>
+        {openingsLocked && <DailyLimitCountdown resetsAt={quota.resetsAt} testId="openings-unlocks" />}
+      </div>
+    ) : null;
+
+
   return (
     <div className="max-w-3xl mx-auto flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <span className="label">{t('nav.openings')}</span>
-          <h1 className="heading-xl">{t('openings.title')}</h1>
-          {drillsQuery.isPending ? (
-            <Skeleton className="h-5 w-56" />
-          ) : (
-            allDrills.length > 0 && (
-              <p className="text-text-primary text-sm" data-testid="openings-stats">
-                {t('openings.stats', { count: allDrills.length, mastered: masteredCount })}
-              </p>
-            )
-          )}
+          <h1 className="heading-xl" data-testid="openings-heading">
+            {tcWords ? t('openings.focus.titleIn', { tc: tcWords }) : t('openings.focus.title')}
+          </h1>
         </div>
-        {drillsQuery.isPending ? (
-          <Skeleton className="h-11 w-40" />
-        ) : dueCount > 0 && (
-          <div className="flex flex-col items-end gap-1">
-            <button
-              type="button"
-              className="btn-primary gap-2"
-              data-testid="review-due"
-              onClick={() => {
-                if (!guard('openings')) return;
-                countReview();
-                navigate('/training', { state: { kindFilter: 'opening' } });
-              }}
-            >
-              {openingsLocked && <LockIcon className="h-4 w-4" />}
-              {t('openings.reviewDue', { count: dueCount })}
-            </button>
-            {openingsLocked && <DailyLimitCountdown resetsAt={quota.resetsAt} testId="openings-unlocks" />}
-          </div>
+        {cardsReady && top.length > 0 && (
+          <span className="text-sm font-semibold text-text-primary" data-testid="openings-working-count">
+            {t('openings.focus.workingCount', { count: working.length })}
+          </span>
         )}
       </header>
 
@@ -596,78 +522,91 @@ export function OpeningsRoute() {
         )}
       </StatusToast>
 
-      {query.isPending ? (
-        <OpeningsHeroSkeleton />
-      ) : (
-        hero && (
-          <OpeningsHero
-            summary={hero}
-            drills={heroDrills}
-            drillsPending={drillsQuery.isPending}
-            onDrill={() => drill(heroDrills.map((d) => d.id), familyName(hero))}
-          />
-        )
-      )}
-
-      <div role="tablist" aria-label={t('openings.tab.aria')} className="flex gap-1.5">
-        {COLOR_TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={color === id}
-            data-testid={`tab-${id}`}
-            onClick={() => setColor(id)}
-            className={clsx(
-              'px-4 py-2 text-sm font-mono uppercase tracking-tight border-2 rounded-none transition-colors',
-              color === id
-                ? 'bg-text-primary text-bg border-text-primary'
-                : 'bg-surface text-text-primary border-text-primary hover:bg-accent/15',
-            )}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
-
-      {query.isPending ? (
-        <div className="flex flex-col gap-3">
-          {/* The first card opens expanded: its skeleton is tall to match. */}
-          <Skeleton className="h-80 w-full" />
-          {Array.from({ length: 2 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full" />
+      {!cardsReady ? (
+        <div className="grid gap-3 sm:grid-cols-2" aria-busy="true" data-testid="openings-cards-skeleton">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-56 w-full" />
           ))}
         </div>
       ) : query.isError ? (
         <p className="text-text-primary text-sm">{t('openings.loadError')}</p>
-      ) : summaries.length === 0 ? (
+      ) : top.length === 0 && others.length === 0 ? (
         <div className="card flex flex-col gap-2" data-testid="openings-empty">
           <h2 className="heading-md">{t('openings.empty')}</h2>
-          <p className="text-text-primary text-sm">
-            {t('openings.emptyHelp')}
-          </p>
+          <p className="text-text-primary text-sm">{t('openings.emptyHelp')}</p>
           <Link to="/dashboard" className="pill self-start">
             {t('openings.goDashboard')}
           </Link>
+          {actions && <div className="self-end">{actions}</div>}
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
-          {summaries.map((s) => {
-            const key = `${s.family}|${s.color}`;
-            return (
-              <OpeningPatternCard
-                key={key}
-                summary={s}
-                expanded={openKey === key}
-                onToggle={() => setExpanded(openKey === key ? '' : key)}
-                drillMap={drillsQuery.data}
-                repertoire={repertoire.data}
-                onDrill={drill}
-              />
-            );
-          })}
-        </div>
+        <>
+          {top.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2" data-testid="openings-top">
+              {top.map((row: OpeningRow) => {
+                const name = familyName(row);
+                const drills = drillsOf(row.key);
+                const course = courseForOpening(row.family, row.color);
+                return (
+                  <OpeningFocusCard
+                    key={row.key}
+                    row={row}
+                    name={name}
+                    state={focus.stateOf(row.key)}
+                    exits={costlyExitsIn(summaryByKey.get(row.key), table?.timeControls ? row.gameIds : null)}
+                    elo={elo.perOpening.get(row.key) ?? 0}
+                    drills={drills.length}
+                    course={course}
+                    tour={tour.focus}
+                    onState={(next) => setState(row.key, next)}
+                    onDrill={() => drill(drills.map((d) => d.id), name)}
+                  />
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {others.length > 0 ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-text-primary underline underline-offset-2"
+                aria-expanded={othersOpen}
+                onClick={() => setOthersOpen((o) => !o)}
+                data-testid="openings-others-toggle"
+              >
+                {t('openings.focus.other', { count: others.length })}
+                <svg viewBox="0 0 24 24" className={clsx('h-4 w-4 transition-transform', othersOpen && 'rotate-180')} aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.5" />
+                </svg>
+              </button>
+            ) : (
+              <span />
+            )}
+            {actions}
+          </div>
+
+          {othersOpen && others.length > 0 && (
+            <div className="flex flex-col gap-3" data-testid="openings-others">
+              {others.map((s) => {
+                const key = `${s.family}|${s.color}`;
+                return (
+                  <OpeningPatternCard
+                    key={key}
+                    summary={s}
+                    expanded={expanded === key}
+                    onToggle={() => setExpanded(expanded === key ? null : key)}
+                    drillMap={drillsQuery.data}
+                    onDrill={drill}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
+
+      {tour.active && <OpeningsTourCard step={tour.step} text={tourText} onNext={tour.next} />}
 
       <p className="text-text-primary text-xs" data-testid="book-attribution">
         {t.rich('openings.attribution', {

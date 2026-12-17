@@ -177,9 +177,9 @@ test('Start today\'s plan stops Train at the goal and moves on to openings by it
   // No click: the countdown starts the openings step.
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews', { timeout: 6_000 });
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
   // Endgames are idle and Play is off: the plan is done.

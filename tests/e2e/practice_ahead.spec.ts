@@ -120,12 +120,13 @@ const GAME = {
   pgn: '1. e4 e5 2. Qh5 Nc6 3. Bc4 g6 *',
   time_control: '600',
   rated: false,
-  result: null,
+  result: '0-1',
   played_at: PAST,
   created_at: PAST,
   analyzed_at: PAST,
   eco: null,
   opening_name: null,
+  opening_family: "King's Pawn Game",
   user_color: 'white',
   user_rating: null,
   opponent_rating: null,
@@ -133,6 +134,45 @@ const GAME = {
   total_plies: 6,
   parsed_metadata_at: null,
 };
+
+/**
+ * The theory exit behind a due opening drill, so /openings shows its card and
+ * "Start: King's Pawn Game" drills it (the opening is the only one, so it is
+ * picked as Working on by default).
+ */
+function deviationFor(b: Record<string, unknown>) {
+  const fen = String(b.fen);
+  return {
+    id: `d-${b.id}`,
+    user_id: 'e2e-user',
+    game_id: 'g1',
+    status: 'user_left',
+    rule_version: 3,
+    ply: 3,
+    move_number: 2,
+    user_color: 'white',
+    fen_before: fen,
+    epd_before: fen.split(' ').slice(0, 4).join(' '),
+    played_uci: 'd1h5',
+    played_san: 'Qh5',
+    reason: 'not_in_book',
+    theory_moves: THEORY.theoryMoves,
+    position_games: 1000,
+    played_games: 0,
+    eval_before: 30,
+    eval_after: -40,
+    chances_lost: 12,
+    classification: 'mistake',
+    eval_depth: 18,
+    evaluated_at: PAST,
+    book_tier: 'otb',
+    blunder_id: b.id,
+    opening_family: "King's Pawn Game",
+    opening_name: THEORY.openingName,
+    eco: 'C20',
+    created_at: PAST,
+  };
+}
 
 async function stub(
   page: Page,
@@ -148,6 +188,9 @@ async function stub(
     profile: { ...PROFILE, ...opts.profile },
     blunders,
     games: [GAME],
+    deviations: blunders
+      .filter((b) => b.kind === 'opening' && String(b.next_drill_at) <= new Date().toISOString())
+      .map(deviationFor),
     ...(opts.sessions ? { sessions: opts.sessions } : {}),
     rpc: {
       // Supporters train past their daily goal; free players stop at it.
@@ -205,9 +248,9 @@ test('an openings session stays in openings: Keep training never leaks into the 
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 1 position');
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
   const done = page.getByTestId('training-complete');
@@ -226,7 +269,7 @@ test('an openings session stays in openings: Keep training never leaks into the 
   // The drill just solved is now "upcoming" too, so the batch holds both.
   await expect(page.getByTestId('training-focus-banner')).toContainText(/Opening reviews · practice ahead · \d+ positions?/);
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   const upcomingCalls = rec.callsTo('blunders.upcoming');
   expect(upcomingCalls.some((c) => c.args.kind === 'opening')).toBe(true);
   expect(upcomingCalls.every((c) => c.args.kind === 'opening' || c.args.excludeKind === 'opening')).toBe(true);
@@ -466,14 +509,16 @@ const PRODIGY = { profile: { commitment_level: 'obsessed', daily_positions_goal:
 test('opening reviews stop at 3 a day for free players on Improver, mid-session too', async ({ page }) => {
   // Two reviewed today, two due (the same position twice, so either order solves the same way).
   // Default profile = Improver (regular).
-  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' })]);
+  // o3 is the same position with other castling rights, so it is its own theory exit.
+  const o3Fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w Kkq - 0 2';
+  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3', fen: o3Fen })]);
   await page.goto('/openings');
-  await page.getByTestId('review-due').click();
-  await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 2 positions');
+  await page.getByTestId('openings-start').click();
+  await expect(page.getByTestId('training-focus-banner')).toContainText('2 positions');
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
   // The third review of the day was the last one: the second due drill waits.
@@ -493,7 +538,7 @@ test('on Improver, with 3 openings reviewed today, Review on /openings opens the
   await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
-  await page.getByTestId('review-due').click();
+  await page.getByTestId('openings-start').click();
   await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 3 openings for today.');
   await expect(page).toHaveURL(/\/openings$/);
   // The sheet leads somewhere free: playing a bot closes it and opens the ladder.
@@ -506,7 +551,7 @@ test('Prodigy reviews 5 openings a day: 3 done is still open', async ({ page }) 
   await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()], PRODIGY);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toHaveCount(0);
-  await page.getByTestId('review-due').click();
+  await page.getByTestId('openings-start').click();
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByTestId('daily-limit')).toHaveCount(0);
 });
@@ -515,22 +560,23 @@ test('on Prodigy, with 5 openings reviewed today, the sheet says 5', async ({ pa
   await stub(page, ['od1', 'od2', 'od3', 'od4', 'od5'].map(reviewedToday).concat([opening()]), PRODIGY);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
-  await page.getByTestId('review-due').click();
+  await page.getByTestId('openings-start').click();
   await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 5 openings for today.');
 });
 
 /** Solve the Wayward Queen opening drill (Nf3) and move on. */
 async function solveOpening(page: Page) {
   // The intro replay finishes by itself; skipping it is optional.
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White', { timeout: 10_000 });
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 }
 
 test('Keep training after an openings session never hands out a fresh 3 reviews', async ({ page }) => {
   const upcoming = (id: string) => opening({ id, next_drill_at: SOON });
-  await stub(page, [opening(), opening({ id: 'o3' }), upcoming('u1'), upcoming('u2'), upcoming('u3')]);
+  const o3Fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w Kkq - 0 2';
+  await stub(page, [opening(), opening({ id: 'o3', fen: o3Fen }), upcoming('u1'), upcoming('u2'), upcoming('u3')]);
   // Today's opening count refetches slower than the next queue, as on a slow
   // network: the next session must wait for it instead of using the cached one.
   let countLoads = 0;
@@ -539,8 +585,8 @@ test('Keep training after an openings session never hands out a fresh 3 reviews'
     await route.fallback();
   });
   await page.goto('/openings');
-  await page.getByTestId('review-due').click();
-  await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 2 positions');
+  await page.getByTestId('openings-start').click();
+  await expect(page.getByTestId('training-focus-banner')).toContainText('2 positions');
   await solveOpening(page);
   await solveOpening(page);
 

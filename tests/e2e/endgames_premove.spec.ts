@@ -2,7 +2,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 // Endgame play-outs on a phone: tap-tap moves, a premove queued while the
-// engine judges / replies, evals on chess's universal scale (+ for White).
+// engine judges / the bot replies, and the "Your chances" bar.
 
 test.use({ ...devices['Pixel 7'] });
 
@@ -26,9 +26,10 @@ async function tapSquare(page: Page, file: number, rank: number) {
   await page.touchscreen.tap(box.x + sq * file + sq / 2, box.y + sq * (8 - rank) + sq / 2);
 }
 
-test('a premove queued while the engine replies is shown and the eval reads from White', async ({ page }) => {
+test('a premove queued while the bot replies is shown, then played', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('pc:endgames-intro:e2e-user', 'done'));
   await stubApp(page, {
     profile: { lichess_username: 'tester', autoplay_refutation: false, show_answer_on_miss: false },
     endgameScenarios: [SCENARIO],
@@ -36,9 +37,7 @@ test('a premove queued while the engine replies is shown and the eval reads from
   });
   await page.goto('/endgames');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByText('Hold this draw.')).toBeVisible();
-  await expect(page.getByTestId('playout-fail-rule')).toBeVisible();
-  await expect(page.getByText(/Loading position|Setting up the position/)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: hold the draw');
   const board = page.locator('.cg-wrap cg-board').last();
   await board.scrollIntoViewIfNeeded();
 
@@ -50,10 +49,11 @@ test('a premove queued while the engine replies is shown and the eval reads from
   await tapSquare(page, 3, 3);
   await expect(page.locator('cg-board square.current-premove').first()).toBeVisible({ timeout: 5_000 });
 
-  // After the reply the premove is played: the king stands on d3 with Black to move.
+  // After the reply the premove is played: the king stands on d3 (the bot may already have answered).
   await expect(page.locator('cg-board square.current-premove')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByRole('link', { name: /Analyze/ })).toHaveAttribute('href', /\/3K4\/4P3\/8_b_/, { timeout: 30_000 });
-  // The eval reads on the universal scale (a signed number or 0.0).
-  await expect(page.getByText(/(Eval [+-]?\d|^[+-]?\d+\.\d · level)/).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('endgame-menu').click();
+  await expect(page.getByRole('menuitem', { name: /Open on lichess/ })).toHaveAttribute('href', /\/3K4\/4P3\/8_[bw]_/, { timeout: 30_000 });
+  // The full-strength judge still scores the position: "Your chances" as a percentage.
+  await expect(page.getByTestId('your-chances')).toContainText(/\d+%/, { timeout: 30_000 });
   expect(errors).toEqual([]);
 });

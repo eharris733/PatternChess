@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '@mliebelt/pgn-parser';
 import { chapterFromGame, type ParsedGame } from '../learn/pgnToTree';
-import { countChapterMoments, countMoments, setLessonEngine, useLearnDrillStore } from './learnDrillStore';
+import { countChapterMoments, countMoments, decisionCounts, setLessonEngine, useLearnDrillStore } from './learnDrillStore';
 
 // White learner. Intro beat; 1.e4 (quiz, with a sound comment-only sideline
 // 1.d4 and a marked trap 1.f3); 1...c5 commented (beat); 2.Nf3 (quiz, note).
@@ -193,10 +193,13 @@ describe('learnDrillStore refutations (course lessons)', () => {
     expect(r.moves.map((m) => m.san)).toEqual(['Bxg2+', 'Kxg2']);
     expect(r.fromEngine).toBe(false);
     expect(r.engineText).toBe('Black wins the queen.');
+    expect(s().feedback).toEqual({ kind: 'covered', san: 'f4' });
     s().retry();
     expect(s().phase).toBe('yourMove');
     expect(s().refutation).toBeNull();
-    expect(s().shapes[0]).toMatchObject({ orig: 'f3', dest: 'f4', brush: 'red' });
+    // Back to the position with no answer shown; the copy stays until the next move.
+    expect(s().shapes).toEqual([]);
+    expect(s().feedback).toEqual({ kind: 'covered', san: 'f4' });
   });
 
   it('asks the engine about a marked move with no line under it', async () => {
@@ -216,9 +219,13 @@ describe('learnDrillStore refutations (course lessons)', () => {
     setLessonEngine({ analyse: async () => ({ cp: 0, pv: [] }) });
     s().start(ch, { runs: true, refute: true });
     s().play('c1e1');
-    await vi.waitFor(() => expect(s().phase).toBe('yourMove'));
+    await vi.waitFor(() => expect(s().refutation?.good).toBe(true));
+    expect(s().phase).toBe('refute');
     expect(s().totalMisses).toBe(0);
-    expect(s().aside).toMatch(/Good move too/);
+    expect(s().currentMissed).toBe(false);
+    expect(s().feedback).toEqual({ kind: 'good', san: 'Re1' });
+    s().retry();
+    expect(s().phase).toBe('yourMove');
   });
 
   it('refutes a bad off-tree move with the engine line and a plain sentence', async () => {
@@ -241,5 +248,153 @@ describe('learnDrillStore refutations (course lessons)', () => {
     expect(s().phase).toBe('refute');
     expect(s().refutation?.pending).toBe(false);
     expect(s().totalMisses).toBe(1);
+  });
+});
+
+describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
+  // White learner, runs: 1.e4 (main; 1.d4 is the creator's other good move,
+  // 1.f3?! is covered and not recommended) e5 2.Nf3 (main) Nc6 3.Bb5; the
+  // opponent sideline 1...c5 is its own line, answered by 2.Nf3.
+  const LESSON_PGN = `[Event "t"]
+1. e4 ( 1. d4 { Fine too. } d5 ) ( 1. f3 $6 { Weakens the king. } e5 ) e5 ( 1... c5 { The Sicilian. } 2. Nf3 ) 2. Nf3 Nc6 3. Bb5 *`;
+  const lesson = chapterFromGame((parse(LESSON_PGN, { startRule: 'games' }) as unknown as ParsedGame[])[0], 0);
+  const counts = () => decisionCounts(s());
+  const finishMain = () => {
+    s().play('e2e4');
+    vi.advanceTimersByTime(500);
+    s().play('g1f3');
+    vi.advanceTimersByTime(500);
+    s().play('f1b5');
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    s().start(lesson, { runs: true, refute: true });
+  });
+  afterEach(() => {
+    s().reset();
+    vi.useRealTimers();
+  });
+
+  it('counts the learner decisions of every line as To do', () => {
+    // Main line: e4, Nf3, Bb5. Sicilian line: Nf3.
+    expect(s().decisionsTotal).toBe(4);
+    expect(counts()).toEqual({ todo: 4, missed: 0, correct: 0 });
+  });
+
+  it('a first-try move is Correct; a hint, even the first one, makes it Missed', () => {
+    s().play('e2e4');
+    expect(counts()).toEqual({ todo: 3, missed: 0, correct: 1 });
+    vi.advanceTimersByTime(500);
+    s().hint();
+    // Missed at once, before the move is found.
+    expect(counts()).toEqual({ todo: 2, missed: 1, correct: 1 });
+    expect(s().hintLevel).toBe(1);
+    expect(s().feedback).toEqual({ kind: 'hint', level: 1 });
+    expect(s().shapes).toEqual([{ orig: 'g1', brush: 'yellow' }]);
+    s().hint();
+    expect(s().feedback).toEqual({ kind: 'hint', level: 2 });
+    expect(s().shapes).toEqual([{ orig: 'g1', dest: 'f3', brush: 'yellow' }]);
+    s().hint(); // no third level
+    expect(s().hintLevel).toBe(2);
+    s().play('g1f3');
+    expect(counts()).toEqual({ todo: 2, missed: 1, correct: 1 });
+  });
+
+  it("the creator's other good move is a nudge, never a miss, and never the answer", () => {
+    s().play('d2d4');
+    expect(s().phase).toBe('refute');
+    expect(s().refutation?.good).toBe(true);
+    expect(s().feedback).toEqual({ kind: 'good', san: 'd4' });
+    expect(s().message).toBe('Fine too.');
+    s().retry();
+    expect(s().path).toHaveLength(0);
+    s().play('e2e4');
+    expect(counts().correct).toBe(1);
+  });
+
+  it('a covered move counts as Missed, and misses never show the answer by themselves', () => {
+    s().play('f2f3');
+    expect(s().feedback).toEqual({ kind: 'covered', san: 'f3' });
+    s().retry();
+    s().play('f2f3');
+    s().retry();
+    s().play('f2f3');
+    s().retry();
+    expect(s().shapes).toEqual([]);
+    expect(s().aside).toBeNull();
+    s().play('e2e4');
+    expect(counts()).toEqual({ todo: 3, missed: 1, correct: 0 });
+  });
+
+  it('reveals a move only once played, and its alternatives once it is found', () => {
+    expect(s().revealed.size).toBe(0);
+    const [e4, d4, f3] = lesson.moves;
+    s().play('d2d4');
+    s().retry();
+    expect(s().revealed.has(d4.id)).toBe(false);
+    s().play('e2e4');
+    expect(s().revealed.has(e4.id)).toBe(true);
+    // The creator's other lines under 1.e4, with their continuations.
+    expect(s().revealed.has(d4.id)).toBe(true);
+    expect(s().revealed.has(d4.children[0].id)).toBe(true);
+    expect(s().revealed.has(f3.id)).toBe(true);
+    vi.advanceTimersByTime(500);
+    const [e5, c5] = e4.children;
+    expect(s().revealed.has(e5.id)).toBe(true);
+    // 1...c5 is a line still to come: hidden until it starts.
+    expect(s().revealed.has(c5.id)).toBe(false);
+    expect(s().revealed.has(e5.children[0].id)).toBe(false); // 2.Nf3 not found yet
+    finishMain();
+    expect(s().nextRun()).toBe(true);
+    vi.advanceTimersByTime(2000);
+    expect(s().revealed.has(c5.id)).toBe(true);
+  });
+
+  it('replays just the missed decisions, then counts the replay', () => {
+    s().play('f2f3'); // miss on 1.e4
+    s().retry();
+    s().play('e2e4');
+    vi.advanceTimersByTime(500);
+    s().play('g1f3');
+    vi.advanceTimersByTime(500);
+    s().hint(); // miss on 3.Bb5
+    s().play('f1b5');
+    s().nextRun();
+    vi.advanceTimersByTime(2000);
+    s().next(); // the Sicilian note
+    s().play('g1f3');
+    expect(s().phase).toBe('done');
+    expect(decisionCounts(s())).toEqual({ todo: 0, missed: 2, correct: 2 });
+    // The whole chapter shows in the tree at the end.
+    expect(s().revealed.size).toBeGreaterThanOrEqual(9);
+
+    expect(s().replayMissed()).toBe(true);
+    expect(s().phase).toBe('yourMove');
+    expect(s().path).toHaveLength(0); // the 1.e4 decision
+    expect(counts()).toEqual({ todo: 2, missed: 0, correct: 0 });
+    s().play('e2e4');
+    expect(counts()).toEqual({ todo: 1, missed: 0, correct: 1 });
+    vi.advanceTimersByTime(700);
+    expect(s().phase).toBe('yourMove');
+    expect(s().path.map((n) => n.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    s().hint();
+    s().play('f1b5');
+    vi.advanceTimersByTime(700);
+    expect(s().phase).toBe('done');
+    expect(counts()).toEqual({ todo: 0, missed: 1, correct: 1 });
+    // Again: only the one still missed.
+    expect(s().replayMissed()).toBe(true);
+    expect(counts()).toEqual({ todo: 1, missed: 0, correct: 0 });
+  });
+
+  it('nothing to replay after a clean chapter', () => {
+    finishMain();
+    s().nextRun();
+    vi.advanceTimersByTime(2000);
+    s().next();
+    s().play('g1f3');
+    expect(s().phase).toBe('done');
+    expect(s().replayMissed()).toBe(false);
   });
 });

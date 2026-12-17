@@ -446,20 +446,114 @@ describe('endgamePlayoutStore take-back', () => {
     expect(getState().refEval).toBe(startRef);
   });
 
-  it('cannot run while the move is being judged', async () => {
+  it('works while the move is being judged: the late judge result is ignored', async () => {
     await startPlayout({ rules: FINISH_RULES, allowTakeBack: true });
+    const startRef = getState().refEval;
     const post = deferred<PositionEval>();
     evalQueue.push(post.promise);
-    replyQueue.push('e8d8');
-    evalQueue.push(ev(0));
     const moving = getState().processMove({ from: 'e1', to: 'd1' });
     expect(getState().phase).toBe('judging');
     getState().takeBack();
-    expect(getState().phase).toBe('judging');
+    expect(stopOpponentSearch).toHaveBeenCalled();
+    expect(getState().phase).toBe('solving');
+    expect(getState().fen).toBe(START_FEN);
+    expect(getState().history).toEqual([]);
+    expect(getState().refEval).toBe(startRef);
+    expect(getState().tookBack).toBe(true);
+    // The judge lands late (a slip, even): nothing changes.
+    post.resolve(ev(500));
+    await moving;
+    expect(getState().phase).toBe('solving');
+    expect(getState().fen).toBe(START_FEN);
+    expect(getState().slip).toBeNull();
+  });
+
+  it('works while the bot thinks: its late reply is ignored and the next move plays on', async () => {
+    const reply = deferred<string>();
+    const opponent = vi.fn(() => reply.promise);
+    await startPlayout({ rules: FINISH_RULES, allowTakeBack: true, opponent });
+    evalQueue.push(ev(0)); // judge
+    const moving = getState().processMove({ from: 'e1', to: 'd1' });
+    await vi.waitFor(() => expect(getState().phase).toBe('thinking'));
+    getState().takeBack();
+    expect(getState().phase).toBe('solving');
+    expect(getState().fen).toBe(START_FEN);
+    reply.resolve('e8d8');
+    await moving;
+    expect(getState().fen).toBe(START_FEN);
+    expect(getState().lastMove).toBeNull();
+
+    // The play-out goes on from the restored position.
+    evalQueue.push(ev(0)); // judge
+    opponent.mockImplementationOnce(async () => 'e8f8');
+    evalQueue.push(ev(0)); // next ref
+    await getState().processMove({ from: 'e1', to: 'f1' });
+    await awaitRef();
+    expect(getState().lastMove).toEqual(['e8', 'f8']);
+    expect(getState().history).toHaveLength(1);
+  });
+
+  it('marks the finished play-out as taken back; a restart clears it', async () => {
+    const results: Array<{ success: boolean; tookBack: boolean }> = [];
+    await startPlayout({
+      startFen: QUIET_FEN,
+      rules: FINISH_RULES,
+      allowTakeBack: true,
+      onFinish: (r) => results.push({ success: r.success, tookBack: r.tookBack }),
+    });
+    const post = deferred<PositionEval>();
+    evalQueue.push(post.promise);
+    const moving = getState().processMove({ from: 'e1', to: 'd1' });
+    getState().takeBack();
     post.resolve(ev(0));
     await moving;
+    evalQueue.push(ev(0)); // level after the quiet spell: the bot accepts the draw
+    await getState().processMove({ from: 'e1', to: 'd1' });
+    expect(results).toEqual([{ success: true, tookBack: true }]);
+
+    await getState().retry('start');
+    expect(getState().tookBack).toBe(false);
+  });
+
+  it('does nothing once the play-out is over', async () => {
+    await startPlayout({ startFen: QUIET_FEN, rules: FINISH_RULES, allowTakeBack: true });
+    evalQueue.push(ev(0));
+    await getState().processMove({ from: 'e1', to: 'd1' });
+    expect(getState().phase).toBe('passed');
+    getState().takeBack();
+    expect(getState().phase).toBe('passed');
+    expect(getState().tookBack).toBe(false);
+  });
+});
+
+describe('endgamePlayoutStore bot opponent', () => {
+  it('asks the bot for the reply with every FEN so far, and the engine only judges', async () => {
+    const opponent = vi.fn(async (_fens: readonly string[]) => 'e8d8');
+    await startPlayout({ rules: FINISH_RULES, opponent });
+    evalQueue.push(ev(0)); // judge
+    evalQueue.push(ev(0)); // next ref
+    await getState().processMove({ from: 'e1', to: 'd1' });
     await awaitRef();
-    expect(getState().userMovesPlayed).toBe(1);
+    expect(opponent).toHaveBeenCalledTimes(1);
+    const fens = opponent.mock.calls[0][0];
+    expect(fens[0]).toBe(START_FEN);
+    expect(fens).toHaveLength(2);
+    expect(fens[1].split(' ')[1]).toBe('b');
+    expect(getState().lastMove).toEqual(['e8', 'd8']);
+    expect(replyQueue).toHaveLength(0);
+  });
+
+  it('falls back to the engine reply when the bot fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await startPlayout({ rules: FINISH_RULES, opponent: async () => Promise.reject(new Error('no net')) });
+    evalQueue.push(ev(0));
+    replyQueue.push('e8f8');
+    evalQueue.push(ev(0));
+    await getState().processMove({ from: 'e1', to: 'd1' });
+    await awaitRef();
+    expect(getState().lastMove).toEqual(['e8', 'f8']);
+    expect(getState().phase).toBe('solving');
+    warn.mockRestore();
   });
 });
 

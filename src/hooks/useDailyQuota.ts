@@ -74,7 +74,7 @@ export function useDailyQuota() {
       plan.drillsPending,
       plan.drillsLoaded,
     ),
-    openings: state(plan.openingsToday, fixedDailyLimit('openings', plan.goals.level), plan.openingsPending, plan.openingsLoaded),
+    openings: state(plan.openingsReviewedToday, fixedDailyLimit('openings', plan.goals.level), plan.openingsPending, plan.openingsLoaded),
     endgames: state(plan.playoutsToday, fixedDailyLimit('endgames', plan.goals.level), plan.scenariosPending, !plan.scenariosPending),
   };
 }
