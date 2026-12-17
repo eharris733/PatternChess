@@ -913,7 +913,6 @@
   "courses.study.start": "Start",
   "courses.study.continue": "Continue",
   "courses.study.again": "Play again",
-  "courses.study.nextChapter": "Next chapter",
   "courses.study.finish": "Finish the study",
   "openings.checking.label": "Checking more openings…",
   "openings.checking.importing": "Importing your games ({count}).",

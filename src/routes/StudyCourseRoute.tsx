@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BackLink } from '../components/BackLink';
@@ -116,21 +116,20 @@ function StudyChapter({ study, index }: { study: LearnStudy; index: number }) {
   const navigate = useNavigate();
   const { profile, refreshProfile } = useAuth();
   const chapter = study.chapterData[index];
-  const next = study.chapterData[index + 1];
-  // LessonPlayer runs a whole study and has no start-chapter or per-chapter
-  // callback, so each chapter is handed over as a one-chapter study.
-  const single = useMemo<LearnStudy>(() => ({ ...study, chapterData: [chapter] }), [study, chapter]);
 
-  const finish = () => {
-    markChapterCompleted(study.slug, chapter.id);
-    const key = studyChapterKey(study.slug, chapter.id);
+  // The player runs the whole study from this chapter on; each finished
+  // chapter is recorded as it completes.
+  const recordChapter = (i: number) => {
+    const done = study.chapterData[i];
+    if (!done) return;
+    markChapterCompleted(study.slug, done.id);
+    const key = studyChapterKey(study.slug, done.id);
     if (profile && !profile.learnChaptersDone.includes(key)) {
       void authService
         .markLearnChapterDone(key)
         .then(() => refreshProfile())
         .catch((err) => console.warn('[study] record chapter failed', err));
     }
-    navigate(next ? studyPath(study.slug, next.id) : studyPath(study.slug));
   };
 
   const header = (
@@ -143,11 +142,14 @@ function StudyChapter({ study, index }: { study: LearnStudy; index: number }) {
   return (
     <div className="max-w-6xl mx-auto" data-testid="study-chapter-page">
       <LessonPlayer
-        study={single}
+        study={study}
+        initialChapter={index}
+        noteAuthor={study.author}
+        onChapterComplete={recordChapter}
         header={header}
         back={{ to: studyPath(study.slug), label: study.title }}
-        finishLabel={next ? t('courses.study.nextChapter') : t('courses.study.finish')}
-        onFinish={finish}
+        finishLabel={t('courses.study.finish')}
+        onFinish={() => navigate(studyPath(study.slug))}
       />
     </div>
   );
