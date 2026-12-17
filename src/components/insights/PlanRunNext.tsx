@@ -1,9 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import type { DailyPlan, PlanStepId } from '../../hooks/useDailyPlan';
 import { useT, type Translator } from '../../i18n/useT';
-
-/** Seconds a plan run waits on the "Next in today's plan" card before moving on. */
-export const PLAN_RUN_AUTO_SECONDS = 3;
 
 /** The "Next in today's plan" card: the step's title and its button label. */
 export function nextStepCopy(step: PlanStepId, plan: DailyPlan, t: Translator): { title: string; action: string } {
@@ -28,44 +24,24 @@ export function nextStepCopy(step: PlanStepId, plan: DailyPlan, t: Translator): 
 }
 
 /**
- * "Next in today's plan" with its button. With `auto` (a plan run), a step
- * starts by itself after a short countdown, which "Stay here" cancels.
- * Play (the bot ladder) waits for the tap.
+ * "Next in today's plan" with its button. Nothing starts by itself (review
+ * round 2: a countdown hid the achievements and rewards that pop up after a
+ * step), so the player moves on when they tap.
  */
 export function PlanRunNext({
   plan,
   step,
   onGo,
-  auto = false,
+  primary = false,
 }: {
   plan: DailyPlan;
   step: PlanStepId;
   onGo: (step: PlanStepId) => void;
-  auto?: boolean;
+  /** The screen's main action (a finished session's summary). */
+  primary?: boolean;
 }) {
   const t = useT();
   const copy = nextStepCopy(step, plan, t);
-  // Play opens a game against a villain: never started by itself.
-  const counting = auto && step !== 'play';
-  const [left, setLeft] = useState(PLAN_RUN_AUTO_SECONDS);
-  const [stopped, setStopped] = useState(false);
-  const onGoRef = useRef(onGo);
-  onGoRef.current = onGo;
-
-  useEffect(() => {
-    setLeft(PLAN_RUN_AUTO_SECONDS);
-    setStopped(false);
-  }, [step]);
-
-  useEffect(() => {
-    if (!counting || stopped) return;
-    if (left <= 0) {
-      onGoRef.current(step);
-      return;
-    }
-    const id = window.setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => window.clearTimeout(id);
-  }, [counting, stopped, left, step]);
 
   return (
     <div
@@ -75,23 +51,10 @@ export function PlanRunNext({
       <span className="flex min-w-0 flex-col">
         <span className="label">{t('train.complete.next')}</span>
         <span className="text-sm text-text-primary">{copy.title}</span>
-        {counting && !stopped && (
-          <span className="font-mono text-xs text-text-primary tabular-nums" data-testid="plan-run-countdown">
-            {t('planRun.startingIn', { seconds: String(Math.max(0, left)) })}{' '}
-            <button
-              type="button"
-              className="underline underline-offset-2 hover:text-gold-dark"
-              onClick={() => setStopped(true)}
-              data-testid="plan-run-stay"
-            >
-              {t('planRun.stay')}
-            </button>
-          </span>
-        )}
       </span>
       <button
         type="button"
-        className={`${counting && !stopped ? 'btn-primary' : 'btn-outline'} h-9 px-4 text-xs shrink-0 whitespace-nowrap`}
+        className={`${primary ? 'btn-primary' : 'btn-outline'} h-9 px-4 text-xs shrink-0 whitespace-nowrap`}
         onClick={() => onGo(step)}
         data-testid="plan-run-go"
       >
@@ -103,44 +66,20 @@ export function PlanRunNext({
 
 /**
  * The hand-off between two steps of a plan run (2026-12-16): today's
- * checklist with the finished steps ticked and the next one marked, one
- * "Start openings"-style button, and the same countdown as `PlanRunNext`
- * (Play waits for the tap).
+ * checklist with the finished steps ticked and the next one marked, and one
+ * "Start openings"-style button. It waits for the tap (no countdown).
  */
 export function PlanHandoff({
   plan,
   step,
   onGo,
-  onStay,
 }: {
   plan: DailyPlan;
   step: PlanStepId;
   onGo: (step: PlanStepId) => void;
-  /** "Stay here": the countdown stops and the caller may show its usual summary. */
-  onStay?: () => void;
 }) {
   const t = useT();
   const copy = nextStepCopy(step, plan, t);
-  const counting = step !== 'play';
-  const [left, setLeft] = useState(PLAN_RUN_AUTO_SECONDS);
-  const [stopped, setStopped] = useState(false);
-  const onGoRef = useRef(onGo);
-  onGoRef.current = onGo;
-
-  useEffect(() => {
-    setLeft(PLAN_RUN_AUTO_SECONDS);
-    setStopped(false);
-  }, [step]);
-
-  useEffect(() => {
-    if (!counting || stopped) return;
-    if (left <= 0) {
-      onGoRef.current(step);
-      return;
-    }
-    const id = window.setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => window.clearTimeout(id);
-  }, [counting, stopped, left, step]);
 
   return (
     <div className="flex flex-col gap-3 text-left" data-testid="complete-next" data-step={step}>
@@ -181,22 +120,6 @@ export function PlanHandoff({
       <button type="button" className="btn-primary" onClick={() => onGo(step)} data-testid="plan-run-go">
         {t(`planRun.go.${step}`)}
       </button>
-      {counting && !stopped && (
-        <span className="text-center font-mono text-xs text-text-primary tabular-nums" data-testid="plan-run-countdown">
-          {t('planRun.startingIn', { seconds: String(Math.max(0, left)) })}{' '}
-          <button
-            type="button"
-            className="underline underline-offset-2 hover:text-gold-dark"
-            onClick={() => {
-              setStopped(true);
-              onStay?.();
-            }}
-            data-testid="plan-run-stay"
-          >
-            {t('planRun.stay')}
-          </button>
-        </span>
-      )}
     </div>
   );
 }

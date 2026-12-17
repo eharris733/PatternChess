@@ -29,7 +29,6 @@ import {
   AutoplayPreview,
   HideInfoPreview,
   RawEvalPreview,
-  ShowAnswerPreview,
   SoundsPreview,
 } from '../components/settings/TrainingPrefPreviews';
 import { useRecentTrainingSessions } from '../hooks/useTrainingActivity';
@@ -334,14 +333,6 @@ export function ProfileRoute() {
             onChange={(checked) => onToggleTrainingPref('showEngineEvals', checked)}
             preview={<RawEvalPreview on={trainingPrefs.showEngineEvals} />}
             description={t('profile.pref.rawEvals.desc')}
-          />
-          <SettingToggleCard
-            testId="pref-show-answer"
-            title={t('profile.pref.showAnswer.title')}
-            checked={drillPrefs.showAnswer}
-            onChange={(checked) => drillPrefs.setShowAnswer(checked)}
-            preview={<ShowAnswerPreview on={drillPrefs.showAnswer} />}
-            description={t('profile.pref.showAnswer.desc')}
           />
           <SettingToggleCard
             testId="pref-autoplay"

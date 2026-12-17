@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 // Opening drills: the user's game plays out up to the position, then the
-// prompt asks for the move; a miss reads "Not book" and slides back, a book
-// move reads "Book move" with who plays it and the game's lines.
+// prompt asks for the move; a miss reads "Not book" and slides back (three
+// tries, then the answer), a book move reads "Book move" with who plays it
+// and the player's own games from the position.
 
 const PROFILE = {
   id: 'e2e-user',
@@ -127,7 +128,7 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
   await page.mouse.up();
 }
 
-test('an opening drill plays the game out, then a book move reads Book move with the lines', async ({ page }) => {
+test('an opening drill plays the game out, then a book move reads Book move with the chart and your games', async ({ page }) => {
   const rpc = await stub(page);
   await page.goto('/training');
 
@@ -138,7 +139,8 @@ test('an opening drill plays the game out, then a book move reads Book move with
   await expect(page.getByTestId('drill-your-game')).toHaveText(
     'In your game you played 2.Qh5 here. Find the move strong players play.',
   );
-  await expect(page.getByTestId('opening-line')).toContainText('1.e4');
+  // No move lists: the intro already played the opening out on the board.
+  await expect(page.getByTestId('opening-line')).toHaveCount(0);
 
   // 2.Nf3 — a theory move.
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 });
@@ -148,14 +150,42 @@ test('an opening drill plays the game out, then a book move reads Book move with
   const chart = verdict.getByTestId('theory-moves-line');
   await expect(chart).toContainText('Players rated 2200+ (OTB) play');
   await expect(chart).toContainText('80%');
-  // No repertoire any more.
+  // No repertoire, no move lists, no "Best: X (your move)" line.
   await expect(page.getByTestId('add-to-repertoire')).toHaveCount(0);
-  // The game's own line from the position, each move clickable.
-  const gameLine = page.getByTestId('opening-game-line');
-  await expect(gameLine).toContainText('2.Qh5');
-  await gameLine.getByRole('button', { name: '2…Nc6' }).click();
-  await expect(page.getByTestId('opening-line-back')).toBeVisible();
+  await expect(page.getByTestId('opening-game-line')).toHaveCount(0);
+  await expect(verdict).not.toContainText('your move');
+  // The player's games from this position, each opening its review.
+  const games = verdict.getByTestId('opening-position-game');
+  await expect(games).toHaveCount(1);
+  await expect(games.first()).toContainText('vs rival');
+  await expect(games.first()).toContainText('Rapid');
+  await expect(games.first()).toHaveAttribute('href', '/review/g1');
   expect(rpc.callsTo('repertoire.upsert')).toHaveLength(0);
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('training-complete')).toBeVisible();
+});
+
+test('three misses on an opening drill reveal the book move with the same panel', async ({ page }) => {
+  await stub(page);
+  await page.goto('/training');
+  await page.getByTestId('skip-intro').click();
+  for (let miss = 1; miss <= 3; miss++) {
+    await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
+    // 2.Ba6: legal, not book.
+    await dragMove(page, { file: 5, rank: 1 }, { file: 0, rank: 6 });
+    await expect(page.getByTestId('drill-miss')).toHaveText('2.Ba6 · Not book', { timeout: 20_000 });
+    if (miss < 3) {
+      await expect(page.getByTestId('opening-verdict')).toHaveCount(0);
+      await expect(page.getByText('Nf3')).toHaveCount(0);
+    }
+    await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 5_000 });
+  }
+  const revealed = page.getByTestId('drill-revealed');
+  await expect(revealed.getByTestId('drill-verdict')).toHaveText('Nf3 · Book move');
+  await expect(revealed.getByTestId('theory-moves-line')).toContainText('80%');
+  await expect(revealed.getByTestId('opening-position-game')).toHaveCount(1);
+  await revealed.getByTestId('drill-next').click();
+  await expect(page.getByTestId('training-complete')).toBeVisible();
 });
 
 test('a miss reads Not book, then the board slides back', async ({ page }) => {

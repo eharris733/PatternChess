@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
-import { drillLines, findRepertoireExit, introLineTo, type LinePosition } from './openingLine';
+import { findRepertoireExit, introLineTo, type LinePosition } from './openingLine';
 import { buildRepertoireMap } from '../models/repertoire';
 import { bookEpd } from './bookFormat';
 
@@ -44,23 +44,6 @@ describe('introLineTo', () => {
     expect(introLineTo(game, fenAfter(['e4']))).toBeNull();
     expect(introLineTo(game, new Chess().fen())).toBeNull();
     expect(introLineTo([], fenAfter(['e4']))).toBeNull();
-  });
-});
-
-describe('drillLines', () => {
-  it('lists the moves to the position, then the game after it', () => {
-    const game = line(['e4', 'c6', 'd4', 'd5', 'e5', 'Bf5', 'Nf3', 'h6', 'Bd3', 'Bxd3', 'Qxd3', 'e6']);
-    const lines = drillLines(game, fenAfter(['e4', 'c6', 'd4', 'd5', 'e5', 'Bf5', 'Nf3']), 4);
-    expect(lines?.opening.map((m) => m.label)).toEqual(['1.e4', '1…c6', '2.d4', '2…d5', '3.e5', '3…Bf5', '4.Nf3']);
-    expect(lines?.opening[6].fen).toBe(fenAfter(['e4', 'c6', 'd4', 'd5', 'e5', 'Bf5', 'Nf3']));
-    expect(lines?.opening[0].lastMove).toEqual(['e2', 'e4']);
-    expect(lines?.game.map((m) => m.label)).toEqual(['4…h6', '5.Bd3', '5…Bxd3', '6.Qxd3']);
-  });
-
-  it('stops at the end of the game, and is null when the game never reaches it', () => {
-    const game = line(['e4', 'e5', 'Nf3']);
-    expect(drillLines(game, fenAfter(['e4', 'e5']))?.game.map((m) => m.label)).toEqual(['2.Nf3']);
-    expect(drillLines(game, fenAfter(['d4']))).toBeNull();
   });
 });
 
