@@ -155,7 +155,7 @@ extension TimeControlCategory {
 /// gave a percentile. Skippable.
 struct TargetStep: View {
     var onNext: () -> Void
-    @State private var pool: RatingTarget.Pool?
+    @State private var pool: RatingTargetMath.Pool?
     private var store: OnboardingStore { .shared }
 
     var body: some View {
@@ -174,12 +174,12 @@ struct TargetStep: View {
     }
 
     private func content(_ s: OnboardingStore.State, main: TimeControlCategory, current: Int) -> some View {
-        let range = RatingTarget.range(current: current)
+        let range = RatingTargetMath.range(current: current)
         let value = s.target ?? range.start
         let tc = main.label.lowercased()
         let lo = pool.map { min(Double(range.min - 200), ($0.mean - 2.2 * $0.spread).rounded()) } ?? Double(range.min)
         let hi = Double(range.max)
-        let bars = pool.map { RatingTarget.histogram($0, from: lo, to: hi, buckets: 36) }
+        let bars = pool.map { RatingTargetMath.histogram($0, from: lo, to: hi, buckets: 36) }
         let offset = (Double(range.min) - lo) / (hi - lo)
         return QuestionScreen(
             title: "Where do you want your \(tc) rating?",
@@ -239,7 +239,7 @@ struct TargetStep: View {
                 }
                 .frame(height: 32)
                 if let pool {
-                    Text("About the top \(RatingTarget.formatTopPercent(RatingTarget.topPercent(pool, value)))% of Lichess \(tc) players.")
+                    Text("About the top \(RatingTargetMath.formatTopPercent(RatingTargetMath.topPercent(pool, value)))% of Lichess \(tc) players.")
                         .font(PCFont.body)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("onb-target-top")
@@ -252,7 +252,7 @@ struct TargetStep: View {
     private func loadPool(_ s: OnboardingStore.State, main: TimeControlCategory, current: Int) async {
         guard s.platform == ChessPlatform.lichess.rawValue, pool == nil,
               let pct = await PlayerLookup.lichessPercentile(s.username, main), !Task.isCancelled else { return }
-        withAnimation(.easeOut(duration: 0.25)) { pool = RatingTarget.pool(rating: current, percentile: pct, tc: main) }
+        withAnimation(.easeOut(duration: 0.25)) { pool = RatingTargetMath.pool(rating: current, percentile: pct, tc: main) }
     }
 }
 

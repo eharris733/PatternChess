@@ -55,30 +55,30 @@ final class OnboardingQuestionsTests: XCTestCase {
 
     func testNormalQuantileInvertsNormalCdf() {
         for p in [0.05, 0.3, 0.5, 0.788, 0.99] {
-            XCTAssertEqual(RatingTarget.normalCdf(RatingTarget.normalQuantile(p)), p, accuracy: 1e-5)
+            XCTAssertEqual(RatingTargetMath.normalCdf(RatingTargetMath.normalQuantile(p)), p, accuracy: 1e-5)
         }
     }
 
     func testThePoolIsPinnedAtThePlayersOwnPercentile() {
         // Lichess: 1765 blitz beats 78.8% of players, so about 21% are at or above it.
-        let pool = RatingTarget.pool(rating: 1765, percentile: 78.8, tc: .blitz)
-        XCTAssertEqual(RatingTarget.topPercent(pool, 1765), 21.2, accuracy: 0.05)
-        XCTAssertLessThan(RatingTarget.topPercent(pool, 1950), RatingTarget.topPercent(pool, 1765))
-        XCTAssertGreaterThanOrEqual(RatingTarget.topPercent(pool, 3400), 0.1)
+        let pool = RatingTargetMath.pool(rating: 1765, percentile: 78.8, tc: .blitz)
+        XCTAssertEqual(RatingTargetMath.topPercent(pool, 1765), 21.2, accuracy: 0.05)
+        XCTAssertLessThan(RatingTargetMath.topPercent(pool, 1950), RatingTargetMath.topPercent(pool, 1765))
+        XCTAssertGreaterThanOrEqual(RatingTargetMath.topPercent(pool, 3400), 0.1)
     }
 
     func testSmallSharesKeepADecimal() {
-        XCTAssertEqual(RatingTarget.formatTopPercent(12.4), "12")
-        XCTAssertEqual(RatingTarget.formatTopPercent(0.43), "0.4")
+        XCTAssertEqual(RatingTargetMath.formatTopPercent(12.4), "12")
+        XCTAssertEqual(RatingTargetMath.formatTopPercent(0.43), "0.4")
     }
 
     func testTheSliderStarts100AboveUpTo700Above() {
-        let r = RatingTarget.range(current: 1764)
+        let r = RatingTargetMath.range(current: 1764)
         XCTAssertEqual([r.min, r.max, r.start], [1760, 2460, 1860])
     }
 
     func testTheHistogramPeaksAtThePoolCentre() {
-        let bars = RatingTarget.histogram(.init(mean: 1500, spread: 300), from: 900, to: 2100, buckets: 12)
+        let bars = RatingTargetMath.histogram(.init(mean: 1500, spread: 300), from: 900, to: 2100, buckets: 12)
         let top = bars.max { $0.height < $1.height }!
         XCTAssertLessThanOrEqual(abs(top.rating - 1500), 50)
     }

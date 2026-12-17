@@ -79,7 +79,7 @@ enum OnboardingPicks {
 /// "Top N%" for the target slider (src/lib/ratingTarget.ts). Lichess's own
 /// percentile pins a normal curve at the player's rating; only shown when
 /// Lichess gave one, and the copy says "about".
-enum RatingTarget {
+enum RatingTargetMath {
     /// `POOL_SPREAD`.
     static func spread(_ tc: TimeControlCategory) -> Double {
         switch tc {
