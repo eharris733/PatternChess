@@ -8,14 +8,13 @@ import {
 } from '../../hooks/useUpcomingBlunders';
 import type { Translator } from '../../i18n/useT';
 
-/** Pages a focused session can send you back to (a course day: `/courses/<slug>/<day>`). */
-export type ReturnPath = '/openings' | '/endgames' | `/courses/${string}`;
+/** Pages a focused session can send you back to. */
+export type ReturnPath = '/openings' | '/endgames';
 
 /** The "Back to …" label for a return page. */
 export function returnLabel(path: ReturnPath, t?: Translator): string {
   if (path === '/openings') return t ? t('train.backToOpenings') : 'Back to Openings';
-  if (path === '/endgames') return t ? t('train.backToEndgames') : 'Back to Endgames';
-  return t ? t('train.backToLesson') : 'Back to the lesson';
+  return t ? t('train.backToEndgames') : 'Back to Endgames';
 }
 
 /**
@@ -54,7 +53,7 @@ export interface TrainingFocus {
 }
 
 function isReturnPath(v: unknown): v is ReturnPath {
-  return v === '/openings' || v === '/endgames' || (typeof v === 'string' && /^\/courses\/[a-z0-9-]+(\/\d+)?$/.test(v));
+  return v === '/openings' || v === '/endgames';
 }
 
 /** Any filter that narrows the queue (practice-ahead alone is not a filter). */
