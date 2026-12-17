@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import type { Blunder } from '../../models/blunder';
 import type { OpeningVerdict } from '../../state/trainingStore';
 import { TheoryMovesLine } from '../openings/TheoryMovesLine';
+import { OpeningPositionGames } from './OpeningPositionGames';
 import { useT, type Translator } from '../../i18n/useT';
 
 /** "Book move" / "Engine's top move" / "Good move" for a correct opening answer. */
@@ -22,26 +23,38 @@ export function openingVerdictHeadline(v: OpeningVerdict, t: Translator): string
 }
 
 /**
- * After a correct opening answer (2026-12-16 review, item 6): the move and
- * what it is ("e6 · Book move"), then who plays it, as the book's share bars.
+ * An answered opening drill (review round 2): the move and what it is
+ * ("e6 · Book move"), what strong players play here as the book's share
+ * bars (only moves with book games; none past the book), and the player's
+ * own games from this position. `revealed`: the answer after three misses,
+ * so the headline isn't a success colour.
  */
-export function OpeningVerdictPanel({ blunder, verdict }: { blunder: Blunder; verdict: OpeningVerdict }) {
+export function OpeningVerdictPanel({
+  blunder,
+  verdict,
+  revealed = false,
+}: {
+  blunder: Blunder;
+  verdict: OpeningVerdict;
+  revealed?: boolean;
+}) {
   const t = useT();
   const data = blunder.drillData && 'theoryMoves' in blunder.drillData ? blunder.drillData : null;
+  const bookMoves = (data?.theoryMoves ?? []).filter((m) => m.games > 0);
 
   return (
-    <div className="flex flex-col gap-3" data-testid="opening-verdict">
+    <div className="flex flex-col gap-4" data-testid="opening-verdict">
       <p className="text-lg text-text-primary" data-testid="drill-verdict">
         <span className="font-mono font-bold">{verdict.san}</span>
         {' · '}
-        <span className={clsx('font-semibold', verdict.kind === 'sound' ? 'text-text-primary' : 'text-correct')}>
+        <span
+          className={clsx('font-semibold', revealed || verdict.kind === 'sound' ? 'text-text-primary' : 'text-correct')}
+        >
           {openingVerdictLabel(verdict, t)}
         </span>
       </p>
-      {/* Who plays it: the chart (book moves); the verdict stays short. */}
-      {data && data.theoryMoves.length > 0 && (
-        <TheoryMovesLine moves={data.theoryMoves} source={data.source} highlightUci={verdict.uci} />
-      )}
+      {bookMoves.length > 0 && <TheoryMovesLine moves={bookMoves} source="book" highlightUci={verdict.uci} />}
+      <OpeningPositionGames blunder={blunder} />
     </div>
   );
 }

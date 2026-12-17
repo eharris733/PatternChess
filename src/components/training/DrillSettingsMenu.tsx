@@ -4,14 +4,15 @@ import { useDrillFeedbackPrefs } from '../../hooks/useDrillFeedbackPrefs';
 import { useT } from '../../i18n/useT';
 
 /**
- * Gear button + popover with the post-miss drill-feedback settings. Lives in
+ * Gear button + popover with the post-miss drill-feedback setting (autoplay;
+ * the answer's timing is fixed: three tries, then it shows). Lives in
  * BoardActionBar so every drill surface (tactics, queue endgames, /endgames)
- * gets it. The same toggles also appear on /profile; both go through
+ * gets it. The same toggle also appears on /profile; both go through
  * useDrillFeedbackPrefs so they stay in sync.
  */
 export function DrillSettingsMenu() {
   const t = useT();
-  const { showAnswer, autoplay, error, setShowAnswer, setAutoplay } = useDrillFeedbackPrefs();
+  const { autoplay, error, setAutoplay } = useDrillFeedbackPrefs();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -51,18 +52,6 @@ export function DrillSettingsMenu() {
           className="card absolute bottom-full right-0 mb-2 z-30 w-72 flex flex-col gap-3 p-4 shadow-lg"
         >
           <p className="label">{t('drillSettings.afterMiss')}</p>
-          <label className="flex items-start gap-2 select-none text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={showAnswer}
-              onChange={(e) => setShowAnswer(e.target.checked)}
-            />
-            <span>
-              {t('drillSettings.showAnswer')}
-              <span className="block text-text-primary text-xs">{t('drillSettings.showAnswerHelp')}</span>
-            </span>
-          </label>
           <label className="flex items-start gap-2 select-none text-sm">
             <input
               type="checkbox"

@@ -3,19 +3,19 @@ import { useAuth } from '../auth/useAuth';
 import { authService } from '../services/authService';
 
 /**
- * The two post-miss drill-feedback settings, shared by every drill surface
+ * The post-miss drill-feedback settings, shared by every drill surface
  * (/training tactics, queue endgames, /endgames, and anything added later):
  *
- * - `showAnswer` (`profiles.show_answer_on_miss`): after a wrong attempt, draw
- *   the best move and offer the solution line.
  * - `autoplay` (`profiles.autoplay_refutation`): after a wrong attempt, play
- *   the refutation of the played move on the board — then the solution, when
- *   `showAnswer` is on. Use `useLineAutoplay` to run it.
+ *   the refutation of the played move on the board. Toggled from the gear
+ *   (`DrillSettingsMenu`) and /profile.
+ * - `showAnswer` (`profiles.show_answer_on_miss`): no longer a setting (review
+ *   round 2: /training always gives three tries, then the answer). It is still
+ *   read by the endgame play-outs and written by the onboarding defaults.
  *
- * Toggled from the gear (`DrillSettingsMenu`) and /profile. Writes are
- * optimistic through a module-level override so every mounted reader flips
- * together; the override clears once the refreshed profile carries the value,
- * or reverts on a failed write.
+ * Writes are optimistic through a module-level override so every mounted
+ * reader flips together; the override clears once the refreshed profile
+ * carries the value, or reverts on a failed write.
  */
 type PrefKey = 'showAnswer' | 'autoplay';
 

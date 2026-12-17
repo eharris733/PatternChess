@@ -205,12 +205,8 @@ test('Start drills the first opening being worked on, with the opening drill pan
   await page.getByTestId('skip-intro').click({ timeout: 10_000 }).catch(() => {});
   await expect(page.getByTestId('opening-drill-tip')).toContainText('any good book move counts');
   await expect(page.getByTestId('drill-your-game')).toContainText('In 3 games you played 4…h6 here. Find the move strong players play.');
-  await expect(page.getByTestId('opening-line')).toContainText('3…Bf5');
-  // A move in the list shows its position; "Back to the position" returns.
-  await page.getByTestId('opening-line').getByRole('button', { name: '1.e4' }).click();
-  await expect(page.getByTestId('opening-line-back')).toBeVisible();
-  await page.getByTestId('opening-line-back').click();
-  await expect(page.getByTestId('opening-line-back')).toHaveCount(0);
+  // No move lists in the panel (review round 2): the intro plays the opening.
+  await expect(page.getByTestId('opening-line')).toHaveCount(0);
   await page.getByTestId('opening-drill-tip-ok').click();
   await expect(page.getByTestId('opening-drill-tip')).toHaveCount(0);
 });

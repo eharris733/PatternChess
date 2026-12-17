@@ -135,12 +135,11 @@ for (const reveal of [false, true]) for (const waitMs of [100, 2500]) test(`a so
   expect(lines).toEqual([]);
 });
 
-// After a miss with "show the answer" + autoplay on (the guest defaults for
-// lower ratings), the reply plays, the position slides back and the answer
-// arrow appears (2026-12-16); solving it and moving on must not leave one on
-// the next position.
+// Three misses (with every help pref on: the guest defaults for lower
+// ratings) reveal the answer arrow (review round 2); moving on with Next must
+// not leave it on the next position.
 for (const waitMs of [300, 1500, 4000])
-  test(`a miss's answer arrow never stays on the next position (solve after ${waitMs} ms)`, async ({ page }) => {
+  test(`a revealed answer's arrow never stays on the next position (next after ${waitMs} ms)`, async ({ page }) => {
     await stubApp(page, {
       profile: { ...PROFILE, reveal_before_solve: true, autoplay_refutation: true, show_answer_on_miss: true },
       blunders: [BXA6, MATE],
@@ -148,11 +147,15 @@ for (const waitMs of [300, 1500, 4000])
     });
     await page.goto('/training');
     await page.getByRole('button', { name: /I'm ready/i }).click();
-    await expect(page.getByText('Black to play')).toBeVisible();
-    await play(page, 'c8c2', 'black'); // the game move again: a miss
-    await expect(page.getByTestId('drill-answer-shown')).toBeVisible({ timeout: 60_000 });
+    for (let miss = 1; miss <= 3; miss++) {
+      await expect(page.getByText('Black to play')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', String(miss - 1));
+      await play(page, 'c8c2', 'black'); // the game move again: a miss
+      await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 10_000 });
+    }
+    await expect(page.getByTestId('drill-revealed')).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(waitMs);
-    await play(page, 'e2a6', 'black');
     await page.getByTestId('drill-next').click();
     await page.getByRole('button', { name: /I'm ready/i }).click();
     await expect(page.getByText('White to play')).toBeVisible();

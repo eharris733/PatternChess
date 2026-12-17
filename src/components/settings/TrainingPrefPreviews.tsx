@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { usePieceSetStore } from '../../state/pieceSetStore';
 import { usePieceImages } from '../../hooks/usePieceImages';
 import {
-  FORK_BEST,
   FORK_PLAYED,
   FORK_SCENE,
   REFUTE_MOVE,
@@ -112,7 +111,6 @@ function MiniScene({ scene, faded = [], arrows = [], children }: MiniProps) {
 }
 
 const INK = 'rgb(var(--text-primary))';
-const GREEN = '#15781B';
 const RED = '#C42820';
 
 function Chip({ x, y, w, text, fill = INK, color = 'rgb(var(--surface))' }: { x: number; y: number; w: number; text: string; fill?: string; color?: string }) {
@@ -158,16 +156,6 @@ export function RawEvalPreview({ on }: { on: boolean }) {
       <Chip x={88} y={14} w={30} text="64%" />
       {on && <Chip x={122} y={14} w={30} text="+1.2" fill="rgb(var(--text-primary) / 0.12)" color={INK} />}
       <Bar x={88} y={36} w={64} />
-    </MiniScene>
-  );
-}
-
-/** "Show the answer after a miss": the best move as a green arrow. */
-export function ShowAnswerPreview({ on }: { on: boolean }) {
-  return (
-    <MiniScene scene={FORK_SCENE} arrows={on ? [{ move: FORK_BEST, color: GREEN }] : []}>
-      <Chip x={88} y={8} w={50} text="Not quite" fill={RED} />
-      {on ? <Chip x={88} y={28} w={62} text={`Best: ${FORK_BEST.san}`} fill={GREEN} /> : <Bar x={88} y={30} w={50} />}
     </MiniScene>
   );
 }

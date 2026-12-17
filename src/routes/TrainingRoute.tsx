@@ -1,4 +1,3 @@
-import type { DrawShape } from 'chessground/draw';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useIsFetching, useQuery } from '@tanstack/react-query';
@@ -13,7 +12,6 @@ import { useActionOverlay } from '../components/BoardActionOverlay';
 import { useSyncStore } from '../state/syncStore';
 import { BoardPanel } from '../components/BoardPanel';
 import { BoardActionBar } from '../components/BoardActionBar';
-import { type LineTab } from '../components/training/LineTabs';
 import { useDrillFeedbackPrefs } from '../hooks/useDrillFeedbackPrefs';
 import { useLineAutoplay, type AutoplaySegment } from '../hooks/useLineAutoplay';
 import { useOpeningFocus } from '../hooks/useOpeningFocus';
@@ -32,7 +30,7 @@ import { Skeleton } from '../components/Skeleton';
 import { TrainingSkeleton } from '../components/training/TrainingSkeleton';
 import { EndgameDrillView } from '../components/training/EndgameDrillView';
 import { TrainLandingScreen } from '../components/training/TrainLandingScreen';
-import { DrillPanel, DRILL_TRIES, drillPosition } from '../components/training/DrillPanel';
+import { DrillPanel, drillPosition } from '../components/training/DrillPanel';
 import { TrainingCompleteScreen } from '../components/training/TrainingCompleteScreen';
 import { TrainingDeleteModal } from '../components/training/TrainingDeleteModal';
 import { TrainingShareModal } from '../components/training/TrainingShareModal';
@@ -70,10 +68,12 @@ import { firstPositionReady } from '../lib/firstPosition';
 import { track } from '../lib/analytics';
 import { msSinceGuestStart } from '../services/guestService';
 
+/** Which move line the arrow keys step after an attempt. */
+type LineTab = 'continuation' | 'refutation' | 'playedRefutation';
+
 /** Opening intro pace, and the pause on the final position before the prompt. */
 const INTRO_STEP_MS = 400;
 const EMPTY_IDS: string[] = [];
-const EMPTY_SHAPES: DrawShape[] = [];
 const INTRO_HOLD_MS = 500;
 
 /** Which daily limit a /training focus draws on: opening sessions use the openings one. */
@@ -430,48 +430,34 @@ function TrainingSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase, state.currentIndex]);
 
-  // After a real miss (not the "good but not best" retry-in-place), the
-  // drill-feedback prefs decide what the board does: autoplay steps the
-  // refutation of the played move, then — with "show the answer" on — the
-  // solution from the missed position. Show-answer alone parks the board on
-  // the missed position with the best move drawn. Any manual step cancels.
-  const { showAnswer, autoplay: autoplayEnabled } = useDrillFeedbackPrefs();
-  const isRealMiss = state.phase === 'incorrect' && state.incorrectRequeue;
-  const hasSolution = showAnswer && state.solutionMoves.length > 0;
+  // After a miss the board keeps the wrong move for a beat; with the
+  // autoplay pref the opponent's reply follows (why the move fails). The
+  // answer never plays here: it shows only in the `revealed` phase.
+  const { autoplay: autoplayEnabled } = useDrillFeedbackPrefs();
   const autoplaySegments: AutoplaySegment[] = [
     {
       length: state.playedRefutationMoves.length,
       select: (i) => useTrainingStore.getState().selectPlayedRefutationIndex(i),
       onEnter: () => setActiveTab('playedRefutation'),
     },
-    ...(hasSolution
-      ? [
-          {
-            // +1: the missed position with the best-move arrow comes first.
-            length: state.solutionMoves.length + 1,
-            select: (i: number) => useTrainingStore.getState().selectSolutionIndex(i - 1),
-            onEnter: () => setActiveTab('solution'),
-          },
-        ]
-      : []),
   ];
   const {
     active: autoplayActive,
     stop: stopAutoplay,
     skip: skipAutoplay,
   } = useLineAutoplay({
-    // A miss slides back on its own now (see the effect below), so the old
+    // A miss slides back on its own (see the effect below), so the old
     // refutation autoplay never runs; the hook stays for stop/skip.
     runKey: null,
     segments: autoplaySegments,
   });
 
-  // A miss (2026-12-16 review, item 3): the wrong move stays on the board
-  // with its label for a beat (with the autoplay pref, the opponent's reply
-  // too), then the board slides back to the position. Only the first miss
-  // counts; after DRILL_TRIES misses, or the first with the show-answer pref,
-  // the answer arrow shows on the live board. A "good but not best" nudge
-  // slides back the same way, a little slower.
+  // A miss (2026-12-16 review, item 3; three tries since review round 2):
+  // the wrong move stays on the board with its label for a beat (with the
+  // autoplay pref, the opponent's reply too), then the board slides back to
+  // the position. Only the first miss counts for SR; the DRILL_TRIES-th miss
+  // goes to the revealed answer instead (trainingStore.retry). A "good but
+  // not best" nudge slides back the same way, a little slower.
   const slideBackNow = () => {
     const cur = useTrainingStore.getState();
     if (cur.phase === 'incorrect') cur.retry();
@@ -492,10 +478,6 @@ function TrainingSession({
     return () => timers.forEach((id) => window.clearTimeout(id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase, state.sequenceToken]);
-  useEffect(() => {
-    if (state.phase !== 'solving' || state.answerShown || state.missStreak === 0) return;
-    if (state.missStreak >= DRILL_TRIES || showAnswer) useTrainingStore.getState().revealAnswer();
-  }, [state.phase, state.answerShown, state.missStreak, showAnswer]);
 
   // Opening drills open by playing the user's game up to the position, then
   // hand the board over with a short beat on the final position.
@@ -523,13 +505,6 @@ function TrainingSession({
     segments: introSegments,
     stepMs: INTRO_STEP_MS,
   });
-
-  // Show-answer without autoplay: land on the answer instead of the refutation.
-  useEffect(() => {
-    // Replaced by the slide-back + answer arrow on the live board (2026-12-16 review, item 3).
-    return;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRealMiss, state.sequenceToken, autoplayEnabled, hasSolution]);
 
   // Free players stop at their plan's limits for the day (dailyLimit.ts): the
   // store skips new goal positions past the Train goal and new opening drills
@@ -662,7 +637,7 @@ function TrainingSession({
         e.preventDefault();
         if (state.phase === 'introducing') skipIntro();
         else if (state.phase === 'reviewing') state.proceedFromReview();
-        else if (state.phase === 'correct') state.advance();
+        else if (state.phase === 'correct' || state.phase === 'revealed') state.advance();
         else if (state.phase === 'incorrect') state.retry();
       } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
         // Arrows step through the line the user is looking at: the visible
@@ -671,16 +646,12 @@ function TrainingSession({
         const base = e.code === 'ArrowRight' ? -1 : 0;
         if (state.phase === 'reviewing' && state.refutationMoves.length > 0) {
           state.selectRefutationIndex((state.activeRefutationIndex ?? base) + step);
+        } else if (state.phase === 'revealed' && state.solutionMoves.length > 0) {
+          state.selectSolutionIndex((state.activeSolutionIndex ?? base - 1) + step);
         } else if (state.phase === 'correct' || state.phase === 'incorrect') {
           if (state.phase === 'incorrect') stopAutoplay();
           if (activeTab === 'refutation' && state.refutationMoves.length > 0) {
             state.selectRefutationIndex((state.activeRefutationIndex ?? base) + step);
-          } else if (
-            activeTab === 'solution' &&
-            state.phase === 'incorrect' &&
-            state.solutionMoves.length > 0
-          ) {
-            state.selectSolutionIndex((state.activeSolutionIndex ?? base - 1) + step);
           } else if (state.phase === 'correct' && state.postCorrectMoves.length > 0) {
             state.selectPostCorrectIndex((state.activePostCorrectIndex ?? base) + step);
           } else if (state.phase === 'incorrect' && state.playedRefutationMoves.length > 0) {
@@ -959,10 +930,9 @@ function TrainingSession({
   // surfaced as arrows in the board action bar on mobile.
   const activeLineStep: ((dir: 1 | -1) => void) | null = (() => {
     if (state.phase === 'reviewing' && state.refutationMoves.length > 0) return stepRefutation;
+    if (state.phase === 'revealed' && state.solutionMoves.length > 0) return stepSolution;
     if (state.phase === 'correct' || state.phase === 'incorrect') {
       if (activeTab === 'refutation' && state.refutationMoves.length > 0) return stepRefutation;
-      if (activeTab === 'solution' && state.phase === 'incorrect' && state.solutionMoves.length > 0)
-        return stepSolution;
       if (state.phase === 'correct' && state.postCorrectMoves.length > 0) return stepPostCorrect;
       if (state.phase === 'incorrect' && state.playedRefutationMoves.length > 0)
         return stepPlayedRefutation;
@@ -1046,11 +1016,11 @@ function TrainingSession({
           }
         >
           <BoardPanel
-            fen={state.linePreview?.fen ?? state.fen}
+            fen={state.fen}
             orientation={state.orientation}
-            movableFor={state.phase === 'solving' && !paused && !state.linePreview ? state.movableFor : null}
-            lastMove={state.linePreview ? state.linePreview.lastMove : state.lastMove}
-            shapes={state.linePreview ? EMPTY_SHAPES : state.shapes}
+            movableFor={state.phase === 'solving' && !paused ? state.movableFor : null}
+            lastMove={state.lastMove}
+            shapes={state.shapes}
             onMove={(m) => state.processMove(m)}
           />
         </BoardStage>
@@ -1076,6 +1046,7 @@ function TrainingSession({
         showEngineEvals={profile?.showEngineEvals ?? false}
         stepRefutation={stepRefutation}
         stepPostCorrect={stepPostCorrect}
+        stepSolution={stepSolution}
         onFocusLine={setActiveTab}
         onSkipIntro={skipIntro}
         paused={paused}

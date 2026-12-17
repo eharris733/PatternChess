@@ -602,7 +602,7 @@ test('Keep training after an openings session never hands out a fresh 3 reviews'
   await expect(page.getByTestId('training-capped')).toContainText('You reviewed your 3 openings for today.');
 });
 
-test('a plan run finishes the Openings step, then moves on to the next step by itself', async ({ page }) => {
+test('a plan run finishes the Openings step, then waits for a tap to start the next step', async ({ page }) => {
   await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' }), tactic()]);
   await page.goto('/dashboard');
   const step = page.getByTestId('plan-step-openings');
@@ -620,24 +620,17 @@ test('a plan run finishes the Openings step, then moves on to the next step by i
   await expect(next.getByTestId('handoff-openings')).toHaveAttribute('data-done', 'true');
   await expect(next.getByTestId('handoff-train')).toContainText('Next');
   await expect(next.getByTestId('plan-run-go')).toHaveText('Start blunders');
-  await page.screenshot({ path: '/private/tmp/claude-501/s/436720219640/scratchpad/shots/handoff.png' });
-  await expect(next.getByTestId('plan-run-countdown')).toContainText('Starting in');
 
-  // The Train step starts without a click, and leaves the opening drill out.
+  // No countdown (review round 2): nothing moves on by itself.
+  await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
+  await expect(next.getByTestId('plan-run-stay')).toHaveCount(0);
+  await page.waitForTimeout(4_000);
+  await expect(done).toBeVisible();
+
+  // The tap starts the Train step, which leaves the opening drill out.
+  await next.getByTestId('plan-run-go').click();
   await expect(page.getByText('White to play')).toBeVisible({ timeout: 8_000 });
   await expect(page.locator('cg-board')).toBeVisible();
-});
-
-test('Stay here cancels the plan run hand-off', async ({ page }) => {
-  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), tactic()]);
-  await page.goto('/dashboard');
-  await page.getByTestId('plan-step-openings-open').click();
-  await solveOpening(page);
-  const next = page.getByTestId('training-complete').getByTestId('complete-next');
-  await next.getByTestId('plan-run-stay').click();
-  await page.waitForTimeout(4_000);
-  await expect(page.getByTestId('training-complete')).toBeVisible();
-  await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
 });
 
 // Snooze left the drill panel on 2026-12-16 (review, item 3); the store action stays.
