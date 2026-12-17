@@ -54,11 +54,6 @@ function emptyDrillText(course: Course): string {
   return `No ${what} mistakes from your games yet. Longer games reach them more often, so play a few and check back.`;
 }
 
-/** "Hanging Pawns'" / "ChessNetwork's". */
-function possessive(name: string): string {
-  return name.endsWith('s') ? `${name}'` : `${name}'s`;
-}
-
 function DayList({
   course,
   statuses,
@@ -344,12 +339,7 @@ export function CourseDayRoute() {
           videoTitle={dayTitle}
           finishLabel={lessonDone ? 'Done' : 'Finish the lesson'}
           onFinish={markDone}
-          header={
-            <p className="text-sm text-text-primary">
-              Play through the positions from {possessive(course.creator.name)} video. The notes are in their own
-              words, each linked to its moment in the video, and Stockfish checked every move.
-            </p>
-          }
+          back={{ to: '/courses', label: 'Courses' }}
         />
         {completeError && <span className="text-sm text-incorrect">{completeError}</span>}
       </div>
@@ -405,7 +395,8 @@ export function CourseDayRoute() {
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-6" data-testid="course-day">
-      <BackLink to="/courses" label="Courses" />
+      {/* While the lesson is on the board, its header row has the way back. */}
+      {!drilling && <BackLink to="/courses" label="Courses" />}
 
       <header className="flex flex-col gap-2">
         <span className="label">{courseTopicLabel(course)}</span>
@@ -431,9 +422,8 @@ export function CourseDayRoute() {
         )}
       </header>
 
-      {/* While the lesson drill runs it takes the full width, board and coach
-          side by side, so the note and Continue sit beside the board instead
-          of below the fold; the lesson list moves under it. */}
+      {/* While the lesson runs it takes the full width, the board beside its
+          one panel; the lesson list moves under it. */}
       {drilling && (
         <div className="flex flex-col gap-4 min-w-0">
           {dayHeading}
