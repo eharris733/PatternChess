@@ -50,6 +50,10 @@ popup on made-up numbers with no backend (`Features/Today/TodayFixtures.swift`):
 SIMCTL_CHILD_PC_DEBUG_FIXTURE=today-done xcrun simctl launch booted com.patternchess.app
 ```
 
+`PC_ENDGAMES_FIXTURE=1` shows the Endgames screen on seeded scenarios with no backend
+(`Features/Endgames/EndgamesFixture.swift`; `PC_RESET_ENDGAMES_INTRO=1` brings back the
+first-visit bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
+
 ## Today and the plan
 
 Today is one checklist (Blunders, Openings, Endgames, Play; `TodayPlanCard`) with
@@ -61,10 +65,6 @@ on the Insights tab. After a plan step, `PlanInterstitialView` names the next
 step and waits for a tap (no countdown). New rewards pop up once
 (`RewardRevealView`, seen-set `pc:rewards-seen:<uid>`, first launch only seeds)
 with "Use it now" and "Later", never navigating away.
-`App/PatternChessApp.swift`; Release builds ignore them).
-`PC_ENDGAMES_FIXTURE=1` shows the Endgames screen on seeded scenarios with no backend
-(`Features/Endgames/EndgamesFixture.swift`; `PC_RESET_ENDGAMES_INTRO=1` brings back the
-first-visit bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
 
 ## Onboarding
 
