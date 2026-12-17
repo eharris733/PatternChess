@@ -176,21 +176,29 @@ test('picking a training filter earns Focused Training on the next visit', async
   ).toBeVisible();
 });
 
-test('the Openings category tracks reviews, opening drills and Learn chapters', async ({ page }) => {
+test('the Openings category tracks reviews and opening drills; Courses counts lessons and study chapters', async ({ page }) => {
   await stubAuth(page, {
     usedTrainingFilter: false,
     blunders: [makeTacticBlunder({ kind: 'opening', times_correct: 1, times_attempted: 1 })],
     scenarios: [],
     profile: { opening_reviews_opened: 1, learn_chapters_done: ['italian/ch1'] },
-    rpc: { 'profile.trainingTotals': () => ({ minutes: 125, activeDays: 4 }) },
+    rpc: {
+      'profile.trainingTotals': () => ({ minutes: 125, activeDays: 4 }),
+      'courses.progress': () => ({
+        focus: null,
+        days: [{ course_slug: 'caro-kann-foundations', day: 1, local_date: '2026-12-01', completed_at: PAST }],
+      }),
+    },
   });
   await page.goto('/achievements');
 
   await expect(page.getByTestId('achievements-section').getByRole('heading', { name: 'Openings' })).toBeVisible();
   await expect(page.getByTestId('achievement-opening-review-1').getByText('Unlocked')).toBeVisible();
   await expect(page.getByTestId('achievement-opening-drill-1').getByText('Unlocked')).toBeVisible();
-  // Learn is unreleased (src/lib/features.ts), so its achievements are hidden from regular players.
-  await expect(page.getByTestId('achievement-learn-chapter-1')).toHaveCount(0);
+  // The old Learn achievements live under Courses: a finished course day plus a study chapter = 2 lessons.
+  await expect(page.getByTestId('achievements-section').getByRole('heading', { name: 'Courses' })).toBeVisible();
+  await expect(page.getByTestId('achievement-learn-chapter-1').getByText('Unlocked')).toBeVisible();
+  await expect(page.getByTestId('achievement-learn-chapter-10').getByText('2/10')).toBeVisible();
   await expect(page.getByTestId('achievement-opening-review-10').getByText('1/10')).toBeVisible();
   // Time put in comes from profile.trainingTotals, shown with its unit.
   await expect(page.getByTestId('achievement-time-10h').getByText('2h 5m/10h')).toBeVisible();

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { GuestShell } from './components/GuestShell';
 import { GuestAppShell } from './components/guest/GuestAppShell';
@@ -74,9 +74,8 @@ const EndgamesRoute = lazy(() =>
 const OpeningsRoute = lazy(() =>
   import('./routes/OpeningsRoute').then((m) => ({ default: m.OpeningsRoute })),
 );
-const LearnRoute = lazy(() => import('./routes/LearnRoute').then((m) => ({ default: m.LearnRoute })));
-const LearnStudyRoute = lazy(() =>
-  import('./routes/LearnStudyRoute').then((m) => ({ default: m.LearnStudyRoute })),
+const StudyCourseRoute = lazy(() =>
+  import('./routes/StudyCourseRoute').then((m) => ({ default: m.StudyCourseRoute })),
 );
 const AnalyticsRoute = lazy(() =>
   import('./routes/AnalyticsRoute').then((m) => ({ default: m.AnalyticsRoute })),
@@ -92,6 +91,12 @@ const EngineTestRoute = lazy(() =>
 /** Unreleased features (src/lib/features.ts): admins only, everyone else lands on the dashboard. */
 function Gated({ feature, children }: { feature: Feature; children: ReactNode }) {
   return useFeature(feature) ? <>{children}</> : <Navigate to="/dashboard" replace />;
+}
+
+/** Old /learn/:slug/:chapter? links: the studies are courses now (/courses/study/...). */
+function LearnStudyRedirect() {
+  const { slug = '', chapter } = useParams();
+  return <Navigate to={`/courses/study/${slug}${chapter ? `/${chapter}` : ''}`} replace />;
 }
 
 function AchievementsOrLeaderboards() {
@@ -199,13 +204,15 @@ export default function App() {
         <Route path="/openings" element={<OpeningsRoute />} />
         {/* The game-replay review was removed (2026-10-03); old links land on /openings. */}
         <Route path="/openings/review/*" element={<Navigate to="/openings" replace />} />
-        <Route path="/learn" element={<Gated feature="learn"><LearnRoute /></Gated>} />
-        <Route path="/learn/:slug/:chapter?" element={<Gated feature="learn"><LearnStudyRoute /></Gated>} />
+        {/* The /learn library became the "Studies" on /courses (2026-12-16). */}
+        <Route path="/learn" element={<Navigate to="/courses" replace />} />
+        <Route path="/learn/:slug/:chapter?" element={<LearnStudyRedirect />} />
         <Route path="/profile" element={<ProfileRoute />} />
         <Route path="/leaderboards" element={<LeaderboardsRoute />} />
         <Route path="/path" element={<Gated feature="path"><PathRoute /></Gated>} />
         <Route path="/path/:slug" element={<Gated feature="path"><ArticleRoute /></Gated>} />
         <Route path="/courses" element={<CoursesRoute />} />
+        <Route path="/courses/study/:slug/:chapter?" element={<Gated feature="studies"><StudyCourseRoute /></Gated>} />
         <Route path="/courses/:slug/:day?" element={<CourseDayRoute />} />
         <Route path="/achievements" element={<AchievementsOrLeaderboards />} />
         <Route path="/analytics" element={<AnalyticsRoute />} />

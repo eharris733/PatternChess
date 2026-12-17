@@ -18,7 +18,7 @@ import { recordShare } from '../../share/recordShare';
 import { TrophyIcon } from '../icons/TrophyIcon';
 import { OpeningIcon } from '../icons/OpeningIcon';
 import { EndgameIcon } from '../icons/EndgameIcon';
-import { LearnIcon } from '../icons/LearnIcon';
+import { CourseIcon } from '../icons/CourseIcon';
 import { ClockIcon } from '../icons/ClockIcon';
 import { CalendarIcon } from '../icons/CalendarIcon';
 import { CheckIcon } from '../icons/CheckIcon';
@@ -32,7 +32,7 @@ const TILE_ICON: Record<AchievementIcon, typeof TrophyIcon> = {
   trophy: TrophyIcon,
   opening: OpeningIcon,
   endgame: EndgameIcon,
-  learn: LearnIcon,
+  course: CourseIcon,
   clock: ClockIcon,
   calendar: CalendarIcon,
 };

@@ -12,6 +12,7 @@ export type AchievementCategory =
   | 'practice'
   | 'openings'
   | 'endgames'
+  | 'courses'
   | 'discovery'
   | 'library'
   | 'rating';
@@ -23,6 +24,7 @@ export const ACHIEVEMENT_CATEGORY_LABEL: Record<AchievementCategory, string> = {
   practice: 'Practice',
   openings: 'Openings',
   endgames: 'Endgames',
+  courses: 'Courses',
   discovery: 'Discovery',
   library: 'Library',
   rating: 'Rating',
@@ -35,6 +37,7 @@ export const ACHIEVEMENT_CATEGORY_ORDER: readonly AchievementCategory[] = [
   'practice',
   'openings',
   'endgames',
+  'courses',
   'discovery',
   'library',
   'rating',
@@ -67,7 +70,7 @@ export interface AchievementMetrics {
   openingSolved: number; // first-attempt correct recalls on opening drills
   openingMastered: number; // opening drills mastered
   bookDepthGames: number; // games still in theory at move 10 (stayedInBookThrough)
-  learnChapters: number; // distinct Learn chapters completed
+  lessonsFinished: number; // course lessons finished (course days + distinct study chapters)
   endgamePlayouts: number; // /endgames play-outs finished (every attempt)
   endgameSolved: number; // endgame reviews won/held: scenario passes + endgame drills solved first try
   endgameMastered: number; // endgame scenarios + endgame drills through the whole ladder
@@ -94,7 +97,7 @@ export const EMPTY_METRICS: AchievementMetrics = {
   openingSolved: 0,
   openingMastered: 0,
   bookDepthGames: 0,
-  learnChapters: 0,
+  lessonsFinished: 0,
   endgamePlayouts: 0,
   endgameSolved: 0,
   endgameMastered: 0,
@@ -116,7 +119,7 @@ export interface AchievementDef {
   icon?: AchievementIcon;
 }
 
-export type AchievementIcon = 'trophy' | 'opening' | 'endgame' | 'learn' | 'clock' | 'calendar';
+export type AchievementIcon = 'trophy' | 'opening' | 'endgame' | 'course' | 'clock' | 'calendar';
 
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   // Getting set up — link an account so we have games to analyze.
@@ -153,7 +156,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'review-1000', title: 'Woodpecker', description: 'Recall 1,000 positions.', category: 'practice', metric: 'reviewed', threshold: 1000 },
   { id: 'review-2500', title: 'Relentless', description: 'Recall 2,500 positions.', category: 'practice', metric: 'reviewed', threshold: 2500 },
 
-  // Openings — training your /openings theory exits, opening drills and /learn.
+  // Openings — training your /openings theory exits and opening drills.
   { id: 'opening-review-1', title: 'First Look', description: 'Train one of your opening exits from the Openings tab.', category: 'openings', metric: 'openingReviewsOpened', threshold: 1, icon: 'opening', action: { label: 'See your openings', href: '/openings' } },
   { id: 'opening-review-10', title: 'Case Study', description: 'Start opening training from the Openings tab 10 times.', category: 'openings', metric: 'openingReviewsOpened', threshold: 10, icon: 'opening' },
   { id: 'opening-drill-1', title: 'Back in Book', description: 'Solve an opening drill on the first try.', category: 'openings', metric: 'openingSolved', threshold: 1, icon: 'opening' },
@@ -162,8 +165,6 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'opening-master-10', title: 'Well Prepared', description: 'Master 10 opening positions.', category: 'openings', metric: 'openingMastered', threshold: 10, icon: 'opening' },
   { id: 'book-deep-10', title: 'Booked Up', description: 'Still be in theory at move 10 in 10 games.', category: 'openings', metric: 'bookDepthGames', threshold: 10, icon: 'opening' },
   { id: 'book-deep-50', title: 'Deep Prep', description: 'Still be in theory at move 10 in 50 games.', category: 'openings', metric: 'bookDepthGames', threshold: 50, icon: 'opening' },
-  { id: 'learn-chapter-1', title: 'Study Hall', description: 'Finish a chapter in the Learn library.', category: 'openings', metric: 'learnChapters', threshold: 1, icon: 'learn', action: { label: 'Open Learn', href: '/learn' } },
-  { id: 'learn-chapter-10', title: 'Bookworm', description: 'Finish 10 Learn chapters.', category: 'openings', metric: 'learnChapters', threshold: 10, icon: 'learn' },
 
   // Endgames — /endgames play-outs (on the SR ladder) and logged endgame drills.
   // The rescue ids predate the category; flair unlocks reference them, so keep them.
@@ -175,6 +176,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'endgame-solved-25', title: 'Converter', description: 'Win or hold 25 endgame reviews.', category: 'endgames', metric: 'endgameSolved', threshold: 25, icon: 'endgame' },
   { id: 'endgame-master-1', title: 'Clean Technique', description: 'Master an endgame: clear every review on the ladder.', category: 'endgames', metric: 'endgameMastered', threshold: 1, icon: 'endgame' },
   { id: 'endgame-master-10', title: 'Endgame Technician', description: 'Master 10 endgames.', category: 'endgames', metric: 'endgameMastered', threshold: 10, icon: 'endgame' },
+
+  // Courses — lessons finished on /courses (course days and study chapters). The
+  // ids predate the move from /learn (2026-12-16); kept so earned unlocks stay put.
+  { id: 'learn-chapter-1', title: 'Study Hall', description: 'Finish a course lesson.', category: 'courses', metric: 'lessonsFinished', threshold: 1, icon: 'course', action: { label: 'Open courses', href: '/courses' } },
+  { id: 'learn-chapter-10', title: 'Bookworm', description: 'Finish 10 course lessons.', category: 'courses', metric: 'lessonsFinished', threshold: 10, icon: 'course' },
 
   // Discovery — nudges toward the training-focus picker and sharing.
   { id: 'filtered-training-1', title: 'Focused Training', description: 'Train a specific focus — an opening, pattern, phase, or situation — from the training picker.', category: 'discovery', metric: 'usedTrainingFilter', threshold: 1 },

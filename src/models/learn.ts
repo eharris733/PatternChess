@@ -2,22 +2,7 @@ import type { DrawShape } from 'chessground/draw';
 
 export type LearnCategory = 'openings' | 'strategy' | 'endgames';
 
-/** The only source of Learn category labels. */
-export const LEARN_CATEGORY_LABEL: Record<LearnCategory, string> = {
-  openings: 'Openings',
-  strategy: 'Strategy',
-  endgames: 'Endgames',
-};
-
-export const LEARN_CATEGORY_ORDER: readonly LearnCategory[] = ['openings', 'strategy', 'endgames'];
-
 export type LearnLevel = 'beginner' | 'intermediate' | 'advanced';
-
-export const LEARN_LEVEL_LABEL: Record<LearnLevel, string> = {
-  beginner: 'Beginner',
-  intermediate: 'Intermediate',
-  advanced: 'Advanced',
-};
 
 /** One move in a study's variation tree. `children[0]` continues the main line. */
 export interface LearnNode {
