@@ -24,6 +24,27 @@ describe('sanitizeOnboardingAnswers', () => {
   });
 });
 
+describe('sanitizeOnboardingAnswers: target and focus (2026-12-16)', () => {
+  it('keeps a valid target and up to three known focus areas, in order, without repeats', () => {
+    expect(
+      sanitizeOnboardingAnswers({
+        v: 1,
+        target: { tc: 'blitz', rating: 1949.6, from: 1765 },
+        focus: ['endgames', 'nope', 'endgames', 'openings', 'tactics', 'defending'],
+      }),
+    ).toEqual({ v: 1, target: { tc: 'blitz', rating: 1950, from: 1765 }, focus: ['endgames', 'openings', 'tactics'] });
+  });
+
+  it('drops a target with an unknown time control or an impossible rating', () => {
+    expect(sanitizeOnboardingAnswers({ v: 1, target: { tc: 'atomic', rating: 1500 } })).toBeNull();
+    expect(sanitizeOnboardingAnswers({ v: 1, target: { tc: 'rapid', rating: 9000 } })).toBeNull();
+    expect(sanitizeOnboardingAnswers({ v: 1, target: { tc: 'rapid', rating: 1500, from: 'x' } })).toEqual({
+      v: 1,
+      target: { tc: 'rapid', rating: 1500 },
+    });
+  });
+});
+
 describe('causeVerdict', () => {
   it('agrees when the answer is the biggest cause', () => {
     expect(causeVerdict('hangingPieces', counts({ hangingPieces: 14, walkedIntoTactics: 9 }, 31))).toEqual({

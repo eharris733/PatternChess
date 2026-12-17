@@ -172,6 +172,8 @@ export interface TrainingStateShape {
    * day's plan is done. null = no cap (supporters). Set by TrainingRoute.
    */
   dailyCap: number | null;
+  /** First-attempt positions solved today before this session started (see setDailyCap). */
+  correctBefore: number;
   /**
    * Free players' opening-review cap: how many more opening drills (first
    * attempts) this session may hand out today. null = no cap (supporters).
@@ -304,7 +306,11 @@ export interface TrainingStateShape {
    * Free players' remaining goal positions and opening reviews for today
    * (null = no cap). Call before setBlunders.
    */
-  setDailyCap: (cap: number | null, openingsCap?: number | null) => void;
+  /**
+   * `correctBefore`: positions solved today before this session (server
+   * count), so a guest's "You solved N of 5" spans reloads.
+   */
+  setDailyCap: (cap: number | null, openingsCap?: number | null, correctBefore?: number) => void;
   ensureBlunderRefutation: () => Promise<void>;
   setBlunders: (blunders: Blunder[]) => void;
   /**
@@ -398,6 +404,7 @@ function makeInitial(): InitialShape {
     goalCorrect: 0,
     goalAttempted: 0,
     dailyCap: null,
+    correctBefore: 0,
     openingsCap: null,
     cappedOut: false,
     cappedKind: null,
@@ -905,8 +912,8 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     set({ contextFilter: filter });
   },
 
-  setDailyCap: (cap, openingsCap = null) => {
-    set({ dailyCap: cap, openingsCap, cappedOut: false, cappedKind: null });
+  setDailyCap: (cap, openingsCap = null, correctBefore = 0) => {
+    set({ dailyCap: cap, openingsCap, correctBefore, cappedOut: false, cappedKind: null });
   },
 
   setRevealBeforeSolve: (value) => {

@@ -53,12 +53,17 @@ import { detectTimezone, localDate } from '../services/streakService';
 import type { QuotaKind } from '../lib/dailyLimit';
 import { inShowcase, leadWith, showcaseOrder } from '../lib/showcase';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
+import { useTodayTally } from '../hooks/useTrainingActivity';
+import { clearPlanResume, peekPlanResume } from '../lib/guestLink';
+import { DrillWalkthrough } from '../components/training/DrillWalkthrough';
+import { prefetchRoutes } from '../lib/routePrefetch';
+import { useContentReady } from '../hooks/useContentReady';
 import { useImportProgress } from '../components/onboarding/importProgress';
 import { FirstImportScreen } from '../components/training/FirstImportScreen';
 import { MobileDrillPrompt } from '../components/training/MobileDrillPrompt';
 import { useRatingFeedbackDefaults } from '../components/OnboardingFeedbackHelp';
 import { GuestSignupWall } from '../components/guest/GuestSignupWall';
-import { guestPositionsUsed } from '../components/guest/GuestAppShell';
+import { guestPositionsUsed, guestPositionsSolved } from '../components/guest/GuestAppShell';
 import { firstPositionReady } from '../lib/firstPosition';
 import { track } from '../lib/analytics';
 import { msSinceGuestStart } from '../services/guestService';
@@ -174,7 +179,13 @@ function TrainingSession({
   // behaves exactly as before this screen existed. Otherwise nothing is
   // filtered (and the queue isn't started) until the user picks a focus on
   // the landing screen, which fills `pickedFilter` with the same shape.
-  const [pickedFilter, setPickedFilter] = useState<TrainingFocus | null>(null);
+  // Just signed up from the guest wall: straight back into the plan's Train
+  // step (a plan run), with a "Saved" note — no picker (2026-12-16).
+  const [resumed] = useState(() => !isGuest && !location.state && peekPlanResume());
+  useEffect(() => {
+    if (resumed) clearPlanResume();
+  }, [resumed]);
+  const [pickedFilter, setPickedFilter] = useState<TrainingFocus | null>(resumed ? { planRun: true } : null);
   const [pickerOpen, setPickerOpen] = useState(forcePicker);
   const filterChosen = !!location.state || pickedFilter !== null || autoStart;
   const effectiveState: TrainingFocus = pickedFilter ?? location.state ?? {};
@@ -500,8 +511,10 @@ function TrainingSession({
     useIsFetching({ queryKey: ['training', 'drillsToday'] }) + useIsFetching({ queryKey: ['blunders', 'kind', 'opening'] });
   // A plan run sizes itself from today's counts, so it also needs them to have
   // loaded: a failed fetch would read as nothing done and hand out the whole goal.
+  const tally = useTodayTally();
   const capReady =
     !!profile &&
+    (!(isGuest || resumed) || !tally.isPending) &&
     !totals.isPending &&
     !quota.positions.pending &&
     !quota.openings.pending &&
@@ -519,7 +532,7 @@ function TrainingSession({
     const { phase } = useTrainingStore.getState();
     if (phase === 'loading' || phase === 'empty') {
       useTrainingStore.getState().setRevealBeforeSolve(profile?.revealBeforeSolve ?? false);
-      useTrainingStore.getState().setDailyCap(dailyCap, openingsCap);
+      useTrainingStore.getState().setDailyCap(dailyCap, openingsCap, tally.data?.correct ?? 0);
       setBlunders(filteredBlunders);
       if (filteredBlunders.length > 0 && profile) {
         void beginSession(profile);
@@ -574,6 +587,14 @@ function TrainingSession({
       top_swing: state.blunders[state.currentIndex]?.evalSwing ?? null,
     });
   }, [isGuest, state.phase, state.blunders, state.currentIndex, importProgress.analyzeIndex]);
+
+  // The first drill is on screen: time it, and fetch the next pages' code
+  // while they solve (the plan hands off to Openings and Endgames next).
+  useContentReady('training', state.phase === 'solving', false);
+  const solvedOne = state.goalAttempted > 0;
+  useEffect(() => {
+    if (solvedOne) prefetchRoutes(['/openings', '/endgames', '/dashboard']);
+  }, [solvedOne]);
 
   const refreshProfileRef = useRef(refreshProfile);
   useEffect(() => {
@@ -671,7 +692,7 @@ function TrainingSession({
         <FirstImportScreen progress={importProgress} more />
         <GuestSignupWall
           attempted={attempted}
-          solved={state.goalCorrect}
+          solved={guestPositionsSolved(attempted, state.correctBefore, state.goalCorrect)}
           found={Math.max(0, (dueData?.filter((b) => b.kind !== 'opening').length ?? 0) - state.attemptedBlunderIds.size)}
           analyzing={firstImport}
           final
@@ -913,6 +934,13 @@ function TrainingSession({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
+      {resumed && (
+        <ResumedToast
+          done={tally.data?.attempted ?? 0}
+          goal={profile?.dailyGoals.positionsPerDay ?? 0}
+          solving={state.phase === 'solving'}
+        />
+      )}
       <div className="flex flex-col gap-2 lg:gap-3">
         {state.persistError && (
           <div
@@ -930,6 +958,7 @@ function TrainingSession({
           </div>
         )}
         {filterBanner}
+        <DrillWalkthrough blunder={blunder} opponent={state.game?.opponent ?? null} solving={state.phase === 'solving'} />
         {blunder && (
           <MobileDrillPrompt
             blunder={blunder}
@@ -1047,6 +1076,38 @@ function TrainingSession({
           referralReward={shareReferral.showReward}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * "Saved. 5 of 10 blunders done today. Here's the next one." — once, over
+ * the first position after signing up from the guest wall (2026-12-16).
+ */
+function ResumedToast({ done, goal, solving }: { done: number; goal: number; solving: boolean }) {
+  const t = useT();
+  const [shownAt, setShownAt] = useState<number | null>(null);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (solving && shownAt == null) setShownAt(Date.now());
+  }, [solving, shownAt]);
+  useEffect(() => {
+    if (shownAt == null) return;
+    const id = window.setTimeout(() => setHidden(true), 6000);
+    return () => window.clearTimeout(id);
+  }, [shownAt]);
+  if (shownAt == null || hidden) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-30 flex justify-center sm:justify-end">
+      <div
+        role="status"
+        className="pointer-events-auto border-2 border-text-primary bg-surface shadow-card px-4 py-3 text-sm text-text-primary max-w-md"
+        data-testid="resumed-toast"
+      >
+        {goal > 0 && done < goal
+          ? t('guestWall.resumed', { done: String(done), goal: String(goal) })
+          : t('guestWall.resumedSaved')}
+      </div>
     </div>
   );
 }

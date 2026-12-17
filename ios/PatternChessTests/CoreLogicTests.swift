@@ -273,7 +273,7 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(Labels.deviationReason["engine_rejected"], "Popular but unsound")
         XCTAssertEqual(Labels.moveClassification["good"], "Sound")
         XCTAssertEqual(Labels.scenarioStatus["passed"], "Rescued")
-        XCTAssertEqual(Labels.commitment["obsessed"], "Obsessed")
+        XCTAssertEqual(Labels.commitment["obsessed"], "Prodigy")
         XCTAssertEqual(Motif.parse(["missedFork", "bogus"]), [.missedFork])
         XCTAssertEqual(DrillKind(parsing: "weird"), .tactic)
         XCTAssertEqual(BlunderPhase(parsing: nil), .middlegame)
@@ -282,7 +282,7 @@ final class CoreLogicTests: XCTestCase {
     // MARK: - Daily goal
 
     func testGoalsFor() {
-        XCTAssertEqual(DailyGoal.goalsFor(.serious), DailyGoals(level: .serious, positionsPerDay: 20, gamesPerDay: 2))
+        XCTAssertEqual(DailyGoal.goalsFor(.serious), DailyGoals(level: .serious, positionsPerDay: 15, gamesPerDay: 1))
         XCTAssertEqual(
             DailyGoal.goalsFor(.custom, custom: GoalNumbers(positionsPerDay: 500, gamesPerDay: -3)),
             DailyGoals(level: .custom, positionsPerDay: 100, gamesPerDay: 0)
@@ -299,26 +299,29 @@ final class CoreLogicTests: XCTestCase {
     }
 
     func testPlanSummary() {
-        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 10, gamesPerDay: 1), "10 blunders, 5 opening reviews, 2 endgames, 1 game")
-        XCTAssertEqual(DailyGoal.planSummary(DailyGoal.goalsFor(.casual)), "5 blunders, 3 opening reviews, 2 endgames, 1 game")
-        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 30, gamesPerDay: 3), "30 blunders, 5 opening reviews, 2 endgames, 3 games")
-        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 1, gamesPerDay: 0), "1 blunder, 5 opening reviews, 2 endgames")
+        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 10, gamesPerDay: 1), "10 blunders, 3 opening reviews, 2 endgames, 1 game")
+        XCTAssertEqual(DailyGoal.planSummary(DailyGoal.goalsFor(.casual)), "5 blunders, 1 opening review, 1 endgame, 1 game")
+        XCTAssertEqual(DailyGoal.planSummary(DailyGoal.goalsFor(.serious)), "15 blunders, 3 opening reviews, 2 endgames, 1 game")
+        XCTAssertEqual(DailyGoal.planSummary(DailyGoal.goalsFor(.obsessed)), "20 blunders, 5 opening reviews, 2 endgames, 2 games")
+        XCTAssertEqual(DailyGoal.planSummary(positionsPerDay: 1, gamesPerDay: 0), "1 blunder, 3 opening reviews, 2 endgames")
         XCTAssertEqual(DailyGoal.planSummaryParts(positionsPerDay: 5, gamesPerDay: 0).map(\.unit), [.positions, .openings, .endgames])
     }
 
     func testSupporterPlans() {
-        XCTAssertTrue(DailyGoal.needsSupporter(DailyGoal.goalsFor(.obsessed)))
-        XCTAssertFalse(DailyGoal.needsSupporter(DailyGoal.goalsFor(.serious)))
+        for level in DailyGoal.commitmentPresetOrder { XCTAssertFalse(DailyGoal.needsSupporter(DailyGoal.goalsFor(level))) }
         XCTAssertFalse(DailyGoal.needsSupporter(DailyGoal.goalsFor(.custom, custom: GoalNumbers(positionsPerDay: 20, gamesPerDay: 1))))
         XCTAssertTrue(DailyGoal.needsSupporter(DailyGoal.goalsFor(.custom, custom: GoalNumbers(positionsPerDay: 21, gamesPerDay: 1))))
-        XCTAssertEqual(DailyGoal.effectiveGoals(DailyGoal.goalsFor(.obsessed), isSupporter: false), DailyGoal.goalsFor(.serious))
+        let oldObsessed = DailyGoal.dailyGoalsFromJson(commitmentLevel: "obsessed", dailyPositionsGoal: 30, dailyGamesGoal: 3)
+        XCTAssertEqual(DailyGoal.effectiveGoals(oldObsessed, isSupporter: false), DailyGoals(level: .obsessed, positionsPerDay: 20, gamesPerDay: 3))
         XCTAssertEqual(
             DailyGoal.effectiveGoals(DailyGoal.goalsFor(.custom, custom: GoalNumbers(positionsPerDay: 50, gamesPerDay: 4)), isSupporter: false),
             DailyGoals(level: .custom, positionsPerDay: 20, gamesPerDay: 4)
         )
-        XCTAssertEqual(DailyGoal.effectiveGoals(DailyGoal.goalsFor(.obsessed), isSupporter: true), DailyGoal.goalsFor(.obsessed))
+        XCTAssertEqual(DailyGoal.effectiveGoals(oldObsessed, isSupporter: true), oldObsessed)
+        XCTAssertEqual([CommitmentLevel.casual, .regular, .serious, .obsessed, .custom].map { DailyGoal.openingsPerDay(for: $0) }, [1, 3, 3, 5, 3])
+        XCTAssertEqual([CommitmentLevel.casual, .regular, .serious, .obsessed, .custom].map { DailyGoal.playoutsPerDay(for: $0) }, [1, 2, 2, 2, 2])
         XCTAssertEqual(DailyGoal.effectiveGoals(DailyGoal.goalsFor(.regular), isSupporter: false), DailyGoal.goalsFor(.regular))
-        XCTAssertEqual(CommitmentLevel.casual.tagline, "A coffee-break habit, small enough to never skip.")
+        XCTAssertEqual(CommitmentLevel.casual.tagline, "About 5 minutes a day.")
     }
 
     func testDailyGoalProgress() {
@@ -475,7 +478,7 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(plan.rows[0].detail, "4 in queue")
         XCTAssertEqual(plan.rows[0].count, "0/10")
         XCTAssertEqual(plan.rows[0].action, "Train")
-        XCTAssertEqual(plan.rows[1].title, "Review 5 openings")
+        XCTAssertEqual(plan.rows[1].title, "Review 3 openings")
         XCTAssertEqual(plan.rows[1].action, "Review")
         XCTAssertEqual(plan.rows[2].title, "Play 1 endgame")
         XCTAssertEqual(plan.rows[2].detail, "Queue clear: practice ahead")
@@ -539,10 +542,11 @@ final class CoreLogicTests: XCTestCase {
 
     func testPlanLapsedSupporterGoalsAndPending() {
         var i = planInput()
-        i.storedGoals = DailyGoal.goalsFor(.obsessed)
-        XCTAssertEqual(DailyPlanner.compute(i).goals, DailyGoal.goalsFor(.serious))
+        let oldObsessed = DailyGoal.dailyGoalsFromJson(commitmentLevel: "obsessed", dailyPositionsGoal: 30, dailyGamesGoal: 3)
+        i.storedGoals = oldObsessed
+        XCTAssertEqual(DailyPlanner.compute(i).goals, DailyGoals(level: .obsessed, positionsPerDay: 20, gamesPerDay: 3))
         i.supporterPending = true
-        XCTAssertEqual(DailyPlanner.compute(i).goals, DailyGoal.goalsFor(.obsessed))
+        XCTAssertEqual(DailyPlanner.compute(i).goals, oldObsessed)
         i.supporterPending = false
         i.openingsPending = true
         let p = DailyPlanner.compute(i)

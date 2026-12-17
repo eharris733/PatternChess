@@ -300,7 +300,7 @@ enum DailyPlanner {
     }
 
     static func compute(_ input: DailyPlanInput) -> DailyPlan {
-        // A lapsed supporter's Obsessed/custom plan reads as its free cap.
+        // A lapsed supporter's goal past 20 reads as its free cap.
         let goals = input.supporterPending
             ? input.storedGoals
             : DailyGoal.effectiveGoals(input.storedGoals, isSupporter: input.isSupporter)
@@ -322,7 +322,7 @@ enum DailyPlanner {
         let openingsDone = input.openingsToday >= openingsGoal
 
         // Endgames
-        let endgamesGoal = min(DailyGoal.playoutsPerDay, input.scenarioCount)
+        let endgamesGoal = min(DailyGoal.playoutsPerDay(for: goals.level), input.scenarioCount)
         let endgamesIdle = !input.scenariosPending && input.scenarioCount == 0
         let endgamesDone = input.playoutsToday >= endgamesGoal
 
@@ -369,6 +369,7 @@ enum DailyPlanner {
             positionsGoal: goals.positionsPerDay,
             openingsToday: input.openingsToday, openingsPending: input.openingsPending,
             openingsLimit: DailyGoal.openingsPerDay(for: goals.level),
+            playoutsLimit: DailyGoal.playoutsPerDay(for: goals.level),
             playoutsToday: input.playoutsToday, scenariosPending: input.scenariosPending,
             isSupporter: input.isSupporter, supporterPending: input.supporterPending,
             guest: input.guest
@@ -473,6 +474,7 @@ enum DailyPlanner {
         drillsToday: Int, drillsPending: Bool, positionsGoal: Int,
         openingsToday: Int, openingsPending: Bool,
         openingsLimit: Int = DailyGoal.openingsPerDay,
+        playoutsLimit: Int = DailyGoal.playoutsPerDay,
         playoutsToday: Int, scenariosPending: Bool,
         isSupporter: Bool, supporterPending: Bool, guest: Bool = false
     ) -> DailyQuota {
@@ -492,7 +494,7 @@ enum DailyPlanner {
             ready: ready,
             positions: state(drillsToday, guest ? DailyLimit.guestFreePositions : positionsGoal, drillsPending),
             openings: state(openingsToday, openingsLimit, openingsPending),
-            endgames: state(playoutsToday, DailyGoal.playoutsPerDay, scenariosPending)
+            endgames: state(playoutsToday, playoutsLimit, scenariosPending)
         )
     }
 

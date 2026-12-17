@@ -68,6 +68,14 @@ export interface SmartEvalOptions {
 /** Wait before the single ST retry, so a transient network blip can clear. */
 const ST_RETRY_DELAY_MS = 1_000;
 
+/**
+ * How long the multi-threaded engine gets before the single-threaded one starts
+ * loading alongside it (onboarding overhaul, item 9: 4 players hit "Worker load
+ * timeout" after a 30 s wait). Whichever is ready first is used; the other is
+ * terminated when it arrives.
+ */
+export const MT_HEAD_START_MS = 6_000;
+
 /** True when this page can run the multi-threaded engine. */
 export function canUseThreads(): boolean {
   return (
@@ -118,23 +126,77 @@ export class StockfishWorkerClient {
       // eslint-disable-next-line no-console
       console.log(opts.preferST ? 'Stockfish Lite ST ready (analysis worker)' : 'Stockfish Lite ST ready (page not cross-origin isolated)');
     } else {
-      try {
-        this.worker = await this.tryLoad(ENGINE_MT);
-        this.mode = 'mt';
-        // eslint-disable-next-line no-console
-        console.log('Stockfish Lite MT ready');
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.warn('Stockfish Lite MT failed, falling back to single-threaded:', err);
-        this.worker = await this.loadSingleThreaded();
-        this.mode = 'st';
-        // eslint-disable-next-line no-console
-        console.log('Stockfish Lite ST ready (single-threaded fallback)');
-      }
+      const { worker, mode } = await this.loadRacing();
+      this.worker = worker;
+      this.mode = mode;
+      // eslint-disable-next-line no-console
+      console.log(mode === 'mt' ? 'Stockfish Lite MT ready' : 'Stockfish Lite ST ready (single-threaded fallback)');
     }
     this.attachPersistentHandler();
     await this.send('isready', (line) => line.includes('readyok'));
     this.ready = true;
+  }
+
+  /**
+   * MT first; ST joins after `MT_HEAD_START_MS` (or at once if MT errors) and
+   * the first engine to answer `uciok` wins. No message to the player: the ST
+   * engine plays the same moves, just slower.
+   */
+  private loadRacing(): Promise<{ worker: Worker; mode: 'mt' | 'st' }> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let mtFailed = false;
+      let stStarted = false;
+      let stFailed = false;
+      let mtWorker: Worker | null = null;
+      let mtLoaded = false;
+      const win = (worker: Worker, mode: 'mt' | 'st') => {
+        if (settled) {
+          worker.terminate();
+          return;
+        }
+        settled = true;
+        clearTimeout(headStart);
+        // ST won while MT was still loading: stop the MT load (its threads and wasm).
+        if (mode === 'st' && mtWorker && !mtLoaded && !mtFailed) mtWorker.terminate();
+        if (mode === 'st') captureEvent('engine_fallback_st', { reason: mtFailed ? 'error' : 'slow' });
+        resolve({ worker, mode });
+      };
+      const startSt = () => {
+        if (stStarted || settled) return;
+        stStarted = true;
+        this.loadSingleThreaded().then(
+          (w) => win(w, 'st'),
+          (err) => {
+            stFailed = true;
+            if (mtFailed && !settled) {
+              settled = true;
+              reject(err);
+            }
+          },
+        );
+      };
+      const headStart = setTimeout(startSt, MT_HEAD_START_MS);
+      this.tryLoad(ENGINE_MT, (w) => {
+        mtWorker = w;
+      }).then(
+        (w) => {
+          mtLoaded = true;
+          win(w, 'mt');
+        },
+        (err) => {
+          // eslint-disable-next-line no-console
+          console.warn('Stockfish Lite MT failed, falling back to single-threaded:', err);
+          mtFailed = true;
+          if (stFailed && !settled) {
+            settled = true;
+            reject(err);
+            return;
+          }
+          startSt();
+        },
+      );
+    });
   }
 
   /**
@@ -167,10 +229,11 @@ export class StockfishWorkerClient {
     this.pending = null;
   }
 
-  private tryLoad(path: string): Promise<Worker> {
+  private tryLoad(path: string, onCreate?: (worker: Worker) => void): Promise<Worker> {
     return new Promise((resolve, reject) => {
       let resolved = false;
       const worker = new Worker(path);
+      onCreate?.(worker);
       const timeout = setTimeout(() => {
         if (resolved) return;
         resolved = true;

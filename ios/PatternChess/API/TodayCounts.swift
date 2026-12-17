@@ -7,15 +7,14 @@ import Foundation
 ///
 /// Goals and limits are not fetched here; combine with the profile:
 /// - Train goal / positions limit = the profile's `daily_positions_goal` after
-///   `effectiveGoals` (src/lib/dailyGoal.ts: a lapsed supporter's Obsessed plan
-///   reads as Serious 20+2, a custom goal caps at 20).
+///   `effectiveGoals` (src/lib/dailyGoal.ts: a goal past 20 caps at 20 without perks).
 /// - Openings goal = `openingsGoal`, Endgames goal = `endgamesGoal`; the free
-///   limits are 3 on Casual (else 5) / 2 (`fixedDailyLimit`, src/lib/dailyLimit.ts).
+///   limits follow the plan (`fixedDailyLimit`, src/lib/dailyLimit.ts).
 /// - Supporters have no limits (`SupporterStatus.isActive`).
 struct TodayCounts: Hashable, Sendable {
-    /// PLAYOUTS_PER_DAY (src/lib/dailyGoal.ts); openings depend on the plan
-    /// (`DailyGoal.openingsPerDay(for:)`: 3 on Casual, else 5).
-    static let playoutsPerDay = 2
+    /// The default plan's play-outs (`DailyGoal.playoutsPerDay`); use
+    /// `endgamesGoal(level:)` for a player's plan.
+    static let playoutsPerDay = DailyGoal.playoutsPerDay
 
     /// `YYYY-MM-DD` the counts are for.
     var localDate: String
@@ -59,14 +58,14 @@ struct TodayCounts: Hashable, Sendable {
     var hasEndgameScenarios: Bool { endgameScenarioCount > 0 }
     /// `openingsGoal = min(openingsPerDay(level), opening drills)`.
     func openingsGoal(level: CommitmentLevel?) -> Int { min(DailyGoal.openingsPerDay(for: level), openingDrillCount) }
-    /// `endgamesGoal = min(PLAYOUTS_PER_DAY, scenarios)`.
-    var endgamesGoal: Int { min(Self.playoutsPerDay, endgameScenarioCount) }
+    /// `endgamesGoal = min(playoutsPerDay(level), scenarios)`.
+    func endgamesGoal(level: CommitmentLevel?) -> Int { min(DailyGoal.playoutsPerDay(for: level), endgameScenarioCount) }
     /// `trainIdle`: nothing due and nothing coming up, so the Train step can't block Play.
     var trainIdle: Bool { dueTrain == 0 && (upcomingTrain ?? 0) == 0 }
     /// `practiceNext`: queue clear but practice ahead available.
     var practiceAheadAvailable: Bool { dueTrain == 0 && (upcomingTrain ?? 0) > 0 }
     func openingsDone(level: CommitmentLevel?) -> Bool { openingReviewsToday >= openingsGoal(level: level) }
-    var endgamesDone: Bool { endgamePlayoutsToday >= endgamesGoal }
+    func endgamesDone(level: CommitmentLevel?) -> Bool { endgamePlayoutsToday >= endgamesGoal(level: level) }
     func trainDone(positionsGoal: Int) -> Bool { positionsToday >= positionsGoal }
     func playDone(gamesGoal: Int) -> Bool { gamesPlayedToday >= gamesGoal }
 }

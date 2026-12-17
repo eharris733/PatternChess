@@ -240,8 +240,8 @@ struct PCToggleRow: View {
     }
 }
 
-/// Casual 5+1 / Regular 10+1 / Serious 20+2 / Obsessed 30+3 (Obsessed is a
-/// supporter plan): COMMITMENT_PRESETS. Each preset is a bordered tile with
+/// Consistent 5+1 / Improver 10+1 / Serious 15+1 / Prodigy 20+2, all free
+/// (a custom goal past 20 is a supporter plan): COMMITMENT_PRESETS. Each preset is a bordered tile with
 /// full-ink text (selected = accent box and a thicker border); a lock leads
 /// to checkout, never a dimmed row.
 struct CommitmentPicker: View {

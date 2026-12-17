@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StockfishWorkerClient } from './stockfishWorkerClient';
+import { MT_HEAD_START_MS, StockfishWorkerClient } from './stockfishWorkerClient';
 import { captureEvent } from '../lib/analytics';
 
 vi.mock('../lib/analytics', () => ({ captureEvent: vi.fn() }));
@@ -18,6 +18,8 @@ class FakeWorker {
   static ignoreStop = false;
   /** Loads of these paths that still fail (worker `error` event on `uci`), keyed by path. */
   static failLoads: Record<string, number> = {};
+  /** Paths whose `uci` never answers (a slow MT load). */
+  static hangLoads = new Set<string>();
   static errorEvents: Array<{ path: string; preventDefault: ReturnType<typeof vi.fn> }> = [];
 
   posted: string[] = [];
@@ -59,6 +61,7 @@ class FakeWorker {
 
   postMessage(cmd: string) {
     this.posted.push(cmd);
+    if (cmd === 'uci' && FakeWorker.hangLoads.has(this.path)) return;
     if (cmd === 'uci' && (FakeWorker.failLoads[this.path] ?? 0) > 0) {
       FakeWorker.failLoads[this.path]!--;
       queueMicrotask(() => this.fail('Load failed'));
@@ -101,7 +104,9 @@ beforeEach(() => {
   FakeWorker.hangAfterGo = false;
   FakeWorker.ignoreStop = false;
   FakeWorker.failLoads = {};
+  FakeWorker.hangLoads = new Set();
   FakeWorker.errorEvents = [];
+  vi.mocked(captureEvent).mockClear();
   vi.stubGlobal('Worker', FakeWorker);
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -237,6 +242,23 @@ describe('engine loading', () => {
     expect(client.engineMode).toBe('st');
     expect(FakeWorker.errorEvents).toHaveLength(1);
     expect(FakeWorker.errorEvents[0]!.preventDefault).toHaveBeenCalled();
+  });
+
+  it('starts single-threaded after a 6 s head start when MT is slow, and keeps the first ready engine', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('crossOriginIsolated', true);
+    FakeWorker.hangLoads.add(MT);
+    const client = new StockfishWorkerClient();
+    const ready = client.init();
+    await vi.advanceTimersByTimeAsync(MT_HEAD_START_MS - 1);
+    expect(FakeWorker.instances.map((w) => w.path)).toEqual([MT]);
+    await vi.advanceTimersByTimeAsync(1);
+    await ready;
+    expect(client.engineMode).toBe('st');
+    expect(FakeWorker.instances.map((w) => w.path)).toEqual([MT, ST]);
+    // The slow MT load is stopped once ST is ready.
+    expect(FakeWorker.instances[0]!.terminated).toBe(true);
+    expect(captureEvent).toHaveBeenCalledWith('engine_fallback_st', { reason: 'slow' });
   });
 
   it('retries the single-threaded load once after a transient failure', async () => {

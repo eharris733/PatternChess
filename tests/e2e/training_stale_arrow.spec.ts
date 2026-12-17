@@ -188,6 +188,13 @@ test('guest: the Bxa6 arrow is gone on the next position', async ({ page }) => {
   await page.goto('/');
   await page.locator('#demo-username').fill('magnus');
   await page.getByTestId('guest-start').click();
+  // The onboarding questions (2026-12-16): no ratings stubbed, so pick a time
+  // control; the target question is skipped without a rating.
+  await page.getByTestId('onb-tc-blitz').click();
+  await page.getByTestId('onb-tc-next').click();
+  await page.getByTestId('onb-minutes-next').click();
+  await page.getByTestId('onb-focus-next').click();
+  await page.getByTestId('onb-plan-start').click();
   await expect(page.getByTestId('guest-app-shell')).toBeVisible({ timeout: 15_000 });
   const ready = page.getByRole('button', { name: /I'm ready/i });
   if (await ready.isVisible({ timeout: 8000 }).catch(() => false)) await ready.click();

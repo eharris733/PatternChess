@@ -4,12 +4,12 @@ import type { QuotaKind } from '../lib/dailyLimit';
 /**
  * The "Unlock with Supporter" sheet (SupporterUnlockHost, mounted once in
  * AppShell). Anything locked behind Supporter — a theme, piece set, avatar
- * item, flair, the Obsessed plan — opens it with `openSupporterUnlock({ item })`
+ * item, flair, a goal past 20 — opens it with `openSupporterUnlock({ item })`
  * instead of a dead disabled button. A free player's daily limit opens the
  * same sheet as "Today's blunders: done" with a countdown (`openDailyLimit`).
  */
 export interface SupporterUnlockRequest {
-  /** What the player tried to use, e.g. "Walnut theme" or "Obsessed plan". */
+  /** What the player tried to use, e.g. "Walnut theme" or "a 30-blunder plan". */
   item: string;
   /** How they could earn it without paying ("Unlocks at 100 positions trained"), if they can. */
   earnHint?: string | null;

@@ -489,11 +489,13 @@ test('supporters get no meter, just the heart by their name', async ({ page }) =
 const NOW = new Date().toISOString();
 const reviewedToday = (id: string) => opening({ id, last_drilled_at: NOW, next_drill_at: SOON, cycle_number: 1, times_attempted: 1, times_correct: 1 });
 
-const CASUAL = { profile: { commitment_level: 'casual', daily_positions_goal: 5, daily_games_goal: 1 } };
+// Opening reviews follow the plan level (2026-12-16): Consistent 1, Improver 3, Serious 3, Prodigy 5.
+const PRODIGY = { profile: { commitment_level: 'obsessed', daily_positions_goal: 20, daily_games_goal: 2 } };
 
-test('opening reviews stop at 3 a day for free players on Casual, mid-session too', async ({ page }) => {
+test('opening reviews stop at 3 a day for free players on Improver, mid-session too', async ({ page }) => {
   // Two reviewed today, two due (the same position twice, so either order solves the same way).
-  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' })], CASUAL);
+  // Default profile = Improver (regular).
+  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' })]);
   await page.goto('/openings');
   await page.getByTestId('review-due').click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 2 positions');
@@ -516,8 +518,8 @@ test('opening reviews stop at 3 a day for free players on Casual, mid-session to
   await expect(page.getByTestId('daily-limit')).toContainText("Today's opening reviews: done");
 });
 
-test('on Casual, with 3 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
-  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()], CASUAL);
+test('on Improver, with 3 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
+  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
   await page.getByTestId('review-due').click();
@@ -529,9 +531,8 @@ test('on Casual, with 3 openings reviewed today, Review on /openings opens the d
   await expect(page).toHaveURL(/\/play$/);
 });
 
-test('every other plan reviews 5 openings a day: 3 done is still open, 5 done locks', async ({ page }) => {
-  // Default profile = Regular.
-  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
+test('Prodigy reviews 5 openings a day: 3 done is still open', async ({ page }) => {
+  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()], PRODIGY);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toHaveCount(0);
   await page.getByTestId('review-due').click();
@@ -539,8 +540,8 @@ test('every other plan reviews 5 openings a day: 3 done is still open, 5 done lo
   await expect(page.getByTestId('daily-limit')).toHaveCount(0);
 });
 
-test('on Regular, with 5 openings reviewed today, the sheet says 5', async ({ page }) => {
-  await stub(page, ['od1', 'od2', 'od3', 'od4', 'od5'].map(reviewedToday).concat([opening()]));
+test('on Prodigy, with 5 openings reviewed today, the sheet says 5', async ({ page }) => {
+  await stub(page, ['od1', 'od2', 'od3', 'od4', 'od5'].map(reviewedToday).concat([opening()]), PRODIGY);
   await page.goto('/openings');
   await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
   await page.getByTestId('review-due').click();
@@ -568,7 +569,7 @@ async function solveOpening(page: Page) {
 
 test('Keep training after an openings session never hands out a fresh 3 reviews', async ({ page }) => {
   const upcoming = (id: string) => opening({ id, next_drill_at: SOON });
-  await stub(page, [opening(), opening({ id: 'o3' }), upcoming('u1'), upcoming('u2'), upcoming('u3')], CASUAL);
+  await stub(page, [opening(), opening({ id: 'o3' }), upcoming('u1'), upcoming('u2'), upcoming('u3')]);
   // Today's opening count refetches slower than the next queue, as on a slow
   // network: the next session must wait for it instead of using the cached one.
   let countLoads = 0;
@@ -598,17 +599,21 @@ test('a plan run finishes the Openings step, then moves on to the next step by i
   await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3' }), tactic()]);
   await page.goto('/dashboard');
   const step = page.getByTestId('plan-step-openings');
-  // Regular: 5 a day, capped by the 4 opening drills there are.
-  await expect(step).toContainText('2/4');
+  // Improver: 3 a day (there are 4 opening drills).
+  await expect(step).toContainText('2/3');
   await step.getByRole('button', { name: 'Review' }).click();
 
-  // Only the two reviews the step still needs, then the step is done.
-  await solveOpening(page);
+  // Only the one review the step still needs, then the step is done.
   await solveOpening(page);
   const done = page.getByTestId('training-complete');
   await expect(done.getByRole('heading', { name: "Today's opening reviews: done" })).toBeVisible();
   const next = done.getByTestId('complete-next');
   await expect(next).toContainText('Fix 10 blunders');
+  // The hand-off (2026-12-16): today's checklist, Openings ticked, Blunders next.
+  await expect(next.getByTestId('handoff-openings')).toHaveAttribute('data-done', 'true');
+  await expect(next.getByTestId('handoff-train')).toContainText('Next');
+  await expect(next.getByTestId('plan-run-go')).toHaveText('Start blunders');
+  await page.screenshot({ path: '/private/tmp/claude-501/s/436720219640/scratchpad/shots/handoff.png' });
   await expect(next.getByTestId('plan-run-countdown')).toContainText('Starting in');
 
   // The Train step starts without a click, and leaves the opening drill out.

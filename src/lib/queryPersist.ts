@@ -34,6 +34,10 @@ const PERSISTED_ROOTS = new Set([
   'training',
   'benchmarks',
   'otbEvents',
+  // /openings report and the plan's lesson step render from the saved copy on
+  // a return visit, with a thin "Updating" line (onboarding overhaul, item 9).
+  'openings',
+  'courses',
 ]);
 const EXCLUDED: ReadonlyArray<readonly string[]> = [
   // The onboarding gate latches on a zero game count; a restored 0 from the
@@ -44,6 +48,9 @@ const EXCLUDED: ReadonlyArray<readonly string[]> = [
   ['blunders', 'upcoming'],
   ['blunders', 'forGames'],
   ['training', 'filterGames'],
+  // Lesson bodies (some supporter-only) stay out of the saved copy; only progress is kept.
+  ['courses', 'day'],
+  ['courses', 'lesson'],
 ];
 
 export function shouldPersistQuery(query: Query): boolean {

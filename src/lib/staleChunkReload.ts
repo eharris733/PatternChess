@@ -71,9 +71,31 @@ export function reloadForStaleChunk(error?: unknown): boolean {
   return true;
 }
 
+let quietImports = 0;
+
+/**
+ * Run a background import (route prefetch, routePrefetch.ts) without the
+ * stale-chunk reload: a prefetch must never reload the page mid-drill. If the
+ * chunk is stale, the real navigation later fails the same way and reloads.
+ */
+export async function quietImport<T>(load: () => Promise<T>): Promise<T | null> {
+  quietImports += 1;
+  try {
+    return await load();
+  } catch {
+    return null;
+  } finally {
+    quietImports -= 1;
+  }
+}
+
 /** Vite fires this when a dynamic import or its preloads fail. */
 export function installStaleChunkReload(): void {
   window.addEventListener('vite:preloadError', (event) => {
+    if (quietImports > 0) {
+      event.preventDefault();
+      return;
+    }
     reloadForStaleChunk((event as Event & { payload?: unknown }).payload);
   });
 }

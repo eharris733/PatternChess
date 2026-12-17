@@ -4,6 +4,7 @@ import { sanitizeAvatar, type AvatarParts } from '../lib/avatar';
 import { DEFAULT_PIECE_SET, isPieceSet, type PieceSet } from '../lib/pieceSets';
 import type { TablesInsert, TablesUpdate } from '../lib/database.types';
 import { dailyGoalsFromJson, type DailyGoals } from '../lib/dailyGoal';
+import { sanitizeOnboardingAnswers, type OnboardingAnswers } from '../lib/onboardingQuestions';
 
 export interface UserProfile {
   id: string;
@@ -76,6 +77,8 @@ export interface UserProfile {
   flair: string | null;
   /** Commitment level + the daily plan's position/game goals. Write via `updateDailyGoals`. */
   dailyGoals: DailyGoals;
+  /** Onboarding answers (target rating, focus areas, …), sanitized. Write via `saveOnboardingAnswers`. */
+  onboardingAnswers: OnboardingAnswers | null;
   /** Training reminder emails. Opt-out: on by default for new accounts (migration 20261121120000). Write via `updateEmailOptIn`. */
   emailOptIn: boolean;
   /** Local hour (0–23, in `timezone`) reminders go out. Write via `updateEmailHour`. */
@@ -163,6 +166,7 @@ export function userProfileFromJson(json: any): UserProfile {
       : [],
     flair: typeof json.flair === 'string' && json.flair ? json.flair : null,
     dailyGoals: dailyGoalsFromJson(json),
+    onboardingAnswers: sanitizeOnboardingAnswers(json.onboarding_answers),
     emailOptIn: json.email_opt_in === true,
     emailHour: typeof json.email_hour === 'number' ? json.email_hour : 18,
     emailLocale: json.locale === 'en' || json.locale === 'es' || json.locale === 'pt' ? json.locale : null,

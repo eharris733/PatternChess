@@ -1,13 +1,13 @@
 // Feature 5: the full plan (EmailData.plan), the same steps and numbers as
 // the app's useDailyPlan (src/hooks/useDailyPlan.ts):
-//   positions  goal = the daily goal (a lapsed supporter's Obsessed/custom
-//              goal reads as its free cap, effectiveGoals), due = tactic +
+//   positions  goal = the daily goal (a lapsed supporter's goal past 20
+//              reads as its free cap, effectiveGoals), due = tactic +
 //              endgame positions due (openings excluded), today = first
 //              attempts in today's training sessions
-//   openings   goal = min(openingsPerDay(level), live opening drills): 3 on
-//              Casual, else OPENINGS_PER_DAY (5); due = those
+//   openings   goal = min(openingsPerDay(level), live opening drills):
+//              1 / 3 / 3 / 5 by plan, custom 3; due = those
 //              due, today = drills reviewed on the player's local today
-//   endgames   goal = min(PLAYOUTS_PER_DAY, live scenarios), due = scenarios
+//   endgames   goal = min(playoutsPerDay(level), live scenarios), due = scenarios
 //              due, today = play-outs finished today
 //   lesson     the followed course's next open lesson, or the one finished
 //              today (facts/lesson.ts loadLessonStates, shared with feature 12)
@@ -21,16 +21,18 @@ import { allForUsers } from './batch';
 import { loadLessonStates, playersWithPerks } from './lesson';
 import type { ContentLoader, LoaderRow } from './types';
 
-/** src/lib/dailyGoal.ts OPENINGS_PER_DAY (every plan but Casual). */
-export const OPENINGS_PER_DAY = 5;
-/** src/lib/dailyGoal.ts CASUAL_OPENINGS_PER_DAY. */
-export const CASUAL_OPENINGS_PER_DAY = 3;
+/** src/lib/dailyGoal.ts OPENINGS_BY_LEVEL. */
+export const OPENINGS_BY_LEVEL: Record<string, number> = { casual: 1, regular: 3, serious: 3, obsessed: 5, custom: 3 };
 /** src/lib/dailyGoal.ts openingsPerDay. */
 export function openingsPerDay(level: string | null | undefined): number {
-  return level === 'casual' ? CASUAL_OPENINGS_PER_DAY : OPENINGS_PER_DAY;
+  return OPENINGS_BY_LEVEL[level ?? 'regular'] ?? OPENINGS_BY_LEVEL.regular;
 }
-/** src/lib/dailyGoal.ts PLAYOUTS_PER_DAY. */
-export const PLAYOUTS_PER_DAY = 2;
+/** src/lib/dailyGoal.ts PLAYOUTS_BY_LEVEL. */
+export const PLAYOUTS_BY_LEVEL: Record<string, number> = { casual: 1, regular: 2, serious: 2, obsessed: 2, custom: 2 };
+/** src/lib/dailyGoal.ts playoutsPerDay. */
+export function playoutsPerDay(level: string | null | undefined): number {
+  return PLAYOUTS_BY_LEVEL[level ?? 'regular'] ?? PLAYOUTS_BY_LEVEL.regular;
+}
 /** src/lib/dailyGoal.ts FREE_MAX_POSITIONS: bigger goals are Supporter plans. */
 export const FREE_MAX_POSITIONS = 20;
 
@@ -107,7 +109,7 @@ export function planFor(
   return {
     positions: { goal: positionsGoal, due: Number(f.due_now) || 0, today: posToday },
     openings: { goal: Math.min(openingsPerDay(f.commitment_level), openTotal), due: openDue, today: openToday },
-    endgames: { goal: Math.min(PLAYOUTS_PER_DAY, egTotal), due: egDue, today: egToday },
+    endgames: { goal: Math.min(playoutsPerDay(f.commitment_level), egTotal), due: egDue, today: egToday },
     lesson: opts.lesson,
     games: { goal: Number(f.games_goal) || 0 },
   };

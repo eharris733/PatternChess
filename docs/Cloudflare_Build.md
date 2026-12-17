@@ -40,7 +40,7 @@ Stockfish drops to single-threaded.
 
 ## SPA routing
 
-`public/_redirects` rewrites all paths to `/index.html` so React Router can
+`public/_redirects` rewrites the app routes to `/app-shell` (the unprerendered SPA shell, written by `scripts/prerender.mjs`) and everything else to `/index.html`, so React Router can
 take over.
 
 ## Manual deploy (without git)
