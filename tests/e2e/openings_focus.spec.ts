@@ -155,7 +155,9 @@ test('first visit: the four most-played openings, the tips, Working on and Leave
 
   // Three tips, once.
   const tip = page.getByTestId('openings-tour');
-  await expect(tip).toContainText('1 / 3');
+  // A tutorial over the page: it dims everything but the cards.
+  await expect(tip).toHaveAttribute('role', 'dialog');
+  await expect(tip).toContainText('1/3');
   await expect(tip).toContainText(/These are the four openings you play most in rapid\. Fix all your leaks and you could gain up to \+\d+ Elo\./);
   await tip.getByTestId('openings-tour-next').click();
   await expect(tip).toContainText('This is how much you score with each one.');

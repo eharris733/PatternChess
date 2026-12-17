@@ -219,6 +219,8 @@ async function stub(
   });
   await page.addInitScript(() => {
     sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester||0|', at: Date.now() }));
+    // The /openings first-visit tutorial covers the page; these specs aren't about it.
+    localStorage.setItem('pc:openings-tour:e2e-user', 'done');
   });
   return rec;
 }

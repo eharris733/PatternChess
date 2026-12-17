@@ -138,6 +138,9 @@ async function startAsGuest(page: Page) {
   await page.getByTestId('onb-plan-start').click();
   await expect(page).toHaveURL(/\/training/, { timeout: 15_000 });
   await expect(page.getByTestId('guest-app-shell')).toBeVisible();
+  // The first-drill tutorial covers the page until it's read or skipped.
+  await page.getByTestId('drill-walkthrough-skip').click({ timeout: 15_000 });
+  await expect(page.getByTestId('drill-walkthrough')).toHaveCount(0);
 }
 
 async function solveFive(page: Page, next: () => Promise<void>) {
@@ -218,6 +221,25 @@ test('"Save progress" opens the wall early and it can be closed', async ({ page 
   await expect(page.getByTestId('guest-wall')).toBeVisible();
   await page.getByTestId('guest-wall-close').click();
   await expect(page.getByTestId('guest-wall')).toHaveCount(0);
+});
+
+test('after "Use email" sends the link, the wall shows only Check your inbox', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/auth/sign-up/email', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: null, user: { id: 'u1', email: 'ada@example.com' } }) }),
+  );
+  await startAsGuest(page);
+  await page.getByTestId('guest-save').click();
+  const wall = page.getByTestId('guest-wall');
+  await wall.getByTestId('guest-wall-email').click();
+  await wall.getByTestId('email-auth-email').fill('ada@example.com');
+  await wall.getByTestId('email-auth-password').fill('correct-horse-1');
+  await wall.getByTestId('email-auth-submit').click();
+  await expect(wall.getByTestId('email-auth-sent')).toContainText('ada@example.com');
+  await expect(wall.getByText('Check your inbox')).toBeVisible();
+  await expect(wall.getByTestId('guest-wall-google')).toHaveCount(0);
+  await expect(wall.getByTestId('guest-wall-lichess')).toHaveCount(0);
+  await expect(wall.getByTestId('guest-wall-found')).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {
@@ -303,10 +325,14 @@ test('the onboarding questions: time controls start the import, answers are save
   await expect(tip).toHaveText('This position is from your game against x.', { timeout: 15_000 });
   await page.getByTestId('drill-walkthrough-next').click();
   await expect(tip).toHaveText('You played Kd1 here. It was a blunder.');
+  // A tutorial over the page: the board is spotlit and the played move is a red arrow.
+  await expect(page.getByRole('dialog').filter({ has: tip })).toBeVisible();
+  await expect.poll(() => page.locator('cg-container svg.cg-shapes line').count()).toBeGreaterThan(0);
   await page.getByTestId('drill-walkthrough-next').click();
   await expect(tip).toHaveText('Find a better move for White.');
   await page.getByTestId('drill-walkthrough-next').click();
   await expect(page.getByTestId('drill-walkthrough')).toHaveCount(0);
+  await expect(page.locator('cg-container svg.cg-shapes line')).toHaveCount(0);
 });
 
 test('a reload on the landing page goes back to the questions', async ({ page }) => {

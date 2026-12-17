@@ -155,6 +155,7 @@ for (const waitMs of [300, 1500, 4000])
       await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 10_000 });
     }
     await expect(page.getByTestId('drill-revealed')).toBeVisible({ timeout: 10_000 });
+    await play(page, 'e2a6', 'black'); // the revealed answer, played out
     await page.waitForTimeout(waitMs);
     await page.getByTestId('drill-next').click();
     await page.getByRole('button', { name: /I'm ready/i }).click();
@@ -199,10 +200,13 @@ test('guest: the Bxa6 arrow is gone on the next position', async ({ page }) => {
   await page.getByTestId('onb-plan-start').click();
   await expect(page.getByTestId('guest-app-shell')).toBeVisible({ timeout: 15_000 });
   const ready = page.getByRole('button', { name: /I'm ready/i });
+
   // Reveal mode opens on the review step; wait for it (or the prompt) first.
   await expect(ready.or(page.getByText('Black to play'))).toBeVisible({ timeout: 15_000 });
   if (await ready.isVisible()) await ready.click();
   await expect(page.getByText('Black to play')).toBeVisible({ timeout: 15_000 });
+  // The first-drill tutorial covers the page until it's skipped.
+  await page.getByTestId('drill-walkthrough-skip').click({ timeout: 15_000 });
   await play(page, 'e2a6', 'black');
   const go = page.getByTestId('drill-next');
   await expect(go).toBeVisible({ timeout: 30_000 });

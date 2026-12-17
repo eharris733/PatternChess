@@ -51,6 +51,7 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
   const target = profile?.onboardingAnswers?.target ?? null;
   const [busy, setBusy] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shown = useRef(false);
   useEffect(() => {
@@ -102,6 +103,8 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
         <button type="button" className="absolute inset-0" aria-label={t('common.close')} onClick={onClose} />
       )}
       <div className="relative w-full sm:max-w-md bg-surface border-2 border-text-primary shadow-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-4 text-center max-h-dvh overflow-y-auto">
+        {!emailSent && (
+        <>
         <div className="flex flex-col gap-1">
           <h2 id="guest-wall-title" className="heading-lg">
             {t('guestWall.title')}
@@ -124,10 +127,14 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
             <span>{busy ? t('login.redirecting') : t('login.lichess')}</span>
           </button>
         </div>
+        </>
+        )}
         {emailOpen ? (
           <EmailAuthForm
             initialMode="signup"
             next={NEXT}
+            sentAsScreen
+            onSentChange={setEmailSent}
             onStart={() => {
               track('signup_wall_clicked', { provider: 'email', attempted, solved });
               markGuestLinking({ provider: 'email', attempted, solved });
@@ -155,6 +162,7 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
             {t('guestWall.notYet')}
           </button>
         )}
+        {!emailSent && (
         <p className="text-xs text-text-primary">
           {t.rich('login.agree', {
             terms: (
@@ -169,6 +177,7 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
             ),
           })}
         </p>
+        )}
       </div>
     </div>
   );

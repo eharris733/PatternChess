@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { Chess } from 'chess.js';
 import { useT } from '../../i18n/useT';
+import { TutorialOverlay } from '../TutorialOverlay';
 import { finishWalkthrough, walkthroughPending } from '../../lib/drillWalkthrough';
 import type { Blunder } from '../../models/blunder';
 
@@ -14,39 +15,52 @@ function playedSan(fen: string, uci: string): string {
   }
 }
 
+const STEPS = 3;
+
 /**
- * Three tips over the first drill after onboarding: "This position is from
- * your game against X", "You played Qe6 here. It was a blunder.", "Find a
- * better move for Black." A card at the foot of the screen: it never moves or
- * covers the board's squares' layout, and a move ends it too.
+ * The first drill after onboarding, as a short tutorial over the page: the
+ * screen dims except the board, and a card beside it walks through three
+ * tips — "This position is from your game against X", "You played Qe6 here.
+ * It was a blunder." (the move drawn as a red arrow on the board), "Find a
+ * better move for Black." — then hands the board over. Shown once.
  */
 export function DrillWalkthrough({
   blunder,
   opponent,
   solving,
+  target,
+  onArrow,
 }: {
   blunder: Blunder | null;
   opponent: string | null;
   solving: boolean;
+  /** The board element the tutorial spotlights. */
+  target: RefObject<HTMLElement | null>;
+  /** The move to draw on the board for the current tip (the played move on tip 2), or null. */
+  onArrow: (uci: string | null) => void;
 }) {
   const t = useT();
   const [active] = useState(() => walkthroughPending());
   const [tip, setTip] = useState(0);
   const [closed, setClosed] = useState(false);
-
   // Shown once: the first drill it appears on uses it up.
   useEffect(() => {
     if (active && solving && blunder) finishWalkthrough();
   }, [active, solving, blunder]);
-  // A move (the drill leaves `solving`) ends it.
-  useEffect(() => {
-    if (active && !solving && tip > 0) setClosed(true);
-  }, [active, solving, tip]);
   useEffect(() => {
     if (active && solving && blunder && tip === 0) setTip(1);
   }, [active, solving, blunder, tip]);
 
-  if (!active || closed || !blunder || tip === 0 || blunder.kind !== 'tactic') return null;
+  const visible = active && !closed && !!blunder && tip > 0 && blunder.kind === 'tactic';
+
+  // Tip 2 shows the move that was played, in red.
+  const arrow = visible && tip === 2 && blunder ? blunder.playedMove : null;
+  useEffect(() => {
+    onArrow(arrow);
+  }, [arrow, onArrow]);
+  useEffect(() => () => onArrow(null), [onArrow]);
+
+  if (!visible || !blunder) return null;
   const white = blunder.sideToMove === 'w' || blunder.sideToMove === 'white';
   const text =
     tip === 1
@@ -59,27 +73,15 @@ export function DrillWalkthrough({
           ? t('walk.findWhite')
           : t('walk.findBlack');
 
-  // Floats over the page's foot: appearing never moves the board.
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-30 flex justify-center pb-[env(safe-area-inset-bottom)]">
-    <div
-      className="pointer-events-auto flex w-full max-w-md items-center gap-3 border-2 border-text-primary bg-surface px-3 py-2 shadow-card"
-      role="status"
-      data-testid="drill-walkthrough"
-    >
-      <span className="font-mono text-xs tabular-nums shrink-0">{tip}/3</span>
-      <p className="flex-1 text-sm text-text-primary" data-testid="drill-walkthrough-text">
-        {text}
-      </p>
-      <button
-        type="button"
-        className="btn-outline h-8 px-3 text-xs shrink-0"
-        onClick={() => (tip < 3 ? setTip(tip + 1) : setClosed(true))}
-        data-testid="drill-walkthrough-next"
-      >
-        {tip < 3 ? t('walk.next') : t('walk.gotIt')}
-      </button>
-    </div>
-    </div>
+    <TutorialOverlay
+      step={tip}
+      steps={STEPS}
+      text={text}
+      getTarget={() => target.current}
+      onNext={() => (tip < STEPS ? setTip(tip + 1) : setClosed(true))}
+      onSkip={() => setClosed(true)}
+      testId="drill-walkthrough"
+    />
   );
 }

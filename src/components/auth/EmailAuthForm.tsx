@@ -14,6 +14,10 @@ interface Props {
   onStart?: (mode: EmailAuthMode | 'magic') => void;
   /** Hide the "switch to sign in / create account" toggle (the wall is sign-up first). */
   hideSwitch?: boolean;
+  /** Told when "Check your inbox" shows or goes (the wall then shows nothing else). */
+  onSentChange?: (sent: boolean) => void;
+  /** "Check your inbox" as the whole screen of a dialog (centered, large). */
+  sentAsScreen?: boolean;
 }
 
 /** sessionStorage hand-off of a typed address to /forgot-password (never in a URL). */
@@ -27,7 +31,14 @@ export const AUTH_EMAIL_HANDOFF_KEY = 'pc:auth-email';
  * "Check your inbox"; the link in the email signs the player in on `next`.
  * Local test mode (AUTH_TEST_MODE=1) skips that step and signs in at once.
  */
-export function EmailAuthForm({ initialMode = 'signin', next, onStart, hideSwitch = false }: Props) {
+export function EmailAuthForm({
+  initialMode = 'signin',
+  next,
+  onStart,
+  hideSwitch = false,
+  onSentChange,
+  sentAsScreen = false,
+}: Props) {
   const t = useT();
   const [mode, setMode] = useState<EmailAuthMode>(initialMode);
   const [email, setEmail] = useState('');
@@ -35,7 +46,11 @@ export function EmailAuthForm({ initialMode = 'signin', next, onStart, hideSwitc
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ email: string; what: 'verify' | 'magic' } | null>(null);
+  const [sent, setSentState] = useState<{ email: string; what: 'verify' | 'magic' } | null>(null);
+  const setSent = (v: { email: string; what: 'verify' | 'magic' } | null) => {
+    setSentState(v);
+    onSentChange?.(v !== null);
+  };
   const signup = mode === 'signup';
 
   const fail = (message: string | undefined) => {
@@ -93,6 +108,23 @@ export function EmailAuthForm({ initialMode = 'signin', next, onStart, hideSwitc
       // private mode: the forgot page just starts empty
     }
   };
+
+  if (sent && sentAsScreen) {
+    return (
+      <div className="flex flex-col items-center gap-3 text-center" role="status" data-testid="email-auth-sent">
+        <MailIcon />
+        <p className="heading-lg">{t('emailAuth.checkInbox')}</p>
+        <p className="text-text-primary">
+          {sent.what === 'magic'
+            ? t('emailAuth.magicSent', { email: sent.email })
+            : t('emailAuth.verifySent', { email: sent.email })}
+        </p>
+        <button type="button" className="text-sm underline" onClick={() => setSent(null)}>
+          {t('emailAuth.useAnother')}
+        </button>
+      </div>
+    );
+  }
 
   if (sent) {
     return (
@@ -181,5 +213,14 @@ export function EmailAuthForm({ initialMode = 'signin', next, onStart, hideSwitc
         )}
       </div>
     </form>
+  );
+}
+
+function MailIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-10 w-10" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden>
+      <rect x="3" y="5" width="18" height="14" rx="1" />
+      <path d="M3 7l9 6 9-6" />
+    </svg>
   );
 }

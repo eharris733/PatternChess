@@ -8,7 +8,8 @@ import { Skeleton } from '../components/Skeleton';
 import { MasteryDots } from '../components/MasteryDots';
 import { DeviationCard } from '../components/openings/DeviationCard';
 import { OpeningFocusCard, SideSwatch } from '../components/openings/OpeningFocusCard';
-import { OpeningsTourCard, useOpeningsTour } from '../components/openings/OpeningsTour';
+import { useOpeningsTour } from '../components/openings/OpeningsTour';
+import { TutorialOverlay } from '../components/TutorialOverlay';
 import {
   costlyExitGames,
   isCostly,
@@ -434,6 +435,7 @@ export function OpeningsRoute() {
   const hasData = (query.data?.length ?? 0) > 0;
   const cardsReady = !tablePending && !query.isPending;
   const tour = useOpeningsTour(user?.id, cardsReady && top.length > 0);
+  const topRef = useRef<HTMLDivElement>(null);
   const tcWords = table?.timeControls ? timeControlWords(table.timeControls, t, locale) : null;
   const tourText = (() => {
     if (tour.step === 0) {
@@ -542,7 +544,7 @@ export function OpeningsRoute() {
       ) : (
         <>
           {top.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2" data-testid="openings-top">
+            <div ref={topRef} className="grid gap-3 sm:grid-cols-2" data-testid="openings-top">
               {top.map((row: OpeningRow) => {
                 const name = familyName(row);
                 const drills = drillsOf(row.key);
@@ -557,7 +559,6 @@ export function OpeningsRoute() {
                     elo={elo.perOpening.get(row.key) ?? 0}
                     drills={drills.length}
                     course={course}
-                    tour={tour.focus}
                     onState={(next) => setState(row.key, next)}
                     onDrill={() => drill(drills.map((d) => d.id), name)}
                   />
@@ -606,7 +607,24 @@ export function OpeningsRoute() {
         </>
       )}
 
-      {tour.active && <OpeningsTourCard step={tour.step} text={tourText} onNext={tour.next} />}
+      {tour.active && (
+        <TutorialOverlay
+          step={tour.step + 1}
+          steps={3}
+          text={tourText}
+          // The four cards, then the first card's score, then its plan controls.
+          getTarget={() =>
+            tour.step === 0
+              ? topRef.current
+              : ((tour.step === 1
+                  ? topRef.current?.querySelector<HTMLElement>('[data-testid="opening-score"]')?.parentElement
+                  : topRef.current?.querySelector<HTMLElement>('[data-testid="opening-controls"]')) ?? topRef.current)
+          }
+          onNext={tour.next}
+          onSkip={tour.skip}
+          testId="openings-tour"
+        />
+      )}
 
       <p className="text-text-primary text-xs" data-testid="book-attribution">
         {t.rich('openings.attribution', {

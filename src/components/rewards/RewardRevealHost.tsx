@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth';
 import { useRewardState, useRungRewardState } from '../../hooks/useRewardState';
 import { useCosmeticsApply } from './useCosmeticsApply';
@@ -248,6 +248,19 @@ export function RewardRevealModal({ rewards, onClose }: { rewards: Reward[]; onC
                 <span className="font-semibold text-text-primary">{rewardTitle(r.item)}</span>
                 <span className="text-xs text-text-primary">For {unlockedFor(r)}</span>
               </div>
+              {!single && (
+                <button
+                  type="button"
+                  className="btn-outline ml-auto h-9 shrink-0 px-3 text-xs"
+                  data-testid={`reward-use-${r.id}`}
+                  onClick={() => {
+                    apply(r.item);
+                    onClose();
+                  }}
+                >
+                  Use it
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -265,10 +278,8 @@ export function RewardRevealModal({ rewards, onClose }: { rewards: Reward[]; onC
               Use it now
             </button>
           )}
-          <Link to="/profile#look" className={single ? 'btn-outline' : 'btn-primary'} onClick={onClose}>
-            See your rewards
-          </Link>
-          <button type="button" className="btn-ghost underline" onClick={onClose}>
+          {/* Use it or keep training: the popup never sends the player elsewhere. */}
+          <button type="button" className={single ? 'btn-ghost underline' : 'btn-primary'} onClick={onClose} data-testid="reward-later">
             Later
           </button>
         </div>
