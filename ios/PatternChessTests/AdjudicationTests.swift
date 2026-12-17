@@ -111,6 +111,26 @@ final class AdjudicationTests: XCTestCase {
         XCTAssertFalse(A.engineResigns(scoreCp: 9995, depth: 30))
     }
 
+    /// A win on the Endgames screen is played to checkmate (web 2026-12-16).
+    func testResignationAllowed() {
+        XCTAssertTrue(A.resignationAllowed(rules: A.holdRules, target: .win))
+        XCTAssertTrue(A.resignationAllowed(rules: A.holdRules, target: .draw))
+        XCTAssertTrue(A.resignationAllowed(rules: A.finishRules, target: .draw))
+        XCTAssertFalse(A.resignationAllowed(rules: A.finishRules, target: .win))
+    }
+
+    // MARK: playoutStartProblem
+
+    func testPlayoutStartProblem() {
+        XCTAssertNil(A.playoutStartProblem(fen: "7k/8/6K1/8/8/8/8/R7 w - - 0 1", userColor: .white))
+        XCTAssertEqual(A.playoutStartProblem(fen: "7k/8/6K1/8/8/8/8/R7 w - - 0 1", userColor: .black), .wrongSide)
+        XCTAssertEqual(A.playoutStartProblem(fen: "not a fen", userColor: .white), .invalidFen)
+        // Mated, stalemated, and bare kings: the game is over.
+        XCTAssertEqual(A.playoutStartProblem(fen: "R6k/6pp/8/8/8/8/8/6K1 b - - 0 1", userColor: .black), .gameOver)
+        XCTAssertEqual(A.playoutStartProblem(fen: "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", userColor: .black), .gameOver)
+        XCTAssertEqual(A.playoutStartProblem(fen: "7k/8/6K1/8/8/8/8/8 w - - 0 1", userColor: .white), .gameOver)
+    }
+
     // MARK: trivialDrawMaterial
 
     func testTrivialDrawMaterialAccepts() {

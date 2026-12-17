@@ -1,3 +1,4 @@
+import ChessKit
 import Foundation
 
 /// Adjudication rules for endgame play-outs vs the engine. Ports
@@ -22,8 +23,9 @@ enum Adjudication {
     /// - `hold`: the training-queue drill: hold the deserved result for
     ///   `holdMoves` consecutive user moves and the point is adjudicated yours.
     /// - `finish`: the Endgames screen: play to the end. A win target succeeds
-    ///   only on checkmate; a draw target on a draw by rule or when the engine
-    ///   accepts the draw (`engineAcceptsDraw`).
+    ///   only on checkmate (the opponent never resigns, `resignationAllowed`);
+    ///   a draw target on checkmate, a draw by rule, the engine resigning or
+    ///   the engine accepting the draw (`engineAcceptsDraw`).
     /// The fail rules are the same in both modes.
     enum Rules: Equatable, Sendable {
         case hold(holdMoves: Int)
@@ -106,6 +108,24 @@ enum Adjudication {
         return false
     }
 
+    /// `PlayoutStartProblem`: why a play-out can't start from a FEN.
+    enum StartProblem: String, Equatable, Sendable {
+        case invalidFen = "invalid-fen"
+        case gameOver = "game-over"
+        case wrongSide = "wrong-side"
+    }
+
+    /// `playoutStartProblem`: the FEN doesn't parse, the game is already over
+    /// (no legal moves or a draw by rule), or it is the opponent's move. A start
+    /// must have the user to move with a legal move, or the board sits dead.
+    static func playoutStartProblem(fen: String, userColor: BoardSide) -> StartProblem? {
+        guard fen.split(separator: " ").count >= 2, Position(fen: fen) != nil else { return .invalidFen }
+        if ChessLogic.legalMoves(fen).isEmpty { return .gameOver }
+        if FenMaterial.halfmoveClock(fen) >= 100 || insufficientMaterial(fen) { return .gameOver }
+        if ChessLogic.sideToMove(fen) != userColor { return .wrongSide }
+        return nil
+    }
+
     /// `judgeTerminal`: whether a terminal position achieves the target for the user.
     static func judgeTerminal(_ terminal: Terminal, target: Target) -> Bool {
         switch terminal {
@@ -137,6 +157,14 @@ enum Adjudication {
             return MoveResult(verdict: .adjudicatedSuccess, heldStreak: next)
         }
         return MoveResult(verdict: .ok, heldStreak: next)
+    }
+
+    /// `resignationAllowed`: whether the opponent may resign the play-out.
+    /// Hold mode (the training queue) and draw targets keep it; a win on the
+    /// Endgames screen is played to checkmate (web 2026-12-16).
+    static func resignationAllowed(rules: Rules, target: Target) -> Bool {
+        if case .hold = rules { return true }
+        return target == .draw
     }
 
     /// `engineResigns`: after the user's move the engine sees itself at least

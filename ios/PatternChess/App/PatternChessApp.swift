@@ -29,7 +29,13 @@ struct RootView: View {
 
     var body: some View {
         #if DEBUG
-        if DebugLaunch.gallery { GalleryView() } else { root }
+        if DebugLaunch.gallery {
+            GalleryView()
+        } else if EndgamesFixture.active {
+            EndgamesFixtureRoot()
+        } else {
+            root
+        }
         #else
         root
         #endif

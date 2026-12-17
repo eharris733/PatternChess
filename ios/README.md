@@ -40,6 +40,9 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
 `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
 `App/PatternChessApp.swift`; Release builds ignore them).
+`PC_ENDGAMES_FIXTURE=1` shows the Endgames screen on seeded scenarios with no backend
+(`Features/Endgames/EndgamesFixture.swift`; `PC_RESET_ENDGAMES_INTRO=1` brings back the
+first-visit bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
 
 ## Onboarding
 
