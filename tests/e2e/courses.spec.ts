@@ -369,6 +369,9 @@ test.describe('courses', () => {
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/1$/);
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
     await expect(page.getByTestId('course-complete')).toHaveCount(0);
+    // The video is closed until you open it.
+    await expect(page.getByTestId('course-video')).toHaveCount(0);
+    await page.getByTestId('lesson-video-toggle').click();
     const frame = page.getByTestId('course-video').locator('iframe');
     await expect(frame).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/FGx28GrVrY8\?.*end=378/);
     await expect(frame).toHaveAttribute('credentialless', '');
@@ -442,21 +445,24 @@ test.describe('courses', () => {
     await page.goto('/courses/caro-kann-foundations/1');
     // The intro is a quote of the creator, with their name and the moment.
     await expect(page.getByTestId('course-quote')).toContainText('Start by taking the centre.');
-    await expect(page.getByTestId('course-speaker')).toHaveText('— Hanging Pawns');
+    await expect(page.getByTestId('course-speaker')).toHaveText('Hanging Pawns');
     await page.getByTestId('course-continue').click();
 
     await dragMove(page, { file: 6, rank: 2 }, { file: 6, rank: 4 });
-    await expect(page.getByTestId('course-status')).toHaveText('Not the move here.');
+    await expect(page.getByTestId('course-status')).toHaveText(
+      "Hanging Pawns covers g4 in the video and doesn't recommend it. Try again.",
+    );
     await expect(page.getByTestId('course-quote')).toContainText('Never weaken your king like this.');
     await expect(page.getByTestId('course-watch')).toContainText('0:20');
-    await expect(page.getByTestId('course-refutation-line')).toHaveText('1.g4 e5 2.f3 Qh4#');
     await expect(page.getByTestId('course-refutation-text')).toHaveText('Black mates.');
+    await expect(page.getByTestId('lesson-missed')).toContainText('1');
 
-    await page.getByTestId('course-retry').click();
-    await expect(page.getByTestId('course-status')).toHaveText('Your move as White.');
-    await expect(page.getByTestId('course-refutation')).toHaveCount(0);
+    // The refutation plays, then the position resets by itself: no button.
+    await expect(page.getByTestId('lesson-board')).toHaveAttribute('data-your-move', 'true', { timeout: 8000 });
+    await expect(page.getByTestId('course-refutation-text')).toHaveCount(0);
     await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
     await expect(page.getByTestId('course-next')).toContainText('Finish the lesson');
+    await expect(page.getByTestId('lesson-replay-missed')).toHaveText('Replay the 1 you missed');
   });
 
   test('a day with a lesson PGN: play the lesson drill, then your mistakes in this opening', async ({ page }) => {
@@ -466,13 +472,14 @@ test.describe('courses', () => {
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
     await expect(page.getByTestId('course-day-steps')).toContainText('Lesson drill');
     await expect(page.getByTestId('course-message')).toContainText('Start by taking the centre.');
-    // The day's clip plays alongside, and the note links to its moment.
-    await expect(page.getByTestId('course-video').locator('iframe')).toHaveAttribute('src', /embed\/Jiz7KLKjLas\?.*end=811/);
+    // The note links to its moment, which opens the day's clip.
     await expect(page.getByTestId('course-watch')).toContainText('0:12');
+    await page.getByTestId('course-watch').click();
+    await expect(page.getByTestId('course-video').locator('iframe')).toHaveAttribute('src', /embed\/Jiz7KLKjLas\?.*end=811/);
     await expect(page.getByTestId('course-mistakes')).toHaveText('1 mistake in this opening');
 
     await page.getByTestId('course-continue').click();
-    await expect(page.getByTestId('course-status')).toHaveText('Your move as White.');
+    await expect(page.getByTestId('course-status')).toHaveText("Find White's move.");
     await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
     await expect(page.getByTestId('course-next')).toContainText('Finish the lesson');
     await page.getByTestId('course-next').click();
@@ -557,13 +564,13 @@ test.describe('courses', () => {
     });
     await page.goto('/courses/avoid-knight-forks/3');
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
-    await expect(page.getByTestId('course-chapter-label')).toContainText('Line 1 of 2');
-    await expect(page.getByTestId('course-status')).toHaveText('Your move as White.');
+    await expect(page.getByTestId('course-line-label')).toContainText('Line 1 of 2');
+    await expect(page.getByTestId('course-status')).toHaveText("Find White's move.");
     await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
     // Main line done: the sideline is next, not the finish.
     await expect(page.getByTestId('course-next')).toContainText('Next line');
     await page.getByTestId('course-next').click();
-    await expect(page.getByTestId('course-chapter-label')).toContainText('Line 2 of 2');
+    await expect(page.getByTestId('course-line-label')).toContainText('Line 2 of 2');
     await expect(page.getByTestId('course-branch')).toHaveText('Instead: 1...c5');
     await expect(page.getByTestId('course-message')).toContainText('If Black plays the Sicilian instead, develop.');
     await expect(page.getByTestId('course-watch')).toContainText('11:40');
@@ -573,6 +580,173 @@ test.describe('courses', () => {
     await page.getByTestId('course-next').click();
     await expect.poll(() => state.rec.callsTo('courses.completeDay')[0]?.args.day).toBe(3);
   });
+});
+
+/**
+ * A two-decision lesson for the player spec. White to move with K+Q against
+ * K+R: 1.Qa4+ (the creator's other line 1.Qh5+ is fine too) Ke7, with a
+ * note, then 2.Qxa8. Off the tree, 1.Qd8+?? just hangs the queen.
+ */
+const PLAY_START = 'r3k3/8/8/8/8/8/8/3QK3 w - - 0 1';
+const PLAY_LESSON = {
+  ...TINY_LESSON,
+  // Its own video (not the day's clip), from the intro's moment.
+  source: { ...TINY_LESSON.source, url: 'https://www.youtube.com/watch?v=PlayLesson1', speaker: 'Hanging Pawns' },
+  chapters: [{ id: 'c1', name: 'Win the rook' }],
+  chapterData: [
+    {
+      id: 'c1',
+      name: 'Win the rook',
+      url: '',
+      annotator: null,
+      orientation: 'white',
+      startFen: PLAY_START,
+      intro: 'The rook on a8 is loose.',
+      introTs: 12,
+      gamebook: false,
+      moves: [
+        {
+          id: 'm0',
+          san: 'Qa4+',
+          uci: 'd1a4',
+          fen: 'r3k3/8/8/8/Q7/8/8/4K3 b - - 1 1',
+          children: [
+            {
+              id: 'm1',
+              san: 'Ke7',
+              uci: 'e8e7',
+              fen: 'r7/4k3/8/8/Q7/8/8/4K3 w - - 2 2',
+              comment: 'Black steps up.',
+              ts: 30,
+              children: [{ id: 'm2', san: 'Qxa8', uci: 'a4a8', fen: 'Q7/4k3/8/8/8/8/8/4K3 b - - 0 2', children: [] }],
+            },
+          ],
+        },
+        {
+          id: 'm3',
+          san: 'Qh5+',
+          uci: 'd1h5',
+          fen: 'r3k3/8/8/7Q/8/8/8/4K3 b - - 1 1',
+          comment: 'Also fine.',
+          ts: 40,
+          children: [],
+        },
+      ],
+    },
+  ],
+};
+
+/** A stand-in YouTube player: answers the IFrame API handshake and logs commands in `window.cmds`. */
+const FAKE_YOUTUBE = `<!doctype html><html><body style="margin:0;background:#111;color:#eee;font:14px sans-serif">video
+<script>
+window.cmds = [];
+let t = 0;
+const send = (d) => parent.postMessage(JSON.stringify(d), '*');
+addEventListener('message', (e) => {
+  let d; try { d = JSON.parse(e.data); } catch { return; }
+  if (d.event === 'listening') send({ event: 'onReady', info: null });
+  if (d.event !== 'command') return;
+  window.cmds.push([d.func, d.args]);
+  if (d.func === 'seekTo') { t = d.args[0]; send({ event: 'infoDelivery', info: { currentTime: t, duration: 600 } }); }
+  // Playing jumps 20 seconds on: past the next moment, so the player should pause.
+  if (d.func === 'playVideo') { t += 20; send({ event: 'infoDelivery', info: { currentTime: t, playerState: 1 } }); }
+  if (d.func === 'pauseVideo') send({ event: 'infoDelivery', info: { currentTime: t, playerState: 2 } });
+});
+</script></body></html>`;
+
+test('a lesson chapter: note, wrong move, hints, the move tree and the video', async ({ page }) => {
+  await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: FAKE_YOUTUBE }));
+  await withLessonDay(page, 'caro-kann-foundations', PLAY_LESSON);
+  await stub(page, { games: true });
+  await page.goto('/courses/caro-kann-foundations/1');
+  const status = page.getByTestId('course-status');
+  const board = page.getByTestId('lesson-board');
+  const tree = page.getByTestId('move-tree');
+  const hole = page.getByTestId('lesson-move-hole');
+
+  // The header row: back to the course, the chapter, its chip, the video button.
+  await expect(page.getByTestId('lesson-chapter-title')).toHaveText('Win the rook');
+  await expect(page.getByTestId('course-chapter-label')).toHaveText('1/1');
+  await expect(page.getByTestId('lesson-back')).toHaveAttribute('href', '/courses');
+
+  // A note: the creator's quote and Continue; the board isn't yours yet.
+  await expect(page.getByTestId('course-quote')).toContainText('The rook on a8 is loose.');
+  await expect(page.getByTestId('course-speaker')).toHaveText('Hanging Pawns');
+  await expect(board).not.toHaveAttribute('data-your-move', 'true');
+  await expect(page.getByTestId('lesson-todo')).toContainText('2');
+
+  // The time opens the video at that moment, paused.
+  await expect(page.getByTestId('course-video')).toHaveCount(0);
+  await page.getByTestId('course-watch').click();
+  await expect(page.getByTestId('lesson-video-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const frame = page.getByTestId('course-video').locator('iframe');
+  await expect(frame).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/PlayLesson1\?/);
+  await expect(frame).toHaveAttribute('credentialless', '');
+  const cmds = async () => {
+    const f = page.frames().find((fr) => fr.url().includes('PlayLesson1'));
+    return f ? ((await f.evaluate(() => (window as unknown as { cmds: unknown[] }).cmds)) as Array<[string, unknown[]]>) : [];
+  };
+  await expect.poll(async () => (await cmds()).map(([f, a]) => `${f}:${a.join(',')}`)).toContain('seekTo:12,true');
+  expect((await cmds()).at(-1)?.[0]).toBe('pauseVideo');
+  // A marker per moment on the timeline (the intro, the two notes).
+  await expect(page.getByTestId('lesson-video-mark')).toHaveCount(3);
+  // "Play this part" plays to the next moment, then pauses.
+  await page.getByTestId('lesson-video-play').click();
+  await expect.poll(async () => (await cmds()).map(([f]) => f).slice(-2)).toEqual(['playVideo', 'pauseVideo']);
+  await page.getByTestId('lesson-video-close').click();
+  await expect(page.getByTestId('course-video')).toHaveCount(0);
+
+  await page.getByTestId('course-continue').click();
+  await expect(status).toHaveText("Find White's move.");
+  await expect(board).toHaveAttribute('data-your-move', 'true');
+  await expect(hole).toHaveText('1.?');
+
+  // A wrong move shows on the board, then the position resets by itself.
+  await dragMove(page, { file: 3, rank: 1 }, { file: 3, rank: 8 });
+  await expect(status).toHaveText('Not this one. Try again.', { timeout: 20_000 });
+  await expect(page.getByTestId('lesson-missed')).toContainText('1');
+  await expect(board).toHaveAttribute('data-your-move', 'true', { timeout: 10_000 });
+  await expect(status).toHaveText('Not this one. Try again.');
+
+  // Found: the hole becomes the move, and the creator's other line shows under it.
+  await expect(tree.getByText('1.Qh5+')).toHaveCount(0);
+  await dragMove(page, { file: 3, rank: 1 }, { file: 0, rank: 4 });
+  await expect(tree.getByRole('button', { name: '1.Qa4+' })).toBeVisible();
+  await expect(tree.getByRole('button', { name: '1.Qh5+' })).toBeVisible();
+  await expect(page.getByTestId('course-quote')).toContainText('Black steps up.');
+  await page.getByTestId('course-continue').click();
+  await expect(hole).toHaveText('2.?');
+
+  // Show hint: the piece, then the move; either one counts the decision as missed.
+  await page.getByTestId('lesson-hint').click();
+  await expect(status).toHaveText('The marked piece moves.');
+  await page.getByTestId('lesson-hint').click();
+  await expect(status).toHaveText('Play the marked move.');
+  await expect(page.getByTestId('lesson-hint')).toBeDisabled();
+  await expect(page.getByTestId('lesson-missed')).toContainText('2');
+
+  // A revealed move previews its position; Back to the lesson returns.
+  await tree.getByRole('button', { name: '1.Qh5+' }).click();
+  await expect(page.getByTestId('course-message')).toContainText('Also fine.');
+  await expect(board).not.toHaveAttribute('data-your-move', 'true');
+  await page.getByTestId('lesson-back-to-lesson').click();
+  await expect(status).toHaveText('Play the marked move.');
+  await expect(board).toHaveAttribute('data-your-move', 'true');
+
+  await dragMove(page, { file: 0, rank: 4 }, { file: 0, rank: 8 });
+  await expect(status).toHaveText('Chapter 1 done');
+  await expect(tree.getByRole('button', { name: '2.Qxa8' })).toBeVisible();
+  await expect(page.getByTestId('lesson-todo')).toContainText('0');
+  await expect(page.getByTestId('lesson-correct')).toContainText('0');
+  await expect(page.getByTestId('course-next')).toContainText('Finish the lesson');
+
+  // Replay just the two you missed.
+  await page.getByTestId('lesson-replay-missed').click();
+  await expect(hole).toHaveText('1.?');
+  await expect(page.getByTestId('lesson-todo')).toContainText('2');
+  await dragMove(page, { file: 3, rank: 1 }, { file: 0, rank: 4 });
+  await expect(hole).toHaveText('2.?');
+  await expect(page.getByTestId('lesson-correct')).toContainText('1');
 });
 
 test('/c/:slug opens creator demos only, never a course-day lesson', async ({ page }) => {
@@ -609,20 +783,31 @@ test.describe('course days on phones and in Safari/Firefox', () => {
     await expect(page).toHaveURL(/\/courses\/french-complete-repertoire\/1$/);
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
     await expect.poll(() => page.evaluate(() => self.crossOriginIsolated)).toBe(false);
+    await page.getByTestId('lesson-video-toggle').click();
     await expect(page.getByTestId('course-video').locator('iframe')).toHaveAttribute('src', /v5O0qL4Z6KY/);
   });
 
-  test('on a phone the note sits right under the board, before the chapter card', async ({ page }) => {
+  test('on a phone the instruction sits above the board, the counters and moves below it', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await stub(page);
     await page.goto('/courses/french-complete-repertoire/1');
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
-    const board = await page.locator('cg-board').boundingBox();
-    const coach = await page.getByTestId('course-coach').boundingBox();
-    const chapter = await page.getByTestId('course-chapter-label').boundingBox();
-    expect(coach!.y).toBeGreaterThan(board!.y + board!.height);
-    expect(coach!.y).toBeLessThan(chapter!.y);
-    // The board was brought up under the top bar, so the note starts on screen.
+    await expect(page.locator('cg-board')).toBeVisible();
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const board = (await page.locator('cg-board').boundingBox())!;
+    const header = await box('lesson-header');
+    const coach = await box('course-coach');
+    const actions = await box('lesson-actions');
+    const tree = await box('move-tree');
+    expect(header.y).toBeLessThan(coach.y);
+    expect(coach.y + coach.height).toBeLessThanOrEqual(board.y);
+    expect(actions.y).toBeGreaterThanOrEqual(board.y + board.height);
+    expect(tree.y).toBeGreaterThan(actions.y);
+    // The video opens at the top, above the instruction.
+    await page.getByTestId('lesson-video-toggle').click();
+    const video = await box('lesson-video');
+    expect(video.y).toBeLessThan((await box('course-coach')).y);
+    // The board was brought up under the top bar, so the instruction starts on screen.
     await expect.poll(async () => (await page.getByTestId('course-coach').boundingBox())!.y).toBeLessThan(664);
   });
 });

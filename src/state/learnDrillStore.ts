@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { DrawShape } from 'chessground/draw';
 import { parseUciMove, toKey } from '../chess/moveUtils';
 import { BAD_MOVE_NAGS, type LearnChapter, type LearnNode } from '../models/learn';
-import { chapterRuns, runStart, type LessonRun } from '../learn/lessonRuns';
+import { chapterDecisions, chapterRuns, runDecisions, runStart, type LessonRun } from '../learn/lessonRuns';
 import { describeRefutation, lineFromUci, type LineMove } from '../learn/describeRefutation';
 import { winningChancesLost } from '../chess/winningChances';
 import { Chess } from 'chess.js';
@@ -33,6 +33,16 @@ import { Chess } from 'chess.js';
  * snaps back). A move off the tree the engine rates within 5% of best is a
  * "good move too" nudge, not a miss. `retry()` goes back to the position.
  * `message` is only ever the author's note; app text goes in `aside`.
+ *
+ * Lesson mode (`refute: true`, the lesson player) differs in a few ways:
+ * there is no automatic answer after misses — `hint()` marks the piece, then
+ * the move, and either counts the decision as missed; an authored sideline the
+ * author left unmarked is a "good too, find the main move" nudge (shown, then
+ * reset, never a miss); app copy is the structured `feedback` (the component
+ * words it). Every learner decision is logged (`decisionLog`: To do / Missed /
+ * Correct), `replayMissed()` drills just the missed ones again (no SR), and
+ * `revealed` is the move-tree spoiler guard: a node shows once it was played,
+ * and a learner move's alternatives once the move itself was found.
  */
 
 export type LearnDrillPhase = 'idle' | 'replay' | 'explain' | 'yourMove' | 'opponent' | 'refute' | 'done';
@@ -78,6 +88,55 @@ export interface Refutation {
   /** One plain sentence from the line ("Black wins the queen."). */
   engineText: string | null;
   pending: boolean;
+  /** Lesson mode: the move was good after all (a nudge, not a miss); nothing to refute. */
+  good?: boolean;
+}
+
+/** Lesson-mode app copy, worded by the lesson player. */
+export type LessonFeedback =
+  | { kind: 'wrong' }
+  | { kind: 'covered'; san: string }
+  | { kind: 'good'; san: string }
+  | { kind: 'hint'; level: 1 | 2 };
+
+export type DecisionResult = 'ok' | 'miss';
+
+/** One learner decision of a chapter, as first met. */
+export interface DecisionLogEntry {
+  /** Moves from the chapter start to the decision's position. */
+  path: LearnNode[];
+  result: DecisionResult;
+}
+
+/** "Replay the N you missed": just those decisions, one after another. */
+export interface MissedReplay {
+  queue: LearnNode[][];
+  /** Results so far, in queue order. */
+  log: DecisionResult[];
+}
+
+/**
+ * The chapter's (or the replay's) To do / Missed / Correct counts. The
+ * decision at hand counts as Missed as soon as it is (a wrong move or a hint).
+ */
+export function decisionCounts(
+  s: Pick<LearnDrillState, 'decisionLog' | 'decisionsTotal' | 'review' | 'currentMissed'>,
+): {
+  todo: number;
+  missed: number;
+  correct: number;
+} {
+  const results = s.review ? s.review.log : s.decisionLog.map((d) => d.result);
+  const total = s.review ? s.review.queue.length : Math.max(s.decisionsTotal, results.length);
+  const logged = results.filter((r) => r === 'miss').length;
+  const now = s.currentMissed && results.length < total ? 1 : 0;
+  return { todo: Math.max(0, total - results.length - now), missed: logged + now, correct: results.length - logged };
+}
+
+/** Decisions to replay: the misses of the last pass (the replay's own, once one ran). */
+export function missedToReplay(s: Pick<LearnDrillState, 'decisionLog' | 'review'>): LearnNode[][] {
+  if (s.review) return s.review.queue.filter((_, i) => s.review!.log[i] === 'miss');
+  return s.decisionLog.filter((d) => d.result === 'miss').map((d) => d.path);
 }
 
 const LEARNER_ACCEPT_LOSS = 5;
@@ -121,6 +180,24 @@ export function countChapterMoments(chapter: LearnChapter, withRuns = false): nu
 
 const OPPONENT_DELAY_MS = 450;
 const REPLAY_STEP_MS = 380;
+/** Pause on a found move before the next missed decision comes up. */
+const REVIEW_STEP_MS = 650;
+
+/** Hint shapes for the decision at hand: the piece, then the move. */
+function hintShapes(uci: string, level: number): DrawShape[] {
+  if (level <= 0) return [];
+  const m = parseUciMove(uci);
+  return level === 1 ? [{ orig: toKey(m.from), brush: 'yellow' }] : [{ orig: toKey(m.from), dest: toKey(m.to), brush: 'yellow' }];
+}
+
+/** Every node of a subtree, skipping (with their subtrees) the ids in `skip`. */
+function subtreeIds(nodes: LearnNode[], skip: ReadonlySet<string>, out: Set<string>): void {
+  for (const n of nodes) {
+    if (skip.has(n.id)) continue;
+    out.add(n.id);
+    subtreeIds(n.children, skip, out);
+  }
+}
 
 function arrow(uci: string, brush: string): DrawShape {
   const m = parseUciMove(uci);
@@ -155,8 +232,21 @@ interface LearnDrillState {
   /** The chapter's runs (just the main line unless started with `runs`). */
   runs: LessonRun[];
   runIndex: number;
-  /** Answer wrong moves on the board (course lessons); else they snap back. */
+  /** Answer wrong moves on the board (course lessons); else they snap back. Lesson mode. */
   refuteMode: boolean;
+  /** Lesson mode: app copy for the decision at hand (null: just the task). */
+  feedback: LessonFeedback | null;
+  /** Lesson mode: 0 none, 1 the piece is marked, 2 the move is marked. */
+  hintLevel: number;
+  /** The decision at hand already counts as missed (a wrong move or a hint). */
+  currentMissed: boolean;
+  /** Learner decisions in the chapter (every run, main moves). */
+  decisionsTotal: number;
+  decisionLog: DecisionLogEntry[];
+  /** Set while (and after) replaying the missed decisions. */
+  review: MissedReplay | null;
+  /** Node ids the move tree may show (lesson mode's spoiler guard). */
+  revealed: ReadonlySet<string>;
   start: (chapter: LearnChapter, opts?: { runs?: boolean; refute?: boolean }) => void;
   /** Start the next run of this chapter; false when there is none. */
   nextRun: () => boolean;
@@ -166,6 +256,10 @@ interface LearnDrillState {
   next: () => void;
   /** Leave a `refute`: back to the position, to try again. */
   retry: () => void;
+  /** Lesson mode: mark the piece to move, then the move; the decision counts as missed. */
+  hint: () => void;
+  /** Lesson mode, chapter done: drill just the missed decisions; false when there are none. */
+  replayMissed: () => boolean;
 }
 
 let opponentTimer: ReturnType<typeof setTimeout> | null = null;
@@ -196,6 +290,30 @@ function authoredLine(nodes: LearnNode[], max = REFUTATION_PLIES): LineMove[] {
 }
 
 const CLEAR_NOTE = { message: null, aside: null, refutation: null, messageTs: null, messageFen: null } as const;
+const CLEAR_DECISION = { feedback: null, hintLevel: 0, currentMissed: false } as const;
+
+function withIds(set: ReadonlySet<string>, nodes: LearnNode[]): ReadonlySet<string> {
+  if (nodes.every((n) => set.has(n.id))) return set;
+  const out = new Set(set);
+  for (const n of nodes) out.add(n.id);
+  return out;
+}
+
+/** Run-branch node ids of the runs not started yet: their lines stay hidden until then. */
+function futureRunBranches(runs: LessonRun[], runIndex: number): Set<string> {
+  const out = new Set<string>();
+  runs.slice(runIndex + 1).forEach((r) => {
+    const b = r.path.at(-1);
+    if (b) out.add(b.id);
+  });
+  return out;
+}
+
+function allIds(chapter: LearnChapter): ReadonlySet<string> {
+  const out = new Set<string>();
+  subtreeIds(chapter.moves, new Set(), out);
+  return out;
+}
 
 export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
   /** After a move lands: finish, wait for the user, or schedule the reply. */
@@ -204,11 +322,12 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
     if (!s.chapter) return;
     const next = childrenAt(s);
     if (next.length === 0) {
-      set({ phase: 'done', shapes: [] });
+      const last = s.runIndex + 1 >= s.runs.length;
+      set({ phase: 'done', shapes: [], ...(s.refuteMode && last ? { revealed: allIds(s.chapter) } : {}) });
       return;
     }
     if (sideToMove(drillFen(s)) === s.chapter.orientation) {
-      set({ phase: 'yourMove', missesHere: 0 });
+      set({ phase: 'yourMove', missesHere: 0, ...CLEAR_DECISION });
       // Warm the engine on the position, so a wrong move is answered quickly.
       void analyse(drillFen(s))?.catch(() => {});
       return;
@@ -224,6 +343,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         // A beat: show the author's note on the opponent's move and wait.
         set({
           path: [...cur.path, reply],
+          revealed: withIds(cur.revealed, [reply]),
           shapes: reply.shapes ?? [],
           ...CLEAR_NOTE,
           message: reply.comment,
@@ -233,7 +353,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         });
         return;
       }
-      set({ path: [...cur.path, reply], shapes: [], ...CLEAR_NOTE });
+      set({ path: [...cur.path, reply], revealed: withIds(cur.revealed, [reply]), shapes: [], ...CLEAR_NOTE });
       advance();
     }, OPPONENT_DELAY_MS);
   };
@@ -251,6 +371,11 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
     runs: [MAIN_RUN],
     runIndex: 0,
     refuteMode: false,
+    ...CLEAR_DECISION,
+    decisionsTotal: 0,
+    decisionLog: [],
+    review: null,
+    revealed: new Set<string>(),
 
     start: (chapter, opts) => {
       clearTimer();
@@ -268,6 +393,11 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         runs: withRuns ? chapterRuns(chapter) : [MAIN_RUN],
         runIndex: 0,
         refuteMode: opts?.refute ?? false,
+        ...CLEAR_DECISION,
+        decisionsTotal: withRuns ? chapterDecisions(chapter) : runDecisions(chapter, MAIN_RUN),
+        decisionLog: [],
+        review: null,
+        revealed: new Set<string>(),
       });
       if (chapter.intro) {
         set({
@@ -295,6 +425,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         missesHere: 0,
         shapes: [],
         ...CLEAR_NOTE,
+        ...CLEAR_DECISION,
       });
       const step = () => {
         opponentTimer = setTimeout(() => {
@@ -303,8 +434,9 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
           if (cur.phase !== 'replay' || cur.runs[cur.runIndex] !== run) return;
           const node = run.path[cur.path.length];
           const path = [...cur.path, node];
+          const revealed = withIds(cur.revealed, [node]);
           if (path.length < run.path.length) {
-            set({ path });
+            set({ path, revealed });
             step();
             return;
           }
@@ -312,6 +444,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
           if (node.comment) {
             set({
               path,
+              revealed,
               shapes: node.shapes ?? [],
               message: node.comment,
               messageTs: node.ts ?? null,
@@ -320,7 +453,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
             });
             return;
           }
-          set({ path });
+          set({ path, revealed });
           advance();
         }, REPLAY_STEP_MS);
       };
@@ -340,6 +473,11 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         momentsTotal: 0,
         runs: [MAIN_RUN],
         runIndex: 0,
+        ...CLEAR_DECISION,
+        decisionsTotal: 0,
+        decisionLog: [],
+        review: null,
+        revealed: new Set<string>(),
       });
     },
 
@@ -362,8 +500,44 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         phase: 'yourMove',
         refutation: null,
         // Always a fresh array: re-sets the board so the wrong move snaps back.
-        shapes: [arrow(s.refutation.wrong.uci, 'red'), ...(s.missesHere >= 2 && main ? [arrow(main.uci, 'green')] : [])],
+        // Lesson mode never shows the answer by itself: only a hint marks it.
+        shapes: s.refuteMode
+          ? hintShapes(main?.uci ?? '', s.hintLevel)
+          : [arrow(s.refutation.wrong.uci, 'red'), ...(s.missesHere >= 2 && main ? [arrow(main.uci, 'green')] : [])],
       });
+    },
+
+    hint: () => {
+      const s = get();
+      if (s.phase !== 'yourMove' || !s.refuteMode) return;
+      const main = childrenAt(s)[0];
+      if (!main) return;
+      const level = Math.min(2, s.hintLevel + 1) as 1 | 2;
+      set({
+        hintLevel: level,
+        currentMissed: true,
+        feedback: { kind: 'hint', level },
+        shapes: hintShapes(main.uci, level),
+        ...CLEAR_NOTE,
+      });
+    },
+
+    replayMissed: () => {
+      const s = get();
+      if (!s.chapter || s.phase !== 'done') return false;
+      const queue = missedToReplay(s);
+      if (queue.length === 0) return false;
+      clearTimer();
+      set({
+        review: { queue, log: [] },
+        path: queue[0],
+        phase: 'yourMove',
+        missesHere: 0,
+        shapes: [],
+        ...CLEAR_NOTE,
+        ...CLEAR_DECISION,
+      });
+      return true;
     },
 
     play: (uci) => {
@@ -374,6 +548,29 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       const hit = options.find((n) => n.uci === uci);
       const acceptable =
         hit && (hit === main || !(hit.nags ?? []).some((n) => BAD_MOVE_NAGS.has(n)));
+
+      if (s.refuteMode && hit && acceptable && hit !== main) {
+        // Lesson mode: the creator's other good move. Show it, then back to the position.
+        set({
+          phase: 'refute',
+          shapes: [],
+          message: hit.comment ?? null,
+          messageTs: hit.ts ?? null,
+          messageFen: hit.fen,
+          aside: null,
+          feedback: { kind: 'good', san: hit.san },
+          refutation: {
+            fromFen: drillFen(s),
+            wrong: { san: hit.san, uci: hit.uci, fen: hit.fen },
+            moves: [],
+            fromEngine: false,
+            engineText: null,
+            pending: false,
+            good: true,
+          },
+        });
+        return;
+      }
 
       if (hit && acceptable && hit !== main && hit.children.length === 0) {
         // Sound, but the author only commented on it: find the main move.
@@ -418,7 +615,10 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
           return {
             missesHere: misses,
             totalMisses: st.totalMisses + 1,
-            aside: misses >= 2 && main ? `Try ${main.san}.` : null,
+            currentMissed: true,
+            feedback: (hit ? { kind: 'covered', san: hit.san } : { kind: 'wrong' }) as LessonFeedback,
+            // Lesson mode never gives the answer away by itself (there is Show hint).
+            aside: null,
           };
         };
         const refutation: Refutation = {
@@ -436,6 +636,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
           messageTs: hit?.ts ?? null,
           messageFen: hit?.fen ?? null,
           aside: null,
+          feedback: null,
           refutation,
           ...(offTree && ask ? {} : miss(s)),
         });
@@ -446,11 +647,10 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
             if (cur.refutation !== refutation) return; // retried, or moved on
             const lost = winningChancesLost(b.cp, a.cp);
             if (offTree && lost <= LEARNER_ACCEPT_LOSS) {
+              // Good too: show it, then back to the position (the player resets it).
               set({
-                phase: 'yourMove',
-                refutation: null,
-                shapes: [],
-                aside: 'Good move too, but not the one from the video. Find that one.',
+                refutation: { ...refutation, pending: false, good: true },
+                feedback: { kind: 'good', san: wrong.san },
               });
               return;
             }
@@ -474,6 +674,42 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         return;
       }
 
+      if (s.refuteMode) {
+        const result: DecisionResult = s.currentMissed ? 'miss' : 'ok';
+        // Found: the creator's other lines here show in the tree from now on
+        // (sidelines that are runs still to come stay hidden until their run).
+        const ids = new Set(s.revealed);
+        ids.add(hit.id);
+        subtreeIds(
+          options.filter((n) => n !== hit),
+          futureRunBranches(s.runs, s.runIndex),
+          ids,
+        );
+        if (s.review) {
+          const log = [...s.review.log, result];
+          const review = { ...s.review, log };
+          set({ path: [...s.path, hit], shapes: [], revealed: ids, review, phase: 'replay', ...CLEAR_NOTE, ...CLEAR_DECISION });
+          clearTimer();
+          opponentTimer = setTimeout(() => {
+            opponentTimer = null;
+            const cur = get();
+            if (cur.review !== review) return;
+            const nextPath = review.queue[log.length];
+            if (!nextPath) {
+              set({ phase: 'done', shapes: [] });
+              return;
+            }
+            set({ path: nextPath, phase: 'yourMove', missesHere: 0, shapes: [], ...CLEAR_NOTE, ...CLEAR_DECISION });
+          }, REVIEW_STEP_MS);
+          return;
+        }
+        set({
+          decisionLog: [...s.decisionLog, { path: s.path, result }],
+          revealed: ids,
+          ...CLEAR_DECISION,
+        });
+      }
+
       const message = hit.comment ?? null;
       const aside = hit === main ? null : `Also good. The study's main move is ${main.san}.`;
       // An accepted alternative has its own continuation: the moments left change.
@@ -483,6 +719,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
           : momentsFrom(s.chapter, hit.fen, hit.children) - momentsFrom(s.chapter, main.fen, main.children);
       set({
         path: [...s.path, hit],
+        revealed: withIds(get().revealed, [hit]),
         shapes: hit.shapes ?? [],
         message,
         aside,
