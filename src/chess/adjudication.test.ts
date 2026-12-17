@@ -12,6 +12,7 @@ import {
   judgeTerminal,
   judgeUserMove,
   playoutStartProblem,
+  resignationAllowed,
   RESIGN_CP,
   RESIGN_MIN_DEPTH,
   terminalState,
@@ -138,6 +139,17 @@ describe('engineResigns', () => {
   });
   it('never resigns when the user is the one in trouble', () => {
     expect(engineResigns({ scoreCp: 9995, depth: 30 })).toBe(false);
+  });
+});
+
+describe('resignationAllowed', () => {
+  it('never lets the bot resign a win on the Endgames tab: play to checkmate', () => {
+    expect(resignationAllowed(FINISH_RULES, 'win')).toBe(false);
+  });
+  it('keeps resignation for draw targets and for hold-mode queue drills', () => {
+    expect(resignationAllowed(FINISH_RULES, 'draw')).toBe(true);
+    expect(resignationAllowed(HOLD_RULES, 'win')).toBe(true);
+    expect(resignationAllowed(HOLD_RULES, 'draw')).toBe(true);
   });
 });
 

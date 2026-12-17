@@ -148,7 +148,7 @@ describe('endgamePlayoutStore judging', () => {
     expect(getState().phase).toBe('solving');
   });
 
-  it('passes when the engine resigns', async () => {
+  it('a win goal on the Endgames tab plays on to checkmate: the bot never resigns', async () => {
     const results: boolean[] = [];
     evalQueue.push(ev(900, 'g1g7'));
     await getState().start({
@@ -160,10 +160,49 @@ describe('endgamePlayoutStore judging', () => {
       onFinish: (r) => results.push(r.success),
     });
     await awaitRef();
+    evalQueue.push(ev(-9990)); // judge: the bot is getting mated, at depth 20
+    replyQueue.push('a8b8');
+    evalQueue.push(ev(9990)); // next ref
+    await getState().processMove({ from: 'g1', to: 'g7' });
+    await awaitRef();
+    expect(getState().phase).toBe('solving');
+    expect(getState().adjudication).toBeNull();
+    expect(results).toEqual([]);
+  });
+
+  it('a draw goal still passes when the bot resigns', async () => {
+    const results: boolean[] = [];
+    evalQueue.push(ev(900, 'g1g7'));
+    await getState().start({
+      startFen: QUEEN_FEN,
+      userColor: 'white',
+      target: 'draw',
+      sourceGameId: null,
+      rules: FINISH_RULES,
+      onFinish: (r) => results.push(r.success),
+    });
+    await awaitRef();
     evalQueue.push(ev(-1200)); // judge: user +12 at depth 20
     await getState().processMove({ from: 'g1', to: 'g7' });
     expect(getState().phase).toBe('passed');
+    expect(getState().adjudication).toBe('resigned');
     expect(results).toEqual([true]);
+  });
+
+  it('a hold-mode queue drill still passes when the engine resigns', async () => {
+    evalQueue.push(ev(900, 'g1g7'));
+    await getState().start({
+      startFen: QUEEN_FEN,
+      userColor: 'white',
+      target: 'win',
+      sourceGameId: null,
+      rules: HOLD_RULES,
+    });
+    await awaitRef();
+    evalQueue.push(ev(-1200));
+    await getState().processMove({ from: 'g1', to: 'g7' });
+    expect(getState().phase).toBe('passed');
+    expect(getState().adjudication).toBe('resigned');
   });
 
   it('stops a still-running reference eval when the user moves first', async () => {
