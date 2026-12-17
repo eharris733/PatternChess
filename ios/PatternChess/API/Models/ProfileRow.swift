@@ -127,6 +127,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     // OTB events
     var eventsState: String?
     var eventsCountry: String?
+    // onboarding (src/lib/onboardingQuestions.ts): kept whole, so a save never drops a field
+    @Lenient var onboardingAnswers: [String: JSONValue]?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -185,6 +187,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case supporterPromptCount = "supporter_prompt_count"
         case eventsState = "events_state"
         case eventsCountry = "events_country"
+        case onboardingAnswers = "onboarding_answers"
     }
 
     /// The profile's zone for "today" (web: `profile?.timezone ?? detectTimezone()`).
@@ -288,6 +291,12 @@ extension ProfileRow {
             case .emailHour: row.emailHour = int
             case .eventsCountry: row.eventsCountry = string
             case .eventsState: row.eventsState = string
+            case .onboardingAnswers:
+                if let value, let data = try? JSONEncoder().encode(value) {
+                    row.onboardingAnswers = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+                } else {
+                    row.onboardingAnswers = nil
+                }
             case .avatar:
                 // `.of(parts)` round-trips through JSON; nil = back to the default.
                 if case .encodable(let e)? = value, let data = try? JSONEncoder().encode(e) {

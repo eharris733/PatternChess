@@ -1,13 +1,12 @@
 import Foundation
 
-/// The plan run: "Start today's plan" walks every step in order (Train →
+/// The plan run: Today's Start button walks every step in order (Blunders →
 /// Openings → Endgames → Play). Each session stops at what its step still
-/// needs today, then a short interstitial moves on. Ports
-/// src/components/plan/planRun.ts — change both sides together.
+/// needs today, then the hand-off (`PlanInterstitialView`) offers the next one
+/// and waits for a tap: nothing starts by itself, so achievement and reward
+/// popups stay readable (review round 2, 2026-12-16). Ports
+/// src/hooks/usePlanStepStart.ts — change both sides together.
 enum PlanRun {
-    /// Seconds before the interstitial moves on by itself (`PLAN_AUTO_ADVANCE_S`).
-    static let autoAdvanceSeconds = 3
-
     /// What a plan-run session may still hand out (`planRunCaps`): a Train run
     /// stops at the positions goal and never hands out opening drills; an
     /// Openings run stops at the openings goal.
@@ -26,27 +25,18 @@ enum PlanRun {
         }
     }
 
-    /// The first unfinished step other than `finished`, in plan order (`nextStepAfter`).
+    /// The first unfinished step other than `finished`, in plan order
+    /// (`stepAfter(plan, finished, true)`).
     static func nextStep(after finished: PlanStepId, plan: DailyPlan) -> PlanStepId? {
-        let open: [(PlanStepId, Bool)] = [
-            (.lesson, plan.showLesson && !plan.lessonDoneToday),
-            (.train, !plan.trainDone && !plan.trainIdle),
-            (.openings, !plan.openingsDone && !plan.openingsIdle),
-            (.endgames, !plan.endgamesDone && !plan.endgamesIdle),
-            (.play, plan.showPlay && plan.gamesToday < plan.goals.gamesPerDay),
-        ]
-        return open.first { $0.1 && $0.0 != finished }?.0
+        plan.unfinished.first { $0 != finished }
     }
 
-    /// The headline for a finished step. The web's `stepDoneLine` says "N
-    /// blunders fixed" with the goal; a miss isn't fixed, so here it counts
-    /// what was trained.
+    /// The headline for a finished step (the hand-off's `limit.title.*` /
+    /// `planRun.done.endgames`).
     static func doneLine(_ step: PlanStepId, plan: DailyPlan) -> String {
         switch step {
-        case .train:
-            let n = plan.goals.positionsPerDay
-            return n == 1 ? "1 position trained" : "\(n) positions trained"
-        case .openings: return "Openings done"
+        case .train: return "Today's blunders: done"
+        case .openings: return "Today's opening reviews: done"
         case .endgames: return "Endgames done"
         default: return "Session done"
         }

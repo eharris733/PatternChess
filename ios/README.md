@@ -40,6 +40,25 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
 `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
 `App/PatternChessApp.swift`; Release builds ignore them).
+`PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards` shows Today
+(plan in progress, done, Change my plan open), the plan hand-off, or the reward
+popup on made-up numbers with no backend (`Features/Today/TodayFixtures.swift`):
+
+```sh
+SIMCTL_CHILD_PC_DEBUG_FIXTURE=today-done xcrun simctl launch booted com.patternchess.app
+```
+
+## Today and the plan
+
+Today is one checklist (Blunders, Openings, Endgames, Play; `TodayPlanCard`) with
+a single Start button for the next step; Play stays locked until the rest is
+done. A finished plan folds to `PlanDoneSummary` (streak, "New today") plus
+`ExploreTiles` and `ChangePlanPanel`, and stays done for the day
+(`PlanDoneLatch`) even if the plan grows. Insight cards and lifetime stats live
+on the Insights tab. After a plan step, `PlanInterstitialView` names the next
+step and waits for a tap (no countdown). New rewards pop up once
+(`RewardRevealView`, seen-set `pc:rewards-seen:<uid>`, first launch only seeds)
+with "Use it now" and "Later", never navigating away.
 
 ## Onboarding
 
