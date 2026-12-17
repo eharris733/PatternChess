@@ -32,19 +32,19 @@ final class OnboardingUITests: XCTestCase {
         shot("21-connect-found")
         app.buttons["username-continue"].tap()
 
-        XCTAssertTrue(app.descendants(matching: .any)["import-progress"].waitForExistence(timeout: 20))
-        sleep(4)
-        shot("22-importing")
-        let ready = app.buttons["scan-continue"]
-        XCTAssertTrue(ready.waitForExistence(timeout: 300), "no first position within 5 minutes")
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: ready)
-        _ = XCTWaiter().wait(for: [enabled], timeout: 300)
-        if ready.exists { ready.tap() }
-        let solve = app.buttons["results-start"]
-        XCTAssertTrue(solve.waitForExistence(timeout: 30))
+        // Time controls, then the questions while the games load, then the plan.
+        XCTAssertTrue(app.buttons["onb-tc-next"].waitForExistence(timeout: 20))
+        shot("22-time-controls")
+        app.buttons["onb-tc-next"].tap()
+        if app.buttons["onb-target-skip"].waitForExistence(timeout: 20) { app.buttons["onb-target-skip"].tap() }
+        XCTAssertTrue(app.buttons["onb-minutes-next"].waitForExistence(timeout: 20))
+        app.buttons["onb-minutes-next"].tap()
+        XCTAssertTrue(app.buttons["onb-focus-next"].waitForExistence(timeout: 10))
+        app.buttons["onb-focus-next"].tap()
+        XCTAssertTrue(app.buttons["onb-plan-start"].waitForExistence(timeout: 10))
         sleep(1)
-        shot("23-results")
-        solve.tap()
+        shot("23-plan")
+        app.buttons["onb-plan-start"].tap()
         XCTAssertTrue(app.staticTexts["debug-answer"].firstMatch.waitForExistence(timeout: 20))
         sleep(1)
         shot("24-first-drill")

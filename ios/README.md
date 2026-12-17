@@ -44,39 +44,59 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 ## Onboarding
 
 One flow in `Features/Onboarding/`, with a step bar on top, for guests and for
-signed-in players with no games yet (`SignedInRoot.needsOnboarding`):
+signed-in players with no games yet (`SignedInRoot.needsOnboarding`). It mirrors
+the web's /start (2026-12-16): one question per screen, asked while the games load.
 
 1. **Welcome** (`WelcomeView`): a board that plays a blunder and then the move
    that was missed. Get started, I have an account, Just play a bot.
 2. **Username** (`UsernameStep`, `PlayerLookup`): Chess.com or Lichess, looked up
    live into a player card. Only a 404 says there's no such player; a timeout or
-   rate limit says we couldn't check. Continuing signs a signed-out player in as a
-   better-auth **anonymous guest** (`AuthStore.startGuest`,
-   `POST /api/auth/sign-in/anonymous`; 10 an hour per IP).
-3. **Scan** (`ScanStep`, `FirstScan`): the first import runs on the phone, pipelined
-   like the web (`SyncCoordinator`: the newest 20 games are analyzed while the rest
-   of 100 download; the server hands back lost games first; up to 4 analysis
-   rounds). Tiles count blunders by phase and missed mates (`ScanTally`). It can go
-   on once there's a position worth showing (`Core/FirstPosition.swift`: 3 games
-   analyzed, a 30% swing, 20 s after the first position, or the import done).
-   No games, no blunders and a failed import each get their own screen.
-4. **Results** (`ResultsStep`): what was found so far, the first position on a board,
-   where the blunders happen, today's plan. **Fix my first blunder**.
+   rate limit says we couldn't check. The lookup also brings each time control's
+   rating and game count (`PlayerLookup.timeControls`).
+3. **Time controls** (`TimeControlStep`): one or more, with the player's ratings,
+   the most played one picked (`OnboardingPicks`; Chess.com's rapid tile imports
+   its classical-length games too). Continuing starts the import: a signed-out
+   player becomes a better-auth **anonymous guest** (`AuthStore.startGuest`,
+   `POST /api/auth/sign-in/anonymous`; 10 an hour per IP), and the profile gets
+   the username plus rated games in those time controls (`ImportDefaults.onboardingPatch`).
+4. **Target rating** (`TargetStep`): a slider from now to +700 in the most played
+   pick, over a rating curve with "About the top N% of Lichess blitz players"
+   when Lichess gives a percentile (`RatingTarget`). Skipped with no rating there.
+5. **Minutes a day** (`MinutesStep`): 5 / 10 / 15 / 20 = Consistent / Improver /
+   Serious / Prodigy.
+6. **Focus** (`FocusStep`): up to 3 areas. "See my plan" saves the plan numbers and
+   `onboarding_answers` (`{ v: 1, target, focus }`) through `profile.update`.
+7. **Plan** (`PlanStep`): "Your plan to 1870", the steps in focus order
+   (`PlanBuild.rows`), "Building your plan N%" (`PlanBuild.percent`; after 25 s
+   without progress it names the slow part and offers Retry). **Start with
+   blunders** marks the first drill's walkthrough (`UserDefaults`
+   `pc:drill-walkthrough` = `pending`) and opens the first position; with none in
+   yet, the scan screen (`ScanStep`, `FirstScan`, `FirstScanFlow(autoStart:)`)
+   opens it as soon as there is one (`Core/FirstPosition.swift`). No games, no
+   blunders and a failed import each get their own screen.
+
+The import under the questions is the same pipeline as before (`SyncCoordinator`:
+the newest 20 games are analyzed while the rest of 100 download; lost games first;
+up to 4 analysis rounds). The answers in progress live in `OnboardingStore`
+(UserDefaults `pc:onboarding`), so a relaunch stays on the same question.
 
 Guests then train in `DrillView(guest:)`: showcase order with the easy-find bonus, new
 positions join the session every 4 s (`DrillSession.mergeQueue`), five boxes fill
 up, and **Not you?** (`AuthStore.endGuest`) deletes the guest. After
-`DailyLimit.guestFreePositions` (5) comes `GuestSignupWall`: the score, what's
-waiting, then Apple / Google / Lichess or email, with no way past it. Any sign-in
-there carries the guest session — Apple and the test-mode email send its
-bearer, Google and Lichess trade it for a one-time code first
+`DailyLimit.guestFreePositions` (5) comes `GuestSignupWall`: "Save your plan",
+"You're 5 blunders into your plan to 1870 blitz. 12 more blunders are waiting in
+your games.", then Apple / Google / Lichess or **Use email**, with no way past it.
+Once the email link is sent the wall shows only "Check your inbox" (with "I've
+confirmed it", which logs in). Any sign-in there carries the guest session — Apple
+and email send its bearer, Google and Lichess trade it for a one-time code first
 (`POST /api/auth/mobile/guest` → `mobile/start?guest=`) — so the server moves the
-guest's games and positions onto the account (functions/_shared/guestMerge.ts)
-and the app carries on training. The first summary asks for a daily plan
-(`DrillCompleteView`) and lands on Today.
+guest's games, positions and answers onto the account
+(functions/_shared/guestMerge.ts) and the app goes straight back into training
+with "Saved. 5 of 10 blunders done today." (`ResumedToast`).
 
-Events: `guest_started`, `guest_first_position_ready`, `guest_results_shown`,
-`guest_results_started`, `signup_wall_shown`.
+Events: `onboarding_step_viewed`, `onboarding_answered` (`flow: ios`),
+`guest_started`, `guest_first_position_ready`, `guest_results_shown`,
+`guest_results_started`, `signup_wall_shown`, `signup_wall_clicked`.
 
 **Just play a bot** opens the old signed-out tab shell (`App/GuestRoot.swift`):
 the first two villains run on the phone through Maia and nothing is recorded;

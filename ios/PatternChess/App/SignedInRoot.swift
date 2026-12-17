@@ -46,6 +46,8 @@ final class AppRouter {
     var guestStart: GuestStartRequest?
     /// A guest just signed up: open training on the real account once it loads.
     var resumeTraining = false
+    /// "Saved. 5 of 10 blunders done today." over that first drill (ResumedToast).
+    var resumedNote = false
 
     struct GuestStartRequest: Equatable {
         var platform: ChessPlatform
@@ -156,10 +158,10 @@ struct SignedInRoot: View {
                     }
                     .pcScreen()
                 } else if auth.isGuest, router.guestStart != nil {
-                    // Straight from the username into the scan, no splash between.
+                    // Straight from the time controls into the questions, no splash between.
                     VStack(spacing: 0) {
-                        OnboardingHeader(step: 2)
-                        ScanStep(ready: false, onContinue: {})
+                        OnboardingHeader(step: (OnboardingStore.shared.state?.step ?? .target).headerIndex)
+                        PCLoadingFill(label: "Getting your games…")
                     }
                     .pcScreen()
                 } else if router.resumeTraining {
@@ -206,6 +208,7 @@ struct SignedInRoot: View {
         }
         .fullScreenCover(item: $router.drill) { request in
             NavigationStack { DrillView(focus: request.focus, planRun: request.planRun, lead: request.lead) }
+                .overlay(alignment: .top) { ResumedToast() }
                 .paywallSheet()
                 .environment(sync)
                 .environment(app)
@@ -273,6 +276,7 @@ struct SignedInRoot: View {
         // with Today underneath.
         if resume {
             router.tab = .today
+            router.resumedNote = true
             router.startDrill(.due, app: app, planRun: true)
         }
     }

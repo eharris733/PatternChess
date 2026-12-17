@@ -34,6 +34,9 @@ struct PlayerLookup: Equatable {
     var games: Int?
     /// Every category's rating with its game count (FeedbackDefaults.rating(fromPerfs:)).
     var perfs: [FeedbackDefaults.RatedPerf] = []
+    /// Rating and games per time control, in the onboarding's order
+    /// (`fetchPlayerRatings`): the time-control step's tiles.
+    var timeControls: [TimeControlRating] = []
 
     static func isValidName(_ name: String) -> Bool {
         name.range(of: #"^[A-Za-z0-9_-]{2,30}$"#, options: .regularExpression) != nil
@@ -57,6 +60,7 @@ struct PlayerLookup: Equatable {
             let record: Rec?
         }
         struct Stats: Decodable { let chess_rapid: Stat?; let chess_blitz: Stat?; let chess_bullet: Stat?; let chess_daily: Stat? }
+        func played(_ stat: Stat?) -> Int { (stat?.record?.win ?? 0) + (stat?.record?.loss ?? 0) + (stat?.record?.draw ?? 0) }
         let base = "https://api.chess.com/pub/player/\(name.lowercased())"
         let player: Player
         switch await getJSON(base, as: Player.self) {
@@ -81,6 +85,10 @@ struct PlayerLookup: Equatable {
             }
             games += played
         }
+        let byTc: [TimeControlCategory: Stat?] = [.bullet: s?.chess_bullet, .blitz: s?.chess_blitz, .rapid: s?.chess_rapid]
+        let timeControls = OnboardingPicks.timeControls(for: .chesscom).map { tc in
+            TimeControlRating(tc: tc, rating: (byTc[tc] ?? nil)?.last?.rating, games: played(byTc[tc] ?? nil))
+        }
         // The API lowercases `username`; the profile URL keeps the player's own spelling.
         let spelled = player.url.flatMap { $0.split(separator: "/").last.map(String.init) }
         return .found(PlayerLookup(
@@ -88,7 +96,8 @@ struct PlayerLookup: Equatable {
             avatar: player.avatar.flatMap(URL.init(string:)),
             ratings: Array(ratings.prefix(3)),
             games: s == nil ? nil : games,
-            perfs: perfs
+            perfs: perfs,
+            timeControls: timeControls
         ))
     }
 
@@ -116,9 +125,25 @@ struct PlayerLookup: Equatable {
             ratings.append(Rating(label: key.capitalized, icon: icon, rating: r))
             perfs.append(.init(rating: r, games: g))
         }
+        let timeControls = OnboardingPicks.timeControls(for: .lichess).map { tc in
+            let p = u.perfs?[tc.rawValue]
+            let games = p?.games ?? 0
+            return TimeControlRating(tc: tc, rating: games > 0 ? p?.rating : nil, games: games)
+        }
         return .found(PlayerLookup(
-            username: u.username ?? name, avatar: nil, ratings: Array(ratings.prefix(3)), games: u.count?.all, perfs: perfs
+            username: u.username ?? name, avatar: nil, ratings: Array(ratings.prefix(3)), games: u.count?.all, perfs: perfs,
+            timeControls: timeControls
         ))
+    }
+
+    /// `fetchLichessPercentile`: the share of active players this rating beats
+    /// in one time control (0–100), or nil (provisional, too few games, failed).
+    static func lichessPercentile(_ username: String, _ tc: TimeControlCategory) async -> Double? {
+        struct Perf: Decodable { let percentile: Double? }
+        let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidName(name), case .ok(let body) = await getJSON("https://lichess.org/api/user/\(name)/perf/\(tc.rawValue)", as: Perf.self),
+              let pct = body.percentile, pct > 0, pct < 100 else { return nil }
+        return pct
     }
 
     private enum Fetched<T> { case ok(T), missing, failed }
