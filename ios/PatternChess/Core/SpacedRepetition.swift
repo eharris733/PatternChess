@@ -181,11 +181,13 @@ enum SpacedRepetition {
     /// - Not due yet: a solve only moves `lastDrilledAt` (practice); a first-attempt miss resets like any miss.
     @discardableResult
     static func advanceSr(
-        _ item: inout SrState, success: Bool, isFirstAttempt: Bool, now: Date = Date(), calendar: Calendar = .current
+        _ item: inout SrState, success: Bool, isFirstAttempt: Bool, practice: Bool = false,
+        now: Date = Date(), calendar: Calendar = .current
     ) -> SrOutcome {
         let early = isFirstAttempt && success && !isDue(nextDrillAt: item.nextDrillAt, now: now)
         item.lastDrilledAt = now
-        if early { return SrOutcome(practice: true) }
+        // `practice`: the caller says this result never moves the ladder (a play-out with a take back).
+        if early || practice { return SrOutcome(practice: true) }
         if success { item.timesCorrect += 1 }
         item.timesAttempted += 1
         if isFirstAttempt {
@@ -228,13 +230,18 @@ enum SpacedRepetition {
 
     /// `applyScenarioResult` without the network call: the same ladder for
     /// /endgames play-outs, plus status (a pass is sticky) and attempts. Returns
-    /// the patch for `endgameScenarios.updateSr`.
+    /// the patch for `endgameScenarios.updateSr`. A play-out won or held with a
+    /// take back (`tookBack`) is practice: it never climbs the ladder and never
+    /// counts as a pass; a miss counts like any miss.
     static func applyScenarioResult(
-        _ scenario: inout ScenarioSrState, success: Bool, isFirstAttempt: Bool,
+        _ scenario: inout ScenarioSrState, success: Bool, isFirstAttempt: Bool, tookBack: Bool = false,
         now: Date = Date(), calendar: Calendar = .current
     ) -> (outcome: SrOutcome, patch: EndgameScenarioSrPatch) {
-        let outcome = advanceSr(&scenario.sr, success: success, isFirstAttempt: isFirstAttempt, now: now, calendar: calendar)
-        scenario.status = success || scenario.status == .passed ? .passed : .failed
+        let practice = tookBack && success
+        let outcome = advanceSr(
+            &scenario.sr, success: success, isFirstAttempt: isFirstAttempt, practice: practice, now: now, calendar: calendar
+        )
+        if !practice { scenario.status = success || scenario.status == .passed ? .passed : .failed }
         scenario.attempts += 1
         scenario.lastPlayedAt = scenario.sr.lastDrilledAt
         let s = scenario.sr

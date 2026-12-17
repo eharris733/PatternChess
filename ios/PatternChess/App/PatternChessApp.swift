@@ -31,7 +31,15 @@ struct RootView: View {
         #if DEBUG
         if let fixture = DebugLaunch.fixture {
             TodayFixtureRoot(mode: fixture).environment(router)
-        } else if DebugLaunch.gallery { GalleryView() } else if DebugLaunch.drillFixture { DrillFixtureView() } else { root }
+        } else if DebugLaunch.gallery {
+            GalleryView()
+        } else if DebugLaunch.drillFixture {
+            DrillFixtureView()
+        } else if EndgamesFixture.active {
+            EndgamesFixtureRoot()
+        } else {
+            root
+        }
         #else
         root
         #endif
