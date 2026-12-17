@@ -26,8 +26,9 @@ import { DailyUsageMeter } from './supporter/DailyUsageMeter';
 import type { MessageKey } from '../i18n/i18n';
 
 const NAV_ITEMS = [
+  // Today, then the plan's steps (Blunders · Openings · Endgames · Play), then
+  // the extras; Vault sits last (2026-12-16 review, item 5).
   { to: '/dashboard', labelKey: 'nav.dashboard' as MessageKey, Icon: DashboardIcon },
-  { to: '/vault', labelKey: 'nav.vault' as MessageKey, Icon: VaultIcon },
   { to: '/training', labelKey: 'nav.train' as MessageKey, Icon: TrainIcon },
   { to: '/openings', labelKey: 'nav.openings' as MessageKey, Icon: OpeningIcon },
   { to: '/endgames', labelKey: 'nav.endgames' as MessageKey, Icon: EndgameIcon },
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   // Only once a course is live in this build (production: creator permission granted).
   ...(AVAILABLE_COURSES.length > 0 ? [{ to: '/courses', labelKey: 'nav.courses' as MessageKey, Icon: CourseIcon }] : []),
   { to: '/leaderboards', labelKey: 'nav.leaderboards' as MessageKey, Icon: TrophyIcon },
+  { to: '/vault', labelKey: 'nav.vault' as MessageKey, Icon: VaultIcon },
 ];
 
 const ADMIN_NAV_ITEM = { to: '/analytics', labelKey: 'nav.analytics' as MessageKey, Icon: AnalyticsIcon };

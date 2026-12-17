@@ -9,6 +9,7 @@ import { useBookDepthGames, useTrainingTotals } from './useTrainingTotals';
 import { ratingProgressFromGames } from './useRatingProgress';
 import { srBucket } from '../models/blunder';
 import { recordAchievements } from '../services/db/achievements';
+import { detectTimezone, localDate } from '../services/streakService';
 import {
   AchievementMetrics,
   EMPTY_METRICS,
@@ -38,6 +39,33 @@ function writeIdSet(key: string, ids: string[]): void {
   }
 }
 
+// When this browser first saw each achievement earned (local date), for the
+// plan-done screen's "New today" (2026-12-16 review, item 10). Ids seeded on
+// a user's first evaluation have no date: history is never "new".
+function earnedOnKey(uid: string): string {
+  return `pc:ach-earned-on:${uid}`;
+}
+
+function readEarnedOn(uid: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(earnedOnKey(uid));
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function noteEarnedOn(uid: string, ids: string[], date: string): void {
+  const map = readEarnedOn(uid);
+  for (const id of ids) map[id] ??= date;
+  try {
+    localStorage.setItem(earnedOnKey(uid), JSON.stringify(map));
+  } catch {
+    /* private mode */
+  }
+}
+
 /**
  * Assembles the shared achievement metric bundle from the stats the app already
  * loads (blunder stats, vault games, profile streaks + rating history) and
@@ -53,6 +81,8 @@ export function useAchievements(): {
   unseenIds: string[];
   /** Mark everything earned so far as seen (call from /achievements). */
   markViewed: () => void;
+  /** Earned ids this browser first saw earned today (the plan-done "New today" pills). */
+  earnedTodayIds: string[];
 } {
   const { profile } = useAuth();
   const statsQuery = useBlunderStats();
@@ -166,7 +196,11 @@ export function useAchievements(): {
       seen = null;
     }
     const now = earnedKey ? earnedKey.split(',') : [];
-    if (seen !== null && now.some((id) => !seen!.includes(id))) playSound('achievement');
+    const fresh = seen === null ? [] : now.filter((id) => !seen!.includes(id));
+    if (fresh.length > 0) {
+      playSound('achievement');
+      noteEarnedOn(profile.id, fresh, localDate(profile.timezone ?? detectTimezone()));
+    }
     try {
       localStorage.setItem(storageKey, JSON.stringify([...new Set([...(seen ?? []), ...now])]));
     } catch {
@@ -240,6 +274,11 @@ export function useAchievements(): {
     return earnedKey.split(',').filter((id) => !viewed.includes(id));
   }, [ready, viewed, earnedKey]);
 
+  // Read on render: the chime effect above writes the dates.
+  const todayLocal = localDate(profile?.timezone ?? detectTimezone());
+  const earnedOn = profile?.id ? readEarnedOn(profile.id) : {};
+  const earnedTodayIds = achievements.filter((a) => a.earned && earnedOn[a.id] === todayLocal).map((a) => a.id);
+
   return {
     metrics,
     achievements,
@@ -248,5 +287,6 @@ export function useAchievements(): {
     isPending: statsQuery.isPending,
     unseenIds,
     markViewed,
+    earnedTodayIds,
   };
 }

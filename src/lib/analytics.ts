@@ -38,6 +38,7 @@ export type AnalyticsEvent =
   | 'keep_playing_clicked'
   | 'position_snoozed'
   | 'daily_goal_updated'
+  | 'plan_changed'
   | 'onboarding_connection_completed'
   | 'pgn_import_completed'
   | 'supporter_checkout_started'

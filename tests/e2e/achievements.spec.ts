@@ -165,6 +165,8 @@ test('picking a training filter earns Focused Training on the next visit', async
     scenarios: [],
   });
   await page.goto('/training');
+  // Blunders opens on today's queue; the filters sit behind "Choose a focus".
+  await page.getByTestId('choose-focus').click();
   await page.getByRole('button', { name: 'Opening', exact: true }).click();
   await expect(page.getByText('White to play')).toBeVisible();
 

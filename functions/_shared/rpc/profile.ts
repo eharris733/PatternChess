@@ -316,7 +316,7 @@ export const STAT_ROWS_PAGE_MAX = 5000;
 const BLUNDER_STAT_COLUMNS =
   'id, kind, phase, game_id, eval_before, move_number, side_to_move, cycle_number, times_correct, times_attempted, last_drilled_at, last_drill_failed';
 const GAME_STAT_COLUMNS =
-  'id, opening_family, opening_name, eco, user_color, result, platform, time_control, clock_per_ply, rated, user_rating';
+  'id, opening_family, opening_name, eco, user_color, result, platform, time_control, clock_per_ply, rated, user_rating, played_at';
 
 function pageArgs(args: { afterId?: unknown; limit?: unknown }): { afterId: string; limit: number } {
   const afterId = argOptString(args as Record<string, unknown>, 'afterId') ?? '';

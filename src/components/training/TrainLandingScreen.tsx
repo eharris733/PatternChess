@@ -247,7 +247,7 @@ export function TrainLandingScreen({
   return (
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
       <div className="text-center flex flex-col gap-2">
-        <h1 className="heading-lg">{t('landingTrain.title')}</h1>
+        <h1 className="heading-lg">{t('landingTrain.chooseFocus')}</h1>
         <p className="text-text-primary text-sm">
           {due && dueCount === 0
             ? t('landingTrain.nothingDue')
@@ -277,28 +277,7 @@ export function TrainLandingScreen({
         </button>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FocusTile
-          icon={<OpeningIcon className="h-5 w-5" />}
-          title={t('landingTrain.openingReviews')}
-          offer={openingsOffer}
-          testId="focus-openings"
-          lockedUntil={quota.openings.locked ? quota.resetsAt : null}
-          queued={queuedTile === 'openings'}
-          onPick={() => tapTile('openings')}
-        />
-        <FocusTile
-          icon={<EndgameIcon className="h-5 w-5" />}
-          // Endgame-phase positions from your games; the plan's Endgames step
-          // counts play-outs (/endgames), so the names stay apart.
-          title={t('landingTrain.endgamePositions')}
-          offer={endgamesOffer}
-          testId="focus-endgames"
-          lockedUntil={positionsLocked ? quota.resetsAt : null}
-          queued={queuedTile === 'endgames'}
-          onPick={() => tapTile('endgames')}
-        />
-      </div>
+      {/* Openings and Endgames have their own tabs and plan steps (2026-12-16 review, item 5). */}
 
       <section className="card flex flex-col gap-3">
         <span className="label">{t('landingTrain.byOpening')}</span>

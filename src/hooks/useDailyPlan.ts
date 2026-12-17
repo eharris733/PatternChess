@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { middleStepOrder } from '../lib/planBuild';
 import { useAuth } from '../auth/useAuth';
 import { useDrillsToday } from './useTrainingActivity';
@@ -33,6 +34,30 @@ export function playTargets(lichess: string | null, chesscom: string | null): Pl
   if (lichess) targets.push({ platform: 'lichess', href: 'https://lichess.org/' });
   if (chesscom) targets.push({ platform: 'chesscom', href: 'https://www.chess.com/play/online' });
   return targets;
+}
+
+/**
+ * Once today's plan is done it stays done for the day, so "Change my plan"
+ * (offered only then) starts tomorrow and never un-ticks today
+ * (2026-12-16 review, item 4). Per browser, keyed by user and local date.
+ */
+const DONE_LATCH = 'pc:plan-done-on:';
+
+function readDoneLatch(uid: string | undefined): string | null {
+  if (!uid) return null;
+  try {
+    return window.localStorage.getItem(DONE_LATCH + uid);
+  } catch {
+    return null;
+  }
+}
+
+function writeDoneLatch(uid: string, today: string): void {
+  try {
+    window.localStorage.setItem(DONE_LATCH + uid, today);
+  } catch {
+    /* private mode */
+  }
 }
 
 /**
@@ -157,11 +182,17 @@ export function useDailyPlan() {
     ),
     ...(showPlay ? [{ id: 'play' as const, done: playDone }] : []),
   ];
-  const stepsTotal = counted.length;
-  const stepsDone = counted.filter((s) => s.done).length;
   /** Anything the verdict depends on is still loading. */
   const pending = drillsPending || restPending || gamesPending;
-  const allDone = !pending && stepsDone === stepsTotal;
+  const computedDone = !pending && counted.every((s) => s.done);
+  const latched = !pending && readDoneLatch(profile?.id) === today;
+  if (latched) for (const s of counted) s.done = true;
+  useEffect(() => {
+    if (computedDone && profile?.id) writeDoneLatch(profile.id, today);
+  }, [computedDone, profile?.id, today]);
+  const stepsTotal = counted.length;
+  const stepsDone = counted.filter((s) => s.done).length;
+  const allDone = computedDone || latched;
   /** The first unfinished step in plan order (null while loading or when all are done). */
   const nextStep: PlanStepId | null = pending ? null : (counted.find((s) => !s.done)?.id ?? null);
   /** Every unfinished counted step, in plan order (a plan run skips one it just finished). */

@@ -74,27 +74,28 @@ async function stubRichAuth(
   });
 }
 
-test('dashboard renders the renamed + new cards for an established user', async ({ page }) => {
+test('Today is the plan; the insight cards live on Vault → Stats', async ({ page }) => {
   await stubRichAuth(page);
   await page.goto('/dashboard');
   await expect(page.getByTestId('daily-plan')).toBeVisible();
+  // One button starts the plan; no extra rows under it (2026-12-16 review, item 4).
+  await expect(page.getByTestId('plan-start')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Keep training/i })).toHaveCount(0);
+  await expect(page.getByText('Next achievement')).toHaveCount(0);
+  await expect(page.getByText('Training timeline')).toHaveCount(0);
+  await expect(page.getByText('How training works')).toHaveCount(0);
+  await page.getByTestId('your-stats').click();
+  await expect(page).toHaveURL(/\/vault\?tab=stats$/);
   await expect(page.getByText('Training timeline')).toBeVisible();
   // Stat strip leads for returning users; the explainer is gone once they've drilled.
   await expect(page.getByText('Positions solved')).toBeVisible();
   await expect(page.getByText('Elo gained')).toBeVisible();
   await expect(page.getByText('Due today')).toHaveCount(0);
   await expect(page.getByText('Points rescued')).toHaveCount(0);
-  await expect(page.getByText('How training works')).toHaveCount(0);
-  // The plan is a checklist with its own buttons — no single "Keep training" CTA.
-  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Train', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Keep training/i })).toHaveCount(0);
   // The streak appears in the sidebar badge only, never in the strip or plan.
   await expect(page.getByText('Day streak')).toHaveCount(0);
   // Timeline now combines the per-stage graph with the total blunder count.
   await expect(page.getByText(/blunders in vault/i)).toBeVisible();
-  // Daily habit card surfaces the nearest achievement as a return nudge.
-  await expect(page.getByText('Next achievement')).toBeVisible();
   // The mastery tile carries the piece-rank ladder: Pawn with the count needed for Knight.
   const mastery = page.getByRole('button', { name: /^Mastered/ });
   await expect(mastery).toBeVisible();
@@ -129,26 +130,17 @@ test('picking a theme persists across a reload', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('green');
 });
 
-test('how-it-works explainer collapses to a disclosure once dismissed', async ({ page }) => {
+test('a new player sees the plan on Today, with no explainer card', async ({ page }) => {
   await stubRichAuth(page, { blunders: UNDRILLED_BLUNDERS });
   await page.goto('/dashboard');
-  await expect(page.getByText('How training works')).toBeVisible();
-  await page.getByRole('button', { name: /Got it/i }).click();
-  await expect(page.getByRole('button', { name: /Got it/i })).toHaveCount(0);
-  const disclosure = page.getByRole('button', { name: /Show the training explainer/i });
-  await expect(disclosure).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: /Got it/i })).toHaveCount(0);
-  await expect(disclosure).toBeVisible();
-  await disclosure.click();
-  await expect(page.getByRole('button', { name: /Got it/i })).toBeVisible();
+  await expect(page.getByTestId('daily-plan')).toBeVisible();
+  await expect(page.getByText('How training works')).toHaveCount(0);
 });
 
 test('a new player gets no zero stat row; insight cards pack into the grid without gaps', async ({ page }) => {
   await stubRichAuth(page, { blunders: UNDRILLED_BLUNDERS });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/dashboard');
-  await expect(page.getByTestId('daily-plan')).toBeVisible();
+  await page.goto('/vault?tab=stats');
   await expect(page.getByText('Training timeline')).toBeVisible();
   // Nothing solved, mastered or gained yet: the stat strip waits.
   await expect(page.getByTestId('stat-strip')).toHaveCount(0);
@@ -175,11 +167,12 @@ test('the train step checks off after the daily goal is met, button stays', asyn
   await page.goto('/dashboard');
   // 12/10 drills today — the step is complete (capped at the goal), and the
   // Train button must remain available.
-  await expect(page.getByText('10/10')).toBeVisible();
+  await expect(page.getByTestId('plan-step-train')).toHaveAttribute('data-state', 'done');
   // The linked account adds the Play step (0/1 games today), so the plan
-  // isn't finished by drills alone.
-  await expect(page.getByText('1/2 done')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Train', exact: true })).toBeVisible();
+  // isn't finished by drills alone; the one button moves on to it.
+  await expect(page.getByTestId('plan-progress')).toHaveText('1/2');
+  await expect(page.getByTestId('plan-start')).toHaveText('Play a game');
+  await expect(page.getByTestId('plan-step-train-open')).toBeEnabled();
 });
 
 test('a reload paints the dashboard from the IndexedDB cache while the network catches up', async ({
@@ -214,16 +207,14 @@ test('a reload paints the dashboard from the IndexedDB cache while the network c
     rpc: { 'games.list': () => (hang ? new Promise(() => {}) : games) },
   });
 
-  await page.goto('/dashboard');
-  await expect(page.getByText('3 games')).toBeVisible();
+  await page.goto('/vault?tab=games');
+  await expect(page.getByText('rival1')).toBeVisible();
   // Writes are throttled (1s); let the snapshot land.
   await page.waitForTimeout(1500);
 
   hang = true;
   await page.reload();
-  await expect(page.getByText('3 games')).toBeVisible();
   // Restored rows keep real Dates: the vault formats them without crashing.
-  await page.goto('/vault?tab=games');
   await expect(page.getByText('rival1')).toBeVisible();
   await expect(page.getByText('Something went wrong')).toHaveCount(0);
 });

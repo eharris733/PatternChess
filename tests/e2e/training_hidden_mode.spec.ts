@@ -132,7 +132,6 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
 test('hidden mode (default): new position goes straight to solving with no spoilers', async ({ page }) => {
   await stubTrainingAuth(page, { revealBeforeSolve: false });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   // No review step, no played move, no win-chance numbers before the attempt.
@@ -141,50 +140,51 @@ test('hidden mode (default): new position goes straight to solving with no spoil
   await expect(page.getByText('Engine swing')).toHaveCount(0);
   // The peek button is part of the hidden extra info too.
   await expect(page.getByText(/See what you played/i)).toHaveCount(0);
-  // Clock context is informational, not a hint — visible while solving.
-  await expect(page.getByText('10:00 left · spent 50s')).toBeVisible();
+  // The one prompt (2026-12-16): your game move, and the ask.
+  await expect(page.getByTestId('drill-your-game')).toHaveText('In your game you played f3. Find a better move.');
 });
 
 test('hidden mode: solving reveals the win chances and the game move', async ({ page }) => {
   await stubTrainingAuth(page, { revealBeforeSolve: false });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   // d2 -> d4 is the stored correct move — accepted without the engine.
   await dragMove(page, { file: 3, rank: 2 }, { file: 3, rank: 4 });
 
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
   await expect(page.getByText('Engine swing')).toBeVisible();
-  // The game move lives in its own tab now (played f2f3 -> SAN "f3").
-  await expect(page.getByRole('button', { name: 'Your game: f3' })).toBeVisible();
+  // What the game move cost (played f2f3 -> SAN "f3"), and both lines.
+  await expect(page.getByTestId('drill-game-cost')).toContainText('Your game: f3');
+  await expect(page.getByText('Best line')).toBeVisible();
 });
 
 test('hidden mode: arrow keys step through the tab in focus', async ({ page }) => {
   await stubTrainingAuth(page, { revealBeforeSolve: false });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   await dragMove(page, { file: 3, rank: 2 }, { file: 3, rank: 4 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 
-  // Switch to the game-move tab and wait for the lazy refutation line.
-  await page.getByRole('button', { name: 'Your game: f3' }).click();
+  // Wait for the lazy game-move line, then click into it.
   await expect(page.locator('[data-key="r0"]')).toBeVisible({ timeout: 60_000 });
-
-  // Arrows must drive the visible (refutation) line, not the continuation.
-  await page.keyboard.press('ArrowRight');
+  await page.locator('[data-key="r0"]').click();
   await expect(page.locator('[data-key="r0"]')).toHaveClass(/bg-accent/);
+
+  // Arrows now drive that line, not the best line.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-key="r1"]')).toHaveClass(/bg-accent/);
 });
 
 test('hidden mode: the share button opens a preview modal that copies a /p link', async ({ page }) => {
   await stubTrainingAuth(page, { revealBeforeSolve: false });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
-  await page.getByRole('button', { name: /Share puzzle/i }).click();
+  // Share lives in the ⋯ menu.
+  await page.getByTestId('drill-menu').click();
+  await page.getByRole('menuitem', { name: /Share/ }).click();
 
   // Modal: board preview + the exact link, then copy.
   const dialog = page.getByRole('dialog', { name: 'Share this puzzle' });
@@ -208,7 +208,7 @@ test('hidden mode: the share button opens a preview modal that copies a /p link'
   await expect(page.getByRole('dialog')).toHaveCount(1);
 });
 
-test('hidden mode: a wrong try reveals both refutations after the attempt', async ({ page }) => {
+test('a wrong try shows only its label, then slides back', async ({ page }) => {
   const blunders = [
     makeBlunder({
       fen: FREE_QUEEN,
@@ -221,38 +221,29 @@ test('hidden mode: a wrong try reveals both refutations after the attempt', asyn
   ];
   await stubTrainingAuth(page, { revealBeforeSolve: false, blunders });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   // e1 -> e2 (Ke2): legal, but leaves the queen alive — a real blunder.
   await dragMove(page, { file: 4, rank: 1 }, { file: 4, rank: 2 });
 
   // Engine boot + depth-18 eval can take a moment on first use.
-  await expect(page.getByText(/That's a (blunder|mistake)|Incorrect/)).toBeVisible({
+  await expect(page.getByTestId('drill-miss')).toHaveText(/That's a (blunder|mistake)|Incorrect/, {
     timeout: 60_000,
   });
-  await expect(page.getByText('Engine swing')).toBeVisible();
-  // Two tabs: the user's wrong try (default-active) and the game move.
-  await expect(page.getByRole('button', { name: 'Your try: Ke2' })).toBeVisible();
-  await page.getByRole('button', { name: 'Your game: Kd1' }).click();
-  // eval_before=800 -> ~95% win chance -> missed win -> adaptive label.
-  await expect(page.getByText('Engine line')).toBeVisible();
-  // The original game move's refutation loads lazily after the attempt.
-  await expect(page.locator('[data-key="r0"]')).toBeVisible({ timeout: 60_000 });
+  // No swing, lines or cost while unsolved: they would give the answer away.
+  await expect(page.getByText('Engine swing')).toHaveCount(0);
+  await expect(page.getByTestId('drill-game-cost')).toHaveCount(0);
+  await expect(page.getByText('White to play')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('drill-miss')).toHaveCount(0);
 });
 
 test('reveal mode: the review step shows the played move before solving', async ({ page }) => {
   await stubTrainingAuth(page, { revealBeforeSolve: true });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByRole('button', { name: /I'm ready/i })).toBeVisible();
-  await expect(page.getByText(/You played/)).toBeVisible();
-  await expect(page.getByText('Engine swing')).toBeVisible();
+  await expect(page.getByText('In your game you played f3. Find a better move.')).toBeVisible();
 
-  // Proceeding to solving keeps the win chances and offers the peek button.
   await page.getByRole('button', { name: /I'm ready/i }).click();
   await expect(page.getByText('White to play')).toBeVisible();
-  await expect(page.getByText('Engine swing')).toBeVisible();
-  await expect(page.getByText(/See what you played/i)).toBeVisible();
 });

@@ -23,7 +23,8 @@ import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { LockIcon } from './icons/LockIcon';
 import { track } from '../lib/analytics';
 
-function summary(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel }, t: Translator): string {
+/** The whole day in the player's language: "10 blunders, 3 opening reviews, 2 endgames, 1 game". */
+export function planSummaryText(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel }, t: Translator): string {
   return planSummaryParts(goals)
     .map((p) => t(`commitment.unit.${p.unit}`, { count: p.count }))
     .join(', ');
@@ -133,7 +134,7 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
                 {isLocked && <LockIcon className="h-3.5 w-3.5" />}
                 {label('commitment', level, COMMITMENT_LABEL[level])}
               </span>
-              <span className="text-xs text-text-primary">{summary({ ...p, level }, t)}</span>
+              <span className="text-xs text-text-primary">{planSummaryText({ ...p, level }, t)}</span>
               <span className="text-xs text-text-primary">{label('commitmentTagline', level, COMMITMENT_TAGLINE[level])}</span>
             </button>
           );
@@ -188,7 +189,7 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
         )}
       </div>
       <p className="text-sm text-text-primary" data-testid="commitment-summary">
-        {t('commitment.yourDay', { summary: summary(goals, t) })}
+        {t('commitment.yourDay', { summary: planSummaryText(goals, t) })}
       </p>
       <p className="text-xs text-text-primary">{t('commitment.smallerPlans')}</p>
       {error && <p className="text-incorrect text-sm">{error}</p>}

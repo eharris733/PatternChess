@@ -137,7 +137,7 @@ async function stubAuthAndEvents(
 
 test('dashboard shows the three nearest OTB events in the saved state', async ({ page }) => {
   const { requestedStates } = await stubAuthAndEvents(page);
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
 
   await expect(page.getByText('Upcoming OTB events')).toBeVisible();
   // Sorted by next meeting day: Boylston (t+1) before MCC (t+3) before Newburyport (t+10).
@@ -168,7 +168,7 @@ test('dashboard shows the three nearest OTB events in the saved state', async ({
 test('picking a state saves it and lists that state', async ({ page }) => {
   const NJ_EVENT = { ...API_EVENTS[1], id: 77, title: 'Jersey Shore Rapid', club_name: 'Shore Chess Club', club_city: 'Asbury Park' };
   const { rec, requestedStates } = await stubAuthAndEvents(page, API_EVENTS, { byState: { NJ: [NJ_EVENT] } });
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
   await expect(page.getByText('Boylston Saturday Open')).toBeVisible();
 
   await page.getByTestId('events-state').selectOption('NJ');
@@ -187,7 +187,7 @@ test('with no saved state the card guesses from location and offers to save it',
     profile: { events_state: null },
     rpc: { 'events.locate': () => ({ country: 'US', region: 'RI' }) },
   });
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
   await expect(page.getByTestId('events-state')).toHaveValue('RI');
   await expect(page.getByTestId('events-state-guess')).toContainText('Showing Rhode Island');
   expect(requestedStates).toContain('RI');
@@ -229,7 +229,7 @@ test.describe('outside the US', () => {
       profile: { events_state: null },
       rpc: { 'events.locate': () => ({ country: 'GB-ENG', region: null }) },
     });
-    await page.goto('/dashboard');
+    await page.goto('/vault?tab=stats');
     await expect(page.getByText('Upcoming OTB events')).toBeVisible();
     await expect(page.getByTestId('events-country')).toHaveValue('GB-ENG');
     await expect(page.getByTestId('events-state-guess')).toContainText('Showing England, from your approximate location.');
@@ -246,7 +246,7 @@ test.describe('outside the US', () => {
       profile: { events_state: null },
       rpc: { 'events.locate': () => ({ country: 'BR', region: null }) },
     });
-    await page.goto('/dashboard');
+    await page.goto('/vault?tab=stats');
     await expect(page.getByTestId('events-none')).toHaveText('No tournaments listed in Brazil yet.');
     await expect(page.getByTestId('events-country')).toHaveValue('BR');
     expect([...requestedStates, ...requestedCountries]).toHaveLength(0);
@@ -260,7 +260,7 @@ test.describe('in Arizona', () => {
       profile: { events_state: null },
       rpc: { 'events.locate': () => ({ country: null, region: null }) },
     });
-    await page.goto('/dashboard');
+    await page.goto('/vault?tab=stats');
     await expect(page.getByTestId('events-state')).toHaveValue('AZ');
     expect(requestedStates).toContain('AZ');
   });
@@ -268,21 +268,21 @@ test.describe('in Arizona', () => {
 
 test('a state with nothing listed keeps the card and its picker', async ({ page }) => {
   await stubAuthAndEvents(page, [], { profile: { events_state: 'WY' } });
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
   await expect(page.getByText('No tournaments listed in Wyoming right now.')).toBeVisible();
   await expect(page.getByTestId('events-state')).toHaveValue('WY');
 });
 
 test('events card disappears quietly when the API is down', async ({ page }) => {
   await stubAuthAndEvents(page, 'error');
-  await page.goto('/dashboard');
-  await expect(page.getByTestId('daily-plan')).toBeVisible();
+  await page.goto('/vault?tab=stats');
+  await expect(page.getByTestId('dashboard-insights')).toBeVisible();
   await expect(page.getByText('Upcoming OTB events')).toHaveCount(0);
 });
 
 test('sidebar no longer links Tournaments or Learn, and shows Leaderboards', async ({ page }) => {
   await stubAuthAndEvents(page);
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
   const nav = page.locator('nav').first();
   await expect(nav.getByRole('link', { name: /Leaderboards/i })).toHaveAttribute('href', '/leaderboards');
   await expect(nav.getByRole('link', { name: /Tournaments/i })).toHaveCount(0);

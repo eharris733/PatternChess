@@ -197,11 +197,10 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
 
 test('an openings session stays in openings: Keep training never leaks into the main queue', async ({ page }) => {
   const rec = await stub(page, [opening(), UPCOMING_OPENING, tactic()]);
-  // From the landing tile, not the plan card: the plan's buttons start a plan
-  // run, which moves on to the next step instead (plan_run.spec.ts).
-  await page.goto('/training');
-  await expect(page.getByTestId('focus-openings')).toContainText('1 in queue');
-  await page.getByTestId('focus-openings').click();
+  // The way /openings' "Review N due" starts it (not the plan card: the
+  // plan's buttons start a plan run, which moves on to the next step).
+  await page.goto('/dashboard');
+  await navigateWithState(page, '/training', { kindFilter: 'opening', returnTo: '/openings' });
 
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 1 position');
@@ -213,9 +212,8 @@ test('an openings session stays in openings: Keep training never leaks into the 
 
   const done = page.getByTestId('training-complete');
   await expect(done).toBeVisible();
-  await expect(done.getByTestId('complete-focus')).toHaveText('Focus: Opening reviews');
   await expect(done.getByRole('button', { name: 'Back to Openings' })).toBeVisible();
-  await done.getByRole('button', { name: 'Keep training' }).click();
+  await done.getByTestId('keep-training').click();
 
   // The due tactic must not show up: the focus is exhausted, so the screen
   // offers practice ahead in openings and the way back.
@@ -241,14 +239,12 @@ test('a clear queue offers Practice ahead from the plan, and it drills through t
   const upcomingTactic = tactic({ next_drill_at: SOON });
   const rec = await stub(page, [upcomingTactic, tactic({ id: 't2', fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', correct_moves: [{ move: 'h1h8', eval: 900 }], next_drill_at: LATER })]);
   await page.goto('/dashboard');
-  const step = page.getByTestId('plan-step-train');
-  await expect(step).toContainText('Queue clear: practice ahead');
-  await step.getByRole('button', { name: 'Practice ahead' }).click();
+  // Nothing due: the plan's one button practices ahead.
+  await page.getByTestId('plan-start').click();
 
-  await expect(page.getByTestId('training-focus-banner')).toContainText('Practice ahead · 2 positions');
   await expect(page.getByText('White to play')).toBeVisible();
   await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 }); // gxh5
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
   // Not due yet, so it's practice: mastery stays put and so does the due date
   // (advanceSr); the drill time still lands.
   await expect(page.getByTestId('sr-practice')).toContainText('Practice. Mastery moves when');
@@ -291,46 +287,8 @@ test('the empty state waits for the practice-ahead lookup instead of flashing a 
   await expect(empty.getByText('Keep going with the positions due next. Results count like any review.')).toBeVisible();
 });
 
-test('the landing has Openings and Endgames focuses that lead back to their pages', async ({ page }) => {
-  await stub(page, [
-    tactic(),
-    tactic({ id: 't3', fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', correct_moves: [{ move: 'h1h8', eval: 900 }], phase: 'endgame', next_drill_at: SOON }),
-    opening(),
-  ]);
-  await page.goto('/training');
-  await expect(page.getByTestId('focus-openings')).toContainText('1 in queue');
-  // No endgame position is due, so the tile practices ahead.
-  await expect(page.getByTestId('focus-endgames')).toContainText('Practice ahead');
-  await page.getByTestId('focus-endgames').click();
-  const banner = page.getByTestId('training-focus-banner');
-  await expect(banner).toContainText('Endgame · practice ahead · 1 position');
-  await banner.getByRole('button', { name: 'Back to Endgames' }).click();
-  await expect(page).toHaveURL(/\/endgames$/);
-});
-
-test('a tap on a focus tile that is still loading starts it once it resolves', async ({ page }) => {
-  await stub(page, [
-    tactic(),
-    tactic({ id: 't3', fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', correct_moves: [{ move: 'h1h8', eval: 900 }], phase: 'endgame', next_drill_at: SOON }),
-  ]);
-  // Hold the practice-ahead lookup so the Endgames tile stays pending.
-  let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
-  await page.route('**/api/rpc/blunders.upcoming', async (route) => {
-    await gate;
-    await route.fallback();
-  });
-  await page.goto('/training');
-  const tile = page.getByTestId('focus-endgames');
-  await expect(tile).toHaveAttribute('data-offer', 'pending');
-  await expect(tile).toHaveAttribute('aria-busy', 'true');
-  await expect(tile).toContainText('Loading…');
-  await tile.click();
-  await expect(tile).toHaveAttribute('data-queued', 'true');
-  await expect(tile).toContainText('Starting…');
-  release();
-  await expect(page.getByTestId('training-focus-banner')).toContainText('Endgame · practice ahead · 1 position');
-});
+// The /training picker's Openings and Endgames tiles were removed on
+// 2026-12-16 (review, item 5): those have their own tabs and plan steps.
 
 // Today's positions goal (1) is already met by an earlier session, so the
 // session below finishes the Train step and nothing else.
@@ -349,10 +307,21 @@ function goalMetToday() {
   ];
 }
 
+/** Navigate in-app with React Router location state, as a Link/navigate() would. */
+async function navigateWithState(page: Page, path: string, state: Record<string, unknown>) {
+  await page.evaluate(
+    ([p, st]) => {
+      window.history.pushState({ usr: st, key: 'e2e', idx: 1 }, '', p as string);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    },
+    [path, state] as const,
+  );
+}
+
 async function solveFreeQueen(page: Page) {
   await expect(page.getByText('White to play')).toBeVisible();
   await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 }); // gxh5
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
   await page.keyboard.press('Space');
 }
 
@@ -364,7 +333,6 @@ test('a finished session says "Session done" and points at the next step while t
     supporter: true,
   });
   await page.goto('/training');
-  await page.getByRole('button', { name: 'Review 1 position' }).click();
   await solveFreeQueen(page);
 
   const done = page.getByTestId('training-complete');
@@ -372,7 +340,7 @@ test('a finished session says "Session done" and points at the next step while t
   // The positions goal is met, but the Openings step isn't: not "Today's plan: done".
   const next = done.getByTestId('complete-next');
   await expect(next).toContainText('Review 1 opening');
-  await expect(done.getByRole('heading', { name: 'Session done' })).toBeVisible();
+  await expect(done.getByTestId('complete-headline')).toHaveText('Blunders: 1 of 1 first try');
   await expect(done.getByRole('heading', { name: "Today's plan: done" })).toHaveCount(0);
   await next.getByRole('button', { name: 'Practice' }).click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · practice ahead · 1 position');
@@ -386,10 +354,11 @@ test('"Today\'s plan: done" shows once every plan step is done', async ({ page }
     supporter: true,
   });
   await page.goto('/training');
-  await page.getByRole('button', { name: 'Review 1 position' }).click();
   await solveFreeQueen(page);
   const done = page.getByTestId('training-complete');
   await expect(done.getByRole('heading', { name: "Today's plan: done" })).toBeVisible();
+  // The collapsed summary and Explore (2026-12-16 review, item 10).
+  await expect(done.getByTestId('plan-done')).toContainText("Today's plan is done");
   await expect(done.getByTestId('complete-next')).toHaveCount(0);
 });
 
@@ -400,10 +369,12 @@ test('a free player at the day\'s goal sees the lock and its countdown, and a cl
     sessions: goalMetToday(),
   });
   await page.goto('/training');
-  const banner = page.getByTestId('limit-banner-positions');
-  await expect(banner).toContainText("Today's blunders: done");
-  await expect(banner.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
-  await page.getByRole('button', { name: 'Review 1 position' }).click();
+  // Blunders opens straight into today's queue, which is already used up.
+  const done = page.getByTestId('training-complete');
+  await expect(done.getByTestId('complete-headline')).toHaveText("Today's blunders: done");
+  await expect(done.getByTestId('training-capped')).toContainText('You fixed your 1 blunder for today.');
+  await expect(done.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
+  await done.getByTestId('training-capped-upsell').click();
 
   const sheet = page.getByTestId('daily-limit');
   await expect(sheet).toContainText('You fixed your 1 blunder for today.');
@@ -429,7 +400,7 @@ test('the plan card locks a finished step with a countdown; supporters are never
   await page.goto('/dashboard');
   const step = page.getByTestId('plan-step-train');
   await expect(step.getByTestId('plan-step-train-unlocks')).toContainText('Unlocks in');
-  await step.locator('[data-locked="daily-limit"]').click();
+  await page.getByTestId('plan-step-train-open').click();
   await expect(page.getByTestId('daily-limit')).toContainText("Today's blunders: done");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
@@ -548,16 +519,6 @@ test('on Prodigy, with 5 openings reviewed today, the sheet says 5', async ({ pa
   await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 5 openings for today.');
 });
 
-test('a focus with no positions at all says "None yet" and leads to its page', async ({ page }) => {
-  await stub(page, [tactic()]);
-  await page.goto('/training');
-  await expect(page.getByTestId('focus-openings')).toContainText('None yet');
-  await expect(page.getByTestId('focus-endgames')).toContainText('None yet');
-  await expect(page.getByText('Practice ahead')).toHaveCount(0);
-  await page.getByTestId('focus-openings').click();
-  await expect(page).toHaveURL(/\/openings$/);
-});
-
 /** Solve the Wayward Queen opening drill (Nf3) and move on. */
 async function solveOpening(page: Page) {
   // The intro replay finishes by itself; skipping it is optional.
@@ -584,8 +545,8 @@ test('Keep training after an openings session never hands out a fresh 3 reviews'
   await solveOpening(page);
 
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: 'Session done' })).toBeVisible();
-  await done.getByRole('button', { name: 'Keep training' }).click();
+  await expect(done.getByTestId('complete-headline')).toHaveText('Openings: 2 of 2 first try');
+  await done.getByTestId('keep-training').click();
   await page.getByTestId('training-empty').getByTestId('practice-ahead').click();
 
   // Two of today's three are used: practice ahead gets exactly one more.
@@ -601,7 +562,7 @@ test('a plan run finishes the Openings step, then moves on to the next step by i
   const step = page.getByTestId('plan-step-openings');
   // Improver: 3 a day (there are 4 opening drills).
   await expect(step).toContainText('2/3');
-  await step.getByRole('button', { name: 'Review' }).click();
+  await page.getByTestId('plan-step-openings-open').click();
 
   // Only the one review the step still needs, then the step is done.
   await solveOpening(page);
@@ -624,7 +585,7 @@ test('a plan run finishes the Openings step, then moves on to the next step by i
 test('Stay here cancels the plan run hand-off', async ({ page }) => {
   await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), tactic()]);
   await page.goto('/dashboard');
-  await page.getByTestId('plan-step-openings').getByRole('button', { name: 'Review' }).click();
+  await page.getByTestId('plan-step-openings-open').click();
   await solveOpening(page);
   const next = page.getByTestId('training-complete').getByTestId('complete-next');
   await next.getByTestId('plan-run-stay').click();
@@ -633,32 +594,4 @@ test('Stay here cancels the plan run hand-off', async ({ page }) => {
   await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
 });
 
-test('snooze parks the current position for a week and moves on, mastery untouched', async ({ page }) => {
-  const later = new Date(Date.now() + 7 * 86_400_000).toISOString();
-  const blunders = [tactic(), tactic({ id: 't2', created_at: new Date(Date.now() - 2 * 86_400_000).toISOString() })];
-  const rec = await stub(page, blunders, {
-    rpc: {
-      'blunders.snooze': (a) => {
-        const row = blunders.find((b) => b.id === a.id);
-        if (row) row.next_drill_at = later;
-        return later;
-      },
-    },
-  });
-  await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
-  await expect(page.getByText('White to play')).toBeVisible();
-
-  const panel = page.locator('aside').filter({ has: page.getByTestId('snooze-menu') });
-  await panel.getByTestId('snooze-open').click();
-  await panel.getByTestId('snooze-7').click();
-  await expect(panel.getByTestId('snoozed-until')).toBeVisible();
-
-  const calls = rec.callsTo('blunders.snooze');
-  expect(calls).toHaveLength(1);
-  expect(calls[0].args).toMatchObject({ days: 7 });
-  // The SR ladder wasn't written.
-  expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(0);
-  // The next position is up.
-  await expect(page.getByText('White to play')).toBeVisible();
-});
+// Snooze left the drill panel on 2026-12-16 (review, item 3); the store action stays.

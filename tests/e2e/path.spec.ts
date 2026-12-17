@@ -89,14 +89,8 @@ test('/path counts positions trained and marks reached, next and locked rungs', 
   await expect(page.getByRole('link', { name: 'Open every rung' })).toBeVisible();
 });
 
-test('the daily plan links to the next unlock', async ({ page }) => {
-  await stub(page, { solved: 30 });
-  await page.goto('/dashboard');
-  const line = page.getByTestId('next-unlock');
-  await expect(line).toContainText('Next unlock in 20 positions');
-  await line.click();
-  await expect(page).toHaveURL(/\/path$/);
-});
+// The plan's "Next unlock" row was removed on 2026-12-16 (review, item 4): a rung
+// crossed today shows on the plan-done summary's "New today" line instead.
 
 test('supporters are not pitched on /path', async ({ page }) => {
   await stub(page, { solved: 30, supporter: ACTIVE });
