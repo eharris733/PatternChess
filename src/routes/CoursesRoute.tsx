@@ -1,19 +1,24 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { CourseCard } from '../components/courses/CourseCard';
 import { CourseThumbnailSmall } from '../components/courses/CourseThumbnail';
+import { StudyCard } from '../components/courses/StudyCard';
 import { Skeleton } from '../components/Skeleton';
 import { AVAILABLE_COURSES, COURSE_TYPE_HEADING, availableCourse } from '../lib/courses';
 import { FREE_COURSE_DAYS, type Course } from '../lib/courseCatalog';
 import { nextDay } from '../lib/coursePacing';
 import { useCourseProgress, useCourseRecommendations, useSetCourseFocus } from '../hooks/useCourses';
 import { useSupporter } from '../hooks/useSupporter';
+import { useFeature } from '../hooks/useFeature';
+import { useT } from '../i18n/useT';
+import { LEARN_STUDIES } from '../learn/catalog';
 
 const TYPES: Course['topic']['type'][] = ['opening', 'motif', 'phase'];
 
 /**
  * /courses: short video lessons from chess creators, each followed by the
  * mistakes from your own games on the same idea. "Recommended for you" ranks
- * the catalog by your games (src/lib/courseRecommend.ts).
+ * the catalog by your games (src/lib/courseRecommend.ts). "Studies" lists the
+ * Lichess studies (src/learn/catalog.ts), played at /courses/study/:slug.
  */
 export function CoursesRoute() {
   const navigate = useNavigate();
@@ -21,6 +26,8 @@ export function CoursesRoute() {
   const { recommendations, isPending: recPending } = useCourseRecommendations();
   const setFocus = useSetCourseFocus();
   const supporter = useSupporter();
+  const t = useT();
+  const studies = useFeature('studies') ? LEARN_STUDIES : [];
 
   const focus = availableCourse(progress.data?.focus);
   const done = (slug: string) => progress.data?.byCourse.get(slug) ?? [];
@@ -28,7 +35,7 @@ export function CoursesRoute() {
   const start = (slug: string) =>
     setFocus.mutate(slug, { onSuccess: () => navigate(`/courses/${slug}`) });
 
-  if (AVAILABLE_COURSES.length === 0) {
+  if (AVAILABLE_COURSES.length === 0 && studies.length === 0) {
     return (
       <div className="max-w-3xl mx-auto flex flex-col gap-3">
         <h1 className="heading-xl">Courses</h1>
@@ -144,8 +151,19 @@ export function CoursesRoute() {
         );
       })}
 
+      {studies.length > 0 && (
+        <section className="flex flex-col gap-3" data-testid="course-studies">
+          <h2 className="heading-md">{t('courses.study.section')}</h2>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {studies.map((s) => (
+              <StudyCard key={s.slug} study={s} />
+            ))}
+          </div>
+        </section>
+      )}
+
       <p className="text-xs text-text-primary">
-        Every lesson plays on the creator's own YouTube channel, embedded with credit. Follow them on YouTube for the
+        Every video lesson plays on the creator's own YouTube channel, embedded with credit. Follow them on YouTube for the
         full videos.
       </p>
     </div>

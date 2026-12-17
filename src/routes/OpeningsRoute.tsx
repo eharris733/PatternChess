@@ -24,7 +24,7 @@ import { useOpeningFocus } from '../hooks/useOpeningFocus';
 import { useOpeningTable } from '../hooks/useOpeningTable';
 import { useAuth } from '../auth/useAuth';
 import { recordOpeningReview } from '../lib/openingReviews';
-import { studiesForOpening } from '../learn/catalog';
+import { studiesForOpening, studyPath } from '../learn/catalog';
 import { useFeature } from '../hooks/useFeature';
 import { srBucket, type Blunder } from '../models/blunder';
 import { openingKey, type OpeningFocusState } from '../lib/openingFocus';
@@ -128,8 +128,8 @@ function OpeningPatternCard({
   const due = drills.filter((d) => isDue(d)).length;
   const costlyGames = costlyExitGames(summary);
   const exitMove = typicalExitMove(summary);
-  const learnOn = useFeature('learn');
-  const studies = learnOn ? studiesForOpening(summary.family, summary.color) : [];
+  const studiesOn = useFeature('studies');
+  const studies = studiesOn ? studiesForOpening(summary.family, summary.color) : [];
   const name = familyName(summary);
   const hiddenSound = summary.leaks.length - trainable.length;
 
@@ -222,7 +222,7 @@ function OpeningPatternCard({
               <ul className="flex flex-wrap gap-2">
                 {studies.map((s) => (
                   <li key={s.slug}>
-                    <Link to={`/learn/${s.slug}`} className="pill">
+                    <Link to={studyPath(s.slug)} className="pill">
                       {s.title}
                     </Link>
                   </li>
