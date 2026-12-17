@@ -16,7 +16,7 @@ const preheader: VariantPool = [
 export const confirmPt: ConfirmCopy = {
   slots: { subject, preheader },
   label: 'Confirme seu e-mail',
-  body: 'Confirme este endereço e o PatternChess vai te avisar quando houver posições das suas partidas para revisar, além de um relatório semanal do seu progresso.',
+  body: 'Confirme este endereço e o PatternChess vai te avisar quando houver erros graves das suas partidas para corrigir, além de um relatório semanal do seu progresso.',
   ignore: 'Se você não pediu isso, ignore este e-mail e nada mais será enviado.',
   cta: 'Confirmar meu e-mail',
 };

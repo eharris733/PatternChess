@@ -9,7 +9,7 @@ import { countOf, esc } from '../../templates/format';
 import type { EmailData } from '../../templates/types';
 import type { MilestoneCopy } from './en';
 
-const P = (n: number) => countOf(n, ['posición', 'posiciones'], 'es');
+const P = (n: number) => countOf(n, ['error grave', 'errores graves'], 'es');
 const one = <T>(n: number, a: T, b: T) => (n === 1 ? a : b);
 
 const m = (d: EmailData) => d.milestone;
@@ -59,28 +59,28 @@ const firstMastered = {
 
 const pathRung = {
   subject: [
-    v('sr1', (d) => `${P(count(d, 10))} ${one(count(d, 10), 'entrenada', 'entrenadas')}`),
-    v('sr2', (d) => `Un nuevo peldaño en tu camino: ${count(d, 10)} posiciones`),
-    v('sr3', (d) => `Acabas de pasar las ${count(d, 10)} posiciones`),
+    v('sr1', (d) => `${P(count(d, 10))} ${one(count(d, 10), 'entrenado', 'entrenados')}`),
+    v('sr2', (d) => `Un nuevo peldaño en tu camino: ${count(d, 10)} errores graves`),
+    v('sr3', (d) => `Ya van ${count(d, 10)} errores graves entrenados`),
   ] as VariantPool,
   preheader: [
-    v('pr1', (d) => (m(d)?.nextAt ? `Siguiente peldaño: ${m(d)!.nextAt} posiciones.` : 'Tu camino tiene un nuevo peldaño.')),
-    v('pr2', () => 'Cada una, un error de tus propias partidas.'),
+    v('pr1', (d) => (m(d)?.nextAt ? `Siguiente peldaño: ${m(d)!.nextAt} errores graves.` : 'Tu camino tiene un nuevo peldaño.')),
+    v('pr2', () => 'Cada uno salió de tus propias partidas.'),
   ] as VariantPool,
   opener: [
     v('or1', (d) => `Entrenaste <b>${P(count(d, 10))}</b> de tus propias partidas. Es un nuevo peldaño en tu camino.`),
     v('or2', (d) =>
-      `${count(d, 10)} posiciones, cada una un error de una partida que jugaste de verdad, y cada una repasada hasta que la respuesta fue tuya. Es un nuevo peldaño en tu camino.`,
+      `${count(d, 10)} errores graves, cada uno de una partida que jugaste de verdad, y cada uno repasado hasta que la respuesta fue tuya. Es un nuevo peldaño en tu camino.`,
     ),
     v('or3', (d) => {
       const x = m(d);
       if (!x?.count || !x.nextAt) return null;
-      return `<b>${x.count}</b> posiciones entrenadas, un nuevo peldaño en tu camino. El siguiente está en ${x.nextAt}, a ${P(x.nextAt - x.count)}.`;
+      return `<b>${x.count}</b> errores graves entrenados, un nuevo peldaño en tu camino. El siguiente está en ${x.nextAt}, a ${P(x.nextAt - x.count)}.`;
     }),
   ] as VariantPool,
   closer: [
     v('cr1', () => 'Mira lo que desbloqueaste en tu camino.'),
-    v('cr2', () => 'Cada posición que entrenas en tu plan diario mueve el camino, así que sigue subiendo mientras sigas apareciendo.'),
+    v('cr2', () => 'Cada error grave que entrenas en tu plan diario mueve el camino, así que sigue subiendo mientras sigas apareciendo.'),
   ] as VariantPool,
 };
 
@@ -168,7 +168,7 @@ export const milestoneEs: MilestoneCopy = {
   boardAlt: 'Tu primera posición dominada',
   name: {
     'first-mastered': () => 'Primera posición dominada',
-    'path-rung': (n) => `${n} posiciones entrenadas`,
+    'path-rung': (n) => `${n} errores graves entrenados`,
     streak: (n) => `Racha de ${n} días`,
     'rare-achievement': (title) => title,
   },

@@ -25,7 +25,7 @@ export function shortDate(ymd: string | null | undefined): string | null {
   return month ? `${month} ${Number(m[3])}` : null;
 }
 
-/** Positions waiting now: the win-back count when loaded, else the core due count. */
+/** Blunders waiting now: the win-back count when loaded, else the core due count. */
 const queue = (d: EmailData) => d.winback?.queueNow ?? d.dueNow;
 const isAre = (n: number) => (n === 1 ? 'is' : 'are');
 
@@ -33,8 +33,8 @@ const isAre = (n: number) => (n === 1 ? 'is' : 'are');
 
 const step1 = {
   subject: [
-    v('s11', (d) => (queue(d) > 0 ? `${plural(queue(d), 'position')} ready when you are` : 'Your positions are ready when you are')),
-    v('s12', (d) => (d.winback?.newSinceLeft ? `${plural(d.winback.newSinceLeft, 'new position')} from your latest games` : null)),
+    v('s11', (d) => (queue(d) > 0 ? `${plural(queue(d), 'blunder')} ready when you are` : 'Your blunders are ready when you are')),
+    v('s12', (d) => (d.winback?.newSinceLeft ? `${plural(d.winback.newSinceLeft, 'new blunder')} from your latest games` : null)),
     v('s13', (d) => (d.winback && d.winback.queueNow > d.winback.queueWhenLeft ? `Your queue grew to ${d.winback.queueNow}` : null)),
     v('s14', () => 'Picking up where you left off'),
   ] as VariantPool,
@@ -46,24 +46,24 @@ const step1 = {
   opener: [
     v('o11', (d) =>
       queue(d) > 0
-        ? `<b>${plural(queue(d), 'position')}</b> from your own games ${isAre(queue(d))} waiting. Nothing resets while you're away: every position keeps its place on the ladder.`
-        : "Your positions are right where you left them. Nothing resets while you're away: every position keeps its place on the ladder.",
+        ? `<b>${plural(queue(d), 'blunder')}</b> from your own games ${isAre(queue(d))} waiting. Nothing resets while you're away: every one keeps its place on the ladder.`
+        : "Your blunders are right where you left them. Nothing resets while you're away: every one keeps its place on the ladder.",
     ),
     v('o12', (d) => {
       const w = d.winback;
       if (!w || w.queueNow <= w.queueWhenLeft) return null;
       const fresh = w.newSinceLeft ? `, including ${plural(w.newSinceLeft, 'new one')} from games you've played since` : '';
-      return `When you last trained, <b>${w.queueWhenLeft}</b> ${w.queueWhenLeft === 1 ? 'position was' : 'positions were'} due. Now it's <b>${w.queueNow}</b>${fresh}. A short session brings it back down.`;
+      return `When you last trained, <b>${w.queueWhenLeft}</b> ${w.queueWhenLeft === 1 ? 'blunder was' : 'blunders were'} due. Now it's <b>${w.queueNow}</b>${fresh}. A short session brings it back down.`;
     }),
     v('o13', (d) =>
       d.winback?.newSinceLeft
-        ? `You've played since your last session, and those games added <b>${plural(d.winback.newSinceLeft, 'new position')}</b> to your queue. Fresh mistakes are the best ones to train: you still remember the game.`
+        ? `You've played since your last session, and those games added <b>${plural(d.winback.newSinceLeft, 'new blunder')}</b> to your queue. Fresh mistakes are the best ones to train: you still remember the game.`
         : null,
     ),
   ] as VariantPool,
   closer: [
     v('c11', () => 'Ten minutes today is plenty.'),
-    v('c12', () => 'Start with three positions and see how you feel.'),
+    v('c12', () => 'Fix three blunders and see how you feel.'),
     v('c13', () => 'Short sessions are how the patterns stick. One today gets you going again.'),
   ] as VariantPool,
 };
@@ -72,9 +72,9 @@ const step1 = {
 
 const step2 = {
   subject: [
-    v('s21', () => 'One position from your games'),
+    v('s21', () => 'One blunder from your games'),
     v('s22', (d) => (d.featured ? `You played ${d.featured.playedSan} here. Can you find better?` : null)),
-    v('s23', (d) => (d.featured?.openingName ? `A position from your ${d.featured.openingName}` : null)),
+    v('s23', (d) => (d.featured?.openingName ? `A blunder from your ${d.featured.openingName}` : null)),
     v('s24', () => "Here's a quick one from your games"),
   ] as VariantPool,
   preheader: [
@@ -89,7 +89,7 @@ const step2 = {
     v('o21', (d) =>
       d.featured
         ? "Here's one from your own games to ease back in. One position, one move."
-        : `Your queue has <b>${plural(queue(d), 'position')}</b> from your own games. Pick one, find the move, and you're back in.`,
+        : `Your queue has <b>${plural(queue(d), 'blunder')}</b> from your own games. Pick one, find the move, and you're back in.`,
     ),
     v('o22', (d) => {
       const f = d.featured;
@@ -105,8 +105,8 @@ const step2 = {
   ] as VariantPool,
   closer: [
     v('c21', () => 'Solve it and the rest of your queue is one click away.'),
-    v('c22', () => 'If one position turns into five, great. If it stays at one, that still counts.'),
-    v('c23', (d) => (queue(d) > 1 ? `${plural(queue(d) - 1, 'more position')} ${isAre(queue(d) - 1)} behind it when you're ready.` : null)),
+    v('c22', () => 'If one turns into five, great. If it stays at one, that still counts.'),
+    v('c23', (d) => (queue(d) > 1 ? `${plural(queue(d) - 1, 'more blunder')} ${isAre(queue(d) - 1)} behind it when you're ready.` : null)),
   ] as VariantPool,
 };
 
@@ -148,7 +148,7 @@ const step3 = {
   closer: [
     v('c31', () => 'Ten minutes is enough to move a few of them up.'),
     v('c32', () => 'Start with whatever is at the top of your queue.'),
-    v('c33', (d) => (queue(d) > 0 ? `${plural(queue(d), 'position')} ${isAre(queue(d))} due in all.` : null)),
+    v('c33', (d) => (queue(d) > 0 ? `${plural(queue(d), 'blunder')} ${isAre(queue(d))} due in all.` : null)),
   ] as VariantPool,
 };
 
@@ -191,7 +191,7 @@ export const winbackEn = {
   cta: { 1: 'Train for ten minutes', 2: 'Back to training', 3: 'Pick up where you left off' } as Record<1 | 2 | 3, string>,
   /** Step 4: the pause offer (HTML; hrefs are escaped by the caller). */
   pauseLine: (pauseHref: string) =>
-    `If you'd like a break, <a href="${pauseHref}">pause the reminders</a> with one click. Your positions and progress stay exactly as they are, and you can turn reminders back on from your profile any time.`,
+    `If you'd like a break, <a href="${pauseHref}">pause the reminders</a> with one click. Your queue and your progress stay exactly as they are, and you can turn reminders back on from your profile any time.`,
   keepLine: (trainHref: string) =>
     `Want to keep getting them? Then there's nothing to do. And if you're up for it, <a href="${trainHref}">ten minutes of training</a> is waiting.`,
 };

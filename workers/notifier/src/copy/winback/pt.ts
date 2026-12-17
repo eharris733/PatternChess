@@ -7,7 +7,9 @@ import { countOf, esc, num } from '../../templates/format';
 import type { EmailData } from '../../templates/types';
 import { shortDate, type WinbackCopy } from './en';
 
-const P = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
+const P = (n: number) => countOf(n, ['erro grave', 'erros graves'], 'pt');
+/** Mastery counts keep "posição": they include openings and endgames. */
+const PM = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
 const D = (n: number) => countOf(n, ['dia', 'dias'], 'pt');
 const one = <T>(n: number, a: T, b: T) => (n === 1 ? a : b);
 
@@ -25,8 +27,8 @@ const queue = (d: EmailData) => d.winback?.queueNow ?? d.dueNow;
 
 const step1 = {
   subject: [
-    v('s11', (d) => (queue(d) > 0 ? `${P(queue(d))} ${one(queue(d), 'pronta', 'prontas')} quando você quiser` : 'Suas posições estão prontas quando você quiser')),
-    v('s12', (d) => (d.winback?.newSinceLeft ? `${countOf(d.winback.newSinceLeft, ['posição nova', 'posições novas'], 'pt')} das suas últimas partidas` : null)),
+    v('s11', (d) => (queue(d) > 0 ? `${P(queue(d))} ${one(queue(d), 'pronto', 'prontos')} quando você quiser` : 'Seus erros graves estão prontos quando você quiser')),
+    v('s12', (d) => (d.winback?.newSinceLeft ? `${countOf(d.winback.newSinceLeft, ['erro grave novo', 'erros graves novos'], 'pt')} das suas últimas partidas` : null)),
     v('s13', (d) => (d.winback && d.winback.queueNow > d.winback.queueWhenLeft ? `Sua fila cresceu para ${d.winback.queueNow}` : null)),
     v('s14', () => 'Retomando de onde você parou'),
   ] as VariantPool,
@@ -38,25 +40,25 @@ const step1 = {
   opener: [
     v('o11', (d) =>
       queue(d) > 0
-        ? `<b>${P(queue(d))}</b> das suas próprias partidas ${one(queue(d), 'está', 'estão')} esperando. Nada zera enquanto você está fora: cada posição mantém seu lugar na escada.`
-        : 'Suas posições estão exatamente onde você as deixou. Nada zera enquanto você está fora: cada posição mantém seu lugar na escada.',
+        ? `<b>${P(queue(d))}</b> das suas próprias partidas ${one(queue(d), 'está', 'estão')} esperando. Nada zera enquanto você está fora: cada um mantém seu lugar na escada.`
+        : 'Seus erros graves estão exatamente onde você os deixou. Nada zera enquanto você está fora: cada um mantém seu lugar na escada.',
     ),
     v('o12', (d) => {
       const w = d.winback;
       if (!w || w.queueNow <= w.queueWhenLeft) return null;
       const n = w.newSinceLeft ?? 0;
-      const fresh = n ? `, incluindo ${n === 1 ? '1 nova' : `${num(n, 'pt')} novas`} de partidas que você jogou desde então` : '';
-      return `Da última vez que você treinou, havia <b>${w.queueWhenLeft}</b> ${one(w.queueWhenLeft, 'posição pendente', 'posições pendentes')}. Agora ${one(w.queueNow, 'é', 'são')} <b>${w.queueNow}</b>${fresh}. Uma sessão curta diminui esse número.`;
+      const fresh = n ? `, incluindo ${n === 1 ? '1 novo' : `${num(n, 'pt')} novos`} de partidas que você jogou desde então` : '';
+      return `Da última vez que você treinou, havia <b>${w.queueWhenLeft}</b> ${one(w.queueWhenLeft, 'erro grave pendente', 'erros graves pendentes')}. Agora ${one(w.queueNow, 'é', 'são')} <b>${w.queueNow}</b>${fresh}. Uma sessão curta diminui esse número.`;
     }),
     v('o13', (d) =>
       d.winback?.newSinceLeft
-        ? `Você jogou desde a sua última sessão, e essas partidas somaram <b>${countOf(d.winback.newSinceLeft, ['posição nova', 'posições novas'], 'pt')}</b> à sua fila. Erros recentes são os melhores para treinar: você ainda lembra da partida.`
+        ? `Você jogou desde a sua última sessão, e essas partidas somaram <b>${countOf(d.winback.newSinceLeft, ['erro grave novo', 'erros graves novos'], 'pt')}</b> à sua fila. Erros recentes são os melhores para treinar: você ainda lembra da partida.`
         : null,
     ),
   ] as VariantPool,
   closer: [
     v('c11', () => 'Dez minutos hoje já bastam.'),
-    v('c12', () => 'Comece com três posições e veja como se sente.'),
+    v('c12', () => 'Comece com três erros graves e veja como se sente.'),
     v('c13', () => 'Sessões curtas são o que fixa os padrões. Uma hoje coloca você de volta no ritmo.'),
   ] as VariantPool,
 };
@@ -65,13 +67,13 @@ const step1 = {
 
 const step2 = {
   subject: [
-    v('s21', () => 'Uma posição das suas partidas'),
+    v('s21', () => 'Um erro grave das suas partidas'),
     v('s22', (d) => (d.featured ? `Você jogou ${d.featured.playedSan} aqui. Consegue achar algo melhor?` : null)),
     v('s23', (d) => {
       const name = d.featured?.openingName;
       if (!name) return null;
-      const s = `Uma posição das suas partidas de ${name}`;
-      return s.length <= 70 ? s : 'Uma posição de uma das suas aberturas';
+      const s = `Um erro grave das suas partidas de ${name}`;
+      return s.length <= 70 ? s : 'Um erro grave de uma das suas aberturas';
     }),
     v('s24', () => 'Uma rapidinha das suas partidas'),
   ] as VariantPool,
@@ -87,7 +89,7 @@ const step2 = {
     v('o21', (d) =>
       d.featured
         ? 'Aqui vai uma das suas próprias partidas para voltar com calma. Uma posição, um lance.'
-        : `Sua fila tem <b>${P(queue(d))}</b> das suas próprias partidas. Escolha uma, encontre o lance e pronto, você está de volta.`,
+        : `Sua fila tem <b>${P(queue(d))}</b> das suas próprias partidas. Escolha um, encontre o lance e pronto, você está de volta.`,
     ),
     v('o22', (d) => {
       const f = d.featured;
@@ -103,7 +105,7 @@ const step2 = {
   ] as VariantPool,
   closer: [
     v('c21', () => 'Resolva e o resto da sua fila fica a um clique.'),
-    v('c22', () => 'Se uma posição virar cinco, ótimo. Se ficar em uma, também conta.'),
+    v('c22', () => 'Se um erro grave corrigido virar cinco, ótimo. Se ficar em um, também conta.'),
     v('c23', (d) =>
       queue(d) > 1 ? `Mais ${P(queue(d) - 1)} ${one(queue(d) - 1, 'espera', 'esperam')} logo atrás, quando você quiser.` : null,
     ),
@@ -117,10 +119,10 @@ const step3 = {
     v('s31', () => 'Seu progresso continua aqui'),
     v('s32', (d) =>
       d.winback?.nearMastery
-        ? `${P(d.winback.nearMastery)} a uma revisão de ${one(d.winback.nearMastery, 'ser dominada', 'serem dominadas')}`
+        ? `${PM(d.winback.nearMastery)} a uma revisão de ${one(d.winback.nearMastery, 'ser dominada', 'serem dominadas')}`
         : null,
     ),
-    v('s33', (d) => (d.winback?.mastered ? `Você já domina ${P(d.winback.mastered)}` : null)),
+    v('s33', (d) => (d.winback?.mastered ? `Você já domina ${PM(d.winback.mastered)}` : null)),
   ] as VariantPool,
   preheader: [
     v('p31', () => 'Tudo o que você treinou está exatamente onde você deixou.'),
@@ -135,7 +137,7 @@ const step3 = {
     v('o31', (d) => {
       const n = d.winback?.nearMastery ?? 0;
       if (n > 0) {
-        return `<b>${P(n)}</b> ${one(n, 'está', 'estão')} a uma revisão certa de ${one(n, 'ser dominada', 'serem dominadas')}. Acerte de primeira e ${one(n, 'ela vai', 'elas vão')} para o intervalo de manutenção de oito semanas.`;
+        return `<b>${PM(n)}</b> ${one(n, 'está', 'estão')} a uma revisão certa de ${one(n, 'ser dominada', 'serem dominadas')}. Acerte de primeira e ${one(n, 'ela vai', 'elas vão')} para o intervalo de manutenção de oito semanas.`;
       }
       return 'Cada posição que você treinou continua no seu degrau. Nada caiu enquanto você estava fora: uma posição só desce quando você erra.';
     }),
@@ -143,11 +145,11 @@ const step3 = {
       const w = d.winback;
       if (!w?.mastered) return null;
       const near = w.nearMastery > 0 ? `, e mais ${w.nearMastery} ${one(w.nearMastery, 'está', 'estão')} a uma revisão disso` : '';
-      return `Até agora você domina <b>${P(w.mastered)}</b> das suas próprias partidas${near}. São padrões que você já vê sem pensar.`;
+      return `Até agora você domina <b>${PM(w.mastered)}</b> das suas próprias partidas${near}. São padrões que você já vê sem pensar.`;
     }),
     v('o33', (d) =>
       d.winback?.nearMasteryDue
-        ? `<b>${P(d.winback.nearMasteryDue)}</b> no último degrau antes do domínio ${one(d.winback.nearMasteryDue, 'está pendente', 'estão pendentes')} agora mesmo. Cada acerto de primeira manda uma para o intervalo de manutenção de oito semanas.`
+        ? `<b>${PM(d.winback.nearMasteryDue)}</b> no último degrau antes do domínio ${one(d.winback.nearMasteryDue, 'está pendente', 'estão pendentes')} agora mesmo. Cada acerto de primeira manda uma para o intervalo de manutenção de oito semanas.`
         : null,
     ),
   ] as VariantPool,
@@ -195,7 +197,7 @@ export const winbackPt: WinbackCopy = {
   label: { 1: 'Retome o ritmo', 2: 'Das suas partidas', 3: 'Seu progresso', 4: '' },
   cta: { 1: 'Treinar dez minutos', 2: 'Voltar a treinar', 3: 'Continuar de onde parou' },
   pauseLine: (pauseHref) =>
-    `Se quiser uma pausa, <a href="${pauseHref}">pause os lembretes</a> com um clique. Suas posições e seu progresso ficam exatamente como estão, e você pode reativar os lembretes no seu perfil quando quiser.`,
+    `Se quiser uma pausa, <a href="${pauseHref}">pause os lembretes</a> com um clique. Sua fila e seu progresso ficam exatamente como estão, e você pode reativar os lembretes no seu perfil quando quiser.`,
   keepLine: (trainHref) =>
     `Quer continuar recebendo? Então não precisa fazer nada. E, se estiver a fim, <a href="${trainHref}">dez minutos de treino</a> estão esperando.`,
 };

@@ -42,21 +42,21 @@ function extraSteps(d: EmailData): string | null {
 }
 
 const subject: VariantPool = [
-  // The short plan line (positions + games) keeps the original subject's length
+  // The short plan line (blunders + games) keeps the original subject's length
   // even once planLine learns the extra steps from d.plan (feature 5).
   v('s1', (d) => fit(`Today's plan: ${planLine(d)}`, SUBJECT_MAX) ?? `Today's plan: ${planLine({ ...d, plan: undefined })}`),
-  v('s2', (d) => (d.dueNow > 0 ? `${plural(d.dueNow, 'position')} from your games ${isAre(d.dueNow)} due` : null)),
+  v('s2', (d) => (d.dueNow > 0 ? `${plural(d.dueNow, 'blunder')} from your games ${isAre(d.dueNow)} due` : null)),
   v('s3', (d) => (d.featured ? fit(`You played ${d.featured.playedSan} here. What's stronger?`, SUBJECT_MAX) : null)),
   v('s4', (d) => {
     const g = ratingGain(d);
-    return g ? fit(`Up ${g.gain} in ${g.tc} this week. Today's positions are ready`, SUBJECT_MAX) : null;
+    return g ? fit(`Up ${g.gain} in ${g.tc} this week. Today's blunders are ready`, SUBJECT_MAX) : null;
   }),
   v('s5', (d) =>
     d.recent && d.recent.blundersYesterday >= 2
-      ? `Yesterday's games left ${plural(d.recent.blundersYesterday, 'position')} to fix`
+      ? `Yesterday's games left ${plural(d.recent.blundersYesterday, 'blunder')} to fix`
       : null,
   ),
-  v('s6', (d) => (d.streak >= 3 && d.dueNow > 0 ? `Day ${d.streak + 1} of your streak: ${plural(d.dueNow, 'position')} due` : null)),
+  v('s6', (d) => (d.streak >= 3 && d.dueNow > 0 ? `Day ${d.streak + 1} of your streak: ${plural(d.dueNow, 'blunder')} due` : null)),
   v('s7', (d) => daySubject(d, todaysCount(d.positionsGoal, d.dueNow))),
   v('s8', (d) => {
     const l = d.plan?.lesson;
@@ -65,8 +65,8 @@ const subject: VariantPool = [
 ];
 
 const preheader: VariantPool = [
-  v('p1', (d) => `${plural(d.dueNow, 'position')} due. About ten minutes.`),
-  v('p2', (d) => `${plural(d.positionsGoal, 'position')} and today is done.`),
+  v('p1', (d) => `${plural(d.dueNow, 'blunder')} due. About ten minutes.`),
+  v('p2', (d) => `Fix ${plural(d.positionsGoal, 'blunder')} and today is done.`),
   v('p3', (d) => {
     const f = d.featured;
     if (!f) return null;
@@ -76,11 +76,11 @@ const preheader: VariantPool = [
       PREHEADER_MAX,
     );
   }),
-  v('p4', (d) => (d.dueNow > 0 ? `${plural(d.dueNow, 'position')} due, every one from a game you played.` : null)),
+  v('p4', (d) => (d.dueNow > 0 ? `${plural(d.dueNow, 'blunder')} due, every one from a game you played.` : null)),
   v('p5', (d) => (d.streak >= 2 ? `${d.streak}-day streak. Today's session keeps it going.` : null)),
   v('p6', (d) => {
     const extra = extraSteps(d);
-    return extra ? fit(`Positions first, then ${extra}.`, PREHEADER_MAX) : null;
+    return extra ? fit(`Blunders first, then ${extra}.`, PREHEADER_MAX) : null;
   }),
 ];
 
@@ -94,7 +94,7 @@ const opener: VariantPool = [
   ),
   v('o2', (d) =>
     d.dueNow > 0
-      ? `<b>${plural(d.dueNow, 'position')}</b> from your own games ${isAre(d.dueNow)} back today. Solve one and it comes back later, at a wider gap, until the move is automatic.`
+      ? `<b>${plural(d.dueNow, 'blunder')}</b> from your own games ${isAre(d.dueNow)} back today. Solve one and it comes back later, at a wider gap, until the move is automatic.`
       : null,
   ),
   v('o3', (d) =>
@@ -104,7 +104,7 @@ const opener: VariantPool = [
   ),
   v('o4', (d) => {
     const n = todaysCount(d.positionsGoal, d.dueNow);
-    return n > 0 ? `Quick one today: <b>${plural(n, 'position')}</b> and your training for the day is done.` : null;
+    return n > 0 ? `Quick one today: fix <b>${plural(n, 'blunder')}</b> and your training for the day is done.` : null;
   }),
   v('o5', (d) => {
     const r = d.recent;
@@ -115,7 +115,7 @@ const opener: VariantPool = [
   }),
   v('o6', (d) =>
     d.featured?.openingName
-      ? `Today's queue includes a position from one of your <b>${esc(d.featured.openingName)}</b> games.`
+      ? `Today's queue includes a blunder from one of your <b>${esc(d.featured.openingName)}</b> games.`
       : null,
   ),
 ];
@@ -127,7 +127,7 @@ const closer: VariantPool = [
   v('c4', () => 'Before every move today: checks, captures, threats. Then decide.'),
   v('c5', (d) =>
     d.gamesGoal > 0
-      ? `Then play ${d.gamesGoal === 1 ? 'your game' : `your ${d.gamesGoal} games`}. Anything you miss there turns into a position here.`
+      ? `Then play ${d.gamesGoal === 1 ? 'your game' : `your ${d.gamesGoal} games`}. Any blunder you make there turns up here to fix.`
       : null,
   ),
   v('c6', () => 'Spaced repetition only works if you show up for it. Today counts.'),
@@ -137,7 +137,7 @@ export const dailyPlanEn = {
   slots: { subject, preheader, opener, closer },
   label: "Today's plan",
   cta: "Start today's plan",
-  stats: { toTrain: 'Positions to train', due: 'Due in your queue', games: 'Games to play' },
+  stats: { toTrain: 'Blunders to fix', due: 'Due in your queue', games: 'Games to play' },
 };
 
 export type DailyPlanCopy = typeof dailyPlanEn;

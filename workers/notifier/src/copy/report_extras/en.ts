@@ -12,7 +12,7 @@ export const reportExtrasEn = {
   deltaCaption: 'Change vs the week before',
   rows: {
     days: 'Days trained',
-    solved: 'Positions solved',
+    solved: 'Blunders solved',
     mastered: 'Newly mastered',
     games: 'Games played',
     minutes: 'Time training',
@@ -25,7 +25,7 @@ export const reportExtrasEn = {
 
   /** Personal bests, as the end of "New personal best: …". */
   personalBest: {
-    'most-solved-week': 'the most positions you have solved in a week',
+    'most-solved-week': 'the most blunders you have solved in a week',
     'most-active-days': 'the most days you have trained in a week',
     'most-minutes-week': 'the most time you have trained in a week',
   } satisfies Record<PersonalBestId, string>,
@@ -37,7 +37,7 @@ export const reportExtrasEn = {
   /** Path rungs climbed; `pathLink` wraps the words "your path". */
   rungs: (climbed: number, pathLink: (words: string) => string, toNext: string | null, nextAt: string | null) =>
     `You climbed ${climbed === 1 ? 'a rung' : `${climbed} rungs`} on ${pathLink('your path')} this week.` +
-    (toNext && nextAt ? ` The next one opens at ${nextAt} positions, ${toNext} to go.` : ' That was the top rung.'),
+    (toNext && nextAt ? ` The next one opens at ${nextAt} blunders, ${toNext} to go.` : ' That was the top rung.'),
 
   /** The most-drilled motif's first-try success this week. */
   motif: (label: string, solved: string, attempted: string) =>

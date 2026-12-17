@@ -115,7 +115,7 @@ export function settingsPage(appUrl: string, action: string, prefs: Prefs, saved
        <label class="check"><input type="checkbox" name="optIn" value="1"${prefs.optIn ? ' checked' : ''}> Send me PatternChess emails</label>
        <label for="reminders">Training reminders</label>
        <select id="reminders" name="reminders">
-         ${option('daily', 'On days I have positions due', prefs.reminders === 'daily')}
+         ${option('daily', 'On days I have blunders due', prefs.reminders === 'daily')}
          ${option('few_days', 'Every few days', prefs.reminders === 'few_days')}
          ${option('off', 'Off', prefs.reminders === 'off')}
        </select>

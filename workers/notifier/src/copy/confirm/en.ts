@@ -17,7 +17,7 @@ const preheader: VariantPool = [
 export const confirmEn = {
   slots: { subject, preheader },
   label: 'Confirm your email',
-  body: 'Confirm this address and PatternChess will remind you when positions from your games are due, plus a weekly progress report.',
+  body: 'Confirm this address and PatternChess will remind you when blunders from your games are due, plus a weekly progress report.',
   ignore: "If you didn't ask for this, ignore this email and nothing more will be sent.",
   cta: 'Confirm my email',
 };

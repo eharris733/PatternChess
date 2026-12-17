@@ -112,13 +112,13 @@ describe('full plan', () => {
   });
 
   it('planLine: unchanged without d.plan, every step with it', () => {
-    expect(planLine(SAMPLE_MINIMAL)).toBe('train 10 positions, then play 1 game');
-    expect(planLine({ ...SAMPLE_MINIMAL, gamesGoal: 0 })).toBe('train 10 positions');
-    expect(planLine(SAMPLE_FULL)).toBe('10 positions, 3 opening reviews, 2 endgames and 1 game');
+    expect(planLine(SAMPLE_MINIMAL)).toBe('fix 10 blunders, then play 1 game');
+    expect(planLine({ ...SAMPLE_MINIMAL, gamesGoal: 0 })).toBe('fix 10 blunders');
+    expect(planLine(SAMPLE_FULL)).toBe('10 blunders, 3 opening reviews, 2 endgames and 1 game');
     const p = SAMPLE_FULL.plan!;
-    expect(planLine({ ...SAMPLE_FULL, plan: { ...p, openings: { goal: 0, due: 0 }, games: { goal: 0 } } })).toBe('10 positions and 2 endgames');
+    expect(planLine({ ...SAMPLE_FULL, plan: { ...p, openings: { goal: 0, due: 0 }, games: { goal: 0 } } })).toBe('10 blunders and 2 endgames');
     expect(planLine({ ...SAMPLE_FULL, plan: { ...p, openings: { goal: 0, due: 0 }, endgames: { goal: 0, due: 0 }, games: { goal: 0 } } })).toBe(
-      '10 positions',
+      '10 blunders',
     );
     // Short enough for "Today's plan: …" subjects.
     expect(`Today's plan: ${planLine(SAMPLE_FULL)}`.length).toBeLessThanOrEqual(70);

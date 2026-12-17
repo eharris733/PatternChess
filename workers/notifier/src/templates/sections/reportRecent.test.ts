@@ -56,7 +56,7 @@ describe('deltaSection', () => {
     expect(table).toMatchObject({ kind: 'deltaStats', caption: 'Change vs the week before' });
     const rows = (table as Extract<Block, { kind: 'deltaStats' }>).rows;
     expect(rows).toContainEqual(['Days trained', '6 of 7', '+2']);
-    expect(rows).toContainEqual(['Positions solved', '52 of 61', '+12']);
+    expect(rows).toContainEqual(['Blunders solved', '52 of 61', '+12']);
     expect(rows).toContainEqual(['Games played', '9', '-2']);
     expect(rows).toContainEqual(['Rating change', '+18', '']);
     expect(rows).toContainEqual(['Weekly leaderboard', '#7', '']);
@@ -65,8 +65,8 @@ describe('deltaSection', () => {
   it('adds personal bests, rungs, the motif and the toughest position as a board', () => {
     const bs = deltaSection(SAMPLE_FULL, links, FALLBACK);
     const t = text(bs);
-    expect(t).toContain('New personal best: the most positions you have solved in a week.');
-    expect(t).toContain('You climbed a rung on your path this week. The next one opens at 200 positions, 38 to go.');
+    expect(t).toContain('New personal best: the most blunders you have solved in a week.');
+    expect(t).toContain('You climbed a rung on your path this week. The next one opens at 200 blunders, 38 to go.');
     expect(t).toContain('Most-drilled pattern: Missed fork, 9 of 12 solved on the first try.');
     const board = bs.find((b) => b.kind === 'board') as Extract<Block, { kind: 'board' }>;
     expect(board.imageUrl.startsWith('https://email.patternchess.com/board/')).toBe(true);
@@ -89,7 +89,7 @@ describe('deltaSection', () => {
       reportDelta: { ...SAMPLE_FULL.reportDelta!, rungsClimbed: 2, nextRungAt: null, toNextRung: null, personalBests: ['most-solved-week', 'most-active-days', 'unknown-id'] },
     };
     const t = text(deltaSection(d, links, FALLBACK));
-    expect(t).toContain('New personal bests: the most positions you have solved in a week and the most days you have trained in a week.');
+    expect(t).toContain('New personal bests: the most blunders you have solved in a week and the most days you have trained in a week.');
     expect(t).toContain('You climbed 2 rungs on your path this week. That was the top rung.');
   });
 
@@ -138,7 +138,7 @@ describe('recentSection', () => {
   it('a rough day at the threshold, not below', () => {
     expect(recentLine(withRecent({ blundersYesterday: ROUGH_DAY_BLUNDERS - 1 }))).toBeNull();
     expect(recentLine(withRecent({ blundersYesterday: ROUGH_DAY_BLUNDERS }))).toBe(
-      'Yesterday was a rough one: 3 blunders in 3 games. Each of those is now a position from your own play, and drilling them is how they stop showing up.',
+      'Yesterday was a rough one: 3 blunders in 3 games. Each of those is in your queue now, and fixing them is how they stop showing up.',
     );
   });
 
@@ -154,7 +154,7 @@ describe('recentSection', () => {
 
   it('both in one paragraph; singulars', () => {
     expect(recentLine(withRecent({ gamesYesterday: 1, blundersYesterday: 4, ratingNow: 1530, ratingWeekAgo: 1500, timeControl: 'rapid' }))).toBe(
-      'Yesterday was a rough one: 4 blunders in 1 game. Your rapid rating is still up <b>30</b> on the week, and those positions are in your queue now.',
+      'Yesterday was a rough one: 4 blunders in 1 game. Your rapid rating is still up <b>30</b> on the week, and those blunders are in your queue now.',
     );
   });
 

@@ -38,7 +38,7 @@ const subject: VariantPool = [
 ];
 
 const preheader: VariantPool = [
-  v('p1', (d) => `${plural(d.positionsGoal, 'position')} is all it takes today.`),
+  v('p1', (d) => `Fix ${plural(d.positionsGoal, 'blunder')}. That's all it takes today.`),
   v('p2', (d) => {
     const n = toFreeze(d);
     return n != null && n > 0 ? `${plural(n + 1, 'more day')} and you bank a streak freeze.` : null;
@@ -68,7 +68,7 @@ export const streakAtRiskEn = {
   cta: 'Keep the streak',
   /** "Today's plan: <b>…</b>." + the queue. */
   planLine: (plan: string) => `Today's plan: <b>${plan}</b>.`,
-  queueLine: (due: number) => (due > 0 ? `${plural(due, 'position')} ${due === 1 ? 'is' : 'are'} waiting in your queue.` : ''),
+  queueLine: (due: number) => (due > 0 ? `${plural(due, 'blunder')} ${due === 1 ? 'is' : 'are'} waiting in your queue.` : ''),
 };
 
 export type StreakAtRiskCopy = typeof streakAtRiskEn;

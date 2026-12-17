@@ -1,5 +1,5 @@
 // ready copy, English. Sent once when a player's games have been analyzed and
-// they have positions but have never trained (rules/ready.ts). The body
+// they have blunders but have never trained (rules/ready.ts). The body
 // carries the featured board when d.featured is set (sections/featured.ts),
 // so openers point at it without repeating its caption.
 //
@@ -15,7 +15,7 @@ import type { EmailData } from '../../templates/types';
 const SUBJECT_MAX = 70;
 const PREHEADER_MAX = 110;
 
-/** Positions the first session asks for. */
+/** Blunders the first session asks for. */
 const first = (d: EmailData) => todaysCount(d.positionsGoal, d.dueNow);
 
 const subject: VariantPool = [
@@ -23,11 +23,11 @@ const subject: VariantPool = [
   v('s2', (d) =>
     d.featured ? fit(`Move ${d.featured.moveNumber}, you played ${d.featured.playedSan}. There was better.`, SUBJECT_MAX) : null,
   ),
-  v('s3', (d) => (first(d) > 0 ? `Your first ${plural(first(d), 'position')} ${isAre(first(d))} ready` : null)),
+  v('s3', (d) => (first(d) > 0 ? `Your first ${plural(first(d), 'blunder')} ${isAre(first(d))} ready` : null)),
   v('s4', (d) =>
-    d.featured?.openingName ? fit(`A position from your ${d.featured.openingName} is waiting`, SUBJECT_MAX) : null,
+    d.featured?.openingName ? fit(`A blunder from your ${d.featured.openingName} is waiting`, SUBJECT_MAX) : null,
   ),
-  v('s5', (d) => (d.dueNow > 0 ? `We found ${plural(d.dueNow, 'position')} worth a second look` : null)),
+  v('s5', (d) => (d.dueNow > 0 ? `We found ${plural(d.dueNow, 'blunder')} worth a second look` : null)),
   v('s6', () => 'Five minutes, and your first session is done'),
 ];
 
@@ -48,12 +48,12 @@ const opener: VariantPool = [
   v(
     'o1',
     (d) =>
-      `We went through your games and found <b>${plural(d.dueNow, 'position')}</b> where one move changed the game. Each one comes back on day 1, 3, 7 and 21 until the right move is automatic.`,
+      `We went through your games and found <b>${plural(d.dueNow, 'blunder')}</b>: ${d.dueNow === 1 ? 'a moment' : 'moments'} where one move changed the game. Each one comes back on day 1, 3, 7 and 21 until the right move is automatic.`,
   ),
   v(
     'o2',
     (d) =>
-      `Your games are analyzed. In <b>${plural(d.dueNow, 'position')}</b> there was a stronger move than the one you played, and those are your training queue now.`,
+      `Your games are analyzed: <b>${plural(d.dueNow, 'blunder')}</b>, each with a stronger move to find. ${d.dueNow === 1 ? "It's" : "They're"} your training queue now.`,
   ),
   v('o3', (d) => {
     const f = d.featured;
@@ -65,25 +65,25 @@ const opener: VariantPool = [
   v(
     'o4',
     (d) =>
-      `Every position in your queue is a moment from your own games where a better move was there. There ${isAre(d.dueNow)} <b>${plural(d.dueNow, 'position')}</b> so far, and more arrive each time you play.`,
+      `Every blunder in your queue is a moment from your own games where a better move was there. There ${isAre(d.dueNow)} <b>${plural(d.dueNow, 'blunder')}</b> so far, and more arrive each time you play.`,
   ),
   v(
     'o5',
     (d) =>
-      `<b>${plural(d.dueNow, 'position')}</b> from your games ${isAre(d.dueNow)} ready. Solve one on the first try and it comes back in 3 days, then 7, then 21. Miss it and you see it again tomorrow.`,
+      `<b>${plural(d.dueNow, 'blunder')}</b> from your games ${isAre(d.dueNow)} ready. Solve one on the first try and it comes back in 3 days, then 7, then 21. Miss it and you see it again tomorrow.`,
   ),
 ];
 
 const closer: VariantPool = [
-  v('c1', (d) => `Start with ${plural(first(d), 'position')}. That's today done.`),
-  v('c2', (d) => (first(d) > 0 ? `${plural(first(d), 'position')} is all today asks.` : null)),
-  v('c3', (d) => (first(d) > 0 ? `Do ${plural(first(d), 'position')} today. The queue builds from there.` : null)),
+  v('c1', (d) => `Fix ${plural(first(d), 'blunder')}. That's today done.`),
+  v('c2', (d) => (first(d) > 0 ? `Fixing ${plural(first(d), 'blunder')} is all today asks.` : null)),
+  v('c3', (d) => (first(d) > 0 ? `Fix ${plural(first(d), 'blunder')} today. The queue builds from there.` : null)),
   v('c4', () => 'Take your time on each one. Checks, captures, threats, then move.'),
 ];
 
 export const readyEn = {
   slots: { subject, preheader, opener, closer },
-  label: 'Your positions are ready',
+  label: 'Your blunders are ready',
   cta: 'Solve the first one',
 };
 

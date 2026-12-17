@@ -13,11 +13,13 @@ import { EMPTY_REPORT, type WeeklyReportCopy } from './en';
 const SUBJECT_MAX = 70;
 const PREHEADER_MAX = 110;
 
-const P = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
+const P = (n: number) => countOf(n, ['erro grave', 'erros graves'], 'pt');
+/** Mastery counts keep "posição": they include openings and endgames. */
+const PM = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
 const D = (n: number) => countOf(n, ['dia', 'dias'], 'pt');
 const one = <T>(n: number, a: T, b: T) => (n === 1 ? a : b);
-/** "52 posições resolvidas" */
-const solvedP = (n: number) => `${P(n)} ${one(n, 'resolvida', 'resolvidas')}`;
+/** "52 erros graves resolvidos" */
+const solvedP = (n: number) => `${P(n)} ${one(n, 'resolvido', 'resolvidos')}`;
 
 const rep = (d: EmailData): WeeklyReport => d.report ?? EMPTY_REPORT;
 const motif = (d: EmailData) => (rep(d).topMotif ? motifLabel(rep(d).topMotif!, 'pt') : null);
@@ -36,11 +38,15 @@ const subject: VariantPool = [
   v('s2', (d) => {
     const prev = d.reportDelta?.previous;
     const r = rep(d);
-    return prev && r.solved > prev.solved && prev.solved > 0 ? `${r.solved} resolvidas esta semana, contra ${prev.solved} na anterior` : null;
+    if (!prev || r.solved <= prev.solved || prev.solved <= 0) return null;
+    return (
+      fit(`${solvedP(r.solved)} esta semana, contra ${prev.solved} na anterior`, SUBJECT_MAX) ??
+      `${r.solved} resolvidos esta semana, contra ${prev.solved} na anterior`
+    );
   }),
   v('s3', (d) => (rep(d).activeDays > 0 ? `${rep(d).activeDays} de 7 dias com treino esta semana` : null)),
   v('s4', (d) =>
-    rep(d).newlyMastered > 0 ? `${P(rep(d).newlyMastered)} ${one(rep(d).newlyMastered, 'dominada', 'dominadas')} esta semana` : null,
+    rep(d).newlyMastered > 0 ? `${PM(rep(d).newlyMastered)} ${one(rep(d).newlyMastered, 'dominada', 'dominadas')} esta semana` : null,
   ),
   v('s5', (d) => {
     const r = rep(d);
@@ -55,7 +61,7 @@ const subject: VariantPool = [
       ? `Sua melhor semana até agora: ${solvedP(rep(d).solved)}`
       : null,
   ),
-  v('s8', (d) => (rep(d).activeDays === 0 ? 'Uma semana tranquila. Suas posições mantiveram o lugar' : null)),
+  v('s8', (d) => (rep(d).activeDays === 0 ? 'Uma semana tranquila. Seus erros graves mantiveram o lugar' : null)),
 ];
 
 const preheader: VariantPool = [
@@ -68,7 +74,7 @@ const preheader: VariantPool = [
   }),
   v('p3', (d) => {
     const r = rep(d);
-    return r.attempted > 0 ? fit(`${r.solved} de ${r.attempted} posições resolvidas esta semana. Veja o resto.`, PREHEADER_MAX) : null;
+    return r.attempted > 0 ? fit(`${r.solved} de ${r.attempted} erros graves resolvidos esta semana. Veja o resto.`, PREHEADER_MAX) : null;
   }),
   v('p4', (d) =>
     rep(d).gamesPlayed > 0
@@ -95,7 +101,7 @@ const headline: VariantPool = [
   }),
   v('h4', (d) =>
     rep(d).activeDays === 0
-      ? 'Nenhum treino registrado esta semana. Suas posições mantiveram o lugar na fila, e uma sessão retoma tudo na hora.'
+      ? 'Nenhum treino registrado esta semana. Seus erros graves mantiveram o lugar na fila, e uma sessão retoma tudo na hora.'
       : null,
   ),
   v('h5', (d) => {
@@ -122,7 +128,7 @@ const motifSlot: VariantPool = [
   ),
   v('m3', (d) =>
     motif(d)
-      ? `Um padrão liderou os novos erros graves da semana: <b>${esc(motif(d)!)}</b>. Sua fila vai continuar trazendo essas posições de volta até você enxergá-lo primeiro.`
+      ? `Um padrão liderou os novos erros graves da semana: <b>${esc(motif(d)!)}</b>. Sua fila vai continuar trazendo esses erros de volta até você enxergá-lo primeiro.`
       : null,
   ),
 ];
@@ -158,7 +164,7 @@ export const weeklyReportPt: WeeklyReportCopy = {
   stats: {
     daysTrained: 'Dias de treino',
     daysValue: (n) => `${n} de 7`,
-    solved: 'Posições resolvidas',
+    solved: 'Erros graves resolvidos',
     solvedValue: (solved, attempted) => `${solved} de ${attempted}`,
     mastered: 'Novas dominadas',
     games: 'Partidas jogadas',

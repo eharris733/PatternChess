@@ -1,5 +1,5 @@
 // Portuguese common copy (pt-BR, você). Terms follow the app's pt catalog
-// (src/i18n/pt.json): "sequência", "protetor de sequência", "posições",
+// (src/i18n/pt.json): "sequência", "protetor de sequência", "erros graves",
 // "partidas". See en.ts for what each field is.
 import type { CommonCopy } from './en';
 
@@ -15,12 +15,12 @@ export const commonPt: CommonCopy = {
   postalAddress: 'EH Solutions LLC, 2592 Mass Ave, Cambridge, MA 02140',
 
   plan: {
-    train: (positions) => `treine ${positions}`,
+    train: (positions) => `corrija ${positions}`,
     play: (games) => `jogue ${games}`,
     then: ' e depois ',
   },
   nouns: {
-    position: ['posição', 'posições'],
+    position: ['erro grave', 'erros graves'],
     game: ['partida', 'partidas'],
     day: ['dia', 'dias'],
   },
