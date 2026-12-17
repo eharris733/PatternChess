@@ -115,7 +115,8 @@ struct DrillBody: View {
                 Button(session.isLast && !session.moreMayCome ? "Finish" : "Next") { session.next() }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("drill-next")
-            } else if session.phase != .complete {
+            } else if session.phase != .complete && session.phase != .revealed {
+                // A revealed answer is played on the board; no hint to offer.
                 Button {
                     session.hint()
                 } label: {
