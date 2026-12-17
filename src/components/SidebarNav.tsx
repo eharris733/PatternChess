@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
+import { returnPathFor, type TrainingFocus } from '../routes/training/trainingFocus';
 import clsx from 'clsx';
 import { useAuth } from '../auth/useAuth';
 import { isAdminEmail } from '../auth/admin';
@@ -46,6 +47,15 @@ export function SidebarNav({ collapsed, onToggle }: { collapsed: boolean; onTogg
   const { profile, user } = useAuth();
   const { isSupporter } = useSupporter();
   const t = useT();
+  const location = useLocation();
+  // A focused session on /training (an opening or endgame run) belongs to that
+  // page, so its item lights up instead of Blunders.
+  const owner = location.pathname.startsWith('/training')
+    ? returnPathFor((location.state ?? {}) as TrainingFocus)
+    : null;
+  const ownerItem = owner && NAV_ITEMS.some((i) => i.to === owner) ? owner : null;
+  const activeFor = (to: string, routeActive: boolean) =>
+    ownerItem ? to === ownerItem : routeActive;
   const released = NAV_ITEMS.filter((item) => {
     const feature = (item as { feature?: Feature }).feature;
     return !feature || featureVisible(feature, user?.email);
@@ -82,24 +92,28 @@ export function SidebarNav({ collapsed, onToggle }: { collapsed: boolean; onTogg
             key={item.to}
             to={item.to}
             end={item.to === '/dashboard'}
-            className={({ isActive }) =>
-              clsx(
+            className={({ isActive: routeActive }) => {
+              const isActive = activeFor(item.to, routeActive);
+              return clsx(
                 'mx-2 flex items-center gap-3 py-2.5 rounded-none font-mono uppercase tracking-tight text-xs transition-colors',
                 collapsed ? 'justify-center px-0' : 'px-3',
                 isActive
                   ? 'bg-accent/15 text-text-primary shadow-[inset_3px_0_0_rgb(var(--accent))]'
                   : 'text-text-primary hover:bg-accent/10',
-              )
-            }
+              );
+            }}
           >
-            {({ isActive }) => (
+            {({ isActive: routeActive }) => {
+              const isActive = activeFor(item.to, routeActive);
+              return (
               <>
                 <span className={clsx('shrink-0', isActive ? 'text-gold-light' : 'text-text-primary')}>
                   <item.Icon className="h-5 w-5" />
                 </span>
                 {!collapsed && <span>{t(item.labelKey)}</span>}
               </>
-            )}
+              );
+            }}
           </NavLink>
         ))}
 

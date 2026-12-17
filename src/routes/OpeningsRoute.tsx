@@ -386,7 +386,15 @@ export function OpeningsRoute() {
     () => (query.data ?? []).filter((s) => !topKeys.has(openingKey(s.family, s.color))),
     [query.data, topKeys],
   );
-  const elo = useMemo(() => openingEloAtStake(table?.rows ?? []), [table]);
+  // Elo at stake counts only openings with a costly theory exit to fix.
+  const elo = useMemo(
+    () =>
+      openingEloAtStake(table?.rows ?? [], (o) => {
+        const row = o as OpeningRow;
+        return costlyExitsIn(summaryByKey.get(row.key), table?.timeControls ? row.gameIds : null) > 0;
+      }),
+    [table, summaryByKey],
+  );
 
   // Never chosen: the lowest-scoring of the top four starts as "Working on"
   // (written once, so the plan follows it too).

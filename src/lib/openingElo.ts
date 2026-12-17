@@ -72,7 +72,11 @@ export interface OpeningEloAtStake {
  * of the player's openings (the overall score is taken over them), so the
  * figure for one opening shrinks the fewer of the player's games it covers.
  */
-export function openingEloAtStake(openings: readonly OpeningResults[]): OpeningEloAtStake {
+export function openingEloAtStake(
+  openings: readonly OpeningResults[],
+  /** Only openings with a leak to fix count; the rest get 0 and stay out of the total. */
+  hasLeak: (o: OpeningResults) => boolean = () => true,
+): OpeningEloAtStake {
   const perOpening = new Map<string, number>();
   const { games, points } = totals(openings);
   if (games === 0) return { perOpening, total: 0 };
@@ -80,7 +84,7 @@ export function openingEloAtStake(openings: readonly OpeningResults[]): OpeningE
   const best = bestScoreByColor(openings);
   let allGained = 0;
   for (const o of openings) {
-    const gained = pointsGained(o, best[o.color]);
+    const gained = hasLeak(o) ? pointsGained(o, best[o.color]) : 0;
     allGained += gained;
     perOpening.set(o.key, gained > 0 ? Math.round(eloForScore((points + gained) / games) - base) : 0);
   }
