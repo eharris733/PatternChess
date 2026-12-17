@@ -292,15 +292,15 @@ final class WalkthroughUITests: XCTestCase {
         if !wrong.isEmpty {
             play(wrong, on: board)
             // The engine judges moves outside the stored answers (depth 18):
-            // a real miss shows Try again; a move within 5% is accepted (Next);
-            // within 10% snaps back with "keep looking". All three are valid.
+            // a real miss shows its label and slides back; a move within 5% is
+            // accepted (Next); within 10% says "keep looking". All three are valid.
             let deadline = Date().addingTimeInterval(25)
-            while Date() < deadline, !app.buttons["drill-retry"].exists, !app.buttons["drill-next"].exists,
+            while Date() < deadline, !app.descendants(matching: .any)["drill-miss"].exists, !app.buttons["drill-next"].exists,
                   !app.staticTexts["Good move, but keep looking for the best one"].exists {
                 usleep(300_000)
             }
             shot("04a-drill-judged")
-            XCTAssertTrue(app.buttons["drill-retry"].exists || app.buttons["drill-next"].exists
+            XCTAssertTrue(app.descendants(matching: .any)["drill-miss"].exists || app.buttons["drill-next"].exists
                           || app.staticTexts["Good move, but keep looking for the best one"].exists,
                           "the engine never judged the move")
             sleep(1)
@@ -310,13 +310,19 @@ final class WalkthroughUITests: XCTestCase {
         sleep(2)
         shot("05-today-after")
 
-        // Train hub
+        // Blunders tab: straight into the queue, the picker behind "Choose a focus"
         app.buttons["tab-train"].tap()
-        sleep(2)
-        shot("06-train")
-        app.buttons["segment-Themes"].tap()
-        sleep(2)
-        shot("07-train-themes")
+        sleep(3)
+        shot("06-blunders")
+        if app.buttons["choose-focus"].waitForExistence(timeout: 10) {
+            app.buttons["choose-focus"].tap()
+            sleep(2)
+            app.buttons["segment-Themes"].tap()
+            sleep(2)
+            shot("07-focus-themes")
+            app.swipeDown(velocity: .fast)
+            sleep(1)
+        }
 
         // Insights
         app.buttons["tab-insights"].tap()

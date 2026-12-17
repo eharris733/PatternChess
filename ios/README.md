@@ -39,7 +39,9 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_DEBUG_THEME=<theme id>` shows a theme without writing the profile,
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
 `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
-`App/PatternChessApp.swift`; Release builds ignore them).
+`App/PatternChessApp.swift`; Release builds ignore them). `PC_DEBUG_SHEET=drillfixture` opens the
+drill on seeded positions with no account, and `PC_DEBUG_DRILL=miss|reveal|answer|solved|opening|openingmiss|walk|end`
+plays the moves to that state for screenshots (`PC_DEBUG_WALK_STEP=1…3` with `walk`; `Features/Drill/DrillFixture.swift`).
 
 ## Onboarding
 

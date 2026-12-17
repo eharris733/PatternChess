@@ -86,7 +86,7 @@ final class FeedbackDefaultsTests: XCTestCase {
 
     /// Scholar's-mate-ish position: White to move, Qxf7# is the answer; the
     /// game move h3 is refuted by a stored line.
-    private func session(autoplay: Bool, showAnswer: Bool) throws -> DrillSession {
+    private func session(autoplay: Bool) throws -> DrillSession {
         let json = #"""
         {"id":"b1","fen":"r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
          "move_number":4,"played_move":"h2h3","side_to_move":"white","kind":"tactic",
@@ -97,37 +97,31 @@ final class FeedbackDefaultsTests: XCTestCase {
         let s = DrillSession(items: [item], recorder: nil)
         s.useEngine = false
         s.autoplayRefutation = autoplay
-        s.showAnswerOnMiss = showAnswer
         return s
     }
 
-    func testAMissAutoplaysTheRefutationThenShowsTheAnswer() async throws {
-        let s = try session(autoplay: true, showAnswer: true)
+    /// With autoplay on, the miss stands, the opponent's reply plays at 700 ms,
+    /// and the board slides back by itself at 1.7 s. No answer is shown.
+    func testAMissPlaysTheReplyThenSlidesBack() async throws {
+        let s = try session(autoplay: true)
         s.play(UCIMove("h2h3")!)
         XCTAssertEqual(s.phase, .incorrect)
-        XCTAssertTrue(s.autoplaying)
-        XCTAssertNotNil(s.solutionText, "the line text shows while the board plays")
-        // 2 refutation plies + start + 1 solution ply + the closing beat, 700 ms each.
-        try await Task.sleep(nanoseconds: 4_200_000_000)
-        XCTAssertFalse(s.autoplaying)
-        XCTAssertEqual(s.arrows.first?.from, "h5", "ends on the answer arrow")
-    }
-
-    func testSkipStopsTheLineAndRetryClearsIt() throws {
-        let s = try session(autoplay: true, showAnswer: false)
-        s.play(UCIMove("h2h3")!)
-        XCTAssertTrue(s.autoplaying)
-        s.skipAutoplay()
-        XCTAssertFalse(s.autoplaying)
-        s.retry()
+        XCTAssertTrue(s.arrows.isEmpty, "no answer on a first miss")
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(s.lastMove?.uci, "f6h5", "the reply is on the board")
+        XCTAssertEqual(s.phase, .incorrect)
+        try await Task.sleep(nanoseconds: 1_200_000_000)
         XCTAssertEqual(s.phase, .solving)
         XCTAssertEqual(s.fen, s.current?.fen)
     }
 
-    func testAutoplayOffShowsTheAnswerAtOnce() throws {
-        let s = try session(autoplay: false, showAnswer: true)
+    /// Autoplay off: the wrong move stands alone, then slides back at 1.1 s.
+    func testAutoplayOffSlidesBackSooner() async throws {
+        let s = try session(autoplay: false)
         s.play(UCIMove("h2h3")!)
-        XCTAssertFalse(s.autoplaying)
-        XCTAssertEqual(s.arrows.first?.from, "h5")
+        XCTAssertEqual(s.lastMove?.uci, "h2h3")
+        try await Task.sleep(nanoseconds: 1_400_000_000)
+        XCTAssertEqual(s.phase, .solving)
+        XCTAssertTrue(s.arrows.isEmpty)
     }
 }

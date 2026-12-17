@@ -7,6 +7,8 @@ import SwiftUI
 final class AppRouter {
     /// A game is open on the Games tab: it gets the tab bar's space too.
     var gameOpen = false
+    /// A tutorial overlay is up (the first drill's walkthrough): the tab bar dims with the screen.
+    var tutorialShowing = false
 
     struct BotGameRequest: Identifiable {
         let id = UUID()

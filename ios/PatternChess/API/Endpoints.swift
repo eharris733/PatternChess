@@ -95,6 +95,12 @@ enum API {
         try await rpc.send("blunders.updateAfterDrill", ["id": .string(id), "patch": .of(patch)])
     }
 
+    /// `deleteBlunder` (the drill's ⋯ menu): removes one of the player's positions; rows removed.
+    @discardableResult
+    static func deleteBlunder(id: String) async throws -> Int {
+        try await rpc.call("blunders.delete", ["id": .string(id)], as: Int.self)
+    }
+
     /// `getBlundersForGames` (game review, Vault): tactic rows of these games (sort by move_number client-side).
     static func blundersForGames(_ gameIds: [String]) async throws -> [BlunderRow] {
         guard !gameIds.isEmpty else { return [] }

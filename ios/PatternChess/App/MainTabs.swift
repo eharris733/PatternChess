@@ -7,7 +7,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .today: "Today"
-        case .train: "Train"
+        case .train: "Blunders"
         case .play: "Play"
         case .insights: "Insights"
         case .games: "Games"
@@ -46,7 +46,15 @@ struct MainTabs: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A quick cross-fade between tabs (none with Reduce Motion).
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selection)
-            if !(selection == .games && router.gameOpen) { TabBar(selection: $selection) }
+            if !(selection == .games && router.gameOpen) {
+                TabBar(selection: $selection)
+                    .overlay {
+                        // Dims with a tutorial over the tab's screen, and takes its taps.
+                        if router.tutorialShowing {
+                            TutorialOverlay.dim.ignoresSafeArea(edges: .bottom).contentShape(Rectangle()).onTapGesture {}
+                        }
+                    }
+            }
         }
         .background(PC.bg.ignoresSafeArea())
     }

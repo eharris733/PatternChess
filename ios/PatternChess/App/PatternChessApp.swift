@@ -29,7 +29,7 @@ struct RootView: View {
 
     var body: some View {
         #if DEBUG
-        if DebugLaunch.gallery { GalleryView() } else { root }
+        if DebugLaunch.gallery { GalleryView() } else if DebugLaunch.drillFixture { DrillFixtureView() } else { root }
         #else
         root
         #endif
@@ -129,7 +129,7 @@ struct WindowStyleSetter: UIViewRepresentable {
 /// Debug-only launch hooks for simulator screenshots and UI tests (launch
 /// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
 /// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
-/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery`
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery|drillfixture`
 /// opens a screen, and
 /// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
 /// Release builds ignore all of it.
@@ -138,6 +138,8 @@ enum DebugLaunch {
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var theme: String? { env["PC_DEBUG_THEME"] }
     static var gallery: Bool { env["PC_DEBUG_SHEET"] == "gallery" }
+    /// `PC_DEBUG_SHEET=drillfixture`: the drill on seeded positions, no account (`DrillFixture`).
+    static var drillFixture: Bool { env["PC_DEBUG_SHEET"] == "drillfixture" }
     static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
     #else
     static let theme: String? = nil
