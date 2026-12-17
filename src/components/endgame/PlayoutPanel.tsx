@@ -5,8 +5,6 @@ import { MoveSequencePanel } from '../MoveSequencePanel';
 import { buildLineMoves, buildRefutationPairs } from '../../chess/refutationLines';
 import { isUciMove, parseUciMove, toKey } from '../../chess/moveUtils';
 import { formatEval } from '../../chess/formatEval';
-import { DRAW_ACCEPT_CP, DRAW_ACCEPT_QUIET_PLIES, RESIGN_CP } from '../../chess/adjudication';
-import { halfmoveClock } from '../../chess/material';
 import type { PlayoutSlip, SlipLogStatus } from '../../state/endgamePlayoutStore';
 import { useDrillFeedbackPrefs } from '../../hooks/useDrillFeedbackPrefs';
 import { useLineAutoplay } from '../../hooks/useLineAutoplay';
@@ -449,64 +447,4 @@ export function SlipReport({
  */
 export function whiteEvalText(userCp: number, userColor: 'white' | 'black'): string {
   return formatEval(userColor === 'white' ? userCp : -userCp, { decimals: 1, mate: 'count' });
-}
-
-/**
- * Play-to-the-finish progress line for the Endgames tab (no hold target):
- * moves played, the user-perspective eval with the "engine would resign" cue
- * on a win target, and quiet-move progress toward an accepted draw.
- */
-export function PlayoutProgress({
-  target,
-  userMovesPlayed,
-  evalCp,
-  depth,
-  fen,
-  pending,
-  userColor,
-}: {
-  target: 'win' | 'draw';
-  /** The side the user plays: the eval prints White-relative. */
-  userColor: 'white' | 'black';
-  userMovesPlayed: number;
-  /** User-perspective centipawns for the current position, when known (thresholds use this). */
-  evalCp: number | null;
-  depth?: number | null;
-  fen: string;
-  /** True while the engine is still forming its view of the position. */
-  pending: boolean;
-}) {
-  const t = useT();
-  const quietMoves = Math.floor(halfmoveClock(fen) / 2);
-  const quietTarget = DRAW_ACCEPT_QUIET_PLIES / 2;
-  const level = evalCp != null && Math.abs(evalCp) <= DRAW_ACCEPT_CP;
-  const resignable = evalCp != null && evalCp >= RESIGN_CP;
-
-  let evalText: string;
-  if (evalCp == null) evalText = pending ? t('playout.engineThinking') : t('playout.noEval');
-  else if (resignable) evalText = t('playout.wouldResign', { eval: whiteEvalText(evalCp, userColor) });
-  else if (target === 'draw' && level) evalText = t('playout.level', { eval: whiteEvalText(evalCp, userColor) });
-  else evalText = t('playout.eval', { eval: whiteEvalText(evalCp, userColor) });
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between">
-        <span className="label">{t('playout.progress')}</span>
-        <span className="font-mono text-xs tabular-nums text-text-primary">
-          {t('playout.movesPlayed', { count: userMovesPlayed })}
-        </span>
-      </div>
-      <p className="font-mono text-sm tabular-nums text-text-primary">{evalText}</p>
-      <p className="text-text-primary text-xs">
-        {target === 'win'
-          ? t('playout.deliverMate')
-          : t('playout.quietMoves', { done: Math.min(quietMoves, quietTarget), total: quietTarget })}
-      </p>
-      {depth != null && (
-        <p className="font-mono text-xs tabular-nums text-text-primary">
-          {t('playout.depth', { depth })}
-        </p>
-      )}
-    </div>
-  );
 }

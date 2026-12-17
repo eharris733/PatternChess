@@ -14,13 +14,9 @@ import {
   EndgameScenarioWithSeverity,
   isScenarioDue,
 } from '../models/endgameScenario';
-import { SR_BUCKET_LABEL, SR_BUCKET_ORDER, srBucket, type SrBucket } from '../models/blunder';
 import { applyScenarioResult } from '../state/drills/applyDrillResult';
-import { MasteryDots } from '../components/MasteryDots';
-import { SnoozeMenu } from '../components/training/SnoozeMenu';
 import { snoozeEndgameScenario } from '../services/supabaseService';
 import { track } from '../lib/analytics';
-import { SR_BUCKET_PILL } from '../components/training/PositionSrState';
 import { canPlayOrPremove, useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
 import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
 import { playSound } from '../lib/sounds';
@@ -29,6 +25,8 @@ import { useDailyQuota } from '../hooks/useDailyQuota';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { DailyLimitBanner } from '../components/supporter/DailyLimitBanner';
 import { LockIcon } from '../components/icons/LockIcon';
+import { HintIcon } from '../components/icons/HintIcon';
+import { UndoIcon } from '../components/icons/UndoIcon';
 import { detectTimezone, localDate } from '../services/streakService';
 import { recordStreakActivity } from '../services/streakUpdate';
 import { startEndgameScenarioVerification } from '../services/endgameScenarioVerifier';
@@ -36,43 +34,38 @@ import {
   classifyEndgameType,
   ENDGAME_TYPE_LABEL,
   ENDGAME_TYPE_ORDER,
-  isOppositeColoredBishops,
   type EndgameType,
 } from '../chess/endgameType';
 import { BoardPanel } from '../components/BoardPanel';
 import { BoardActionBar } from '../components/BoardActionBar';
 import { BoardStage } from '../components/BoardStage';
-import { SideToPlay } from '../components/SideToPlay';
 import { BoardActionOverlay, useActionOverlay } from '../components/BoardActionOverlay';
 import { FeedbackBadge } from '../components/FeedbackBadge';
 import { MiniBoard } from '../components/MiniBoard';
 import {
-  PlayoutProgress,
   SlipReport,
   SlipPreview,
   usePlayoutHint,
   useSlipLineViewer,
 } from '../components/endgame/PlayoutPanel';
+import { OpponentSelect } from '../components/endgame/OpponentSelect';
+import { YourChancesBar } from '../components/endgame/YourChancesBar';
+import { EndgameMenu } from '../components/endgame/EndgameMenu';
+import { EndgamesIntroBubble } from '../components/endgame/EndgamesIntroBubble';
 import { Skeleton, SkeletonLabel } from '../components/Skeleton';
 import { GameRecord } from '../models/gameRecord';
 import { useT, type Translator } from '../i18n/useT';
+import type { MessageKey } from '../i18n/i18n';
 import { useDailyPlan } from '../hooks/useDailyPlan';
 import { isEndgamesPlanRunState, stepAfter, usePlanStepStart } from '../hooks/usePlanStepStart';
 import { nextStepCopy, PlanHandoff, PlanRunNext } from '../components/insights/PlanRunNext';
+import { useEndgameOpponent } from '../hooks/useEndgameOpponent';
+import { endgameBotMover, preloadEndgameBot } from '../services/endgameBot';
+import { endgamesIntroPending, fewestPieces, finishEndgamesIntro } from '../lib/endgamesIntro';
 
-type ListFilter = 'all' | 'due' | SrBucket;
-
-/** Cards rendered per type section before "Show more" — each card mounts a board. */
-const SECTION_PAGE = 24;
-
-function filterChipClass(active: boolean): string {
-  return clsx(
-    'px-3 py-1 rounded-none font-mono text-xs uppercase tracking-tight border-2 transition',
-    active
-      ? 'bg-text-primary text-bg border-text-primary'
-      : 'bg-surface text-text-primary border-text-primary/30 hover:border-text-primary',
-  );
-}
+/** Cards rendered before "Show more" — each card mounts a board. */
+const PAGE = 24;
+const DAY_MS = 86_400_000;
 
 function parseTypeParam(value: string | null): EndgameType | 'all' {
   return ENDGAME_TYPE_ORDER.find((t) => t === value) ?? 'all';
@@ -90,17 +83,50 @@ function shortDate(d: Date): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function scenarioHeadline(s: EndgameScenario, t: Translator): string {
-  if (s.deservedResult === 'win') {
-    return s.actualResult === 'draw' ? t('eg.headline.winDrew') : t('eg.headline.winLost');
-  }
-  return t('eg.headline.holdLost');
+/** "Rook endgame": one scenario's type. */
+function typeOne(type: EndgameType, t: Translator): string {
+  return t(`eg.typeOne.${type}` as MessageKey);
 }
+
+/** "Win it" (a dropped win) or "Hold the draw" (a dropped draw); `goal` adds "Goal: ". */
+function GoalPill({ target, goal = false }: { target: 'win' | 'draw'; goal?: boolean }) {
+  const t = useT();
+  const text =
+    target === 'win' ? (goal ? t('eg.goal.win') : t('eg.pill.win')) : goal ? t('eg.goal.draw') : t('eg.pill.draw');
+  return (
+    <span
+      className={clsx(
+        'inline-flex self-start whitespace-nowrap border-2 px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-tight',
+        target === 'win' ? 'border-correct text-correct' : 'border-gold-dark text-gold-dark',
+      )}
+      data-testid="endgame-goal-pill"
+    >
+      {text}
+    </span>
+  );
+}
+
+/** "You were winning here against X on Dec 10, then lost." */
+function contextLine(s: EndgameScenario, game: GameRecord | undefined, t: Translator): string | null {
+  if (!game) return null;
+  const vars = { opponent: game.opponent, date: game.playedAt ? shortDate(game.playedAt) : '' };
+  if (!game.playedAt) {
+    if (s.deservedResult === 'win') {
+      return s.actualResult === 'draw' ? t('eg.ctx.winDrewNoDate', vars) : t('eg.ctx.winLostNoDate', vars);
+    }
+    return t('eg.ctx.drawLostNoDate', vars);
+  }
+  if (s.deservedResult === 'win') return s.actualResult === 'draw' ? t('eg.ctx.winDrew', vars) : t('eg.ctx.winLost', vars);
+  return t('eg.ctx.drawLost', vars);
+}
+
+/** What the finished play-out means for the ladder, shown under the result. */
+type ResultNote = { kind: 'tookBack' } | { kind: 'comesBack'; days: number } | { kind: 'practice' };
 
 export function EndgamesRoute() {
   const t = useT();
   const queryClient = useQueryClient();
-  const { profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const gamesQuery = useGames();
   const games = gamesQuery.data;
 
@@ -113,7 +139,14 @@ export function EndgamesRoute() {
     return m;
   }, [games]);
 
-  const [listFilter, setListFilter] = useState<ListFilter>('all');
+  // The bot across the board: you + 200 by default, or the saved villain.
+  // The play-out reads the current pick at each reply.
+  const opp = useEndgameOpponent();
+  const moverRef = useRef(endgameBotMover(opp.opponent));
+  useEffect(() => {
+    moverRef.current = endgameBotMover(opp.opponent);
+  }, [opp.opponent]);
+
   // Endgame type lives in the URL (?type=rook) so it survives leaving the tab.
   const [searchParams, setSearchParams] = useSearchParams();
   const typeFilter = parseTypeParam(searchParams.get('type'));
@@ -138,46 +171,39 @@ export function EndgamesRoute() {
     for (const t of typeById.values()) counts.set(t, (counts.get(t) ?? 0) + 1);
     return counts;
   }, [typeById]);
-  // Everything below (status counts, sections, "Review N due") respects the type filter.
+  // Everything below ("Due today", the cards) respects the type filter.
   const typed = useMemo(
     () =>
       (scenarios ?? []).filter((s) => typeFilter === 'all' || typeById.get(s.id) === typeFilter),
     [scenarios, typeFilter, typeById],
   );
 
-  // Grouped by endgame family (material of the start position), worst
-  // chances-lost first within each group. Win/draw shows on the card headline.
-  const sections = useMemo(() => {
-    const bySeverity = (a: EndgameScenarioWithSeverity, z: EndgameScenarioWithSeverity) =>
-      (z.severity ?? -1) - (a.severity ?? -1) ||
-      z.createdAt.getTime() - a.createdAt.getTime();
-    const visible = typed.filter((s) =>
-      listFilter === 'all' ? true : listFilter === 'due' ? isScenarioDue(s) : srBucket(s) === listFilter,
+  // One grid: by endgame type, worst chances-lost first within each type.
+  const cards = useMemo(() => {
+    const order = (s: EndgameScenario) => ENDGAME_TYPE_ORDER.indexOf(typeById.get(s.id) ?? 'mixed');
+    return [...typed].sort(
+      (a: EndgameScenarioWithSeverity, z: EndgameScenarioWithSeverity) =>
+        order(a) - order(z) ||
+        (z.severity ?? -1) - (a.severity ?? -1) ||
+        z.createdAt.getTime() - a.createdAt.getTime(),
     );
-    return ENDGAME_TYPE_ORDER.map((type) => ({
-      key: type,
-      title: t.label('endgameType', type, ENDGAME_TYPE_LABEL[type]),
-      items: visible.filter((s) => typeById.get(s.id) === type).sort(bySeverity),
-    })).filter((sec) => sec.items.length > 0);
-  }, [typed, listFilter, typeById, t]);
-  // Cards shown per section; reset whenever the filters change.
-  const [sectionShown, setSectionShown] = useState<Partial<Record<EndgameType, number>>>({});
-  useEffect(() => setSectionShown({}), [listFilter, typeFilter]);
+  }, [typed, typeById]);
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [typeFilter]);
 
-  const masteredTotal = useMemo(
-    () => (scenarios ?? []).filter((s) => srBucket(s) === 'mastered').length,
-    [scenarios],
-  );
-  const bucketCounts = useMemo(() => {
-    const counts: Record<SrBucket, number> = { new: 0, learning: 0, tryAgain: 0, mastered: 0 };
-    for (const s of typed) counts[srBucket(s)] += 1;
-    return counts;
-  }, [typed]);
   const dueScenarios = useMemo(
     () => typed.filter((s) => isScenarioDue(s)).sort(byReviewPriority),
     [typed],
   );
-  // "Review N due": the remaining ids of the review run, null outside one.
+  // Nothing due: the one that comes back soonest, offered as practice.
+  const soonest = useMemo(
+    () =>
+      dueScenarios.length > 0
+        ? null
+        : ([...typed].sort((a, z) => (a.nextDrillAt?.getTime() ?? 0) - (z.nextDrillAt?.getTime() ?? 0))[0] ?? null),
+    [typed, dueScenarios.length],
+  );
+  // "Start" on "Due today": the remaining ids of the review run, null outside one.
   const [reviewQueue, setReviewQueue] = useState<string[] | null>(null);
   // Only a scenario's first finished play-out per visit moves the SR ladder;
   // retries from the slip (or a restart) are practice.
@@ -185,12 +211,12 @@ export function EndgamesRoute() {
 
   // A plan run (the plan card's Endgames step): play what today's step still
   // needs, then move on to the next unfinished step. `target` play-outs,
-  // `finished` counts first finishes during the run.
+  // `finished` counts first finishes during the run, `ids` its order.
   const location = useLocation();
   const navigate = useNavigate();
   const plan = useDailyPlan();
   const startStep = usePlanStepStart(plan);
-  const [planRun, setPlanRun] = useState<{ target: number; finished: number } | null>(null);
+  const [planRun, setPlanRun] = useState<{ target: number; finished: number; ids: string[] } | null>(null);
   const planRunActive = useRef(false);
   planRunActive.current = planRun != null;
   const runDone = planRun != null && planRun.finished >= planRun.target;
@@ -216,11 +242,20 @@ export function EndgamesRoute() {
   const showEndgameLimit = () =>
     openDailyLimit({ kind: 'endgames', limit: quota.endgames.limit, resetsAt: quota.resetsAt });
 
+  // First visit: the easiest play-out starts by itself under a one-time bubble.
+  const [intro, setIntro] = useState<'pending' | 'showing' | 'done'>(() =>
+    endgamesIntroPending(user?.id) ? 'pending' : 'done',
+  );
+  const showIntro = (): void => {
+    finishEndgamesIntro(user?.id);
+    setIntro('showing');
+  };
+
   const [selected, setSelected] = useState<EndgameScenario | null>(null);
   // A play-out of a scenario that isn't due yet is practice: its due date when
-  // it started (null = due), and whether the finished play-out was practice.
+  // it started (null = due).
   const [earlyUntil, setEarlyUntil] = useState<Date | null>(null);
-  const [finishedAsPractice, setFinishedAsPractice] = useState(false);
+  const [resultNote, setResultNote] = useState<ResultNote | null>(null);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState<SlipPreview | null>(null);
   const playout = useEndgamePlayoutStore();
@@ -243,11 +278,20 @@ export function EndgamesRoute() {
   // Re-check unverified scenarios here too — the user is about to play them.
   // Play-outs use the opponent engine, so this doesn't contend with them.
   useEffect(() => startEndgameScenarioVerification(), []);
+  // Fetch the bot's net while the player looks at the board.
+  useEffect(() => {
+    if (selected) preloadEndgameBot(opp.opponent);
+  }, [selected, opp.opponent]);
 
   useEffect(() => {
     if (playout.phase === 'passed') playSound('correct');
     else if (playout.phase === 'failed') playSound('incorrect');
   }, [playout.phase]);
+
+  // A move ends the first-visit bubble too.
+  useEffect(() => {
+    if (intro === 'showing' && playout.history.length > 0) setIntro('done');
+  }, [intro, playout.history.length]);
 
   const begin = (scenario: EndgameScenario) => {
     if (isEndgamesLocked()) {
@@ -263,7 +307,7 @@ export function EndgamesRoute() {
   const startPlayout = (scenario: EndgameScenario) => {
     setPaused(false);
     setEarlyUntil(isScenarioDue(scenario) ? null : scenario.nextDrillAt);
-    setFinishedAsPractice(false);
+    setResultNote(null);
     hint.reset();
     setPreview(null);
     void playout.start({
@@ -271,9 +315,11 @@ export function EndgamesRoute() {
       userColor: scenario.userColor,
       target: scenario.deservedResult,
       sourceGameId: scenario.gameId,
-      // The Endgames tab plays to the finish; take-back is a free practice tool here.
+      // The Endgames tab plays to the finish against a Play bot; full-strength
+      // Stockfish only judges. A take-back makes the play-out practice.
       rules: FINISH_RULES,
       allowTakeBack: true,
+      opponent: (fens, chess) => moverRef.current(fens, chess),
       onFinish: (r) => {
         const isFirstAttempt = !playedThisVisit.current.has(scenario.id);
         playedThisVisit.current.add(scenario.id);
@@ -292,8 +338,15 @@ export function EndgamesRoute() {
             if (next?.changed) void refreshProfile();
           });
         }
-        const result = applyScenarioResult(scenario, { success: r.success, isFirstAttempt });
-        setFinishedAsPractice(result.outcome.practice);
+        const result = applyScenarioResult(scenario, { success: r.success, isFirstAttempt, tookBack: r.tookBack });
+        const days = Math.round(((scenario.nextDrillAt?.getTime() ?? Date.now()) - Date.now()) / DAY_MS);
+        setResultNote(
+          r.tookBack && r.success
+            ? { kind: 'tookBack' }
+            : result.outcome.practice
+              ? { kind: 'practice' }
+              : { kind: 'comesBack', days: Math.max(1, days) },
+        );
         void result.write.then(() =>
             queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' }),
           )
@@ -315,25 +368,30 @@ export function EndgamesRoute() {
   const retry = (from: 'start' | 'slip') => {
     hint.reset();
     setPreview(null);
+    setResultNote(null);
     void playout.retry(from);
+  };
+
+  const takeBack = () => {
+    hint.reset();
+    setPreview(null);
+    playout.takeBack();
   };
 
   // Snooze: park the open scenario for a week or a month (mastery untouched),
   // then carry on with the review run or go back to the list.
   const snoozeSelected = async (days: 7 | 30) => {
-    if (!selected) return { ok: false };
+    if (!selected) return;
     try {
       const until = await snoozeEndgameScenario(selected.id, days);
-      if (!until) return { ok: false, error: t('train.snoozeFailed') };
+      if (!until) return;
       selected.nextDrillAt = until;
       track('position_snoozed', { kind: 'endgame_scenario', days });
       void queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' });
       if (hasNextDue) nextDue();
       else backToList();
-      return { ok: true, until };
     } catch (err) {
       console.warn('[endgames] snooze failed', err);
-      return { ok: false, error: t('train.snoozeFailed') };
     }
   };
 
@@ -343,10 +401,12 @@ export function EndgamesRoute() {
     setPreview(null);
     setReviewQueue(null);
     setPlanRun(null);
+    if (intro === 'showing') setIntro('done');
   };
 
   // Start the plan run once the scenarios and today's count are in: due
   // play-outs first, then the ones due soonest, as many as the step needs.
+  // On the first visit the one with the fewest pieces goes first.
   const planRunRequested = isEndgamesPlanRunState(location.state);
   useEffect(() => {
     if (!planRunRequested || !scenarios || plan.scenariosPending) return;
@@ -361,14 +421,32 @@ export function EndgamesRoute() {
       .sort(
       (a, z) => Number(isScenarioDue(z)) - Number(isScenarioDue(a)) || byReviewPriority(a, z),
     );
-    const [first, ...rest] = ordered.slice(0, need);
+    const run = ordered.slice(0, need);
+    const easiest = intro === 'pending' ? fewestPieces(run, (sc) => sc.startFen) : null;
+    if (easiest) {
+      run.splice(run.indexOf(easiest), 1);
+      run.unshift(easiest);
+    }
+    const [first, ...rest] = run;
     if (!first) return;
-    setPlanRun({ target: need, finished: 0 });
+    setPlanRun({ target: need, finished: 0, ids: run.map((sc) => sc.id) });
     planRunActive.current = true;
     setReviewQueue(rest.map((sc) => sc.id));
+    if (easiest && !isEndgamesLocked()) showIntro();
     begin(first);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planRunRequested, scenarios, plan.scenariosPending]);
+
+  // First visit outside a plan run: start the easiest play-out by itself.
+  useEffect(() => {
+    if (intro !== 'pending' || planRunRequested || selected || !scenarios || quota.endgames.pending) return;
+    const playable = scenarios.filter((sc) => !playoutStartProblem(sc.startFen, sc.userColor));
+    const easiest = fewestPieces(playable, (sc) => sc.startFen);
+    if (!easiest || isEndgamesLocked()) return;
+    showIntro();
+    begin(easiest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intro, planRunRequested, selected, scenarios, quota.endgames.pending]);
 
   const startReview = () => {
     const [first, ...rest] = dueScenarios;
@@ -412,7 +490,7 @@ export function EndgamesRoute() {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
       const { phase, slip } = useEndgamePlayoutStore.getState();
       if (phase === 'failed') {
         e.preventDefault();
@@ -431,14 +509,17 @@ export function EndgamesRoute() {
 
   useContentReady('endgames', !gamesQuery.isLoading && !(scenariosQuery.isLoading && !scenarios), !!scenarios && scenariosQuery.isFetching);
 
+  const botName = opp.opponent.bot.name;
+
   // ---- Play-out view ----
   if (selected) {
     const game = gameById.get(selected.gameId);
     const playing =
       playout.phase === 'solving' || playout.phase === 'judging' || playout.phase === 'thinking';
-    const settingUp = playout.phase === 'solving' && playout.refPending && playout.lastMove === null;
-    const canTakeBack =
-      playout.allowTakeBack && playout.phase === 'solving' && playout.history.length > 0 && !paused;
+    const finished = playout.phase === 'passed' || playout.phase === 'failed';
+    const canTakeBack = playout.allowTakeBack && playing && playout.history.length > 0;
+    const target = selected.deservedResult;
+    const runAt = planRun ? planRun.ids.indexOf(selected.id) + 1 : 0;
 
     const externalPlatform = resolvePlatform(game?.platform, 'lichess');
     const displayedFen = preview?.fen ?? (playout.fen || selected.startFen);
@@ -447,10 +528,20 @@ export function EndgamesRoute() {
         ? externalAnalysisUrl(externalPlatform, displayedFen, { orientation: selected.userColor })
         : null;
 
+    // Moves the player made in this play-out, the last one included.
+    const moves = Math.max(1, playout.history.length);
+    const passedDetail =
+      playout.terminal === 'checkmate-by-user'
+        ? t('eg.result.mateIn', { count: moves })
+        : target === 'win'
+          ? t('eg.result.resigned', { name: botName })
+          : playout.terminal
+            ? t('eg.result.drawIn', { count: moves })
+            : t('eg.result.drawAccepted', { name: botName });
     const passedMessage =
       playout.terminal === 'checkmate-by-user'
         ? t('eg.passed.mate')
-        : selected.deservedResult === 'win'
+        : target === 'win'
           ? t('eg.passed.win')
           : playout.terminal
             ? t('eg.passed.draw')
@@ -462,9 +553,11 @@ export function EndgamesRoute() {
           ? t('egDrill.stalemate')
           : playout.terminal === 'draw-rule'
             ? t('eg.failed.drawRule')
-          : selected.deservedResult === 'win'
+          : target === 'win'
             ? t('egDrill.givesUpWin')
             : t('egDrill.givesUpDraw');
+    const context = contextLine(selected, game, t);
+    const hintLabel = hint.level === 0 ? t('board.hint') : hint.level === 1 ? t('board.showMove') : t('board.hintShown');
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
@@ -472,8 +565,11 @@ export function EndgamesRoute() {
           <BoardStage
             paused={paused}
             overlay={
+              intro === 'showing' && playout.history.length === 0 && playing ? (
+                <EndgamesIntroBubble onDismiss={() => setIntro('done')} />
+              ) : (
               overlay.enabled &&
-              (playout.phase === 'passed' || playout.phase === 'failed') &&
+              finished &&
               (slipViewer.autoplayActive ? (
                 // Let the lines play out visibly first; a tap jumps to the end.
                 <button
@@ -511,6 +607,7 @@ export function EndgamesRoute() {
                   onDismiss={overlay.dismiss}
                 />
               ))
+              )
             }
           >
             <BoardPanel
@@ -531,108 +628,82 @@ export function EndgamesRoute() {
             running={playout.phase === 'solving' && !paused}
             paused={paused}
             onTogglePaused={() => setPaused((p) => !p)}
-            showHint={playing}
+            showHint={false}
             hintLevel={hint.level}
-            hintDisabled={
-              hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'
-            }
+            hintDisabled
             onHint={hint.show}
-            externalUrl={externalAnalysis?.url ?? null}
-            externalLabel={externalAnalysis?.label}
+            externalUrl={null}
             onStepLine={slipViewer.stepLine}
-            onTakeBack={
-              playing
-                ? () => {
-                    hint.reset();
-                    setPreview(null);
-                    playout.takeBack();
-                  }
-                : undefined
-            }
-            takeBackDisabled={!canTakeBack}
           />
         </div>
 
-        <aside className="card flex flex-col gap-4 sticky top-6 self-start max-h-[calc(100vh-3rem)] overflow-y-auto">
-          <header className="flex items-center justify-between">
-            <span className="label">{game ? t('vault.pos.vs', { name: game.opponent }) : t('eg.playout')}</span>
-            <button
-              className="font-mono text-xs uppercase tracking-tight text-text-primary hover:text-text-primary"
-              onClick={backToList}
-            >
-              {t('common.back')}
-            </button>
+        <aside className="card flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+          <header className="flex items-center justify-between gap-3">
+            <span className="font-mono text-sm font-bold tabular-nums" data-testid="endgame-counter">
+              {planRun && runAt > 0
+                ? t('eg.panel.counter', { at: String(runAt), total: String(Math.max(runAt, planRun.target)) })
+                : t('eg.panel.title')}
+            </span>
+            <EndgameMenu
+              onBack={backToList}
+              externalUrl={externalAnalysis?.url ?? null}
+              externalLabel={externalAnalysis?.label}
+              onSnooze={(days) => void snoozeSelected(days)}
+            />
           </header>
 
-          <div className="text-sm">
-            <p className="font-semibold text-text-primary">
-              {selected.deservedResult === 'win' ? t('eg.convert') : t('eg.hold')}
-            </p>
-            <p className="text-text-primary mt-1">
-              {selected.deservedResult === 'win'
-                ? selected.actualResult === 'draw'
-                  ? t('eg.inGameDrewWin')
-                  : t('eg.inGameLostWin')
-                : selected.actualResult === 'draw'
-                  ? t('eg.inGameDrewDraw')
-                  : t('eg.inGameLostDraw')}
-            </p>
-            <p className="text-text-primary mt-1" data-testid="playout-fail-rule">
-              {t('playout.failRule')}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <MasteryDots cycleNumber={selected.cycleNumber} />
-            <span className="text-xs font-semibold text-text-primary">
-              {t.label('srBucket', srBucket(selected), SR_BUCKET_LABEL[srBucket(selected)])}
+          <div className="flex flex-wrap items-center gap-2" data-testid="endgame-goal">
+            <GoalPill target={target} goal />
+            <span className="text-sm text-text-primary">
+              {target === 'win' ? t('eg.goal.mateBot', { name: botName }) : t('eg.goal.drawBot', { name: botName })}
             </span>
           </div>
-          {earlyUntil && (
-            <p className="text-xs text-text-primary -mt-2" data-testid={finishedAsPractice ? 'sr-practice' : 'sr-not-due'}>
-              {finishedAsPractice
-                ? t('sr.practiced', { date: shortDate(earlyUntil) })
-                : t('sr.notDueYet', { date: shortDate(earlyUntil) })}
+
+          {playout.phase !== 'passed' && playout.phase !== 'unplayable' && (
+            <OpponentSelect opponent={opp.opponent} defaultOpponent={opp.defaultOpponent} onChange={opp.choose} />
+          )}
+
+          {!finished && context && (
+            <p className="text-sm text-text-primary" data-testid="endgame-context">
+              {context}
             </p>
           )}
-          <SnoozeMenu onSnooze={snoozeSelected} />
-
-          {playing && (
-            <SideToPlay
-              color={selected.userColor}
-              label={
-                selected.userColor === 'white'
-                  ? playout.phase === 'thinking'
-                    ? t('eg.youPlayWhiteOpp')
-                    : t('eg.youPlayWhiteMove')
-                  : playout.phase === 'thinking'
-                    ? t('eg.youPlayBlackOpp')
-                    : t('eg.youPlayBlackMove')
-              }
-            />
+          {!finished && earlyUntil && (
+            <p className="text-xs text-text-primary" data-testid="sr-not-due">
+              {t('sr.notDueYet', { date: shortDate(earlyUntil) })}
+            </p>
           )}
 
           {playing && (
-            <PlayoutProgress
-              target={selected.deservedResult}
-              userMovesPlayed={playout.userMovesPlayed}
-              evalCp={playout.refEval?.scoreCp ?? null}
-              depth={playout.refEval?.depth}
-              fen={playout.fen || selected.startFen}
-              pending={playout.refPending}
-              userColor={selected.userColor}
-            />
+            <>
+              <p className="text-lg font-semibold text-text-primary" role="status" data-testid="playout-status">
+                {playout.phase === 'solving' ? t('eg.status.yourMove') : t('eg.status.thinking', { name: botName })}
+              </p>
+              <YourChancesBar userCp={playout.refEval?.scoreCp ?? null} resetKey={selected.id} />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn-outline inline-flex items-center gap-1.5"
+                  onClick={takeBack}
+                  disabled={!canTakeBack}
+                  data-testid="take-back"
+                >
+                  <UndoIcon className="h-4 w-4" />
+                  {t('board.takeBack')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-outline inline-flex items-center gap-1.5"
+                  onClick={hint.show}
+                  disabled={hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'}
+                >
+                  <HintIcon className="h-4 w-4" />
+                  {hintLabel}
+                </button>
+              </div>
+            </>
           )}
 
-          {settingUp && <FeedbackBadge tone="info">{t('eg.settingUp')}</FeedbackBadge>}
-          {playout.phase === 'judging' && (
-            <FeedbackBadge tone="info">
-              {t('egDrill.judging')}
-            </FeedbackBadge>
-          )}
-          {playout.phase === 'thinking' && (
-            <FeedbackBadge tone="info">{t('egDrill.opponentThinking')}</FeedbackBadge>
-          )}
           {playout.phase === 'unplayable' && (
             <>
               <FeedbackBadge tone="warning">
@@ -652,13 +723,52 @@ export function EndgamesRoute() {
           {playout.engineError && (
             <FeedbackBadge tone="warning">{t('egDrill.hiccup')}</FeedbackBadge>
           )}
-          {hint.level > 0 && playing && (
-            <p className="text-text-primary text-xs">{t('eg.hintShown')}</p>
+
+          {finished && (
+            <div className="flex flex-col gap-2" data-testid="playout-result">
+              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span
+                  className={clsx(
+                    'font-mono text-sm font-bold uppercase',
+                    playout.phase === 'passed' ? 'text-correct' : 'text-incorrect',
+                  )}
+                  data-testid="playout-verdict"
+                >
+                  {playout.phase === 'passed'
+                    ? target === 'win'
+                      ? t('eg.result.won')
+                      : t('eg.result.held')
+                    : target === 'win'
+                      ? t('eg.result.missed')
+                      : t('eg.result.lost')}
+                </span>
+                <span
+                  className={clsx('text-sm text-text-primary', playout.phase === 'passed' && 'font-mono')}
+                  data-testid="playout-detail"
+                >
+                  {playout.phase === 'passed' ? passedDetail : failedMessage}
+                </span>
+              </p>
+              {resultNote?.kind === 'tookBack' && (
+                <p className="text-sm text-text-primary" data-testid="playout-tookback">
+                  {t('eg.result.tookBack')}
+                </p>
+              )}
+              {resultNote?.kind === 'practice' && earlyUntil && (
+                <p className="text-sm text-text-primary" data-testid="sr-practice">
+                  {t('sr.practiced', { date: shortDate(earlyUntil) })}
+                </p>
+              )}
+              {resultNote?.kind === 'comesBack' && (
+                <p className="text-sm text-text-primary" data-testid="playout-comes-back">
+                  {resultNote.days === 1 ? t('eg.result.backTomorrow') : t('eg.result.backIn', { count: resultNote.days })}
+                </p>
+              )}
+            </div>
           )}
 
           {playout.phase === 'passed' && (
             <>
-              <FeedbackBadge tone="success">{passedMessage}</FeedbackBadge>
               {runDone && !runNext && plan.allDone && (
                 <p className="text-sm font-semibold text-text-primary" data-testid="plan-run-done">
                   {t('train.complete.planDone')}
@@ -681,11 +791,10 @@ export function EndgamesRoute() {
 
           {playout.phase === 'failed' && (
             <>
-              <FeedbackBadge tone="danger">{failedMessage}</FeedbackBadge>
               {playout.slip && (
                 <SlipReport
                   slip={playout.slip}
-                  target={selected.deservedResult}
+                  target={target}
                   userColor={selected.userColor}
                   logStatus={playout.slipLog}
                   onLog={() => void playout.logSlip()}
@@ -728,7 +837,7 @@ export function EndgamesRoute() {
   if (!games || games.length === 0) {
     return (
       <div className="card flex flex-col items-start gap-3 max-w-xl">
-        <h1 className="text-xl font-bold">{t('nav.endgames')}</h1>
+        <h1 className="heading-lg">{t('nav.endgames')}</h1>
         <p className="text-text-primary">{t('eg.noGames')}</p>
         <Link to="/profile" className="btn-primary">
           {t('eg.connect')}
@@ -737,24 +846,36 @@ export function EndgamesRoute() {
     );
   }
 
+  // "Rook endgame vs temp17".
+  const describe = (s: EndgameScenario): string => {
+    const type = typeOne(typeById.get(s.id) ?? 'mixed', t);
+    const game = gameById.get(s.gameId);
+    return game ? t('eg.vsOpponent', { type, opponent: game.opponent }) : type;
+  };
+  const total = scenarios?.length ?? 0;
+
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-bold">{t('nav.endgames')}</h1>
-          <p className="text-text-primary text-sm max-w-2xl">{t('eg.lede')}</p>
-          {(scenarios?.length ?? 0) > 0 && (
-            <p className="text-text-primary text-sm font-semibold" data-testid="endgame-stats">
-              {t('eg.masteredOf', { mastered: masteredTotal, total: scenarios?.length ?? 0 })}
-            </p>
-          )}
-        </div>
-        {dueScenarios.length > 0 && (
-          <button type="button" className="btn-primary gap-2" onClick={startReview} data-testid="review-due">
-            {endgamesLocked && <LockIcon className="h-4 w-4" />}
-            {t('eg.reviewDue', { count: dueScenarios.length })}
-            {typeFilter !== 'all' && ` · ${t.label('endgameType', typeFilter, ENDGAME_TYPE_LABEL[typeFilter])}`}
-          </button>
+    <div className="flex max-w-5xl flex-col gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="heading-lg">{t('eg.pageTitle')}</h1>
+        {total > 0 && (
+          <select
+            aria-label={t('eg.filterType')}
+            className="min-h-11 border-2 border-text-primary bg-surface px-2 font-semibold text-text-primary"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(parseTypeParam(e.target.value))}
+            data-testid="endgame-type-filter"
+          >
+            <option value="all">{t('eg.allTypesCount', { count: String(total) })}</option>
+            {ENDGAME_TYPE_ORDER.filter((type) => typeCounts.has(type)).map((type) => (
+              <option key={type} value={type}>
+                {t('eg.typeCount', {
+                  type: t.label('endgameType', type, ENDGAME_TYPE_LABEL[type]),
+                  count: String(typeCounts.get(type) ?? 0),
+                })}
+              </option>
+            ))}
+          </select>
         )}
       </header>
 
@@ -762,146 +883,81 @@ export function EndgamesRoute() {
         <DailyLimitBanner kind="endgames" limit={quota.endgames.limit} resetsAt={quota.resetsAt} />
       )}
 
-      {typeCounts.size > 1 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t('eg.filterType')}>
-          <button
-            type="button"
-            onClick={() => setTypeFilter('all')}
-            aria-pressed={typeFilter === 'all'}
-            className={filterChipClass(typeFilter === 'all')}
-          >
-            {t('eg.allTypes')}
-            <span> · {scenarios?.length ?? 0}</span>
-          </button>
-          {ENDGAME_TYPE_ORDER.filter((type) => typeCounts.has(type)).map((type) => (
-            <button
-              key={type}
-              type="button"
-              onClick={() => setTypeFilter(type)}
-              aria-pressed={typeFilter === type}
-              className={filterChipClass(typeFilter === type)}
-            >
-              {t.label('endgameType', type, ENDGAME_TYPE_LABEL[type])}
-              <span> · {typeCounts.get(type)}</span>
+      {typed.length > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-3" data-testid="endgames-due">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-base font-bold text-text-primary">
+              {t('eg.dueToday', { count: String(dueScenarios.length) })}
+            </span>
+            {dueScenarios[0] ? (
+              <span className="text-sm text-text-primary" data-testid="endgames-due-next">
+                {t('eg.dueNext', {
+                  what: describe(dueScenarios[0]),
+                  name: botName,
+                  elo: String(opp.opponent.bot.elo),
+                })}
+              </span>
+            ) : (
+              soonest?.nextDrillAt && (
+                <span className="text-sm text-text-primary" data-testid="endgames-due-next">
+                  {t('eg.upNext', { what: describe(soonest), date: shortDate(soonest.nextDrillAt) })}
+                </span>
+              )
+            )}
+          </div>
+          {dueScenarios.length > 0 ? (
+            <button type="button" className="btn-primary gap-2" onClick={startReview} data-testid="review-due">
+              {endgamesLocked && <LockIcon className="h-4 w-4" />}
+              {t('eg.start')}
             </button>
-          ))}
+          ) : (
+            soonest && (
+              <button type="button" className="btn-outline gap-2" onClick={() => begin(soonest)} data-testid="practice-next">
+                {endgamesLocked && <LockIcon className="h-4 w-4" />}
+                {t('eg.practiceNext')}
+              </button>
+            )
+          )}
         </div>
       )}
 
-      {(scenarios?.length ?? 0) > 0 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t('eg.filterStatus')}>
-          {(
-            [
-              ['all', t('eg.all'), typed.length],
-              ['due', t('eg.due'), dueScenarios.length],
-              ...SR_BUCKET_ORDER.map(
-                (b) => [b, t.label('srBucket', b, SR_BUCKET_LABEL[b]), bucketCounts[b]] as const,
-              ),
-            ] as ReadonlyArray<readonly [ListFilter, string, number]>
-          ).map(([key, label, count]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setListFilter(key)}
-              aria-pressed={listFilter === key}
-              className={filterChipClass(listFilter === key)}
-            >
-              {label}
-              <span> · {count}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {(scenarios?.length ?? 0) === 0 ? (
+      {total === 0 ? (
         <div className="card max-w-xl">
-          <p className="text-text-primary">
-            {t('eg.noneDropped')}
-          </p>
-        </div>
-      ) : sections.length === 0 ? (
-        <div className="card max-w-xl">
-          <p className="text-text-primary">{t('eg.nothingHere')}</p>
+          <p className="text-text-primary">{t('eg.noneDropped')}</p>
         </div>
       ) : (
-        sections.map((section) => {
-          const shown = sectionShown[section.key] ?? SECTION_PAGE;
-          return (
-          <section key={section.key} className="flex flex-col gap-3">
-            <h2 className="text-base font-semibold text-text-primary">
-              {section.title}
-              <span className="font-mono font-normal"> · {section.items.length}</span>
-            </h2>
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {section.items.slice(0, shown).map((s) => {
-                const game = gameById.get(s.gameId);
-                return (
-                  <li key={s.id} className="card flex gap-3">
-                    <MiniBoard
-                      fen={s.startFen}
-                      orientation={s.userColor}
-                      className="w-28 shrink-0 self-start border-2 border-text-primary"
-                    />
-                    <div className="flex flex-col gap-2 min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-text-primary">
-                          {scenarioHeadline(s, t)}
-                        </span>
-                        <span
-                          className={clsx(
-                            'px-2 py-0.5 rounded-none font-mono text-[10px] uppercase tracking-tight border-2',
-                            SR_BUCKET_PILL[srBucket(s)],
-                          )}
-                        >
-                          {t.label('srBucket', srBucket(s), SR_BUCKET_LABEL[srBucket(s)])}
-                        </span>
-                        {isOppositeColoredBishops(s.startFen) && (
-                          <span className="px-2 py-0.5 rounded-none font-mono text-[10px] uppercase tracking-tight border-2 border-text-primary/30 text-text-primary">
-                            {t('eg.ocb')}
-                          </span>
-                        )}
-                      </div>
-                      <MasteryDots cycleNumber={s.cycleNumber} size="sm" />
-                      <p className="text-text-primary text-sm">
-                        {game ? t('vault.pos.vs', { name: game.opponent }) : t('eg.unknownGame')}
-                        {game?.playedAt ? ` · ${game.playedAt.toLocaleDateString()}` : ''}
-                        {s.attempts > 0
-                          ? ` · ${t('eg.attempts', { count: s.attempts })}`
-                          : ''}
-                      </p>
-                      <div className="mt-auto flex items-center gap-3">
-                        <button className="btn-primary" onClick={() => begin(s)}>
-                          {t('common.play')}
-                        </button>
-                        {isScenarioDue(s) ? (
-                          <span className="text-xs font-semibold text-gold-dark" data-testid="scenario-due">
-                            {t('eg.dueBadge')}
-                          </span>
-                        ) : s.nextDrillAt ? (
-                          <span className="text-xs font-mono text-text-primary" data-testid="scenario-due-on">
-                            {t('eg.dueOn', { date: shortDate(s.nextDrillAt) })}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            {section.items.length > shown && (
-              <button
-                type="button"
-                className="btn-outline self-center"
-                onClick={() =>
-                  setSectionShown((prev) => ({ ...prev, [section.key]: shown + SECTION_PAGE }))
-                }
-              >
-                {t('vault.showMoreLeft', { count: section.items.length - shown })}
-              </button>
-            )}
-          </section>
-          );
-        })
+        <>
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {cards.slice(0, shown).map((s) => {
+              const game = gameById.get(s.gameId);
+              return (
+                <li key={s.id} className="card flex gap-3" data-testid="endgame-card">
+                  <MiniBoard
+                    fen={s.startFen}
+                    orientation={s.userColor}
+                    className="w-24 shrink-0 self-start border-2 border-text-primary"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <GoalPill target={s.deservedResult} />
+                    <span className="font-semibold text-text-primary">{typeOne(typeById.get(s.id) ?? 'mixed', t)}</span>
+                    <span className="text-sm text-text-primary">
+                      {game ? t('eg.fromGame', { opponent: game.opponent }) : t('eg.unknownGame')}
+                    </span>
+                    <button type="button" className="btn-outline mt-auto self-start gap-2" onClick={() => begin(s)}>
+                      {endgamesLocked && <LockIcon className="h-4 w-4" />}
+                      {t('common.play')}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {cards.length > shown && (
+            <button type="button" className="btn-outline self-center" onClick={() => setShown((n) => n + PAGE)}>
+              {t('vault.showMoreLeft', { count: cards.length - shown })}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

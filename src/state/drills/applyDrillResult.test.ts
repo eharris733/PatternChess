@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/supabaseService', () => ({ supabaseService: {} }));
+vi.mock('../../services/supabaseService', () => ({
+  supabaseService: { updateEndgameScenarioSr: async () => {} },
+}));
 
-import { advanceSr, type SrState } from './applyDrillResult';
+import { advanceSr, applyScenarioResult, type SrState } from './applyDrillResult';
+import type { EndgameScenario } from '../../models/endgameScenario';
 import { SPACED_REPETITION_DAYS } from '../../models/blunder';
 
 const fresh = (over: Partial<SrState> = {}): SrState => ({
@@ -88,5 +91,45 @@ describe('advanceSr', () => {
       expect(s.nextDrillAt).toEqual(later);
       expect(s.lastDrilledAt).toEqual(now);
     });
+  });
+});
+
+describe('applyScenarioResult with a take-back', () => {
+  const scenario = (over: Partial<EndgameScenario> = {}): EndgameScenario =>
+    ({
+      ...fresh({ cycleNumber: 1, nextDrillAt: new Date(Date.now() - 1000) }),
+      id: 's1',
+      status: 'pending',
+      attempts: 0,
+      lastPlayedAt: null,
+      ...over,
+    }) as unknown as EndgameScenario;
+
+  it('a pass with a take-back is practice: no climb, no pass', () => {
+    const s = scenario();
+    const due = s.nextDrillAt;
+    const { outcome } = applyScenarioResult(s, { success: true, isFirstAttempt: true, tookBack: true });
+    expect(outcome.practice).toBe(true);
+    expect(s.cycleNumber).toBe(1);
+    expect(s.timesCorrect).toBe(0);
+    expect(s.nextDrillAt).toBe(due);
+    expect(s.status).toBe('pending');
+    expect(s.attempts).toBe(1);
+    expect(s.lastDrilledAt).not.toBeNull();
+  });
+
+  it('a clean pass still climbs and counts as passed', () => {
+    const s = scenario();
+    applyScenarioResult(s, { success: true, isFirstAttempt: true });
+    expect(s.cycleNumber).toBe(2);
+    expect(s.status).toBe('passed');
+  });
+
+  it('a miss with a take-back counts like any miss', () => {
+    const s = scenario();
+    const { outcome } = applyScenarioResult(s, { success: false, isFirstAttempt: true, tookBack: true });
+    expect(outcome.practice).toBe(false);
+    expect(s.cycleNumber).toBe(0);
+    expect(s.status).toBe('failed');
   });
 });
