@@ -62,6 +62,13 @@ describe('decodeRow', () => {
     expect(p.onboarding_answers).toEqual({ lossCause: 'openings', v: 1 });
   });
 
+  it('decodes the opening focus as JSON', () => {
+    const p = decodeRow<{ opening_focus: unknown }>('profiles', {
+      opening_focus: '{"working":["Caro-Kann Defense|b"],"out":[]}',
+    });
+    expect(p.opening_focus).toEqual({ working: ['Caro-Kann Defense|b'], out: [] });
+  });
+
   it('decodeRows maps every row', () => {
     expect(decodeRows('supporters', [{ cancel_at_period_end: 0 }, { cancel_at_period_end: 1 }])).toEqual([
       { cancel_at_period_end: false },

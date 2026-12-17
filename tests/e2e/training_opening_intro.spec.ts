@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 // Opening drills: the user's game plays out up to the position, then the
-// prompt asks for the move; a book move is "Great!" and can be added to the
-// repertoire, which then becomes the expected answer.
+// prompt asks for the move; a miss reads "Not book" and slides back, a book
+// move reads "Book move" with who plays it and the game's lines.
 
 const PROFILE = {
   id: 'e2e-user',
@@ -91,19 +91,12 @@ const GAME = {
   parsed_metadata_at: null,
 };
 
-async function stub(page: Page, repertoire: Record<string, unknown>[] = []) {
+async function stub(page: Page) {
   return stubApp(page, {
     profile: PROFILE,
     blunders: [OPENING_DRILL],
     games: [GAME],
-    repertoire,
     rpc: {
-      'repertoire.upsert': (args) => ({
-        id: 'r-new',
-        user_id: 'e2e-user',
-        created_at: new Date().toISOString(),
-        ...args,
-      }),
       // A real session row, so the session's progress writes (sessions.update) happen.
       'sessions.create': (args) => ({
         id: 's1',
@@ -134,40 +127,48 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
   await page.mouse.up();
 }
 
-test('an opening drill plays the game out, then a book move is great and joins the repertoire', async ({ page }) => {
+test('an opening drill plays the game out, then a book move reads Book move with the lines', async ({ page }) => {
   const rpc = await stub(page);
   await page.goto('/training');
 
   // Intro: the opening is named and the game replays before the prompt.
   await expect(page.getByTestId('opening-drill-name')).toHaveText("King's Pawn Game: Wayward Queen Attack");
   await expect(page.getByTestId('skip-intro')).toBeVisible();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White', { timeout: 10_000 });
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
+  await expect(page.getByTestId('drill-your-game')).toHaveText(
+    'In your game you played 2.Qh5 here. Find the move strong players play.',
+  );
+  await expect(page.getByTestId('opening-line')).toContainText('1.e4');
 
   // 2.Nf3 — a theory move.
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 });
   const verdict = page.getByTestId('opening-verdict');
-  await expect(verdict).toContainText('Great! Nf3 is book.');
+  await expect(verdict.getByTestId('drill-verdict')).toHaveText('Nf3 · Book move');
   // Who plays it: the chart, captioned with the tier's rating floor.
   const chart = verdict.getByTestId('theory-moves-line');
   await expect(chart).toContainText('Players rated 2200+ (OTB) play');
   await expect(chart).toContainText('80%');
-
-  await verdict.getByTestId('add-to-repertoire').click();
-  await expect(verdict.getByTestId('in-repertoire')).toBeVisible();
-  const write = await rpc.waitFor('repertoire.upsert');
-  expect(write.args).toMatchObject({ color: 'white', epd: EPD, uci: 'g1f3', san: 'Nf3' });
+  // No repertoire any more.
+  await expect(page.getByTestId('add-to-repertoire')).toHaveCount(0);
+  // The game's own line from the position, each move clickable.
+  const gameLine = page.getByTestId('opening-game-line');
+  await expect(gameLine).toContainText('2.Qh5');
+  await gameLine.getByRole('button', { name: '2…Nc6' }).click();
+  await expect(page.getByTestId('opening-line-back')).toBeVisible();
+  expect(rpc.callsTo('repertoire.upsert')).toHaveLength(0);
 });
 
-test('with a repertoire move saved, another book move is a nudge toward it', async ({ page }) => {
-  await stub(page, [
-    { id: 'r1', user_id: 'e2e-user', color: 'white', epd: EPD, uci: 'f1c4', san: 'Bc4', created_at: PAST },
-  ]);
+test('a miss reads Not book, then the board slides back', async ({ page }) => {
+  await stub(page);
   await page.goto('/training');
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
 
-  await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 });
-  await expect(page.getByText('Good move, but your repertoire move is Bc4').first()).toBeVisible();
+  // 2.Ba6: legal, not book (and it hangs the bishop).
+  await dragMove(page, { file: 5, rank: 1 }, { file: 0, rank: 6 });
+  await expect(page.getByTestId('drill-miss')).toHaveText('2.Ba6 · Not book', { timeout: 20_000 });
+  await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
 });
 
 test('Space skips the intro, and an opening drill never fills the daily "Train" goal', async ({ page }) => {
@@ -176,10 +177,10 @@ test('Space skips the intro, and an opening drill never fills the daily "Train" 
   await expect(page.getByTestId('skip-intro')).toBeVisible();
   await page.keyboard.press('Space');
   // Well under the ~2.5s the full replay takes.
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White', { timeout: 1500 });
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 1500 });
 
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 });
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great! Nf3 is book.');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Nf3 · Book move');
   // training_sessions feeds "Train N positions"; openings have their own step.
   await expect.poll(() => rpc.callsTo('sessions.update').length).toBeGreaterThan(0);
   for (const w of rpc.callsTo('sessions.update')) expect(w.args.patch.blunders_attempted ?? 0).toBe(0);

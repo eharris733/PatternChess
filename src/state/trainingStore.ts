@@ -33,7 +33,6 @@ import { recordStreakActivity } from '../services/streakUpdate';
 import { queryClient } from '../lib/queryClient';
 import { parseGame } from '../services/pgnParserService';
 import { introLineTo, type IntroLine } from '../chess/openingLine';
-import { repertoireMoveFor, type RepertoireMap } from '../models/repertoire';
 import { currentT } from '../i18n/useT';
 import { drillSide } from './drills/drillSide';
 
@@ -117,14 +116,13 @@ export interface IncorrectFeedback {
 }
 
 /**
- * How an opening drill was solved — drives the "Great / Good" feedback and
- * the "Add to repertoire" offer. `repertoire` = the user's saved move;
- * `book` = a theory move strong players play; `best` = the engine's top
- * move (engine-sourced drills, past the book); `sound` = another
+ * How an opening drill was solved — drives the "Book move" / "Good move"
+ * verdict. `book` = a theory move strong players play; `best` = the engine's
+ * top move (engine-sourced drills, past the book); `sound` = another
  * engine-approved move (within the 5% accept bar).
  */
 export interface OpeningVerdict {
-  kind: 'repertoire' | 'book' | 'best' | 'sound';
+  kind: 'book' | 'best' | 'sound';
   uci: string;
   san: string;
   /** Position the move was played from (the drill FEN). */
@@ -302,11 +300,15 @@ export interface TrainingStateShape {
    * (applyDrillResult's `practice`).
    */
   practiceDueAt: Date | null;
-  /** The user's repertoire (mirrored in by TrainingRoute); the saved move is the expected answer. */
-  repertoire: RepertoireMap | null;
+  /**
+   * A position picked from one of the opening drill's move lists ("Opening",
+   * "Your games"): the board shows it instead of the live drill until cleared.
+   */
+  linePreview: { fen: string; lastMove: [string, string] | null } | null;
 
   clearPersistError: () => void;
-  setRepertoire: (map: RepertoireMap | null) => void;
+  /** Show a move list's position on the board (null = back to the drill). */
+  previewLinePosition: (p: { fen: string; lastMove: [string, string] | null } | null) => void;
   /** Put intro position `i` on the board (phase 'introducing'). */
   setIntroIndex: (i: number) => void;
   /** End the intro (or skip it) and prompt for the move. */
@@ -401,7 +403,7 @@ type InitialShape = Omit<TrainingStateShape,
   | 'selectSolutionIndex'
   | 'selectPostCorrectIndex'
   | 'clearPersistError'
-  | 'setRepertoire'
+  | 'previewLinePosition'
   | 'setDailyCap'
   | 'setIntroIndex'
   | 'finishIntro'
@@ -470,7 +472,7 @@ function makeInitial(): InitialShape {
     openingIntro: null,
     openingVerdict: null,
     practiceDueAt: null,
-    repertoire: null,
+    linePreview: null,
   };
 }
 
@@ -479,7 +481,7 @@ function sameUci(a: string, b: string): boolean {
 }
 
 /** Classify a correct opening answer (see OpeningVerdict). */
-function openingVerdictFor(blunder: Blunder, uci: string, san: string, playedRepertoire: boolean): OpeningVerdict {
+function openingVerdictFor(blunder: Blunder, uci: string, san: string): OpeningVerdict {
   const data = blunder.drillData && 'theoryMoves' in blunder.drillData ? blunder.drillData : null;
   const theory = data?.theoryMoves ?? [];
   const hit = theory.find((t) => sameUci(t.uci, uci));
@@ -490,7 +492,7 @@ function openingVerdictFor(blunder: Blunder, uci: string, san: string, playedRep
   const isBest = !!hit?.engineBest || (!!engineTop && sameUci(engineTop, uci));
   const main = theory[0] ?? null;
   return {
-    kind: playedRepertoire ? 'repertoire' : isBook ? 'book' : isBest ? 'best' : 'sound',
+    kind: isBook ? 'book' : isBest ? 'best' : 'sound',
     uci,
     san,
     fen: blunder.fen,
@@ -860,11 +862,11 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     loadGeneration++;
     endActiveSession(get());
     void flushDrillWritesAndRefreshDue();
-    // revealBeforeSolve and the repertoire are user data, not session state — survive resets.
-    set({ ...makeInitial(), revealBeforeSolve: get().revealBeforeSolve, repertoire: get().repertoire });
+    // revealBeforeSolve is user data, not session state — it survives resets.
+    set({ ...makeInitial(), revealBeforeSolve: get().revealBeforeSolve });
   },
 
-  setRepertoire: (map) => set({ repertoire: map }),
+  previewLinePosition: (p) => set({ linePreview: p }),
 
   setIntroIndex: (i) => {
     const { phase, openingIntro } = get();
@@ -915,7 +917,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         phase: 'empty',
         contextFilter: get().contextFilter,
         revealBeforeSolve: get().revealBeforeSolve,
-        repertoire: get().repertoire,
       });
       return;
     }
@@ -1124,6 +1125,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         phase: 'reviewing',
         openingIntro: null,
         openingVerdict: null,
+        linePreview: null,
         practiceDueAt: null,
         fen: preplay.afterFen,
         orientation: playerSide,
@@ -1180,6 +1182,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         lastMove: null,
         openingIntro,
         openingVerdict: null,
+        linePreview: null,
         practiceDueAt: null,
         shapes: [],
         blunderSan,
@@ -1260,14 +1263,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     // Step 0 also accepts every stored alternative first move; later steps
     // demand the line's move (or an engine-approved deviation, below).
     let isCorrect = matchesExpected || (isStep0 && isCorrectMove(blunder, uci));
-    // Opening drills: the user's saved repertoire move is always an answer,
-    // and any other good move is a retry-in-place nudge toward it (below).
-    const repertoireMove =
-      blunder.kind === 'opening' && isStep0
-        ? repertoireMoveFor(state.repertoire, playerSide, blunder.fen)
-        : null;
-    const playedRepertoire = !!repertoireMove && sameUci(repertoireMove.uci, uci);
-    if (playedRepertoire) isCorrect = true;
 
     // Apply move locally to compute next FEN. chess.js v1 throws on illegal
     // moves; treat any throw as "no-op" and snap the board back to the
@@ -1340,28 +1335,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       } finally {
         set({ evaluating: false });
       }
-    }
-
-    // Opening drill with a saved repertoire move: a different good move is
-    // fine chess but not the user's line — nudge back, no SR change.
-    if (isCorrect && repertoireMove && !playedRepertoire) {
-      set((s) => ({
-        phase: 'incorrect',
-        pendingTryAgain: false,
-        interactedBlunderIds: new Set(s.interactedBlunderIds).add(blunder.id),
-        shapes: [],
-        playedRefutationMoves: [],
-        playedRefutationPairs: [],
-        activePlayedRefutationIndex: null,
-        incorrectRequeue: false,
-        incorrectFeedback: {
-          message: currentT()('train.store.repertoireNudge', { san: repertoireMove.san }),
-          tone: 'success',
-        },
-        livePlayedEval,
-        playedMovesFromBlunder: [uci],
-      }));
-      return;
     }
 
     // "Good but not best" — chancesLost in (5, 10). Engine classifies as 'good'
@@ -1461,7 +1434,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           ? { before: blunder.correctMoves[0].eval, after: -storedHit.eval, san: result.san }
           : null);
       const openingVerdict =
-        blunder.kind === 'opening' ? openingVerdictFor(blunder, uci, result.san, playedRepertoire) : null;
+        blunder.kind === 'opening' ? openingVerdictFor(blunder, uci, result.san) : null;
       set((s) => {
         const nextAttempted = isFirstAttempt
           ? new Set(s.attemptedBlunderIds).add(blunder.id)

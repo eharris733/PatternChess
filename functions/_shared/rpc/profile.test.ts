@@ -186,6 +186,25 @@ describe('profile.update allowlist + email guard', () => {
     expect(sql("SELECT email_hour h, email_hour_source s FROM profiles WHERE id = 'u-alice'")[0]).toEqual({ h: 7, s: 'user' });
   });
 
+  it('stores the opening focus, sanitized', async () => {
+    const row = await call<Record<string, unknown>>('profile.update', alice, {
+      patch: {
+        opening_focus: {
+          working: ['Caro-Kann Defense|b', 'Caro-Kann Defense|b', 'Vienna Game|w', 'bad', 7],
+          out: ['Vienna Game|w', 'Sicilian Defense|x'],
+        },
+      },
+    });
+    expect(row.opening_focus).toEqual({ working: ['Caro-Kann Defense|b'], out: ['Vienna Game|w'] });
+    expect(JSON.parse(String(sql("SELECT opening_focus f FROM profiles WHERE id = 'u-alice'")[0].f))).toEqual({
+      working: ['Caro-Kann Defense|b'],
+      out: ['Vienna Game|w'],
+    });
+    await call('profile.update', alice, { patch: { opening_focus: null } });
+    expect(sql("SELECT opening_focus f FROM profiles WHERE id = 'u-alice'")[0].f).toBeNull();
+    expect(() => sanitizeProfilePatch({ opening_focus: ['Vienna Game|w'] })).toThrow(/opening_focus/);
+  });
+
   it('stores the email language', async () => {
     await call('profile.update', alice, { patch: { locale: 'pt' } });
     expect(sql("SELECT locale FROM profiles WHERE id = 'u-alice'")[0].locale).toBe('pt');

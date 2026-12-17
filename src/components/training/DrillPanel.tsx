@@ -5,6 +5,10 @@ import { FeedbackBadge } from '../FeedbackBadge';
 import { WinningChancesDisplay } from '../WinningChancesDisplay';
 import { OpeningTheoryNote } from './OpeningTheoryNote';
 import { OpeningVerdictPanel, openingVerdictHeadline } from './OpeningVerdictPanel';
+import { OpeningDrillLines } from './OpeningDrillLines';
+import { OpeningDrillTip } from './OpeningDrillTip';
+import { useOpeningDeviations } from '../../hooks/useOpeningDeviations';
+import { Chess } from 'chess.js';
 import { SessionSegments } from './SessionSegments';
 import { shortDate } from './PositionSrState';
 import { MobileResultBar } from './MobileResultBar';
@@ -17,6 +21,19 @@ import { drillSide } from '../../state/drills/drillSide';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { classify, MOVE_CLASSIFICATION_LABEL, winningChancesLost } from '../../chess/winningChances';
 import { mateInPhrase, moveCost } from '../../chess/formatEval';
+
+/** "4…h6": a move with its number, from the position it was played in. */
+export function numberedSan(fen: string, uci: string | null | undefined): string | null {
+  if (!uci) return null;
+  try {
+    const chess = new Chess(fen);
+    const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4, 5) || undefined });
+    const n = Number.parseInt(fen.split(' ')[5] ?? '1', 10) || 1;
+    return fen.split(' ')[1] === 'b' ? `${n}…${m.san}` : `${n}.${m.san}`;
+  } catch {
+    return null;
+  }
+}
 
 /** Misses before the answer arrow shows (2026-12-16 review, item 3). */
 export const DRILL_TRIES = 3;
@@ -95,6 +112,19 @@ export function DrillPanel({
   const openingData =
     blunder?.kind === 'opening' && blunder.drillData && 'theoryMoves' in blunder.drillData ? blunder.drillData : null;
   const isOpening = blunder?.kind === 'opening';
+  // How many of the player's games left theory with this move (the /openings exit).
+  const deviations = useOpeningDeviations(isOpening);
+  const exitGames = (() => {
+    if (!isOpening || !blunder) return 1;
+    for (const s of deviations.data ?? []) for (const l of s.leaks) if (l.blunderId === blunder.id) return Math.max(1, l.count);
+    return 1;
+  })();
+  const openingPlayed = isOpening && blunder ? numberedSan(blunder.fen, blunder.playedMove) : null;
+  // The wrong move just tried, for the "Not book" line.
+  const missSan =
+    isOpening && blunder && state.phase === 'incorrect' && state.incorrectRequeue
+      ? numberedSan(blunder.fen, state.playedMovesFromBlunder[0])
+      : null;
   const side = blunder ? drillSide(blunder) : 'white';
   const total = sessionTotalOf(state);
   const { at: rawAt, fresh } = drillPosition(state);
@@ -131,6 +161,8 @@ export function DrillPanel({
         total={total}
         current={fresh && state.phase !== 'complete'}
       />
+
+      <OpeningDrillTip active={isOpening && ['introducing', 'solving', 'incorrect'].includes(state.phase)} />
 
       {isOpening && (openingData?.openingName || openingData?.openingFamily) && (
         <p className="text-text-primary font-semibold" data-testid="opening-drill-name">
@@ -182,13 +214,7 @@ export function DrillPanel({
               )}
             />
             <span className="font-semibold" data-testid="drill-prompt">
-              {side === 'white'
-                ? isOpening
-                  ? t('train.panel.playMoveWhite')
-                  : t('train.panel.whiteToPlay')
-                : isOpening
-                  ? t('train.panel.playMoveBlack')
-                  : t('train.panel.blackToPlay')}
+              {side === 'white' ? t('train.panel.whiteToPlay') : t('train.panel.blackToPlay')}
             </span>
             {state.userMovesRequired > 1 && (
               <span className="ml-auto font-mono text-xs tabular-nums text-text-primary">
@@ -201,8 +227,25 @@ export function DrillPanel({
               {t.rich('train.drill.yourGame', { san: <span className="font-mono font-bold">{state.blunderSan}</span> })}
             </p>
           )}
+          {isOpening && openingPlayed && (
+            <p className="text-text-primary" data-testid="drill-your-game">
+              {t.rich(
+                'train.opening.youPlayed',
+                { san: <span className="font-mono font-bold">{openingPlayed}</span>, count: exitGames },
+                exitGames,
+              )}{' '}
+              {t('train.opening.findBook')}
+            </p>
+          )}
           <TriesDots used={triesUsed} />
-          {state.phase === 'incorrect' && state.incorrectFeedback && (
+          {missSan && (
+            <p className="text-lg text-text-primary" data-testid="drill-miss">
+              <span className="font-mono font-bold">{missSan}</span>
+              {' · '}
+              <span className="font-semibold text-incorrect">{t('train.opening.notBook')}</span>
+            </p>
+          )}
+          {state.phase === 'incorrect' && state.incorrectFeedback && !missSan && (
             <FeedbackBadge tone={state.incorrectFeedback.tone}>
               <span data-testid="drill-miss">{state.incorrectFeedback.message}</span>
             </FeedbackBadge>
@@ -222,6 +265,15 @@ export function DrillPanel({
             <p className="text-text-primary text-xs">{t('train.panel.hint2')}</p>
           )}
           {state.evaluating && <FeedbackBadge tone="info">{t('train.panel.analyzing')}</FeedbackBadge>}
+          {isOpening && (
+            <OpeningDrillLines
+              drillFen={blunder.fen}
+              game={state.game}
+              solved={false}
+              preview={state.linePreview}
+              onPreview={state.previewLinePosition}
+            />
+          )}
         </div>
       )}
 
@@ -241,7 +293,7 @@ export function DrillPanel({
               <OpeningTheoryNote blunder={blunder} />
             </>
           )}
-          {state.livePlayedEval && (
+          {state.livePlayedEval && !isOpening && (
             <WinningChancesDisplay
               evalBefore={state.livePlayedEval.before}
               evalAfter={state.livePlayedEval.after}
@@ -264,6 +316,16 @@ export function DrillPanel({
               {t('sr.practiced', { date: shortDate(state.practiceDueAt) })}
             </p>
           )}
+          {isOpening && blunder && (
+            <OpeningDrillLines
+              drillFen={blunder.fen}
+              game={state.game}
+              solved
+              preview={state.linePreview}
+              onPreview={state.previewLinePosition}
+            />
+          )}
+          {!isOpening && (
           <LineBlock title={t('train.drill.lineBest')}>
             {state.postCorrectPairs.length > 0 ? (
               <MoveSequencePanel
@@ -286,6 +348,7 @@ export function DrillPanel({
               <p className="text-text-primary text-sm">{t('train.panel.calcContinuation')}</p>
             )}
           </LineBlock>
+          )}
           {!isOpening && (
             <LineBlock title={t('train.drill.lineGame')}>
               {state.refutationPairs.length > 0 ? (
