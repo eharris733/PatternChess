@@ -2,17 +2,14 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { supabaseService, type CourseProgress } from '../services/supabaseService';
-import { getGameStatRows } from '../services/db/statRows';
 import { detectTimezone, localDate } from '../services/streakService';
 import { costlyExitGames } from '../chess/openingDeviation';
 import { classifyEndgameType, type EndgameType } from '../chess/endgameType';
 import { recommendCourses, type CourseRecommendation, type OpeningStat } from '../lib/courseRecommend';
-import { courseDrillPositions, matchCourseBlunders, type DrillGameMeta } from '../lib/courseDrill';
 import { loadLesson } from '../lib/courseLessons';
 import type { Course } from '../lib/courseCatalog';
 import { AVAILABLE_COURSES } from '../lib/courses';
 import type { DayDone } from '../lib/coursePacing';
-import type { Blunder } from '../models/blunder';
 import { useOpeningInsight, useMotifInsight } from './useInsights';
 import { COURSE_PROGRESS_KEY, useCourseProgress } from './useCourseProgress';
 import { useOpeningDeviations } from './useOpeningDeviations';
@@ -137,47 +134,4 @@ export function useCourseLesson(slug: string | null | undefined) {
     enabled: !!slug,
     staleTime: Infinity,
   });
-}
-
-/**
- * "Now your games": every live position from your own games that matches the
- * course topic (`total`) and the ones to drill now (`positions`, up to
- * COURSE_DRILL_SIZE, the most useful first).
- */
-export function useCourseDrill(course: Course | null): { positions: Blunder[]; total: number; isPending: boolean } {
-  const { user } = useAuth();
-  const blunders = useQuery({
-    // Same key as the Vault's list, so the two share one fetch.
-    queryKey: ['blunders', 'vault', user?.id],
-    queryFn: () => supabaseService.getAllLiveBlunders(),
-    enabled: !!user && !!course,
-    staleTime: 60_000,
-  });
-  const games = useQuery({
-    queryKey: ['courses', 'gameMeta', user?.id],
-    queryFn: async () => {
-      const rows = await getGameStatRows(user!.id);
-      const out = new Map<string, DrillGameMeta>();
-      for (const g of rows) {
-        out.set(g.id, {
-          family: g.opening_family,
-          color: g.user_color === 'white' || g.user_color === 'black' ? g.user_color : null,
-        });
-      }
-      return out;
-    },
-    enabled: !!user && course?.topic.type === 'opening',
-    staleTime: 2 * 60_000,
-  });
-  const needsGames = course?.topic.type === 'opening';
-  const isPending = !!course && (blunders.isPending || (needsGames && games.isPending));
-  const { positions, total } = useMemo(() => {
-    if (!course || isPending) return { positions: [] as Blunder[], total: 0 };
-    const meta = games.data ?? new Map<string, DrillGameMeta>();
-    return {
-      positions: courseDrillPositions(course, blunders.data ?? [], meta),
-      total: matchCourseBlunders(course, blunders.data ?? [], meta).length,
-    };
-  }, [course, isPending, blunders.data, games.data]);
-  return { positions, total, isPending };
 }
