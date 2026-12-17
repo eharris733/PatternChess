@@ -836,7 +836,12 @@ function TrainingSession({
         totalCorrect={state.totalCorrect}
         totalAttempted={state.totalAttempted}
         results={state.sessionLog}
-        sessionKind={kindFilter === 'opening' ? 'openings' : 'blunders'}
+        sessionKind={
+          kindFilter === 'opening' ||
+          (state.blunders.length > 0 && state.blunders.every((b) => b.kind === 'opening'))
+            ? 'openings'
+            : 'blunders'
+        }
         returnLabel={returnPath ? returnLabel(returnPath, t) : null}
         onReturn={returnPath ? () => navigate(returnPath) : null}
         onKeepTraining={keepTraining}

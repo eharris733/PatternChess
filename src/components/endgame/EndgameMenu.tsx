@@ -1,22 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ClockIcon } from '../icons/ClockIcon';
 import { useT } from '../../i18n/useT';
-import type { SnoozeDays } from '../training/SnoozeMenu';
 
 /**
- * The play-out's ⋯ menu: back to the list, analyze the position on the
- * game's site, and snooze it for a week or a month (mastery untouched).
+ * The play-out's ⋯ menu: back to the list, and analyze the position on the
+ * game's site.
  */
 export function EndgameMenu({
   onBack,
   externalUrl,
   externalLabel,
-  onSnooze,
 }: {
   onBack: () => void;
   externalUrl: string | null;
   externalLabel?: string;
-  onSnooze: (days: SnoozeDays) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -66,14 +62,6 @@ export function EndgameMenu({
               {externalLabel ?? t('train.drill.analyze')}
             </a>
           )}
-          <button type="button" role="menuitem" className={item} onClick={pick(() => onSnooze(7))} data-testid="snooze-7">
-            <ClockIcon className="h-4 w-4" />
-            {t('eg.menu.snoozeWeek')}
-          </button>
-          <button type="button" role="menuitem" className={item} onClick={pick(() => onSnooze(30))} data-testid="snooze-30">
-            <ClockIcon className="h-4 w-4" />
-            {t('eg.menu.snoozeMonth')}
-          </button>
         </div>
       )}
     </div>

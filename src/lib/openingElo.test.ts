@@ -66,20 +66,6 @@ describe('openingEloAtStake', () => {
     expect(total).toBeGreaterThan(perOpening.get('b|w')!);
   });
 
-  it('leaves openings with no leak at 0 and out of the total', () => {
-    const ops = [
-      op('a|w', 'white', 6, 0, 4),
-      op('b|w', 'white', 3, 2, 5),
-      op('c|b', 'black', 5, 0, 5),
-      op('d|b', 'black', 1, 0, 5),
-    ];
-    const { perOpening, total } = openingEloAtStake(ops, (o) => o.key !== 'b|w');
-    const base = eloForScore(16 / 36);
-    expect(perOpening.get('b|w')).toBe(0);
-    expect(total).toBe(Math.round(eloForScore(18 / 36) - base));
-    expect(total).toBe(perOpening.get('d|b'));
-  });
-
   it('is zero with no games', () => {
     expect(openingEloAtStake([])).toEqual({ perOpening: new Map(), total: 0 });
   });

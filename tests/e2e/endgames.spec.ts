@@ -256,6 +256,8 @@ test('an eval-judged slip shows hint first, then the engine refutation line', as
   // Rb8+?? — hangs the rook; the eval judge calls the slip.
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
   await expect(page.getByText(/That move gives up the draw/)).toBeVisible({ timeout: 60_000 });
+  // A failed hold is a loss.
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Lost');
 
   // The refutation viewer explains the fail, starting with the played move.
   await expect(page.getByText('Why the draw is gone')).toBeVisible();
@@ -466,22 +468,15 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
   await expect(page).toHaveURL(/\/play$/);
 });
 
-test('a scenario that is not due says so, shows its due date, and can be snoozed', async ({ page }) => {
+test('a scenario that is not due says so and shows its due date; the menu has no snooze', async ({ page }) => {
   const dueAt = new Date(Date.now() + 5 * 86_400_000);
   const row = { ...SCENARIO, cycle_number: 2, times_correct: 2, times_attempted: 2, next_drill_at: dueAt.toISOString() };
-  const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
   await skipIntro(page);
   const rec = await stubApp(page, {
     profile: PROFILE,
     blunders: [],
     endgameScenarios: [row],
     games: [GAME],
-    rpc: {
-      'endgameScenarios.snooze': (a) => {
-        if (a.id === row.id) row.next_drill_at = later;
-        return later;
-      },
-    },
   });
   await page.goto('/endgames');
   const dueLabel = dueAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -492,10 +487,11 @@ test('a scenario that is not due says so, shows its due date, and can be snoozed
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByTestId('sr-not-due')).toHaveText(`Due ${dueLabel}. Solving it now is practice.`);
 
+  // Snooze is gone (2026-12-16): the ⋯ menu only goes back or analyzes.
   await page.getByTestId('endgame-menu').click();
-  await page.getByTestId('snooze-30').click();
-  await rec.waitFor('endgameScenarios.snooze', (a) => a.days === 30);
-  // Back on the list; the ladder was never written.
+  await expect(page.getByTestId('endgame-menu-back')).toBeVisible();
+  await expect(page.getByTestId('snooze-30')).toHaveCount(0);
+  await page.getByTestId('endgame-menu-back').click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   expect(rec.callsTo('endgameScenarios.updateSr')).toHaveLength(0);
 });

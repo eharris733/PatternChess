@@ -15,8 +15,6 @@ import {
   isScenarioDue,
 } from '../models/endgameScenario';
 import { applyScenarioResult } from '../state/drills/applyDrillResult';
-import { snoozeEndgameScenario } from '../services/supabaseService';
-import { track } from '../lib/analytics';
 import { canPlayOrPremove, useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
 import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
 import { playSound } from '../lib/sounds';
@@ -62,6 +60,9 @@ import { nextStepCopy, PlanHandoff, PlanRunNext } from '../components/insights/P
 import { useEndgameOpponent } from '../hooks/useEndgameOpponent';
 import { endgameBotMover, preloadEndgameBot } from '../services/endgameBot';
 import { endgamesIntroPending, fewestPieces, finishEndgamesIntro } from '../lib/endgamesIntro';
+
+/** A dropped win the engine scores below this (user's view, centipawns) reads "Lost", not "Draw". */
+const LOST_AFTER_SLIP_CP = 150;
 
 /** Cards rendered before "Show more" — each card mounts a board. */
 const PAGE = 24;
@@ -378,23 +379,6 @@ export function EndgamesRoute() {
     playout.takeBack();
   };
 
-  // Snooze: park the open scenario for a week or a month (mastery untouched),
-  // then carry on with the review run or go back to the list.
-  const snoozeSelected = async (days: 7 | 30) => {
-    if (!selected) return;
-    try {
-      const until = await snoozeEndgameScenario(selected.id, days);
-      if (!until) return;
-      selected.nextDrillAt = until;
-      track('position_snoozed', { kind: 'endgame_scenario', days });
-      void queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' });
-      if (hasNextDue) nextDue();
-      else backToList();
-    } catch (err) {
-      console.warn('[endgames] snooze failed', err);
-    }
-  };
-
   const backToList = () => {
     playout.reset();
     setSelected(null);
@@ -556,6 +540,17 @@ export function EndgamesRoute() {
           : target === 'win'
             ? t('egDrill.givesUpWin')
             : t('egDrill.givesUpDraw');
+    // A failed win names the result it came to: a draw by rule or stalemate,
+    // mate against you, or (an eval-judged slip) what the position is now.
+    // A failed hold is always a loss.
+    const afterSlip = playout.slip?.evalAfterSlip;
+    const failedWinIsDraw =
+      target === 'win' &&
+      playout.terminal !== 'checkmate-by-opponent' &&
+      (playout.terminal === 'stalemate' ||
+        playout.terminal === 'draw-rule' ||
+        afterSlip == null ||
+        -afterSlip > -LOST_AFTER_SLIP_CP);
     const context = contextLine(selected, game, t);
     const hintLabel = hint.level === 0 ? t('board.hint') : hint.level === 1 ? t('board.showMove') : t('board.hintShown');
 
@@ -648,7 +643,6 @@ export function EndgamesRoute() {
               onBack={backToList}
               externalUrl={externalAnalysis?.url ?? null}
               externalLabel={externalAnalysis?.label}
-              onSnooze={(days) => void snoozeSelected(days)}
             />
           </header>
 
@@ -738,8 +732,8 @@ export function EndgamesRoute() {
                     ? target === 'win'
                       ? t('eg.result.won')
                       : t('eg.result.held')
-                    : target === 'win'
-                      ? t('eg.result.missed')
+                    : failedWinIsDraw
+                      ? t('eg.result.draw')
                       : t('eg.result.lost')}
                 </span>
                 <span

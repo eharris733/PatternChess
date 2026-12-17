@@ -123,7 +123,11 @@ export function OpeningFocusCard({
         {elo >= 1 && (
           <>
             {' · '}
-            <span className="font-semibold">{t('openings.focus.elo', { elo: String(elo) })}</span>
+            <span className="font-semibold">
+              {exits > 0
+                ? t('openings.focus.elo', { elo: String(elo) })
+                : t('openings.focus.eloBelow', { elo: String(elo) })}
+            </span>
           </>
         )}
       </p>

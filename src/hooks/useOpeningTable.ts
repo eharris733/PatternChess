@@ -10,7 +10,7 @@ import { openingTable, type OpeningGameRow, type OpeningTable } from '../lib/ope
  * from the game stat rows (never the full games list), in the player's
  * picked time controls.
  */
-export function useOpeningTable(): { table: OpeningTable | null; isPending: boolean } {
+export function useOpeningTable(opts: { enabled?: boolean } = {}): { table: OpeningTable | null; isPending: boolean } {
   const { user, profile } = useAuth();
   const rows = useQuery({
     // Under ['games'] so sync refreshes it with the rest.
@@ -27,7 +27,7 @@ export function useOpeningTable(): { table: OpeningTable | null; isPending: bool
           playedAt: g.played_at ?? null,
         };
       }),
-    enabled: !!user && !user.isGuest,
+    enabled: !!user && !user.isGuest && (opts.enabled ?? true),
     staleTime: 2 * 60_000,
   });
   const table = rows.data ? openingTable(rows.data, profile?.preferredTimeControls ?? []) : null;

@@ -10,6 +10,8 @@ import { useGamesPlayedToday } from './useGamesPlayedToday';
 import { useCourseProgress } from './useCourseProgress';
 import { useSupporter } from './useSupporter';
 import { useOpeningFocus } from './useOpeningFocus';
+import { useOpeningTable } from './useOpeningTable';
+import { defaultFocusForTable } from '../lib/openingTable';
 import { planOpeningDrills } from '../lib/openingFocus';
 import { isScenarioDue } from '../models/endgameScenario';
 import { DEFAULT_DAILY_GOALS, effectiveGoals, openingsPerDay, playoutsPerDay } from '../lib/dailyGoal';
@@ -84,7 +86,12 @@ export function useDailyPlan() {
   );
   const scenariosQuery = useTrainableEndgameScenarios();
   const openingDrillsQuery = useDrillsOfKind('opening');
-  const openingFocus = useOpeningFocus().focus;
+  const focusApi = useOpeningFocus();
+  // Never chosen: plan with the same default pick /openings saves on its first
+  // visit (the lowest-scoring of the top four), so day one already has a focus.
+  const needsDefault = focusApi.ready && focusApi.focus === null;
+  const { table: openingTableForDefault } = useOpeningTable({ enabled: needsDefault });
+  const openingFocus = focusApi.focus ?? (needsDefault ? defaultFocusForTable(openingTableForDefault) : null);
   const gamesTodayQuery = useGamesPlayedToday();
   // Never fetched in builds without courses (production until creators agree).
   const courseProgressQuery = useCourseProgress();

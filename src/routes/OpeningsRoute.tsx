@@ -27,9 +27,9 @@ import { recordOpeningReview } from '../lib/openingReviews';
 import { studiesForOpening } from '../learn/catalog';
 import { useFeature } from '../hooks/useFeature';
 import { srBucket, type Blunder } from '../models/blunder';
-import { defaultOpeningFocus, openingKey, type OpeningFocusState } from '../lib/openingFocus';
-import { openingEloAtStake, openingScore } from '../lib/openingElo';
-import { TOP_OPENINGS, type OpeningRow } from '../lib/openingTable';
+import { openingKey, type OpeningFocusState } from '../lib/openingFocus';
+import { openingEloAtStake } from '../lib/openingElo';
+import { defaultFocusForTable, TOP_OPENINGS, type OpeningRow } from '../lib/openingTable';
 import { courseForOpening } from '../lib/courses';
 import { startOpeningDeviationScan } from '../services/openingDeviationService';
 import { scanItemsLeft, useOpeningScanStore } from '../state/openingScanStore';
@@ -386,15 +386,7 @@ export function OpeningsRoute() {
     () => (query.data ?? []).filter((s) => !topKeys.has(openingKey(s.family, s.color))),
     [query.data, topKeys],
   );
-  // Elo at stake counts only openings with a costly theory exit to fix.
-  const elo = useMemo(
-    () =>
-      openingEloAtStake(table?.rows ?? [], (o) => {
-        const row = o as OpeningRow;
-        return costlyExitsIn(summaryByKey.get(row.key), table?.timeControls ? row.gameIds : null) > 0;
-      }),
-    [table, summaryByKey],
-  );
+  const elo = useMemo(() => openingEloAtStake(table?.rows ?? []), [table]);
 
   // Never chosen: the lowest-scoring of the top four starts as "Working on"
   // (written once, so the plan follows it too).
@@ -402,9 +394,9 @@ export function OpeningsRoute() {
   useEffect(() => {
     if (wroteDefault.current || !focus.ready || focus.focus !== null || top.length === 0) return;
     wroteDefault.current = true;
-    const first = defaultOpeningFocus(top.map((r) => ({ key: r.key, score: openingScore(r) })));
+    const first = defaultFocusForTable(table);
     if (first) focus.save(first);
-  }, [focus, top]);
+  }, [focus, top, table]);
 
   const drillsOf = useCallback(
     (key: string) => {
@@ -424,7 +416,6 @@ export function OpeningsRoute() {
     navigate('/training', { state: { blunderIds: ids, focusLabel: label } });
   };
 
-  const dueCount = useMemo(() => [...(drillsQuery.data?.values() ?? [])].filter((d) => isDue(d)).length, [drillsQuery.data]);
   const knownKeys = useMemo(() => new Set([...topKeys, ...summaryByKey.keys()]), [topKeys, summaryByKey]);
   const working = (focus.focus?.working ?? []).filter((k) => knownKeys.has(k));
   // "Start: <opening>": the first opening being worked on that has exits to drill.
@@ -485,24 +476,9 @@ export function OpeningsRoute() {
   const setState = (key: string, next: OpeningFocusState) => focus.setState(key, next);
 
   const actions =
-    startWith || dueCount > 0 ? (
+    startWith ? (
       <div className="flex flex-col items-end gap-1">
         <div className="flex flex-wrap justify-end gap-2">
-          {dueCount > 0 && (
-            <button
-              type="button"
-              className="btn-outline gap-2"
-              data-testid="review-due"
-              onClick={() => {
-                if (!guard('openings')) return;
-                countReview();
-                navigate('/training', { state: { kindFilter: 'opening' } });
-              }}
-            >
-              {openingsLocked && !startWith && <LockIcon className="h-4 w-4" />}
-              {t('openings.reviewDue', { count: dueCount })}
-            </button>
-          )}
           {startWith && (
             <button
               type="button"
