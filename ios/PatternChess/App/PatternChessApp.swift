@@ -29,7 +29,9 @@ struct RootView: View {
 
     var body: some View {
         #if DEBUG
-        if DebugLaunch.gallery { GalleryView() } else if DebugLaunch.drillFixture { DrillFixtureView() } else { root }
+        if let fixture = DebugLaunch.fixture {
+            TodayFixtureRoot(mode: fixture).environment(router)
+        } else if DebugLaunch.gallery { GalleryView() } else if DebugLaunch.drillFixture { DrillFixtureView() } else { root }
         #else
         root
         #endif
@@ -141,6 +143,9 @@ enum DebugLaunch {
     /// `PC_DEBUG_SHEET=drillfixture`: the drill on seeded positions, no account (`DrillFixture`).
     static var drillFixture: Bool { env["PC_DEBUG_SHEET"] == "drillfixture" }
     static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
+    /// `PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards`:
+    /// Today and the plan hand-off on made-up data, no backend needed.
+    static var fixture: String? { env["PC_DEBUG_FIXTURE"] }
     #else
     static let theme: String? = nil
     static let resetSession = false

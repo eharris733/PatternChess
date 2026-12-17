@@ -44,6 +44,8 @@ struct GameStatRow: Codable, Hashable, Identifiable, Sendable {
     @Lenient var clockPerPly: [Double?]?
     var rated: Bool?
     var userRating: Int?
+    /// ISO time the game was played (Today's goal line: this week's change).
+    var playedAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -56,6 +58,7 @@ struct GameStatRow: Codable, Hashable, Identifiable, Sendable {
         case clockPerPly = "clock_per_ply"
         case rated
         case userRating = "user_rating"
+        case playedAt = "played_at"
     }
 }
 

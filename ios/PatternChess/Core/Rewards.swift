@@ -256,3 +256,92 @@ enum Flair {
         }
     }
 }
+
+// MARK: - The reward reveal (src/components/rewards/RewardRevealHost.tsx)
+
+/// What this device has already revealed (`pc:rewards-seen:<uid>`).
+struct RewardSeenRecord: Codable, Equatable, Sendable {
+    var ids: [String]
+    /// Achievement rewards have been seeded too.
+    var ach: Bool
+    /// Story rewards have been seeded too.
+    var story: Bool
+}
+
+/// Which newly earned rewards to show once. The first evaluation only seeds
+/// the seen-set, so history never pops up; achievement and story rewards are
+/// judged only once their progress is known, and seeded silently the first
+/// time it is. Rewards a supporter has only because of the perk are never
+/// "revealed". Streak freezes are banked through the server (`freezeRungs`).
+enum RewardReveal {
+    /// `FREEZE_RUNGS`: the rungs that bank a streak freeze.
+    static let freezeRungs: [Int] = Rewards.all.compactMap { r in
+        if r.item == .streakFreeze, case .rung(let at) = r.unlock { return at }
+        return nil
+    }
+
+    static func seenKey(_ uid: String) -> String { "pc:rewards-seen:\(uid)" }
+
+    /// The new seen-set and the rewards to reveal now (cosmetics only).
+    static func evaluate(
+        _ state: RewardState, achievementsKnown: Bool, storyKnown: Bool, seen: RewardSeenRecord?
+    ) -> (record: RewardSeenRecord, fresh: [Reward]) {
+        var byProgress = state
+        byProgress.isSupporter = false
+        let earned = Rewards.all.filter { r in
+            guard r.item != .streakFreeze else { return false }
+            switch r.unlock {
+            case .rung: break
+            case .story: if !storyKnown { return false }
+            case .achievement: if !achievementsKnown { return false }
+            }
+            return Rewards.unlocked(r, byProgress)
+        }.map(\.id)
+
+        guard let rec = seen else {
+            return (RewardSeenRecord(ids: earned, ach: achievementsKnown, story: storyKnown), [])
+        }
+        var seenIds = rec.ids
+        func add(_ ids: [String]) { for id in ids where !seenIds.contains(id) { seenIds.append(id) } }
+        if achievementsKnown && !rec.ach {
+            // The first time achievements are judged here: their rewards are history.
+            add(earned.filter { id in Rewards.all.contains { r in
+                if r.id == id, case .achievement = r.unlock { return true }
+                return false
+            } })
+        }
+        if storyKnown && !rec.story {
+            add(earned.filter { id in Rewards.all.contains { $0.id == id && $0.unlock.isStory } })
+        }
+        let fresh = earned.filter { !seenIds.contains($0) }
+        add(fresh)
+        let record = RewardSeenRecord(ids: seenIds, ach: rec.ach || achievementsKnown, story: rec.story || storyKnown)
+        return (record, Rewards.all.filter { fresh.contains($0.id) })
+    }
+
+    /// `rewardTitle`: "Walnut theme", "Beanie for your avatar", "The Hunter title".
+    static func title(_ item: RewardItem) -> String {
+        switch item {
+        case .theme(let id): return "\(PCTheme(rawValue: id)?.label ?? id) theme"
+        case .pieceSet(let id): return "\(PCPieceSet(rawValue: id)?.label ?? id) pieces"
+        case .avatar(let part, let id):
+            let label = Avatar.options(part).first { $0.id == id }?.label ?? id
+            switch part {
+            case .hairColor: return "\(label) hair for your avatar"
+            case .hair: return "\(label) hairstyle for your avatar"
+            default: return "\(label) for your avatar"
+            }
+        case .flair(let id): return "The \(Flair.byId(id)?.title ?? id) title"
+        case .streakFreeze: return "A streak freeze"
+        }
+    }
+
+    /// `unlockedFor`: "100 positions trained", the achievement's title, or the story beat.
+    static func unlockedFor(_ reward: Reward) -> String {
+        switch reward.unlock {
+        case .rung(let at): return "\(at.formatted(.number.locale(Locale(identifier: "en_US")))) positions trained"
+        case .story(_, let by): return "Beating \(by) in The Lord of the Board"
+        case .achievement(let id): return Achievements.def(id)?.title ?? "Achievement"
+        }
+    }
+}

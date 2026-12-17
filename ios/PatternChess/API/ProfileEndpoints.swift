@@ -125,8 +125,26 @@ extension API {
         try await client.call("events.locate", as: EventsLocation?.self) ?? EventsLocation()
     }
 
+    /// `claimPathReward`: banks the streak freeze of a reached rung (the server
+    /// re-checks the rung, once per rung, cap 2).
+    static func claimPathReward(rung: Int) async throws -> PathRewardClaim {
+        try await client.call("profile.claimPathReward", ["rung": .int(rung)], as: PathRewardClaim.self)
+    }
+
     /// `bots.progress`, read for story rewards only.
     static func storyRewardProgress() async throws -> StoryRewardProgress {
         try await client.call("bots.progress", as: StoryRewardProgress.self)
+    }
+}
+
+/// `profile.claimPathReward`.
+struct PathRewardClaim: Decodable, Sendable {
+    var granted: Bool
+    var reason: String?
+    var streakFreezes: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case granted, reason
+        case streakFreezes
     }
 }

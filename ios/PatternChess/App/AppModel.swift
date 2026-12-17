@@ -58,6 +58,8 @@ final class AppModel {
         input.hasPlayTarget = hasLinkedAccount
         // The next opponent in the pathway played last (the web's nextOpponent).
         input.nextVillain = Pathways.nextOpponent(beaten: botsBeaten, pathway: Pathways.last())?.name
+        input.focus = profile?.onboardingFocus
+        input.doneLatched = PlanDoneLatch.isLatched(uid: profile?.id, today: input.today)
         if let c = counts {
             input.drillsToday = c.positionsToday
             input.dueCount = c.dueTrain
@@ -77,7 +79,9 @@ final class AppModel {
             input.scenariosPending = true
             input.gamesTodayPending = true
         }
-        return DailyPlanner.compute(input)
+        let plan = DailyPlanner.compute(input)
+        if plan.computedDone { PlanDoneLatch.record(uid: profile?.id, today: plan.today) }
+        return plan
     }
 
     var quota: DailyQuota { plan.quota }
@@ -147,6 +151,17 @@ final class AppModel {
     }
 
     func apply(profile: ProfileRow) { self.profile = profile }
+
+    #if DEBUG
+    /// Screenshots without a backend (`PC_DEBUG_FIXTURE`, Features/Today/TodayFixtures.swift).
+    func loadFixture(profile: ProfileRow, counts: TodayCounts, totals: TrainingTotals, gameCount: Int) {
+        self.profile = profile
+        self.counts = counts
+        self.totals = totals
+        self.gameCount = gameCount
+        supporterLoaded = true
+    }
+    #endif
 
     /// Re-reads the profile, unless a local change happened while it was in flight.
     func reloadProfile() async {

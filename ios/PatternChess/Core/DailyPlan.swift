@@ -107,6 +107,19 @@ struct DailyPlanInput: Equatable, Sendable {
     var syncing: Bool = false
     /// The next villain on the bot ladder ("Next: Pawnguin.").
     var nextVillain: String? = nil
+
+    /// The onboarding focus picks (`onboarding_answers.focus`): Endgames before
+    /// Openings when Endgames was picked first (`middleStepOrder`).
+    var focus: [String]? = nil
+    /// Today's plan was already done on this device (`PlanDoneLatch`): it stays
+    /// done, so "Change my plan" starts tomorrow and never un-ticks today.
+    var doneLatched: Bool = false
+}
+
+/// One counted step of today's plan and whether it's done (`plan.steps` on the web).
+struct PlanStepStatus: Equatable, Sendable {
+    var id: PlanStepId
+    var done: Bool
 }
 
 /// A free player's daily limit for one kind. Ports `QuotaState` (src/hooks/useDailyQuota.ts).
@@ -165,6 +178,8 @@ struct PlanStepRow: Equatable, Sendable {
     var isExternalLink: Bool
 
     var complete: Bool { state == .done }
+    /// The checklist name: "Blunders", "Openings", "Endgames", "Play" (`planRun.step.*`).
+    var label: String { PlanCopy.stepLabel(id) }
 }
 
 /// Today's plan. Ports the return of `useDailyPlan` (src/hooks/useDailyPlan.ts) plus the rows `DailyHabitCard` renders.
@@ -216,6 +231,13 @@ struct DailyPlan: Equatable, Sendable {
     var allDone: Bool
     /// The first unfinished counted step (nil while loading or when all are done).
     var nextStep: PlanStepId?
+    /// The counted steps in plan order, each with its done flag (the checklist,
+    /// the hand-off and the done summary).
+    var steps: [PlanStepStatus]
+    /// Every unfinished counted step, in plan order.
+    var unfinished: [PlanStepId]
+    /// Done by today's counts alone (the latch aside): what `PlanDoneLatch` records.
+    var computedDone: Bool
     /// Free players' limits from the same counts.
     var quota: DailyQuota
     /// The card rows in display order (lesson only while shown; play only when `showPlay`).
@@ -284,6 +306,52 @@ enum PlanCopy {
         plural(count, one: "Next unlock in {count} position", other: "Next unlock in {count} positions")
     }
     static func playVs(_ name: String) -> String { "Next: \(name)." }
+
+    // The checklist and the hand-off (`planRun.*`, 2026-12-16).
+    static let nextTag = "Next"
+    static let stepDone = "Done"
+    static let stayHere = "Stay here"
+    /// `planRun.step.*`.
+    static func stepLabel(_ id: PlanStepId) -> String {
+        switch id {
+        case .lesson: "Today's lesson"
+        case .train: "Blunders"
+        case .openings: "Openings"
+        case .endgames: "Endgames"
+        case .play: "Play"
+        }
+    }
+    /// `planRun.go.*`: the one Start button.
+    static func go(_ id: PlanStepId) -> String {
+        switch id {
+        case .lesson: "Start today's lesson"
+        case .train: "Start blunders"
+        case .openings: "Start openings"
+        case .endgames: "Start endgames"
+        case .play: "Play a game"
+        }
+    }
+    /// `planRun.nextTitle`: "Next: Openings".
+    static func nextTitle(_ id: PlanStepId) -> String { "Next: \(stepLabel(id))" }
+    /// `plan.titleLevel`: "Today's plan · Improver".
+    static func titleLevel(_ level: CommitmentLevel) -> String { "Today's plan · \(level.label)" }
+    /// A row's count beside its goal: "3/10 today".
+    static func countToday(done: Int, goal: Int) -> String { "\(min(done, goal))/\(goal) \(today)" }
+
+    // The plan-done summary (`plan.doneLine`, `newToday.*`).
+    static let doneLine = "Today's plan is done"
+    static let details = "Details"
+    static let hide = "Hide"
+    static let newTodayTitle = "New today"
+    static let newTodayAchievement = "Achievement"
+    static func streakDays(_ count: Int) -> String { plural(count, one: "{count} day", other: "{count} days") }
+    static func tomorrow(_ summary: String) -> String { "Tomorrow: \(summary)." }
+    static func pathPill(_ count: Int) -> String {
+        plural(count, one: "{count} position trained", other: "{count} positions trained")
+    }
+    static func rankPill(_ rank: Int) -> String { "#\(rank) this week" }
+    static func rankLine(_ rank: Int) -> String { "#\(rank) this week for blunders solved." }
+    static let yourStats = "Your stats"
     static func lessonDone(course: String) -> String { "\(course): done for today" }
     static func lessonNext(course: String, day: Int, lesson: String) -> String { "\(course) · Day \(day): \(lesson)" }
 }
@@ -297,6 +365,25 @@ enum DailyPlanner {
         if let l = lichess, !l.isEmpty { return ("lichess", "https://lichess.org/") }
         if let c = chesscom, !c.isEmpty { return ("chesscom", "https://www.chess.com/play/online") }
         return nil
+    }
+
+    /// `middleStepOrder` (src/lib/planBuild.ts): the steps after Blunders follow
+    /// the onboarding focus picks. Endgames comes first when it was picked first
+    /// (or alone); other picks choose the course, never the order.
+    static func middleStepOrder(_ focus: [String]?) -> [PlanStepId] {
+        let list = focus ?? []
+        let o = list.firstIndex(of: "openings")
+        if let e = list.firstIndex(of: "endgames"), o.map({ e < $0 }) ?? true { return [.endgames, .openings] }
+        return [.openings, .endgames]
+    }
+
+    /// `stepAfter` (src/hooks/usePlanStepStart.ts): the step to offer after a
+    /// session of `current`. The same step again while it still needs more,
+    /// else the first unfinished one; nil while loading or once all are done.
+    static func stepAfter(_ plan: DailyPlan, current: PlanStepId?, currentDone: Bool = false) -> PlanStepId? {
+        if plan.pending { return nil }
+        if let current, !currentDone, plan.unfinished.contains(current) { return current }
+        return plan.unfinished.first { $0 != current }
     }
 
     static func compute(_ input: DailyPlanInput) -> DailyPlan {
@@ -352,17 +439,25 @@ enum DailyPlanner {
             && (endgamesDone || endgamesIdle)
         let playLocked = !restDone
 
-        var counted: [(id: PlanStepId, done: Bool)] = []
-        if showLesson { counted.append((.lesson, lessonDoneToday)) }
-        if !(trainIdle && !trainDone) { counted.append((.train, trainDone)) }
-        if !openingsIdle { counted.append((.openings, openingsDone)) }
-        if !endgamesIdle { counted.append((.endgames, endgamesDone)) }
-        if showPlay { counted.append((.play, playDone)) }
+        let middle = middleStepOrder(input.focus)
+        var counted: [PlanStepStatus] = []
+        if showLesson { counted.append(.init(id: .lesson, done: lessonDoneToday)) }
+        if !(trainIdle && !trainDone) { counted.append(.init(id: .train, done: trainDone)) }
+        for id in middle {
+            if id == .openings, !openingsIdle { counted.append(.init(id: .openings, done: openingsDone)) }
+            if id == .endgames, !endgamesIdle { counted.append(.init(id: .endgames, done: endgamesDone)) }
+        }
+        if showPlay { counted.append(.init(id: .play, done: playDone)) }
+        let pending = input.drillsPending || restPending || gamesPending
+        let computedDone = !pending && counted.allSatisfy(\.done)
+        // Once done today, it stays done (a bigger plan starts tomorrow).
+        let latched = !pending && input.doneLatched
+        if latched { for i in counted.indices { counted[i].done = true } }
         let stepsTotal = counted.count
         let stepsDone = counted.filter(\.done).count
-        let pending = input.drillsPending || restPending || gamesPending
-        let allDone = !pending && stepsDone == stepsTotal
+        let allDone = computedDone || latched
         let nextStep = pending ? nil : counted.first(where: { !$0.done })?.id
+        let unfinished = counted.filter { !$0.done }.map(\.id)
 
         let quota = dailyQuota(
             drillsToday: input.drillsToday, drillsPending: input.drillsPending,
@@ -406,15 +501,17 @@ enum DailyPlanner {
             actionShort: practiceNext ? PlanCopy.practice : nil
         ))
 
+        var openingsRows: [PlanStepRow] = []
+        var endgamesRows: [PlanStepRow] = []
         if input.openingsPending {
-            rows.append(loadingRow(.openings))
+            openingsRows.append(loadingRow(.openings))
         } else if openingsIdle {
-            rows.append(row(
+            openingsRows.append(row(
                 .openings, title: PlanCopy.openingsIdleTitle, detail: PlanCopy.noneYet,
                 done: 0, goal: 0, idle: true, action: PlanCopy.openings
             ))
         } else {
-            rows.append(row(
+            openingsRows.append(row(
                 .openings, title: PlanCopy.openingsTitle(openingsGoal),
                 detail: input.openingsDue > 0 ? PlanCopy.inQueue(input.openingsDue) : PlanCopy.queueClear,
                 done: input.openingsToday, goal: openingsGoal,
@@ -424,14 +521,14 @@ enum DailyPlanner {
         }
 
         if input.scenariosPending {
-            rows.append(loadingRow(.endgames))
+            endgamesRows.append(loadingRow(.endgames))
         } else if endgamesIdle {
-            rows.append(row(
+            endgamesRows.append(row(
                 .endgames, title: PlanCopy.endgamesIdleTitle, detail: PlanCopy.noneYet,
                 done: 0, goal: 0, idle: true, action: PlanCopy.endgames
             ))
         } else {
-            rows.append(row(
+            endgamesRows.append(row(
                 .endgames, title: PlanCopy.endgamesTitle(endgamesGoal),
                 detail: input.playoutsDue > 0 ? PlanCopy.inQueue(input.playoutsDue) : PlanCopy.queueClear,
                 done: input.playoutsToday, goal: endgamesGoal,
@@ -439,6 +536,8 @@ enum DailyPlanner {
                 action: PlanCopy.play
             ))
         }
+
+        for id in middle { rows += id == .openings ? openingsRows : endgamesRows }
 
         if showPlay {
             var play = row(
@@ -465,6 +564,7 @@ enum DailyPlanner {
             gamesToday: input.gamesToday, gamesTodayPending: input.gamesTodayPending, playLocked: playLocked,
             restPending: restPending, stepsDone: stepsDone, stepsTotal: stepsTotal,
             pending: pending, allDone: allDone, nextStep: nextStep,
+            steps: counted, unfinished: unfinished, computedDone: computedDone,
             quota: quota, rows: rows
         )
     }
@@ -518,5 +618,46 @@ enum DailyPlanner {
             id: id, state: .loading, title: "", detail: nil, done: 0, goal: 0, count: nil,
             action: "", actionShort: nil, limitLocked: false, isExternalLink: false
         )
+    }
+}
+
+/// Once today's plan is done it stays done for the day on this device, so
+/// "Change my plan" (offered only then) starts tomorrow and never un-ticks
+/// today. Ports the `pc:plan-done-on:<uid>` latch in src/hooks/useDailyPlan.ts.
+enum PlanDoneLatch {
+    static func key(_ uid: String) -> String { "pc:plan-done-on:\(uid)" }
+
+    static func isLatched(uid: String?, today: String, defaults: UserDefaults = .standard) -> Bool {
+        guard let uid else { return false }
+        return defaults.string(forKey: key(uid)) == today
+    }
+
+    static func record(uid: String?, today: String, defaults: UserDefaults = .standard) {
+        guard let uid, defaults.string(forKey: key(uid)) != today else { return }
+        defaults.set(today, forKey: key(uid))
+    }
+}
+
+extension DailyPlan {
+    /// The checklist row's one line (DailyHabitCard): "N in queue" or "None
+    /// yet", Play's lock or next opponent; nothing when there's nothing to add.
+    func checklistDetail(_ id: PlanStepId, nextVillain: String?, syncing: Bool) -> String? {
+        switch id {
+        case .train:
+            if trainIdle && drillsToday == 0 { return PlanCopy.noneYet }
+            return dueCount > 0 ? PlanCopy.inQueue(dueCount) : nil
+        case .openings:
+            if openingsIdle { return PlanCopy.noneYet }
+            return openingsDue > 0 ? PlanCopy.inQueue(openingsDue) : nil
+        case .endgames:
+            if endgamesIdle { return PlanCopy.noneYet }
+            return playoutsDue > 0 ? PlanCopy.inQueue(playoutsDue) : nil
+        case .play:
+            if playLocked { return PlanCopy.playLocked }
+            let parts = [nextVillain.map(PlanCopy.playVs), syncing ? PlanCopy.playChecking : nil].compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: " ")
+        case .lesson:
+            return nil
+        }
     }
 }

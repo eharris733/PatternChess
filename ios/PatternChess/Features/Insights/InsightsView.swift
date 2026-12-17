@@ -25,6 +25,7 @@ struct InsightsView: View {
     @Environment(SyncCoordinator.self) private var sync
     @State private var chapter: Chapter = .overview
     @State private var data = InsightsData()
+    @State private var request = InsightsRequest.shared
 
     var body: some View {
         ScrollView {
@@ -32,7 +33,10 @@ struct InsightsView: View {
                 TopBar(title: "Insights")
                 chapterTabs
                 switch chapter {
-                case .overview: OverviewChapter(data: data)
+                case .overview:
+                    // Lifetime numbers moved here from Today ("Your stats").
+                    StatsStrip()
+                    OverviewChapter(data: data)
                 case .blunders: BlundersChapter(data: data)
                 case .openings: OpeningsChapter(data: data)
                 case .endgames: EndgamesChapter(data: data)
@@ -43,6 +47,12 @@ struct InsightsView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await data.load(force: true) }
+        // Today's Explore tiles open a chapter ("See openings").
+        .onChange(of: request.chapter, initial: true) { _, requested in
+            guard let requested else { return }
+            chapter = requested
+            request.chapter = nil
+        }
         .task(id: sync.finishedRuns) { await data.load(force: data.loaded) }
         .onAppear {
             #if DEBUG
@@ -153,6 +163,31 @@ private struct LoadingOrError: View {
 private func counted(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
 
 // MARK: Overview
+
+/// A chapter another tab asked Insights to open.
+@MainActor
+@Observable
+final class InsightsRequest {
+    static let shared = InsightsRequest()
+    var chapter: InsightsView.Chapter?
+}
+
+/// Lifetime numbers; hidden until something is earned (no row of zeros).
+private struct StatsStrip: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let totals = app.totals, totals.positions > 0 {
+            HStack(spacing: 10) {
+                StatTile(icon: .train, value: totals.positions.formatted(), label: "Positions trained")
+                StatTile(icon: .today, value: totals.activeDays.formatted(), label: "Active days")
+                StatTile(icon: .streak, value: (app.profile?.longestStreakDays ?? 0).formatted(), label: "Best streak")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("stats-strip")
+        }
+    }
+}
 
 private struct OverviewChapter: View {
     let data: InsightsData
