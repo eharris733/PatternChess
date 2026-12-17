@@ -457,7 +457,10 @@ const games: RpcRegistry = {
   }),
 
   'games.markAnalyzed': userRpc<Args>(async (ctx, args) => {
-    await updateOwned(ctx, 'games', argId(args, 'gameId'), { analyzed_at: nowIso() });
+    // Sync analysis (web + iOS) scans for Brilliant moves from the same evals,
+    // so the game leaves the brilliant-move backfill's queue too (0027).
+    const now = nowIso();
+    await updateOwned(ctx, 'games', argId(args, 'gameId'), { analyzed_at: now, brilliancy_scanned_at: now });
     return null;
   }),
 

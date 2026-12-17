@@ -7,7 +7,11 @@ import { queryClient } from '../lib/queryClient';
 import type { Blunder, CorrectMove } from '../models/blunder';
 import { isAnySyncInFlight } from '../state/syncStore';
 import type { PositionEval } from '../stockfish/stockfishWorkerClient';
-import { analyzeGames } from './analysisService';
+import { isUnauthorizedError } from '../lib/api';
+import { onSessionEnd } from '../lib/sessionEnd';
+import { scanStoredGame, type PositionEvaluator } from '../review/brilliancyBackfill';
+import { analyzeGames, INITIAL_ANALYSIS_DEPTH } from './analysisService';
+import { getUnscannedBrillianceGames, markBrillianceScanned, upsertBrilliancies } from './db/brilliancies';
 import { supabaseService } from './supabaseService';
 
 export interface MaintenanceProgress {
@@ -65,6 +69,10 @@ let running = false;
 // The live run; an older run's `finally` (unwinding after a quick remount)
 // must not clear the flag of the run that replaced it.
 let runToken: object | null = null;
+/** Stops the live run (sign-out or an account switch, via onSessionEnd). */
+let stopActive: (() => void) | null = null;
+/** Games per brilliant-move backfill batch (each is a handful of depth-12 searches). */
+const BRILLIANCY_BATCH = 5;
 
 /** True while the maintenance worker holds the analysis engine. */
 export function isMaintenanceRunning(): boolean {
@@ -73,7 +81,8 @@ export function isMaintenanceRunning(): boolean {
 
 /**
  * Dashboard-only background maintenance over the user's blunder rows, two
- * phases per run (after finishing any games sync left unanalyzed):
+ * phases per run (after finishing any games sync left unanalyzed, then
+ * scanning games analyzed before 2026-12-09 for Brilliant moves):
  *
  * 1. Enrichment — legacy rows with no solution_line get PVs + motif tags.
  * 2. Deepening — every row's evals/PV started life as a fast depth-12 sync
@@ -111,7 +120,9 @@ export function startBlunderMaintenance(
   const stop = () => {
     stopped = true;
     running = false;
+    if (stopActive === stop) stopActive = null;
   };
+  stopActive = stop;
 
   void (async () => {
     try {
@@ -144,6 +155,10 @@ export function startBlunderMaintenance(
         if (stopped || (await syncBusy())) return;
       }
 
+      // Brilliant moves in games analyzed before sync analysis looked for them.
+      if (!(await backfillBrilliancies(() => stopped))) return;
+      if (stopped || (await syncBusy())) return;
+
       let enriched = 0;
       let deepened = 0;
       // Per-session skip list for rows whose deepening keeps failing — their
@@ -170,6 +185,7 @@ export function startBlunderMaintenance(
             remaining--;
             onProgress?.({ enriched, deepened, remaining });
           } catch (err) {
+            if (isUnauthorizedError(err)) throw err;
             console.warn('[maintenance] enrichment failed for blunder', blunder.id, err);
             // Tombstone the row (empty line parses back to null, keeping the
             // single-move drill) so it leaves the unenriched set instead of
@@ -207,6 +223,7 @@ export function startBlunderMaintenance(
             remaining--;
             onProgress?.({ enriched, deepened, remaining });
           } catch (err) {
+            if (isUnauthorizedError(err)) throw err;
             console.warn('[maintenance] deepening failed for blunder', blunder.id, err);
             skip.add(blunder.id);
             remaining--;
@@ -228,6 +245,59 @@ export function startBlunderMaintenance(
   })();
 
   return stop;
+}
+
+onSessionEnd(() => stopActive?.());
+
+/**
+ * Phase 0.5: scan analyzed games that predate brilliant-move detection
+ * (`brilliancy_scanned_at` NULL; sync analysis stamps every game it analyzes
+ * via games.markAnalyzed). Only the player's sacrifices are searched, at sync
+ * analysis's depth (scanStoredGame), so a game costs a few searches instead of
+ * a full pass. Finds go in as `analysis` rows (a review row still wins).
+ * Returns false when it yielded (stopped, or a sync wants the engine).
+ */
+async function backfillBrilliancies(isStopped: () => boolean): Promise<boolean> {
+  const yieldNow = () => isStopped() || isAnySyncInFlight();
+  let sf: Awaited<ReturnType<typeof getAnalysisStockfish>> | null = null;
+  const evaluate: PositionEvaluator = async (fen) => {
+    sf ??= await getAnalysisStockfish();
+    const ev = await sf.evaluatePositionFull(fen, INITIAL_ANALYSIS_DEPTH);
+    return { scoreCp: ev.scoreCp, bestMove: ev.bestMove || null };
+  };
+  // Games whose scan threw this visit (engine hiccup): left unstamped for the
+  // next visit, skipped here so they can't wedge the head of every batch.
+  const failed = new Set<string>();
+  let scanned = 0;
+  try {
+    while (!isStopped()) {
+      const games = (await getUnscannedBrillianceGames(BRILLIANCY_BATCH + failed.size)).filter((g) => !failed.has(g.id));
+      if (games.length === 0) return true;
+      for (const game of games.slice(0, BRILLIANCY_BATCH)) {
+        if (yieldNow()) return false;
+        let rows;
+        try {
+          rows = await scanStoredGame(game, evaluate, yieldNow);
+        } catch (err) {
+          if (isUnauthorizedError(err)) throw err;
+          console.warn('[maintenance] brilliant-move scan failed for game', game.id, err);
+          failed.add(game.id);
+          // An engine that keeps failing: stop here, try again next visit.
+          if (failed.size >= 10) return false;
+          continue;
+        }
+        if (rows === null) return false;
+        if (rows.length > 0) await upsertBrilliancies(rows);
+        await markBrillianceScanned([game.id]);
+        scanned++;
+      }
+      if ((await supabaseService.countUnanalyzedGames()) > 0) return false;
+    }
+    return false;
+  } finally {
+    // New rows, and the Vault's "Checking your older games…" count, both read under ['brilliancies'].
+    if (scanned > 0) void queryClient.invalidateQueries({ queryKey: ['brilliancies'] });
+  }
 }
 
 function afterPlayedFen(blunder: Blunder): string {

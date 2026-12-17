@@ -58,7 +58,7 @@ export const TABLES: Record<string, TableSpec> = {
   games: spec({
     bool: ['rated'],
     json: ['clock_per_ply'],
-    ts: ['played_at', 'created_at', 'analyzed_at', 'parsed_metadata_at', 'opening_classified_at'],
+    ts: ['played_at', 'created_at', 'analyzed_at', 'parsed_metadata_at', 'opening_classified_at', 'brilliancy_scanned_at'],
   }),
   blunders: spec({
     bool: ['last_drill_failed'],

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../../auth/useAuth';
-import { useBrilliancies } from '../../hooks/useBrilliancies';
+import { useBrilliancies, useUnscannedBrillianceCount } from '../../hooks/useBrilliancies';
 import { parseUciMove } from '../../chess/moveUtils';
 import { formatEval } from '../../review/reviewLogic';
 import { brillianceSide, type Brilliance } from '../../models/brilliance';
@@ -28,15 +28,17 @@ function moveText(b: Brilliance): string {
   return brillianceSide(b) === 'white' ? `${n}. ${b.playedSan}` : `${n}… ${b.playedSan}`;
 }
 
-function evalText(b: Brilliance): string {
+function evalText(b: Brilliance, checkmate: string): string {
   const side = brillianceSide(b);
-  return `${formatEval(b.evalBefore, side)} → ${formatEval(b.evalAfter, side === 'white' ? 'black' : 'white')}`;
+  return `${formatEval(b.evalBefore, side, checkmate)} → ${formatEval(b.evalAfter, side === 'white' ? 'black' : 'white', checkmate)}`;
 }
 
 /** Brilliant and Great moves from your games: the other side of the Vault. Never drilled. */
 export function VaultBrilliantTab() {
   const t = useT();
   const query = useBrilliancies();
+  // Games analyzed before brilliant-move detection: the dashboard's maintenance pass scans them.
+  const checking = (useUnscannedBrillianceCount().data ?? 0) > 0;
   const [filter, setFilter] = useState<Filter>('all');
   const [sharing, setSharing] = useState<Brilliance | null>(null);
   const all = useMemo(() => query.data ?? [], [query.data]);
@@ -60,7 +62,9 @@ export function VaultBrilliantTab() {
     return (
       <div className="card flex flex-col gap-2" data-testid="vault-brilliant-empty">
         <h2 className="heading-md">{t('vault.brilliant.empty')}</h2>
-        <p className="text-text-primary text-sm">{t('vault.brilliant.emptyHelp')}</p>
+        <p className="text-text-primary text-sm" data-testid={checking ? 'vault-brilliant-checking' : undefined}>
+          {checking ? t('vault.brilliant.checking') : t('vault.brilliant.emptyHelp')}
+        </p>
         <Link to="/vault?tab=games" className="pill self-start">
           {t('vault.brilliant.goGames')}
         </Link>
@@ -70,6 +74,11 @@ export function VaultBrilliantTab() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="vault-brilliant">
+      {checking && (
+        <p className="text-text-primary text-sm" data-testid="vault-brilliant-checking">
+          {t('vault.brilliant.checking')}
+        </p>
+      )}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('vault.brilliant.filter')}>
         {(['all', 'brilliant', 'great'] as const).map((f) => (
           <button
@@ -107,7 +116,7 @@ export function VaultBrilliantTab() {
                 </span>
                 <span className="font-mono text-sm font-semibold">{moveText(b)}</span>
               </div>
-              <p className="font-mono text-xs">{t('vault.brilliant.eval', { change: evalText(b) })}</p>
+              <p className="font-mono text-xs">{t('vault.brilliant.eval', { change: evalText(b, t('vault.brilliant.checkmate')) })}</p>
               {b.sacrificePawns >= 1 && (
                 <p className="text-xs">{t('vault.brilliant.sacrifice', { count: b.sacrificePawns })}</p>
               )}

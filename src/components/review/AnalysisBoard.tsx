@@ -17,8 +17,7 @@ import {
   ROOT_ID,
   type MoveTree,
 } from '../../review/moveTree';
-import { formatEval, REVIEW_CLASS_LABEL, type ReviewClass } from '../../review/reviewLogic';
-import { winPercent } from '../../chess/winningChances';
+import { evalBarWhite, formatEval, REVIEW_CLASS_LABEL, TERMINAL_LABEL, terminalState, type ReviewClass } from '../../review/reviewLogic';
 import type { PositionEval } from '../../stockfish/stockfishWorkerClient';
 
 export const CLASS_COLOR: Record<ReviewClass, string> = {
@@ -97,8 +96,8 @@ export function ReviewBoard({ tree, cursor, onCursor, onTree, orientation, movab
   const node = tree.nodes[cursor] ?? tree.nodes[ROOT_ID];
   const fen = node.fen;
   const over = useMemo(() => {
-    const c = new Chess(fen);
-    return c.isCheckmate() ? 'Checkmate' : c.isDraw() || c.isStalemate() ? 'Draw' : null;
+    const state = terminalState(fen);
+    return state ? TERMINAL_LABEL[state] : null;
   }, [fen]);
   const ev = useNodeEval(fen, engineOn && !over);
   const side = fen.split(' ')[1] === 'b' ? 'black' : 'white';
@@ -134,7 +133,7 @@ export function ReviewBoard({ tree, cursor, onCursor, onTree, orientation, movab
     }
   };
 
-  const whiteWin = ev ? (side === 'white' ? winPercent(ev.scoreCp) : 100 - winPercent(ev.scoreCp)) : 50;
+  const whiteWin = evalBarWhite(fen, ev?.scoreCp ?? null);
   const navBtn = 'inline-flex h-10 flex-1 items-center justify-center border-2 border-text-primary bg-surface hover:bg-text-primary/5 disabled:opacity-40';
   return (
     <div className="flex flex-col gap-2" data-testid="analysis-board">
@@ -173,11 +172,11 @@ export function ReviewBoard({ tree, cursor, onCursor, onTree, orientation, movab
       </div>
       {engineOn && (
         <div className="flex items-center gap-2 border-2 border-text-primary bg-surface px-2 py-1.5" data-testid="engine-line">
-          <span className="w-14 shrink-0 font-mono text-sm font-semibold" data-testid="engine-eval">
+          <span className="min-w-14 shrink-0 whitespace-nowrap font-mono text-sm font-semibold" data-testid="engine-eval">
             {over ?? (ev ? formatEval(ev.scoreCp, side) : '…')}
           </span>
-          <div className="relative h-2 w-10 shrink-0 border border-text-primary bg-text-primary" aria-hidden>
-            <div className="absolute inset-y-0 left-0 bg-surface" style={{ width: `${whiteWin}%` }} />
+          <div className="relative h-2 w-10 shrink-0 border border-text-primary bg-text-primary" aria-hidden data-testid="engine-bar">
+            <div className="absolute inset-y-0 left-0 bg-surface" style={{ width: `${whiteWin}%` }} data-testid="engine-bar-white" />
           </div>
           <span className="min-w-0 truncate font-mono text-xs">
             {ev ? bestSan.join(' ') : over ? '' : `Depth 14…`}

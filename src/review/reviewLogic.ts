@@ -461,10 +461,15 @@ export function moveQualityLabel(p: ReviewPly, verdict: ReviewClass): string {
   return 'Good';
 }
 
-/** "+1.2 → +0.9": the engine's eval before and after the move, from White's side. */
-export function evalChangeText(p: Pick<ReviewPly, 'evalBefore' | 'evalAfter' | 'mover'>): string {
+/**
+ * "+1.2 → +0.9": the engine's eval before and after the move, from White's
+ * side. A move that ends the game says so: "#1 → Checkmate", "+3.1 → Stalemate".
+ */
+export function evalChangeText(p: Pick<ReviewPly, 'evalBefore' | 'evalAfter' | 'mover'> & { fenAfter?: string }): string {
   const other = p.mover === 'white' ? 'black' : 'white';
-  return `${formatEval(p.evalBefore, p.mover)} → ${formatEval(p.evalAfter, other)}`;
+  const over = p.fenAfter ? terminalState(p.fenAfter) : null;
+  const after = over === 'checkmate' ? 'Checkmate' : over === 'stalemate' ? 'Stalemate' : formatEval(p.evalAfter, other);
+  return `${formatEval(p.evalBefore, p.mover)} → ${after}`;
 }
 
 /** A position worth saving to training: the player's move, and the engine preferred another. */
@@ -554,21 +559,70 @@ export function gameAccuracy(plies: readonly ReviewPly[], side: 'white' | 'black
   return (weighted + harmonic) / 2;
 }
 
-/** White's win% after each ply, for the eval graph (0 = Black winning, 100 = White). */
+/**
+ * White's win% after each ply, for the eval graph (0 = Black winning, 100 =
+ * White). A game that ends on the board ends the line at the top or bottom
+ * (mate) or the middle (stalemate, a draw by rule), whatever the engine said.
+ */
 export function evalSeries(plies: readonly ReviewPly[]): number[] {
-  return plies.map((p) => {
+  return plies.map((p, i) => {
+    const over = i === plies.length - 1 ? terminalState(p.fenAfter) : null;
+    if (over === 'checkmate') return p.mover === 'white' ? 100 : 0;
+    if (over) return 50;
     const afterForMover = 100 - winPercent(p.evalAfter);
     return p.mover === 'white' ? afterForMover : 100 - afterForMover;
   });
 }
 
-/** An engine score (side to move) as White-relative text: "+0.8", "-2.3", "#3", "#-2". */
-export function formatEval(scoreCp: number, sideToMove: 'white' | 'black'): string {
+/**
+ * An engine score (side to move) as White-relative text: "+0.8", "-2.3",
+ * "#3", "#-2". The engine's "mate 0" (the side to move is mated) reads
+ * `checkmate`, never "#0".
+ */
+export function formatEval(scoreCp: number, sideToMove: 'white' | 'black', checkmate = 'Checkmate'): string {
   const white = sideToMove === 'white' ? scoreCp : -scoreCp;
   if (Math.abs(white) >= 9000) {
     const mateIn = 10000 - Math.abs(white);
+    if (mateIn === 0) return checkmate;
     return white > 0 ? `#${mateIn}` : `#-${mateIn}`;
   }
   const pawns = white / 100;
   return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
+}
+
+export type TerminalState = 'checkmate' | 'stalemate' | 'draw';
+
+/** How the game stands on the board: mate, stalemate, a draw by rule (no history, so never threefold), or null. */
+export function terminalState(fen: string): TerminalState | null {
+  let c: Chess;
+  try {
+    c = new Chess(fen);
+  } catch {
+    return null;
+  }
+  if (c.isCheckmate()) return 'checkmate';
+  if (c.isStalemate()) return 'stalemate';
+  if (c.isDraw()) return 'draw';
+  return null;
+}
+
+/** The review's eval-line label for a finished position. */
+export const TERMINAL_LABEL: Record<TerminalState, string> = {
+  checkmate: 'Checkmate',
+  stalemate: 'Stalemate',
+  draw: 'Draw',
+};
+
+/**
+ * White's share of the review's eval bar (0–100): full for the side that
+ * mated, half for a drawn position, else White's win% from the engine score
+ * (side to move), or half while there's no score yet.
+ */
+export function evalBarWhite(fen: string, scoreCp: number | null): number {
+  const sideToMove = fen.split(' ')[1] === 'b' ? 'black' : 'white';
+  const over = terminalState(fen);
+  if (over === 'checkmate') return sideToMove === 'white' ? 0 : 100;
+  if (over) return 50;
+  if (scoreCp == null) return 50;
+  return sideToMove === 'white' ? winPercent(scoreCp) : 100 - winPercent(scoreCp);
 }

@@ -17,7 +17,8 @@ import { guardSrPatch, handlers, normalizeInsertRows, pickPatch } from './traini
  */
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const MIGRATIONS = ['0002_auth.sql', '0001_app.sql'].map((f) => readFileSync(join(root, 'd1/migrations', f), 'utf8'));
+// 0027: games.markAnalyzed also stamps brilliancy_scanned_at.
+const MIGRATIONS = ['0002_auth.sql', '0001_app.sql', '0027_brilliancy_scan.sql'].map((f) => readFileSync(join(root, 'd1/migrations', f), 'utf8'));
 
 type Val = string | number | null;
 

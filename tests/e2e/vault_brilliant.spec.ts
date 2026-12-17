@@ -49,3 +49,22 @@ test('shows an empty state with no brilliant moves', async ({ page }) => {
   await expect(page.getByTestId('vault-brilliant-empty')).toBeVisible();
   await expect(page.getByTestId('vault-tab-brilliant')).toHaveAttribute('aria-selected', 'true');
 });
+
+test('says older games are still being checked while the backfill has some left', async ({ page }) => {
+  await stubApp(page, { rpc: { 'brilliancies.unscannedCount': () => ({ count: 12 }) } });
+  await page.goto('/vault?tab=brilliant');
+  await expect(page.getByTestId('vault-brilliant-empty')).toBeVisible();
+  await expect(page.getByTestId('vault-brilliant-checking')).toHaveText('Checking your older games for brilliant moves…');
+});
+
+test('a mating sacrifice reads Checkmate, never #0', async ({ page }) => {
+  await stubApp(page, {
+    rpc: {
+      'brilliancies.list': () => [row({ eval_before: 9999, eval_after: -10000 })],
+      'brilliancies.unscannedCount': () => ({ count: 3 }),
+    },
+  });
+  await page.goto('/vault?tab=brilliant');
+  await expect(page.getByText('Eval #1 → Checkmate')).toBeVisible();
+  await expect(page.getByTestId('vault-brilliant-checking')).toBeVisible();
+});
