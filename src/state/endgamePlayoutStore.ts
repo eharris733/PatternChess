@@ -70,6 +70,8 @@ export type SlipLogStatus = 'idle' | 'unavailable' | 'saving' | 'saved' | 'error
 
 export interface PlayoutResult {
   success: boolean;
+  /** The player took back a move during this play-out (it counts as practice). */
+  tookBack: boolean;
   slip: PlayoutSlip | null;
   /** How the play-out ended, for feedback copy. */
   ending: 'terminal' | 'adjudicated' | 'slip';
@@ -84,10 +86,23 @@ export interface PlayoutStartOptions {
   sourceGameId: string | null;
   /** Hold-N-moves (training queue) or play-to-the-finish (Endgames tab). */
   rules: AdjudicationRules;
-  /** Offer take-back (Endgames tab only — it's a practice tool, not a measurement). */
+  /**
+   * Offer take-back (Endgames tab only). It works at any moment of the user's
+   * turn or the opponent's, and a play-out with one counts as practice
+   * (`PlayoutResult.tookBack`).
+   */
   allowTakeBack?: boolean;
+  /**
+   * Who plays the other side. Absent: full-strength Stockfish replies (the
+   * training queue). The Endgames tab passes a Play bot (endgameBot.ts); the
+   * engine then only judges. A failing bot falls back to the engine reply.
+   */
+  opponent?: OpponentMover;
   onFinish?: (result: PlayoutResult) => void;
 }
+
+/** The opponent's reply (UCI) given every FEN since the play-out began. */
+export type OpponentMover = (fens: readonly string[], chess: Chess) => Promise<string>;
 
 export interface BoardMove {
   from: string;
@@ -136,6 +151,8 @@ interface EndgamePlayoutState {
   slipLog: SlipLogStatus;
   history: PlayoutHistoryEntry[];
   allowTakeBack: boolean;
+  /** The player took back a move in this play-out (reset by start / retry('start')). */
+  tookBack: boolean;
   /** Why the start position can't be played; set only in phase `unplayable`. */
   unplayable: PlayoutStartProblem | null;
 
@@ -144,7 +161,11 @@ interface EndgamePlayoutState {
   queuePremove: (move: BoardMove) => void;
   clearPremove: () => void;
   retry: (from: 'start' | 'slip') => Promise<void>;
-  /** Rewind the last user move and the engine's reply (solving phase only). */
+  /**
+   * Rewind to the position before the user's last move: during the user's
+   * turn (the move and the reply), while it is judged, or while the opponent
+   * thinks (in-flight work is stopped and its result ignored).
+   */
   takeBack: () => void;
   /** Insert the current slip into the blunders table as an endgame-kind SR item. */
   logSlip: () => Promise<void>;
@@ -196,13 +217,14 @@ function positionKey(fen: string): string {
 }
 
 // Every position committed to the board (start, after each user move, after
-// each engine reply) — chess.js built from a bare FEN can't see repetition.
+// each reply), as full FENs — chess.js built from a bare FEN can't see
+// repetition, and a bot (Maia) reads the game's history.
 let positionKeys: string[] = [];
 
 function repetitions(fen: string): number {
   const key = positionKey(fen);
   let n = 0;
-  for (const k of positionKeys) if (k === key) n += 1;
+  for (const k of positionKeys) if (positionKey(k) === key) n += 1;
   return n;
 }
 
@@ -282,13 +304,13 @@ interface PendingRef {
 let pendingRef: PendingRef | null = null;
 
 export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => {
-  function finish(result: PlayoutResult): void {
+  function finish(result: Omit<PlayoutResult, 'tookBack'>): void {
     set({
       phase: result.success ? 'passed' : 'failed',
       slip: result.slip,
       terminal: result.terminal,
     });
-    activeOpts?.onFinish?.(result);
+    activeOpts?.onFinish?.({ ...result, tookBack: get().tookBack });
   }
 
   async function warmupEngine() {
@@ -395,6 +417,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
     slipLog: 'idle',
     history: [],
     allowTakeBack: false,
+    tookBack: false,
     unplayable: null,
 
     start: async (opts) => {
@@ -402,7 +425,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       activeToken = token;
       activeOpts = opts;
       stopOpponentSearch();
-      positionKeys = [positionKey(opts.startFen)];
+      positionKeys = [opts.startFen];
       set({
         startFen: opts.startFen,
         userColor: opts.userColor,
@@ -410,6 +433,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         rules: opts.rules,
         holdTarget: opts.rules.mode === 'hold' ? opts.rules.holdMoves : null,
         allowTakeBack: opts.allowTakeBack ?? false,
+        tookBack: false,
         heldStreak: 0,
         userMovesPlayed: 0,
         history: [],
@@ -473,7 +497,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         positionKeysLen: positionKeys.length,
       };
       const historyLen = state.history.length;
-      positionKeys.push(positionKey(afterFen));
+      positionKeys.push(afterFen);
       set({
         fen: afterFen,
         lastMove: [move.from, move.to],
@@ -587,17 +611,29 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           phase: 'thinking',
         });
 
-        // Engine reply.
-        const reply = await sf.evaluateSmart(afterFen, REPLY_OPTS);
-        if (activeToken !== token) return;
-        if (!reply.bestMove) {
+        // The reply: the Play bot when one is set, else the engine's best.
+        let replyUci = '';
+        const opponent = activeOpts?.opponent;
+        if (opponent) {
+          try {
+            replyUci = await opponent([...positionKeys], new Chess(afterFen));
+          } catch (err) {
+            console.warn('[endgame] bot move failed; the engine replies', err);
+          }
+          if (activeToken !== token) return;
+        }
+        if (!replyUci) {
+          const reply = await sf.evaluateSmart(afterFen, REPLY_OPTS);
+          if (activeToken !== token) return;
+          replyUci = reply.bestMove;
+        }
+        if (!replyUci) {
           // Defensive: engine sees no move — re-check terminal.
           const t = terminalState(afterFen, userColor, repetitions(afterFen));
           if (t) finish({ success: judgeTerminal(t, target) === 'success', slip: null, ending: 'terminal', terminal: t });
           return;
         }
         const replyChess = new Chess(afterFen);
-        const replyUci = reply.bestMove;
         try {
           replyChess.move({
             from: replyUci.slice(0, 2),
@@ -610,7 +646,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         }
         const replyFen = replyChess.fen();
         const replyMove: [string, string] = [replyUci.slice(0, 2), replyUci.slice(2, 4)];
-        positionKeys.push(positionKey(replyFen));
+        positionKeys.push(replyFen);
 
         const replyTerm = terminalState(replyFen, userColor, repetitions(replyFen));
         if (replyTerm) {
@@ -687,22 +723,26 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           : state.slip?.fenBefore === opts.startFen
             ? state.slip.refEvalAtSlip
             : null;
-      positionKeys = [positionKey(opts.startFen)];
-      set({ heldStreak: 0, userMovesPlayed: 0, history: [] });
+      positionKeys = [opts.startFen];
+      set({ heldStreak: 0, userMovesPlayed: 0, history: [], tookBack: false });
       beginFrom(opts.startFen, token, startRef);
     },
 
     takeBack: () => {
       const state = get();
-      if (!state.allowTakeBack || state.phase !== 'solving' || state.history.length === 0) return;
+      if (!state.allowTakeBack || !canPlayOrPremove(state.phase) || state.history.length === 0) return;
       const entry = state.history[state.history.length - 1];
-      // Abandon the background eval for the position we're leaving.
+      // Abandon whatever runs for the position we're leaving (the background
+      // eval, the judge, the reply search); the new token makes every pending
+      // await of the old move bail out.
       stopOpponentSearch();
       const token = ++nextToken;
       activeToken = token;
       pendingRef = null;
       positionKeys.length = entry.positionKeysLen;
       set({
+        phase: 'solving',
+        tookBack: true,
         fen: entry.fen,
         lastMove: entry.lastMove,
         refEval: entry.refEval,
@@ -756,6 +796,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         slipLog: 'idle',
         history: [],
         allowTakeBack: false,
+        tookBack: false,
         unplayable: null,
       });
     },
