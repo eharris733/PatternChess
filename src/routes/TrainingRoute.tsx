@@ -1,3 +1,4 @@
+import type { DrawShape } from 'chessground/draw';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useIsFetching, useQuery } from '@tanstack/react-query';
@@ -15,7 +16,8 @@ import { BoardActionBar } from '../components/BoardActionBar';
 import { type LineTab } from '../components/training/LineTabs';
 import { useDrillFeedbackPrefs } from '../hooks/useDrillFeedbackPrefs';
 import { useLineAutoplay, type AutoplaySegment } from '../hooks/useLineAutoplay';
-import { useRepertoire } from '../hooks/useRepertoire';
+import { useOpeningFocus } from '../hooks/useOpeningFocus';
+import { planOpeningDrills } from '../lib/openingFocus';
 import { fetchGamesByIds, applyContextFilter, filterLabel } from './training/trainingQueue';
 import {
   returnLabel,
@@ -71,6 +73,7 @@ import { msSinceGuestStart } from '../services/guestService';
 /** Opening intro pace, and the pause on the final position before the prompt. */
 const INTRO_STEP_MS = 400;
 const EMPTY_IDS: string[] = [];
+const EMPTY_SHAPES: DrawShape[] = [];
 const INTRO_HOLD_MS = 500;
 
 /** Which daily limit a /training focus draws on: opening sessions use the openings one. */
@@ -204,6 +207,7 @@ function TrainingSession({
   const practiceAhead = !!effectiveState.practiceAhead;
   const planRun = !!effectiveState.planRun;
   const planTz = profile?.timezone ?? detectTimezone();
+  const openingFocus = useOpeningFocus().focus;
   const leadIds = effectiveState.leadWith ?? EMPTY_IDS;
   const showcase = inShowcase(totals.data?.positions);
   // Drill help defaults from a new player's rating (once per account), as
@@ -277,6 +281,9 @@ function TrainingSession({
     if (planRun && kindFilter === 'opening') {
       const today = localDate(planTz);
       list = list.filter((b) => !(b.lastDrilledAt && localDate(planTz, b.lastDrilledAt) === today));
+      // Openings left out of the plan never show up in it; the ones the
+      // player is working on come first (/openings, src/lib/openingFocus.ts).
+      list = planOpeningDrills(list, openingFocus);
     }
     if (motifFilter) list = list.filter((b) => b.motifs.includes(motifFilter));
     if (needsGames) {
@@ -305,6 +312,7 @@ function TrainingSession({
     practiceAhead,
     planRun,
     planTz,
+    openingFocus,
     focusIds,
     needsGames,
     contextFilter,
@@ -462,8 +470,8 @@ function TrainingSession({
   // with its label for a beat (with the autoplay pref, the opponent's reply
   // too), then the board slides back to the position. Only the first miss
   // counts; after DRILL_TRIES misses, or the first with the show-answer pref,
-  // the answer arrow shows on the live board. A "good but not best" or
-  // repertoire nudge slides back the same way, a little slower.
+  // the answer arrow shows on the live board. A "good but not best" nudge
+  // slides back the same way, a little slower.
   const slideBackNow = () => {
     const cur = useTrainingStore.getState();
     if (cur.phase === 'incorrect') cur.retry();
@@ -488,13 +496,6 @@ function TrainingSession({
     if (state.phase !== 'solving' || state.answerShown || state.missStreak === 0) return;
     if (state.missStreak >= DRILL_TRIES || showAnswer) useTrainingStore.getState().revealAnswer();
   }, [state.phase, state.answerShown, state.missStreak, showAnswer]);
-
-  // Opening drills: the user's repertoire is the expected answer, so the
-  // store needs it before the first opening position is solved.
-  const repertoire = useRepertoire();
-  useEffect(() => {
-    useTrainingStore.getState().setRepertoire(repertoire.data ?? null);
-  }, [repertoire.data]);
 
   // Opening drills open by playing the user's game up to the position, then
   // hand the board over with a short beat on the final position.
@@ -1040,11 +1041,11 @@ function TrainingSession({
           }
         >
           <BoardPanel
-            fen={state.fen}
+            fen={state.linePreview?.fen ?? state.fen}
             orientation={state.orientation}
-            movableFor={state.phase === 'solving' && !paused ? state.movableFor : null}
-            lastMove={state.lastMove}
-            shapes={state.shapes}
+            movableFor={state.phase === 'solving' && !paused && !state.linePreview ? state.movableFor : null}
+            lastMove={state.linePreview ? state.linePreview.lastMove : state.lastMove}
+            shapes={state.linePreview ? EMPTY_SHAPES : state.shapes}
             onMove={(m) => state.processMove(m)}
           />
         </BoardStage>

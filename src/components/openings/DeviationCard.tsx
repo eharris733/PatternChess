@@ -7,7 +7,6 @@ import { MasteryDots } from '../MasteryDots';
 import { isUciMove, parseUciMove, toKey } from '../../chess/moveUtils';
 import { DEVIATION_REASON_LABEL, type DeviationLeak } from '../../chess/openingDeviation';
 import { SR_BUCKET_LABEL, srBucket, type Blunder } from '../../models/blunder';
-import type { RepertoireMove } from '../../models/repertoire';
 import { TheoryMovesLine } from './TheoryMovesLine';
 import { useAuth } from '../../auth/useAuth';
 import { recordOpeningReview } from '../../lib/openingReviews';
@@ -34,15 +33,12 @@ export function DeviationCard({
   color,
   openingLabel,
   drill,
-  repertoireMove,
 }: {
   leak: DeviationLeak;
   color: 'white' | 'black';
   openingLabel: string;
   /** The opening drill for this position, when one exists. */
   drill: Blunder | null;
-  /** The user's saved move here, when it isn't the move they played. */
-  repertoireMove: RepertoireMove | null;
 }) {
   const navigate = useNavigate();
   const t = useT();
@@ -97,12 +93,6 @@ export function DeviationCard({
           <TheoryMovesLine moves={leak.theoryMoves} source={leak.reason === 'past_book' ? 'engine' : 'book'} />
         ) : (
           <p className="text-text-primary text-sm">{t('deviation.noMainMove')}</p>
-        )}
-        {repertoireMove && (
-          <p className="text-text-primary text-sm" data-testid="repertoire-note">
-            <span className="font-semibold">{t('deviation.repertoire')} </span>
-            <span className="font-mono font-semibold">{repertoireMove.san}</span>
-          </p>
         )}
 
         <div className="mt-auto flex flex-wrap items-center gap-3 pt-1">

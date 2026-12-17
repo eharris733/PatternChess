@@ -111,15 +111,25 @@ async function stubAuth(
   return state;
 }
 
+/** Openings without a card (no games with results here) fold under "Other openings". */
+async function openOthers(page: Page, count: number) {
+  const toggle = page.getByTestId('openings-others-toggle');
+  await expect(toggle).toHaveText(`Other openings (${count})`);
+  await toggle.click();
+}
+
 test('groups recurring theory exits per opening with theory arrows', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pc:openings-tour:e2e-user', 'done'));
   await stubAuth(page, ROWS);
   await page.goto('/openings');
-  await expect(page.getByRole('heading', { name: /Where you leave theory/i })).toBeVisible();
+  await expect(page.getByTestId('openings-heading')).toHaveText('Your openings');
 
+  await openOthers(page, 3);
   const sections = page.getByTestId('opening-section');
   await expect(sections).toHaveCount(3);
-  // Most costly first, expanded by default.
+  // Most costly first; a card opens on a click.
   await expect(sections.first()).toContainText("King's Pawn Game");
+  await sections.first().getByRole('button').first().click();
   const card = page.getByTestId('deviation-card');
   await expect(card).toHaveCount(1); // two games, same position + move → one leak
   await expect(card).toContainText('You played 2.Qh5');
@@ -140,14 +150,9 @@ test('groups recurring theory exits per opening with theory arrows', async ({ pa
   await expect(engineCard).toContainText('Best');
   await expect(engineCard).toContainText('O-O');
   await expect(page.getByTestId('book-attribution')).toContainText('CC BY-SA 4.0');
-
-  // Colour filter.
-  await page.getByTestId('tab-black').click();
-  await expect(sections).toHaveCount(1);
-  await expect(sections.first()).toContainText('Sicilian Defense');
 });
 
-test('leads with the biggest leak and offers to drill it', async ({ page }) => {
+test("an opening's own card drills its exits", async ({ page }) => {
   // Arrows redrawn on a 0×0 board (the /training layout swap) render as <line x1="NaN">.
   const nanErrors: string[] = [];
   page.on('console', (m) => {
@@ -155,13 +160,9 @@ test('leads with the biggest leak and offers to drill it', async ({ page }) => {
   });
   await stubAuth(page, ROWS);
   await page.goto('/openings');
-  const hero = page.getByTestId('openings-hero');
-  await expect(hero).toContainText("King's Pawn Game as White: you left theory by move 2 in 2 games.");
-  await expect(hero).toContainText('Most repeated: 2.Qh5 in 2 games');
-  await expect(hero).toContainText('Players rated 2200+ (OTB) play Nf3 80% of the time');
-  await expect(page.getByTestId('review-due')).toHaveText('Review 1 due');
-
-  await hero.getByTestId('hero-drill').click();
+  await openOthers(page, 3);
+  const kingsPawn = page.getByTestId('opening-section').filter({ hasText: "King's Pawn Game" });
+  await kingsPawn.getByTestId('drill-opening').click();
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByText(/King's Pawn Game · 1 position/)).toBeVisible();
   // Let the opening intro replay (and its arrows) run.
@@ -191,8 +192,7 @@ test('shows the first openings while the rest are still being checked', async ({
   const state = await stubAuth(page, ROWS, { unanalyzed: 3 });
   await page.goto('/openings');
   // The openings with data show at once, under a slim banner instead of the checklist.
-  await expect(page.getByTestId('opening-section')).toHaveCount(3);
-  await expect(page.getByTestId('openings-hero')).toBeVisible();
+  await expect(page.getByTestId('openings-others-toggle')).toHaveText('Other openings (3)');
   const banner = page.getByTestId('openings-checking');
   await expect(banner).toContainText('Checking more openings…');
   await expect(banner).toContainText('3 games are waiting to be analyzed.');
@@ -202,13 +202,13 @@ test('shows the first openings while the rest are still being checked', async ({
   // Sync analysis finishes: the scan completes by itself and the banner goes, no reload.
   state.unanalyzed = 0;
   await expect(banner).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByTestId('opening-section')).toHaveCount(3);
+  await expect(page.getByTestId('openings-others-toggle')).toHaveText('Other openings (3)');
 });
 
 test('after the first report, new games show a banner instead of hiding it', async ({ page }) => {
   await stubAuth(page, ROWS, { unanalyzed: 2, reportReady: true });
   await page.goto('/openings');
-  await expect(page.getByTestId('opening-section')).toHaveCount(3);
+  await expect(page.getByTestId('openings-others-toggle')).toHaveText('Other openings (3)');
   await expect(page.getByTestId('openings-updating')).toContainText(
     '2 new games are waiting to be analyzed before joining this report.',
   );

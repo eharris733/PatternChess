@@ -120,30 +120,17 @@ const MASTERED = blunderRow({
   last_drilled_at: NOW,
 });
 
-const REPERTOIRE = [
-  {
-    id: 'rep-1',
-    user_id: 'e2e-user',
-    color: 'white',
-    epd: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -',
-    uci: 'g1f3',
-    san: 'Nf3',
-    created_at: NOW,
-  },
-];
-
 async function stubVault(page: Page, opts: { profile?: Record<string, unknown>; rpc?: NonNullable<Parameters<typeof stubApp>[1]>['rpc'] } = {}) {
   // Seeded rows answer games.list, blunders.allLive / forGames / countsByGame
-  // and repertoire.list with the server's filters.
+  // with the server's filters.
   await stubApp(page, {
     games: GAMES,
     blunders: [...BLUNDERS, MASTERED],
-    repertoire: REPERTOIRE,
     ...opts,
   });
 }
 
-test('vault tabs list blunders, mastered positions and the repertoire, each shareable', async ({ page }) => {
+test('vault tabs list blunders and mastered positions, each shareable', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(String(err)));
   await stubVault(page);
@@ -168,14 +155,8 @@ test('vault tabs list blunders, mastered positions and the repertoire, each shar
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText('Move 2 · f6?');
 
-  // Repertoire: the saved move, shareable as an image.
-  await page.getByTestId('vault-tab-repertoire').click();
-  const move = page.getByTestId('vault-repertoire-move');
-  await expect(move).toHaveCount(1);
-  await expect(move).toContainText('You play Nf3');
-  await move.getByRole('button', { name: 'Share' }).click();
-  const repShare = page.getByRole('dialog', { name: 'Share this repertoire move' });
-  await expect(repShare.getByTestId('share-download')).toBeEnabled({ timeout: 15_000 });
+  // The repertoire tab is gone (2026-12-16 review, item 6).
+  await expect(page.getByTestId('vault-tab-repertoire')).toHaveCount(0);
 
   expect(errors).toEqual([]);
 });

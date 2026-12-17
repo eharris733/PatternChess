@@ -205,9 +205,9 @@ test('an openings session stays in openings: Keep training never leaks into the 
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 1 position');
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
   const done = page.getByTestId('training-complete');
@@ -226,7 +226,7 @@ test('an openings session stays in openings: Keep training never leaks into the 
   // The drill just solved is now "upcoming" too, so the batch holds both.
   await expect(page.getByTestId('training-focus-banner')).toContainText(/Opening reviews · practice ahead · \d+ positions?/);
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   const upcomingCalls = rec.callsTo('blunders.upcoming');
   expect(upcomingCalls.some((c) => c.args.kind === 'opening')).toBe(true);
   expect(upcomingCalls.every((c) => c.args.kind === 'opening' || c.args.excludeKind === 'opening')).toBe(true);
@@ -471,9 +471,9 @@ test('opening reviews stop at 3 a day for free players on Improver, mid-session 
   await page.getByTestId('review-due').click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · 2 positions');
   await page.getByTestId('skip-intro').click();
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
   // The third review of the day was the last one: the second due drill waits.
@@ -522,9 +522,9 @@ test('on Prodigy, with 5 openings reviewed today, the sheet says 5', async ({ pa
 /** Solve the Wayward Queen opening drill (Nf3) and move on. */
 async function solveOpening(page: Page) {
   // The intro replay finishes by itself; skipping it is optional.
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White', { timeout: 10_000 });
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
-  await expect(page.getByTestId('opening-verdict')).toContainText('Great!');
+  await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 }
 

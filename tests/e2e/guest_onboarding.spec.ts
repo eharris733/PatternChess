@@ -200,7 +200,7 @@ test('a guest drills blunders only: opening drills wait for an account', async (
   }
   // The two blunders are done and nothing else is offered: the wall, never the opening.
   await expect(page.getByTestId('guest-wall')).toBeVisible();
-  await expect(page.getByText(/Play the move for/)).toHaveCount(0);
+  await expect(page.getByTestId('opening-drill-name')).toHaveCount(0);
 });
 
 test('a guest only sees training: other app pages send it back', async ({ page }) => {
