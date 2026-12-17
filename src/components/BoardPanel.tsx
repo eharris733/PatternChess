@@ -43,6 +43,8 @@ export interface BoardPanelProps {
   premove?: BoardMove | null;
   /** A premove was queued (or replaced), or cancelled (null; right-click cancels). */
   onPremove?: (move: BoardMove | null) => void;
+  /** Only this move (UCI) can be played, e.g. a revealed answer the player plays out. */
+  onlyMove?: string | null;
 }
 
 /** Promotion choices, nearest the promotion square first (Lichess order). */
@@ -67,6 +69,7 @@ export function BoardPanel({
   premovable = false,
   premove = null,
   onPremove,
+  onlyMove = null,
 }: BoardPanelProps) {
   const apiRef = useRef<Api | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string } | null>(null);
@@ -74,7 +77,14 @@ export function BoardPanel({
   // pawn on its own board, so a fresh config puts the position back.
   const [promoCancels, setPromoCancels] = useState(0);
 
-  const dests = useMemo(() => (viewOnly ? new Map<string, string[]>() : legalDests(fen)), [fen, viewOnly]);
+  const dests = useMemo(() => {
+    if (viewOnly) return new Map<string, string[]>();
+    const all = legalDests(fen);
+    if (!onlyMove) return all;
+    const from = onlyMove.slice(0, 2);
+    const to = onlyMove.slice(2, 4);
+    return all.get(from)?.includes(to) ? new Map([[from, [to]]]) : all;
+  }, [fen, viewOnly, onlyMove]);
   const turn = useMemo(() => turnColor(fen), [fen]);
   const inCheck = useMemo(() => isCheck(fen), [fen]);
 

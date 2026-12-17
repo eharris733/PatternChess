@@ -265,7 +265,23 @@ export function DrillPanel({
       {state.phase === 'revealed' && blunder && (
         <div className="flex flex-col gap-3" data-testid="drill-revealed">
           <TriesDots used={DRILL_TRIES} />
-          {state.openingVerdict ? (
+          {!state.answerPlayed ? (
+            // The answer is drawn; the player plays it before moving on.
+            <>
+              <p className="text-lg text-text-primary" data-testid="drill-answer">
+                {state.solutionMoves[0] && (
+                  <>
+                    <span className="font-mono font-bold">{state.solutionMoves[0].san}</span>
+                    {' · '}
+                  </>
+                )}
+                <span className="font-semibold">{t('train.drill.answer')}</span>
+              </p>
+              <p className="text-text-primary" data-testid="drill-play-answer">
+                {t('train.drill.playIt')}
+              </p>
+            </>
+          ) : state.openingVerdict ? (
             <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} revealed />
           ) : (
             <>
@@ -299,10 +315,12 @@ export function DrillPanel({
               )}
             </>
           )}
-          <button className="btn-primary" onClick={() => state.advance()} data-testid="drill-next">
-            {t('common.next')}
-            <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-          </button>
+          {state.answerPlayed && (
+            <button className="btn-primary" onClick={() => state.advance()} data-testid="drill-next">
+              {t('common.next')}
+              <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -401,7 +419,7 @@ export function DrillPanel({
           onAction={() => state.advance()}
         />
       )}
-      {!isDesktop && state.phase === 'revealed' && (
+      {!isDesktop && state.phase === 'revealed' && state.answerPlayed && (
         <MobileResultBar
           message={
             state.solutionMoves[0]

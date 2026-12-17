@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DrawShape } from 'chessground/draw';
+import type { Key } from 'chessground/types';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
@@ -218,6 +220,16 @@ function TrainingSession({
   // Practice ahead: the drills due next. Also fetched (same key) for the empty
   // state's "Practice ahead" offer, so taking it starts instantly.
   const state = useTrainingStore();
+  // The first-drill tutorial spotlights the board and draws the played move (tip 2).
+  const walkBoardRef = useRef<HTMLDivElement>(null);
+  const [walkArrow, setWalkArrow] = useState<string | null>(null);
+  const walkShapes = useMemo<DrawShape[]>(
+    () =>
+      walkArrow
+        ? [...state.shapes, { orig: walkArrow.slice(0, 2) as Key, dest: walkArrow.slice(2, 4) as Key, brush: 'red' }]
+        : state.shapes,
+    [walkArrow, state.shapes],
+  );
   const queueEmpty = state.phase === 'empty' || state.phase === 'complete';
   const upcoming = useUpcomingBlunders(practiceAheadParams(effectiveState), {
     enabled: practiceAhead || queueEmpty,
@@ -646,7 +658,7 @@ function TrainingSession({
         const base = e.code === 'ArrowRight' ? -1 : 0;
         if (state.phase === 'reviewing' && state.refutationMoves.length > 0) {
           state.selectRefutationIndex((state.activeRefutationIndex ?? base) + step);
-        } else if (state.phase === 'revealed' && state.solutionMoves.length > 0) {
+        } else if (state.phase === 'revealed' && state.answerPlayed && state.solutionMoves.length > 0) {
           state.selectSolutionIndex((state.activeSolutionIndex ?? base - 1) + step);
         } else if (state.phase === 'correct' || state.phase === 'incorrect') {
           if (state.phase === 'incorrect') stopAutoplay();
@@ -930,7 +942,7 @@ function TrainingSession({
   // surfaced as arrows in the board action bar on mobile.
   const activeLineStep: ((dir: 1 | -1) => void) | null = (() => {
     if (state.phase === 'reviewing' && state.refutationMoves.length > 0) return stepRefutation;
-    if (state.phase === 'revealed' && state.solutionMoves.length > 0) return stepSolution;
+    if (state.phase === 'revealed' && state.answerPlayed && state.solutionMoves.length > 0) return stepSolution;
     if (state.phase === 'correct' || state.phase === 'incorrect') {
       if (activeTab === 'refutation' && state.refutationMoves.length > 0) return stepRefutation;
       if (state.phase === 'correct' && state.postCorrectMoves.length > 0) return stepPostCorrect;
@@ -976,7 +988,13 @@ function TrainingSession({
             {t('landingTrain.chooseFocus')}
           </button>
         ))}
-        <DrillWalkthrough blunder={blunder} opponent={state.game?.opponent ?? null} solving={state.phase === 'solving'} />
+        <DrillWalkthrough
+          blunder={blunder}
+          opponent={state.game?.opponent ?? null}
+          solving={state.phase === 'solving'}
+          target={walkBoardRef}
+          onArrow={setWalkArrow}
+        />
         {blunder && (
           <MobileDrillPrompt
             blunder={blunder}
@@ -986,6 +1004,7 @@ function TrainingSession({
             drillPly={state.drillPly}
           />
         )}
+        <div ref={walkBoardRef}>
         <BoardStage
           paused={paused}
           overlay={
@@ -1018,12 +1037,18 @@ function TrainingSession({
           <BoardPanel
             fen={state.fen}
             orientation={state.orientation}
-            movableFor={state.phase === 'solving' && !paused ? state.movableFor : null}
+            movableFor={
+              (state.phase === 'solving' || (state.phase === 'revealed' && !state.answerPlayed)) && !paused
+                ? state.movableFor
+                : null
+            }
             lastMove={state.lastMove}
-            shapes={state.shapes}
-            onMove={(m) => state.processMove(m)}
+            shapes={walkShapes}
+            onlyMove={state.phase === 'revealed' && !state.answerPlayed ? (state.solutionMoves[0]?.uci ?? null) : null}
+            onMove={(m) => (state.phase === 'revealed' ? state.playRevealedAnswer(m) : state.processMove(m))}
           />
         </BoardStage>
+        </div>
 
         <BoardActionBar
           resetKey={state.currentIndex}

@@ -77,7 +77,9 @@ describe('trainingStore: three tries, then the answer', () => {
     await miss();
     expect(store().phase).toBe('revealed');
     expect(store().fen).toBe(FREE_QUEEN);
-    expect(store().movableFor).toBeNull();
+    // The answer is played out on the board before Next.
+    expect(store().movableFor).toBe('white');
+    expect(store().answerPlayed).toBe(false);
     expect(store().shapes).toEqual([{ orig: 'g4', dest: 'h5', brush: 'green' }]);
     expect(store().solutionMoves[0]?.san).toBe('gxh5');
 
@@ -89,6 +91,17 @@ describe('trainingStore: three tries, then the answer', () => {
     expect(store().sessionLog).toEqual([false]);
     expect(store().totalAttempted).toBe(1);
     expect(store().totalCorrect).toBe(0);
+
+    // Next waits for the answer; any other move is refused.
+    store().advance();
+    expect(store().phase).toBe('revealed');
+    store().playRevealedAnswer({ from: 'g4', to: 'g5' });
+    expect(store().answerPlayed).toBe(false);
+    expect(store().fen).toBe(FREE_QUEEN);
+    store().playRevealedAnswer({ from: 'g4', to: 'h5' });
+    expect(store().answerPlayed).toBe(true);
+    expect(store().movableFor).toBeNull();
+    expect(store().fen).not.toBe(FREE_QUEEN);
 
     // Next moves on; the session ends.
     store().advance();

@@ -232,6 +232,10 @@ test('a miss slides back with no button; misses 1 and 2 show no answer, the thir
   await expect.poll(() => greenArrows(page)).toBe(1);
   // Only the first try counts: the segment is a miss.
   await expect(page.getByTestId('session-segments').locator('[data-state="miss"]')).toHaveCount(1);
+  // The answer is played out on the board before Next shows.
+  await expect(revealed.getByTestId('drill-play-answer')).toBeVisible();
+  await expect(revealed.getByTestId('drill-next')).toHaveCount(0);
+  await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 });
   await revealed.getByTestId('drill-next').click();
   await expect(page.getByTestId('training-complete')).toBeVisible();
 });

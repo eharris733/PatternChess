@@ -5,7 +5,6 @@ import type { OpeningFocusState } from '../../lib/openingFocus';
 import { openingScore } from '../../lib/openingElo';
 import { CheckIcon } from '../icons/CheckIcon';
 import { useT } from '../../i18n/useT';
-import type { TourFocus } from './OpeningsTour';
 
 /** Small square in the side's colour — the chess way to say "as White/Black". */
 export function SideSwatch({ color }: { color: 'white' | 'black' }) {
@@ -63,7 +62,6 @@ export function OpeningFocusCard({
   elo,
   drills,
   course,
-  tour,
   onState,
   onDrill,
 }: {
@@ -77,21 +75,18 @@ export function OpeningFocusCard({
   drills: number;
   /** A visible course that teaches it ("Learn the …"). */
   course: { slug: string } | null;
-  tour: TourFocus;
   onState: (next: OpeningFocusState) => void;
   onDrill: () => void;
 }) {
   const t = useT();
   const pct = Math.round(openingScore(row) * 100);
   const out = state === 'out';
-  const outline = 'outline outline-[3px] outline-gold-dark outline-offset-4';
   return (
     <section
       className={clsx(
         'card !p-4 flex flex-col gap-2',
         state === 'working' && '!border-[3px] !border-gold-dark',
         out && '!border-dashed !shadow-none',
-        tour === 'cards' && outline,
       )}
       data-testid="opening-focus-card"
       data-key={row.key}
@@ -106,11 +101,7 @@ export function OpeningFocusCard({
       </div>
       <div className="flex items-baseline gap-2">
         <span
-          className={clsx(
-            'font-mono text-4xl font-bold tabular-nums',
-            pct < 50 ? 'text-incorrect' : 'text-correct',
-            tour === 'score' && 'outline outline-[3px] outline-gold-dark outline-offset-2',
-          )}
+          className={clsx('font-mono text-4xl font-bold tabular-nums', pct < 50 ? 'text-incorrect' : 'text-correct')}
           data-testid="opening-score"
         >
           {pct}%
@@ -132,7 +123,7 @@ export function OpeningFocusCard({
         )}
       </p>
       <div
-        className={clsx('mt-1 flex flex-wrap items-center gap-x-3 gap-y-2', tour === 'controls' && outline)}
+        className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2"
         data-testid="opening-controls"
       >
         {out ? (

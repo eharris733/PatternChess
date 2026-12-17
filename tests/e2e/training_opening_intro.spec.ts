@@ -181,6 +181,9 @@ test('three misses on an opening drill reveal the book move with the same panel'
     await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 5_000 });
   }
   const revealed = page.getByTestId('drill-revealed');
+  // Play the answer (Nf3) first; then the panel shows the book and your games.
+  await expect(revealed.getByTestId('drill-play-answer')).toBeVisible();
+  await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 });
   await expect(revealed.getByTestId('drill-verdict')).toHaveText('Nf3 · Book move');
   await expect(revealed.getByTestId('theory-moves-line')).toContainText('80%');
   await expect(revealed.getByTestId('opening-position-game')).toHaveCount(1);

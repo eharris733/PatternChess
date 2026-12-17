@@ -353,6 +353,10 @@ export interface TrainingStateShape {
    * (e.g. taking a hint in the endgame play-out) — mirrors showHint's counting.
    */
   markExternalAttempt: () => void;
+  /** The revealed answer has been played on the board (Next waits for it). */
+  answerPlayed: boolean;
+  /** Plays the revealed answer (only that move is accepted). */
+  playRevealedAnswer: (move: { from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }) => void;
   /** Next position: after a solve (`correct`) or a revealed answer (`revealed`). */
   advance: () => void;
   /**
@@ -406,6 +410,7 @@ type InitialShape = Omit<TrainingStateShape,
   | 'selectRefutationIndex'
   | 'selectPlayedRefutationIndex'
   | 'selectSolutionIndex'
+  | 'playRevealedAnswer'
   | 'selectPostCorrectIndex'
   | 'clearPersistError'
   | 'setDailyCap'
@@ -474,6 +479,7 @@ function makeInitial(): InitialShape {
     persistError: null,
     openingIntro: null,
     openingVerdict: null,
+    answerPlayed: false,
     practiceDueAt: null,
   };
 }
@@ -1680,6 +1686,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   advance: () => {
     const { phase } = get();
     if (phase !== 'correct' && phase !== 'revealed') return;
+    if (phase === 'revealed' && !get().answerPlayed) return;
     set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
     const { currentIndex, blunders } = get();
     if (currentIndex >= blunders.length) {
@@ -1711,7 +1718,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       const first = s.solutionMoves[0] ?? null;
       set({
         phase: 'revealed',
-        movableFor: null,
+        // The player plays the answer out before Next (playRevealedAnswer).
+        movableFor: first ? (new Chess(first.fenBefore).turn() === 'w' ? 'white' : 'black') : null,
+        answerPlayed: !first,
         fen: first?.fenBefore ?? blunder.fen,
         lastMove: null,
         shapes: [],
@@ -1934,6 +1943,21 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       activeSolutionIndex: null,
       playedMovesFromBlunder: playedRefutationMoves.slice(0, idx + 1).map((rm) => rm.uci),
     });
+  },
+
+  playRevealedAnswer: (move) => {
+    const { phase, answerPlayed, solutionMoves } = get();
+    const first = solutionMoves[0];
+    if (phase !== 'revealed' || answerPlayed || !first) return;
+    const uci = moveToUci(move);
+    const want = CASTLING_NORMALIZE[first.uci] ?? first.uci;
+    if (uci !== first.uci && (CASTLING_NORMALIZE[uci] ?? uci) !== want) {
+      // Only the answer counts: a fresh shapes array re-syncs the board.
+      set((s) => ({ shapes: [...s.shapes] }));
+      return;
+    }
+    get().selectSolutionIndex(0);
+    set({ answerPlayed: true, movableFor: null });
   },
 
   selectSolutionIndex: (idx) => {
