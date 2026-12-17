@@ -3,9 +3,10 @@ import SwiftUI
 /// The header of every onboarding step: back, the segmented progress bar, and
 /// an optional text button.
 struct OnboardingHeader: View {
-    /// Steps: username, scan, results, training.
-    static let steps = 4
+    /// Steps: username, time controls, target, minutes, focus, plan.
+    static let steps = 6
     var step: Int
+    var total = OnboardingHeader.steps
     var onBack: (() -> Void)? = nil
     var trailing: (title: String, id: String, action: () -> Void)? = nil
 
@@ -21,7 +22,7 @@ struct OnboardingHeader: View {
             } else {
                 BrandMark(size: 28).frame(width: PC.tap, height: PC.tap)
             }
-            StepProgress(done: step, total: Self.steps)
+            StepProgress(done: step, total: total)
             if let trailing {
                 Button(trailing.title, action: trailing.action)
                     .buttonStyle(PCRowButtonStyle())

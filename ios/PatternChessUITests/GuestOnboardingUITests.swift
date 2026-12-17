@@ -77,8 +77,12 @@ final class GuestOnboardingUITests: XCTestCase {
         wait(app.buttons["start-begin"], 30)
         sleep(2)
         shot("68-welcome")
-        app.buttons["start-begin"].tap()
         let field = app.textFields["username-field"]
+        // A tap can land mid-animation on the welcome board; try again if nothing moved.
+        for _ in 0..<3 where !field.exists {
+            app.buttons["start-begin"].tap()
+            _ = field.waitForExistence(timeout: 5)
+        }
         wait(field, 30)
         // A name nobody has says so, and offers no way on.
         app.buttons["platform-lichess"].tap()
@@ -94,23 +98,27 @@ final class GuestOnboardingUITests: XCTestCase {
         shot("70-username-found")
         app.buttons["username-continue"].tap()
 
-        // The scan (games analyze on the phone), then what it found.
-        wait(any("import-progress"), 60)
-        sleep(6)
-        shot("71-scan")
-        let done = app.buttons["scan-continue"]
-        wait(done, 300)
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: done)
-        _ = XCTWaiter().wait(for: [enabled], timeout: 300)
-        if done.exists {
-            shot("71b-scan-ready")
-            done.tap()
+        // Time controls, then the questions while the games load, then the plan.
+        wait(app.buttons["onb-tc-next"], 20)
+        shot("71-time-controls")
+        app.buttons["onb-tc-next"].tap()
+        if app.buttons["onb-target-next"].waitForExistence(timeout: 10) {
+            shot("71a-target")
+            app.buttons["onb-target-next"].tap()
         }
-        wait(app.buttons["results-start"], 30)
+        wait(app.buttons["onb-minutes-next"], 20)
+        shot("71b-minutes")
+        app.buttons["onb-minutes-next"].tap()
+        wait(app.buttons["onb-focus-next"], 10)
+        app.buttons["onb-focus-endgames"].tap()
+        shot("71c-focus")
+        app.buttons["onb-focus-next"].tap()
+        wait(app.buttons["onb-plan-start"], 10)
         // Store screenshots wait for the scan to get through more games.
         sleep(env["PC_RESULTS_WAIT"].flatMap(UInt32.init) ?? 1)
-        shot("72-results")
-        app.buttons["results-start"].tap()
+        shot("72-plan")
+        app.buttons["onb-plan-start"].tap()
+        // With no position in yet, the scan screen opens training on its own.
         wait(app.otherElements["drill-board"].firstMatch, 60)
         sleep(1)
         shot("72b-guest-first-position")
@@ -130,7 +138,7 @@ final class GuestOnboardingUITests: XCTestCase {
 
         // Sign up (test-mode email) from the wall.
         let email = "guest-ios-\(Int(Date().timeIntervalSince1970))@patternchess.test"
-        let more = app.buttons["email-continue"]
+        let more = app.buttons["guest-wall-email"]
         wait(more, 10)
         for _ in 0..<5 where !more.isHittable { app.swipeUp() }
         more.tap()
@@ -142,9 +150,13 @@ final class GuestOnboardingUITests: XCTestCase {
         let secure = app.secureTextFields["dev-password"]
         secure.tap()
         secure.typeText("guest-ios-password-1")
-        // The wall's email form starts on "Create account".
-        XCTAssertEqual(any("dev-create").value as? String, "1")
         app.buttons["dev-submit"].tap()
+        // With email confirmation on (AUTH_EMAIL_VERIFY=1) the wall shows only "Check your inbox".
+        if app.buttons["email-confirmed"].waitForExistence(timeout: 10) {
+            shot("74b-check-inbox")
+            XCTAssertFalse(app.buttons["Continue with Google"].exists)
+            return
+        }
 
         // On the real account: the wall is gone, and the next stop is the app itself.
         let gone = NSPredicate(format: "exists == false")

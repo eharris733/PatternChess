@@ -53,10 +53,24 @@ final class OnboardingLogicTests: XCTestCase {
         XCTAssertEqual(ResultsStep.headline(found: 2, queued: 9, games: 3), "9 blunders to fix", "reopened mid-way")
     }
 
-    func testTheWallNeverShowsAScoreItDoesntHave() {
-        XCTAssertEqual(GuestSignupWall.headline(attempted: 5, results: [true, true, false, true, true]), "You solved 4 of 5")
-        XCTAssertEqual(GuestSignupWall.headline(attempted: 5, results: []), "You trained 5 positions")
-        XCTAssertEqual(GuestSignupWall.headline(attempted: 0, results: []), "Keep everything you've trained")
+    func testTheWallNamesThePlanAndWhatIsWaiting() {
+        XCTAssertEqual(
+            GuestSignupWall.line(attempted: 5, target: "1870 blitz", waiting: 12, analyzing: false),
+            "You're 5 blunders into your plan to 1870 blitz. 12 more blunders are waiting in your games."
+        )
+        XCTAssertEqual(
+            GuestSignupWall.line(attempted: 1, target: nil, waiting: 1, analyzing: true),
+            "You're 1 blunder into your plan. 1 more blunder found in your games so far."
+        )
+        XCTAssertEqual(
+            GuestSignupWall.line(attempted: 0, target: nil, waiting: 0, analyzing: false),
+            "Keep everything you've trained. Your games have plenty more."
+        )
+    }
+
+    func testTheSavedNoteCountsTodaysBlunders() {
+        XCTAssertEqual(ResumedToast.line(done: 5, goal: 10), "Saved. 5 of 10 blunders done today. Here's the next one.")
+        XCTAssertEqual(ResumedToast.line(done: 10, goal: 10), "Saved. Today's blunders are done.")
     }
 
     // MARK: Routing

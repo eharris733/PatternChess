@@ -38,7 +38,7 @@ final class GuestFlowTests: XCTestCase {
         plan = DailyPlanner.compute(i)
         XCTAssertTrue(plan.quota.positions.locked)
         i.guest = false
-        XCTAssertEqual(DailyPlanner.compute(i).quota.positions.limit, DailyGoal.goalsFor(.serious).positionsPerDay)
+        XCTAssertEqual(DailyPlanner.compute(i).quota.positions.limit, 15, "Serious is 15 a day")
     }
 
     // MARK: mergeQueue
