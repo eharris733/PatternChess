@@ -104,8 +104,6 @@ export function GameReviewRoute() {
           setTree(createTree(p[0].fenBefore, p.map((x) => ({ uci: x.uci, san: x.san, fen: x.fenAfter }))));
           setCursor(mainNodeId(p.length));
         }
-        // A game reviewed before opens on its summary.
-        setStage(savedQuery.data ? 'summary' : 'question');
       })
       .catch((err) => {
         if (!signal.cancelled) setError(err instanceof Error ? err.message : 'Analysis failed');
@@ -115,6 +113,13 @@ export function GameReviewRoute() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game?.pgn]);
+
+  // Once the engine pass is done and the saved review has loaded (either may
+  // finish first): a game reviewed before opens on its summary.
+  useEffect(() => {
+    if (stage !== 'preparing' || !plies || savedQuery.isPending) return;
+    setStage(savedQuery.data ? 'summary' : 'question');
+  }, [stage, plies, savedQuery.isPending, savedQuery.data]);
 
   const keys: KeyMove[] = useMemo(
     () => (plies ? pickKeyMoves(plies, userColor, { onlyMine: botGame }) : []),

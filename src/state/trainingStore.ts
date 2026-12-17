@@ -107,8 +107,19 @@ export type TrainingPhase =
   | 'solving'
   | 'correct'
   | 'incorrect'
+  /**
+   * The answer after DRILL_TRIES misses on one position: the board shows the
+   * missed position with the best move drawn, the panel the answer and Next.
+   */
+  | 'revealed'
   | 'complete'
   | 'empty';
+
+/**
+ * Misses on one position before its answer shows (2026-12-16 review round 2):
+ * misses 1 and 2 slide back with nothing revealed, the third reveals it.
+ */
+export const DRILL_TRIES = 3;
 
 export interface IncorrectFeedback {
   message: string;
@@ -188,10 +199,8 @@ export interface TrainingStateShape {
    * review, item 3).
    */
   sessionLog: boolean[];
-  /** Misses on the position on the board (a miss slides back; after 3 the answer shows). */
+  /** Misses on the position on the board (a miss slides back; after DRILL_TRIES the answer shows). */
   missStreak: number;
-  /** The answer arrow is on the board (after 3 misses, or the show-answer pref). */
-  answerShown: boolean;
   fen: string;
   orientation: 'white' | 'black';
   movableFor: 'white' | 'black' | 'both' | null;
@@ -206,9 +215,9 @@ export interface TrainingStateShape {
   playedRefutationPairs: MovePair[];
   activePlayedRefutationIndex: number | null;
   /**
-   * The stored solution from the position the user missed (incorrect phase):
-   * best move first, then the rest of the drill line. Always computed on a
-   * miss; the route shows it only when `useDrillFeedbackPrefs().showAnswer`.
+   * The stored solution from the position the user missed: best move first,
+   * then the rest of the drill line. Computed on every miss, shown only in
+   * the `revealed` phase (never before the third miss).
    */
   solutionMoves: ReviewMove[];
   solutionPairs: MovePair[];
@@ -292,7 +301,7 @@ export interface TrainingStateShape {
   persistError: string | null;
   /** Opening drills: the opening as played in the user's game, stepped by the route. */
   openingIntro: IntroLine | null;
-  /** Opening drills: set on a correct answer. */
+  /** Opening drills: set on a correct answer, and on the revealed answer. */
   openingVerdict: OpeningVerdict | null;
   /**
    * Set on a first attempt (solve or miss) at a position that wasn't due yet:
@@ -300,15 +309,8 @@ export interface TrainingStateShape {
    * (applyDrillResult's `practice`).
    */
   practiceDueAt: Date | null;
-  /**
-   * A position picked from one of the opening drill's move lists ("Opening",
-   * "Your games"): the board shows it instead of the live drill until cleared.
-   */
-  linePreview: { fen: string; lastMove: [string, string] | null } | null;
 
   clearPersistError: () => void;
-  /** Show a move list's position on the board (null = back to the drill). */
-  previewLinePosition: (p: { fen: string; lastMove: [string, string] | null } | null) => void;
   /** Put intro position `i` on the board (phase 'introducing'). */
   setIntroIndex: (i: number) => void;
   /** End the intro (or skip it) and prompt for the move. */
@@ -351,6 +353,7 @@ export interface TrainingStateShape {
    * (e.g. taking a hint in the endgame play-out) — mirrors showHint's counting.
    */
   markExternalAttempt: () => void;
+  /** Next position: after a solve (`correct`) or a revealed answer (`revealed`). */
   advance: () => void;
   /**
    * Move past the current item without an attempt or an SR write — for an
@@ -358,10 +361,13 @@ export interface TrainingStateShape {
    * with no move for the user).
    */
   skipCurrent: () => void;
+  /**
+   * After a miss: back to the position to try again, or, once the position
+   * has DRILL_TRIES misses, the `revealed` answer. SR is untouched (only the
+   * first attempt counted).
+   */
   retry: () => void;
   requeueAndAdvance: () => void;
-  /** Draw the expected move on the board while solving (no credit change: the first attempt is already logged). */
-  revealAnswer: () => void;
   deleteCurrent: () => Promise<DeleteResult>;
   /**
    * Park the current position for a week or a month: it leaves this session
@@ -393,7 +399,6 @@ type InitialShape = Omit<TrainingStateShape,
   | 'skipCurrent'
   | 'retry'
   | 'requeueAndAdvance'
-  | 'revealAnswer'
   | 'deleteCurrent'
   | 'snoozeCurrent'
   | 'toggleShowWhatYouPlayed'
@@ -403,7 +408,6 @@ type InitialShape = Omit<TrainingStateShape,
   | 'selectSolutionIndex'
   | 'selectPostCorrectIndex'
   | 'clearPersistError'
-  | 'previewLinePosition'
   | 'setDailyCap'
   | 'setIntroIndex'
   | 'finishIntro'
@@ -426,7 +430,6 @@ function makeInitial(): InitialShape {
     attemptedBlunderIds: new Set<string>(),
     sessionLog: [],
     missStreak: 0,
-    answerShown: false,
     fen: new Chess().fen(),
     orientation: 'white',
     movableFor: null,
@@ -472,7 +475,6 @@ function makeInitial(): InitialShape {
     openingIntro: null,
     openingVerdict: null,
     practiceDueAt: null,
-    linePreview: null,
   };
 }
 
@@ -866,7 +868,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     set({ ...makeInitial(), revealBeforeSolve: get().revealBeforeSolve });
   },
 
-  previewLinePosition: (p) => set({ linePreview: p }),
 
   setIntroIndex: (i) => {
     const { phase, openingIntro } = get();
@@ -930,7 +931,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       attemptedBlunderIds: new Set<string>(),
       sessionLog: [],
       missStreak: 0,
-      answerShown: false,
       phase: 'loading',
     });
     void get().loadCurrentBlunder();
@@ -1008,7 +1008,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
 
   loadCurrentBlunder: async () => {
     const generation = ++loadGeneration;
-    set({ answerShown: false });
     drillShownAt = Date.now();
     // Daily limits (free players): skip new positions of a kind whose limit
     // is used up (already-tried retries still play), and end the session once
@@ -1125,7 +1124,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         phase: 'reviewing',
         openingIntro: null,
         openingVerdict: null,
-        linePreview: null,
         practiceDueAt: null,
         fen: preplay.afterFen,
         orientation: playerSide,
@@ -1182,7 +1180,6 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         lastMove: null,
         openingIntro,
         openingVerdict: null,
-        linePreview: null,
         practiceDueAt: null,
         shapes: [],
         blunderSan,
@@ -1681,7 +1678,8 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   },
 
   advance: () => {
-    if (get().phase !== 'correct') return;
+    const { phase } = get();
+    if (phase !== 'correct' && phase !== 'revealed') return;
     set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
     const { currentIndex, blunders } = get();
     if (currentIndex >= blunders.length) {
@@ -1704,22 +1702,34 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   },
 
   retry: () => {
-    if (get().phase !== 'incorrect') return;
+    const s = get();
+    if (s.phase !== 'incorrect') return;
+    const blunder = s.blunders[s.currentIndex];
+    if (blunder && s.incorrectRequeue && s.missStreak >= DRILL_TRIES) {
+      // The third miss: the answer, on the position that was missed. The
+      // first attempt already went through applyDrillResult; nothing else counts.
+      const first = s.solutionMoves[0] ?? null;
+      set({
+        phase: 'revealed',
+        movableFor: null,
+        fen: first?.fenBefore ?? blunder.fen,
+        lastMove: null,
+        shapes: [],
+        incorrectFeedback: null,
+        stepFeedback: null,
+        hintLevel: 0,
+        showWhatYouPlayed: false,
+        playedRefutationMoves: [],
+        playedRefutationPairs: [],
+        activePlayedRefutationIndex: null,
+        openingVerdict:
+          blunder.kind === 'opening' && first ? openingVerdictFor(blunder, first.uci, first.san) : null,
+      });
+      if (first) get().selectSolutionIndex(-1);
+      return;
+    }
     set({ phase: 'loading' });
     void get().loadCurrentBlunder();
-  },
-
-  revealAnswer: () => {
-    const state = get();
-    if (state.phase !== 'solving') return;
-    const b = state.blunders[state.currentIndex];
-    if (!b) return;
-    const uci = state.drillPlies[state.drillPly] ?? b.correctMoves[0]?.move;
-    if (!isUciMove(uci)) return;
-    set({
-      answerShown: true,
-      shapes: [{ orig: toKey(uci.slice(0, 2)), dest: toKey(uci.slice(2, 4)), brush: 'green' }],
-    });
   },
 
   requeueAndAdvance: () => {

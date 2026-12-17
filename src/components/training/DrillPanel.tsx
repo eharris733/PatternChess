@@ -3,9 +3,7 @@ import clsx from 'clsx';
 import { MoveSequencePanel } from '../MoveSequencePanel';
 import { FeedbackBadge } from '../FeedbackBadge';
 import { WinningChancesDisplay } from '../WinningChancesDisplay';
-import { OpeningTheoryNote } from './OpeningTheoryNote';
 import { OpeningVerdictPanel, openingVerdictHeadline } from './OpeningVerdictPanel';
-import { OpeningDrillLines } from './OpeningDrillLines';
 import { OpeningDrillTip } from './OpeningDrillTip';
 import { useOpeningDeviations } from '../../hooks/useOpeningDeviations';
 import { Chess } from 'chess.js';
@@ -15,7 +13,7 @@ import { MobileResultBar } from './MobileResultBar';
 import { ShareIcon } from '../icons/ShareIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import type { Blunder } from '../../models/blunder';
-import { sessionTotalOf, type TrainingStateShape } from '../../state/trainingStore';
+import { DRILL_TRIES, sessionTotalOf, type TrainingStateShape } from '../../state/trainingStore';
 import { useLabel, useT, type Translator } from '../../i18n/useT';
 import { drillSide } from '../../state/drills/drillSide';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -34,9 +32,6 @@ export function numberedSan(fen: string, uci: string | null | undefined): string
     return null;
   }
 }
-
-/** Misses before the answer arrow shows (2026-12-16 review, item 3). */
-export const DRILL_TRIES = 3;
 
 /**
  * What a move cost, in words a club player uses: "missed mate in 1", "allows
@@ -73,6 +68,8 @@ interface DrillPanelProps {
   showEngineEvals: boolean;
   stepRefutation: (dir: 1 | -1) => void;
   stepPostCorrect: (dir: 1 | -1) => void;
+  /** Steps the revealed answer's line. */
+  stepSolution: (dir: 1 | -1) => void;
   /** Which line the arrow keys step: the one a move was last clicked in. */
   onFocusLine: (line: 'continuation' | 'refutation') => void;
   onSkipIntro: () => void;
@@ -89,7 +86,8 @@ interface DrillPanelProps {
  * with one segment per position, one prompt, three tries, and after the solve
  * a verdict, the swing, what your game move cost and the two lines. Share,
  * Analyze and Delete sit in the ⋯ menu. A miss never needs a button: the
- * route slides the board back after a beat.
+ * route slides the board back after a beat. Nothing shows the answer before
+ * the third miss; then the `revealed` phase shows it with Next.
  */
 export function DrillPanel({
   state,
@@ -97,6 +95,7 @@ export function DrillPanel({
   showEngineEvals,
   stepRefutation,
   stepPostCorrect,
+  stepSolution,
   onFocusLine,
   onSkipIntro,
   paused,
@@ -250,30 +249,60 @@ export function DrillPanel({
               <span data-testid="drill-miss">{state.incorrectFeedback.message}</span>
             </FeedbackBadge>
           )}
-          {state.phase === 'solving' && state.answerShown && (
-            <p className="text-text-primary font-semibold" data-testid="drill-answer-shown">
-              {t('train.drill.playArrow')}
-            </p>
-          )}
           {state.phase === 'solving' && state.stepFeedback && (
             <FeedbackBadge tone="success">{state.stepFeedback}</FeedbackBadge>
           )}
-          {state.phase === 'solving' && !state.answerShown && state.hintLevel === 1 && (
+          {state.phase === 'solving' && state.hintLevel === 1 && (
             <p className="text-text-primary text-xs">{t('train.panel.hint1')}</p>
           )}
-          {state.phase === 'solving' && !state.answerShown && state.hintLevel === 2 && (
+          {state.phase === 'solving' && state.hintLevel === 2 && (
             <p className="text-text-primary text-xs">{t('train.panel.hint2')}</p>
           )}
           {state.evaluating && <FeedbackBadge tone="info">{t('train.panel.analyzing')}</FeedbackBadge>}
-          {isOpening && (
-            <OpeningDrillLines
-              drillFen={blunder.fen}
-              game={state.game}
-              solved={false}
-              preview={state.linePreview}
-              onPreview={state.previewLinePosition}
-            />
+        </div>
+      )}
+
+      {state.phase === 'revealed' && blunder && (
+        <div className="flex flex-col gap-3" data-testid="drill-revealed">
+          <TriesDots used={DRILL_TRIES} />
+          {state.openingVerdict ? (
+            <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} revealed />
+          ) : (
+            <>
+              <p className="text-lg text-text-primary" data-testid="drill-answer">
+                {state.solutionMoves[0] && (
+                  <>
+                    <span className="font-mono font-bold">{state.solutionMoves[0].san}</span>
+                    {' · '}
+                  </>
+                )}
+                <span className="font-semibold">{t('train.drill.answer')}</span>
+              </p>
+              {/* The line only when there is more than the move itself. */}
+              {state.solutionMoves.length > 1 && (
+                <LineBlock title={t('train.drill.lineBest')}>
+                  <MoveSequencePanel
+                    pairs={state.solutionPairs}
+                    onStep={stepSolution}
+                    stepArrowsDesktopOnly
+                    activeKey={
+                      state.activeSolutionIndex !== null && state.activeSolutionIndex >= 0
+                        ? `r${state.activeSolutionIndex}`
+                        : null
+                    }
+                    onSelect={(key) => {
+                      const i = Number.parseInt(key.slice(1), 10);
+                      if (!Number.isNaN(i)) state.selectSolutionIndex(i);
+                    }}
+                  />
+                </LineBlock>
+              )}
+            </>
           )}
+          <button className="btn-primary" onClick={() => state.advance()} data-testid="drill-next">
+            {t('common.next')}
+            <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+          </button>
         </div>
       )}
 
@@ -282,16 +311,13 @@ export function DrillPanel({
           {state.openingVerdict ? (
             <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} />
           ) : (
-            <>
-              <p className="text-lg text-text-primary" data-testid="drill-verdict">
-                {playedSan && <span className="font-mono font-bold">{playedSan}</span>}
-                {playedSan && ' · '}
-                <span className="font-semibold text-correct">
-                  {t(playedBest || !state.livePlayedEval ? 'train.drill.best' : 'train.drill.good')}
-                </span>
-              </p>
-              <OpeningTheoryNote blunder={blunder} />
-            </>
+            <p className="text-lg text-text-primary" data-testid="drill-verdict">
+              {playedSan && <span className="font-mono font-bold">{playedSan}</span>}
+              {playedSan && ' · '}
+              <span className="font-semibold text-correct">
+                {t(playedBest || !state.livePlayedEval ? 'train.drill.best' : 'train.drill.good')}
+              </span>
+            </p>
           )}
           {state.livePlayedEval && !isOpening && (
             <WinningChancesDisplay
@@ -311,19 +337,10 @@ export function DrillPanel({
             </p>
           )}
           {/* Solved before it was due: practice, so mastery stays put (advanceSr). */}
-          {state.practiceDueAt && (
+          {state.practiceDueAt && !isOpening && (
             <p className="text-xs text-text-primary" data-testid="sr-practice">
               {t('sr.practiced', { date: shortDate(state.practiceDueAt) })}
             </p>
-          )}
-          {isOpening && blunder && (
-            <OpeningDrillLines
-              drillFen={blunder.fen}
-              game={state.game}
-              solved
-              preview={state.linePreview}
-              onPreview={state.previewLinePosition}
-            />
           )}
           {!isOpening && (
           <LineBlock title={t('train.drill.lineBest')}>
@@ -380,6 +397,18 @@ export function DrillPanel({
         <MobileResultBar
           message={state.openingVerdict ? openingVerdictHeadline(state.openingVerdict, t) : t('train.drill.solved')}
           toneClass={state.openingVerdict?.kind === 'sound' ? 'text-text-primary' : 'text-correct'}
+          actionLabel={t('common.next')}
+          onAction={() => state.advance()}
+        />
+      )}
+      {!isDesktop && state.phase === 'revealed' && (
+        <MobileResultBar
+          message={
+            state.solutionMoves[0]
+              ? `${state.solutionMoves[0].san} · ${t('train.drill.answer')}`
+              : t('train.drill.answer')
+          }
+          toneClass="text-text-primary"
           actionLabel={t('common.next')}
           onAction={() => state.advance()}
         />

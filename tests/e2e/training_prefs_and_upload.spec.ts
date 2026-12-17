@@ -60,8 +60,10 @@ test('profile training card saves the two preferences on toggle', async ({ page 
   await expect.poll(() => patches(rec)).toContainEqual(expect.objectContaining({ show_engine_evals: true }));
 
   // Drill-feedback prefs (shared with the board gear via useDrillFeedbackPrefs).
-  await page.getByText('Show the answer after a miss').click();
-  await expect.poll(() => patches(rec)).toContainEqual(expect.objectContaining({ show_answer_on_miss: true }));
+  // The answer has no setting any more: three tries, then it shows.
+  await expect(page.getByText('Show the answer after a miss')).toHaveCount(0);
+  await page.getByText('Autoplay the lines after a miss').click();
+  await expect.poll(() => patches(rec)).toContainEqual(expect.objectContaining({ autoplay_refutation: false }));
 });
 
 test('linked-account fields are labelled and save the usernames', async ({ page }) => {

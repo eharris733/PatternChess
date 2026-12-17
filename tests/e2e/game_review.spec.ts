@@ -151,3 +151,44 @@ test.describe('on a phone', () => {
     await expect(page.getByTestId('review-summary')).toBeVisible();
   });
 });
+
+// Scholar's mate: the review of a game that ends in checkmate opens on the mating move.
+const MATE_PGN = '[White "tester"]\n[Black "rival"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
+const MATE_GAME = { ...GAME, id: 'g-mate', pgn: MATE_PGN, result: '1-0', external_game_id: 'matemate' };
+const SAVED_REVIEW = { game_id: 'g-mate', answers: [], score: 0, max_score: 0, completed_at: PAST };
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'phone', width: 390, height: 844 },
+]) {
+  test.describe(`checkmate on ${viewport.name}`, () => {
+    test.use({ viewport: { width: viewport.width, height: viewport.height } });
+
+    test('the mating move reads Checkmate, and the eval bar is full for the winner', async ({ page }, testInfo) => {
+      test.setTimeout(90_000);
+      await page.route('**/api/book', (route) => route.fulfill({ status: 503, body: '' }));
+      await stubApp(page, {
+        games: [MATE_GAME],
+        rpc: {
+          'games.get': () => MATE_GAME,
+          'reviews.get': () => SAVED_REVIEW,
+          'blunders.forGames': () => [],
+        },
+      });
+      await page.goto('/review/g-mate');
+      await expect(page.getByTestId('review-summary')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('review-move-card')).toContainText('4. Qxf7#');
+      await expect(page.getByTestId('review-move-eval')).toHaveText('Eval #1 → Checkmate');
+      await page.getByTestId('engine-toggle').click();
+      const label = page.getByTestId('engine-eval');
+      await expect(label).toHaveText('Checkmate');
+      // The label never runs into the bar, and White's share fills it.
+      const bar = page.getByTestId('engine-bar');
+      const [l, b] = [(await label.boundingBox())!, (await bar.boundingBox())!];
+      expect(l.x + l.width).toBeLessThanOrEqual(b.x);
+      await expect(page.getByTestId('engine-bar-white')).toHaveAttribute('style', /width: 100%/);
+      await page.waitForTimeout(400); // board animations
+      await page.screenshot({ path: testInfo.outputPath(`review-checkmate-${viewport.name}.png`), fullPage: true });
+    });
+  });
+}

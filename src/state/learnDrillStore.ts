@@ -35,8 +35,10 @@ import { Chess } from 'chess.js';
  * `message` is only ever the author's note; app text goes in `aside`.
  *
  * Lesson mode (`refute: true`, the lesson player) differs in a few ways:
- * there is no automatic answer after misses — `hint()` marks the piece, then
- * the move, and either counts the decision as missed; an authored sideline the
+ * misses 1–2 go back to the position (`retry()`); after the third miss at the
+ * same decision `retry()` gives the answer instead (phase `answer`: a green
+ * arrow, then the move plays with its note, logged as missed). `hint()` marks
+ * the piece, then the move, and either counts the decision as missed; an authored sideline the
  * author left unmarked is a "good too, find the main move" nudge (shown, then
  * reset, never a miss); app copy is the structured `feedback` (the component
  * words it). Every learner decision is logged (`decisionLog`: To do / Missed /
@@ -45,7 +47,7 @@ import { Chess } from 'chess.js';
  * and a learner move's alternatives once the move itself was found.
  */
 
-export type LearnDrillPhase = 'idle' | 'replay' | 'explain' | 'yourMove' | 'opponent' | 'refute' | 'done';
+export type LearnDrillPhase = 'idle' | 'replay' | 'explain' | 'yourMove' | 'opponent' | 'refute' | 'answer' | 'done';
 
 /** Engine for refuting off-tree moves: score (side to move, mate = ±(10000 − n)) and PV. */
 export interface LessonEngine {
@@ -94,10 +96,13 @@ export interface Refutation {
 
 /** Lesson-mode app copy, worded by the lesson player. */
 export type LessonFeedback =
-  | { kind: 'wrong' }
-  | { kind: 'covered'; san: string }
+  /** `last`: the third miss here, so the answer comes next (no "Try again"). */
+  | { kind: 'wrong'; last?: boolean }
+  | { kind: 'covered'; san: string; last?: boolean }
   | { kind: 'good'; san: string }
-  | { kind: 'hint'; level: 1 | 2 };
+  | { kind: 'hint'; level: 1 | 2 }
+  /** Lesson mode, after the third miss: the move, shown and then played. */
+  | { kind: 'answer'; san: string };
 
 export type DecisionResult = 'ok' | 'miss';
 
@@ -140,6 +145,10 @@ export function missedToReplay(s: Pick<LearnDrillState, 'decisionLog' | 'review'
 }
 
 const LEARNER_ACCEPT_LOSS = 5;
+/** Lesson mode: misses at one decision before the drill gives the answer. */
+export const LESSON_MISSES_BEFORE_ANSWER = 3;
+/** How long the answer's arrow shows before the move plays. */
+const ANSWER_SHOW_MS = 1200;
 /** Longest authored refutation shown; the engine's stops sooner, near the point. */
 const REFUTATION_PLIES = 6;
 const ENGINE_REFUTATION_PLIES = 4;
@@ -254,7 +263,7 @@ interface LearnDrillState {
   play: (uci: string) => void;
   /** Leave an `explain` beat. */
   next: () => void;
-  /** Leave a `refute`: back to the position, to try again. */
+  /** Leave a `refute`: back to the position, to try again (lesson mode, after the third miss: the answer). */
   retry: () => void;
   /** Lesson mode: mark the piece to move, then the move; the decision counts as missed. */
   hint: () => void;
@@ -496,6 +505,23 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       const s = get();
       if (s.phase !== 'refute' || !s.refutation) return;
       const main = childrenAt(s)[0];
+      if (s.refuteMode && main && !s.refutation.good && s.missesHere >= LESSON_MISSES_BEFORE_ANSWER) {
+        // The third miss: show the move, then play it (it counts as missed).
+        set({
+          phase: 'answer',
+          ...CLEAR_NOTE,
+          feedback: { kind: 'answer', san: main.san },
+          shapes: [arrow(main.uci, 'green')],
+        });
+        clearTimer();
+        opponentTimer = setTimeout(() => {
+          opponentTimer = null;
+          if (get().phase !== 'answer') return;
+          set({ phase: 'yourMove' });
+          get().play(main.uci);
+        }, ANSWER_SHOW_MS);
+        return;
+      }
       set({
         phase: 'yourMove',
         refutation: null,
@@ -612,12 +638,12 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         const ask = before && after;
         const miss = (st: LearnDrillState) => {
           const misses = st.missesHere + 1;
+          const last = misses >= LESSON_MISSES_BEFORE_ANSWER ? { last: true } : {};
           return {
             missesHere: misses,
             totalMisses: st.totalMisses + 1,
             currentMissed: true,
-            feedback: (hit ? { kind: 'covered', san: hit.san } : { kind: 'wrong' }) as LessonFeedback,
-            // Lesson mode never gives the answer away by itself (there is Show hint).
+            feedback: (hit ? { kind: 'covered', san: hit.san, ...last } : { kind: 'wrong', ...last }) as LessonFeedback,
             aside: null,
           };
         };

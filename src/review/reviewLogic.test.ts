@@ -4,6 +4,7 @@ import {
   betterMessage,
   canSaveToTraining,
   classifyReviewMove,
+  evalBarWhite,
   evalSeries,
   formatEval,
   gameAccuracy,
@@ -20,6 +21,7 @@ import {
   REVIEW_CLASSES,
   scoreAnswer,
   seeGain,
+  terminalState,
   trainingRowForPly,
   type ReviewPly,
 } from './reviewLogic';
@@ -377,5 +379,58 @@ describe('scoring and accuracy', () => {
     expect(formatEval(0, 'white')).toBe('0.0');
     expect(formatEval(9997, 'white')).toBe('#3');
     expect(formatEval(9998, 'black')).toBe('#-2');
+  });
+});
+
+// Final positions: Black mated (back rank), White mated (fool's mate), Black stalemated, bare kings.
+const BLACK_MATED = '3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1';
+const BLACK_MATED_BEFORE = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
+const WHITE_MATED = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+const STALEMATE = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
+const BARE_KINGS = '8/8/8/4k3/8/8/3K4/8 w - - 0 1';
+
+describe('finished games', () => {
+  it('knows checkmate, stalemate and draws by rule', () => {
+    expect(terminalState(BLACK_MATED)).toBe('checkmate');
+    expect(terminalState(WHITE_MATED)).toBe('checkmate');
+    expect(terminalState(STALEMATE)).toBe('stalemate');
+    expect(terminalState(BARE_KINGS)).toBe('draw');
+    expect(terminalState(START)).toBeNull();
+    expect(terminalState('not a fen')).toBeNull();
+  });
+
+  it('the engine\'s mate 0 reads Checkmate, never #0', () => {
+    expect(formatEval(-10000, 'black')).toBe('Checkmate');
+    expect(formatEval(-10000, 'white')).toBe('Checkmate');
+    expect(formatEval(-10000, 'black', 'Jaque mate')).toBe('Jaque mate');
+  });
+
+  it('the mating move reads "#1 → Checkmate"', () => {
+    const mate = ply(40, 9999, -10000, { fenBefore: BLACK_MATED_BEFORE, fenAfter: BLACK_MATED, san: 'Rd8#', uci: 'd1d8' });
+    expect(evalChangeText(mate)).toBe('#1 → Checkmate');
+    // Without the position it still never says #0.
+    expect(evalChangeText({ evalBefore: 9999, evalAfter: -10000, mover: 'white' })).toBe('#1 → Checkmate');
+    const stale = ply(40, 900, 0, { fenAfter: STALEMATE });
+    expect(evalChangeText(stale)).toBe('+9.0 → Stalemate');
+  });
+
+  it('the eval bar is full for the side that mated and level for a draw', () => {
+    expect(evalBarWhite(BLACK_MATED, null)).toBe(100);
+    expect(evalBarWhite(BLACK_MATED, 0)).toBe(100);
+    expect(evalBarWhite(WHITE_MATED, null)).toBe(0);
+    expect(evalBarWhite(STALEMATE, null)).toBe(50);
+    expect(evalBarWhite(BARE_KINGS, 300)).toBe(50);
+    expect(evalBarWhite(START, null)).toBe(50);
+    expect(evalBarWhite(START, 300)).toBeGreaterThan(70);
+    expect(evalBarWhite('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', 300)).toBeLessThan(30);
+  });
+
+  it('the eval graph ends at the top, bottom or middle when the game ends on the board', () => {
+    const lead = ply(38, 0, 0, { mover: 'white' });
+    expect(evalSeries([lead, ply(39, 0, 50, { mover: 'black', fenAfter: BLACK_MATED_BEFORE }), ply(40, 9999, -10000, { fenAfter: BLACK_MATED })]).at(-1)).toBe(100);
+    expect(evalSeries([lead, ply(39, 0, 0, { mover: 'black', fenAfter: WHITE_MATED })]).at(-1)).toBe(0);
+    // An engine that missed the mate can't drag the last point down.
+    expect(evalSeries([lead, ply(40, 9999, 0, { fenAfter: BLACK_MATED })]).at(-1)).toBe(100);
+    expect(evalSeries([lead, ply(40, 900, 0, { fenAfter: STALEMATE })]).at(-1)).toBe(50);
   });
 });

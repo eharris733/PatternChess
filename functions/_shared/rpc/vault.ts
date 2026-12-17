@@ -1,4 +1,4 @@
-import { all, batch, insertManyStmts, nowIso, run, uuid } from '../db';
+import { all, batch, insertManyStmts, nowIso, placeholders, run, scalar, uuid } from '../db';
 import { argString, argStringArray, badRequest, userRpc, type RpcRegistry } from './core';
 import { selectIn } from './training';
 
@@ -53,6 +53,19 @@ export interface BrillianceRow {
   source: 'analysis' | 'review';
   created_at: string;
 }
+
+/** One unscanned game for the brilliant-move backfill. */
+export interface UnscannedGameRow {
+  id: string;
+  pgn: string;
+  username: string | null;
+  user_color: 'white' | 'black' | null;
+}
+
+/** Games per `brilliancies.unscannedGames` call. */
+export const MAX_UNSCANNED_GAMES = 20;
+/** Ids per `brilliancies.markScanned` call (+2 params stays under D1's 100). */
+export const MAX_MARK_SCANNED = 50;
 
 /** At most this many rows per upsert call. */
 export const MAX_BRILLIANCE_ROWS = 200;
@@ -155,6 +168,47 @@ Object.assign(handlers, {
   /** Remove one (e.g. a game review that no longer rates it). */
   'brilliancies.delete': userRpc<Args>(async (ctx, args) => {
     await run(ctx.db, 'DELETE FROM brilliancies WHERE user_id = ? AND id = ?', [ctx.user.id, argString(args, 'id')]);
+    return { ok: true };
+  }),
+
+  /**
+   * Brilliant-move backfill (0027): analyzed games of the caller's not yet
+   * scanned for Brilliant moves (analyzed before 0025), newest first, with
+   * what the scan needs to replay them and pick the player's side.
+   */
+  'brilliancies.unscannedGames': userRpc<Args>(async (ctx, args) => {
+    const raw = args.limit == null ? MAX_UNSCANNED_GAMES : args.limit;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) throw badRequest('limit must be a number');
+    const limit = Math.max(1, Math.min(MAX_UNSCANNED_GAMES, Math.floor(raw)));
+    return all<UnscannedGameRow>(
+      ctx.db,
+      `SELECT id, pgn, username, user_color FROM games
+        WHERE user_id = ? AND analyzed_at IS NOT NULL AND brilliancy_scanned_at IS NULL
+        ORDER BY played_at DESC NULLS LAST, id
+        LIMIT ?`,
+      [ctx.user.id, limit],
+    );
+  }),
+
+  /** How many of the caller's analyzed games the backfill hasn't scanned yet (the Vault's "Checking…" line). */
+  'brilliancies.unscannedCount': userRpc<Args>(async (ctx) => {
+    const n = await scalar<number>(
+      ctx.db,
+      'SELECT COUNT(*) FROM games WHERE user_id = ? AND analyzed_at IS NOT NULL AND brilliancy_scanned_at IS NULL',
+      [ctx.user.id],
+    );
+    return { count: n ?? 0 };
+  }),
+
+  /** Stamp scanned games (the caller's only). */
+  'brilliancies.markScanned': userRpc<Args>(async (ctx, args) => {
+    const ids = [...new Set(argStringArray(args, 'gameIds', MAX_MARK_SCANNED))];
+    if (ids.length === 0) return { ok: true };
+    await run(
+      ctx.db,
+      `UPDATE games SET brilliancy_scanned_at = ? WHERE user_id = ? AND id IN (${placeholders(ids.length)})`,
+      [nowIso(), ctx.user.id, ...ids],
+    );
     return { ok: true };
   }),
 

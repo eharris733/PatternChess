@@ -10,8 +10,8 @@ describe('featureVisible', () => {
       expect(featureVisible(f, null)).toBe(RELEASED[f]);
     }
   });
-  it('ships Path (cosmetic rewards) and keeps Learn unreleased for now', () => {
+  it('ships Path (cosmetic rewards) and keeps study courses unreleased for now', () => {
     expect(RELEASED.path).toBe(true);
-    expect(RELEASED.learn).toBe(false);
+    expect(RELEASED.studies).toBe(false);
   });
 });

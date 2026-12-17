@@ -116,6 +116,10 @@ describe('encodeRow', () => {
     expect(encodeRow('supporters', { updated_at: new Date(Date.UTC(2026, 0, 2, 3, 4, 5, 6)) })).toEqual({
       updated_at: '2026-01-02T03:04:05.006Z',
     });
+    // 0027: the brilliant-move backfill's per-game stamp.
+    expect(encodeRow('games', { brilliancy_scanned_at: '2026-12-16T10:00:00+00:00' })).toEqual({
+      brilliancy_scanned_at: '2026-12-16T10:00:00.000Z',
+    });
   });
 
   it('fills games.time_category from time_control', () => {

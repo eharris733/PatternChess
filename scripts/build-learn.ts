@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Importer for the /learn study library.
+// Importer for the study courses (/courses "Studies"), course lessons and /c demos.
 //
 //   npm run learn:sync            # fetch changed studies, rebuild outputs
 //   npm run learn:sync -- --force # refetch everything
@@ -186,7 +186,7 @@ function keepChapter(e: CatalogEntry, id: string, name: string): boolean {
 
 type BuildKind = 'listed' | 'unlisted' | 'course' | 'supporter';
 
-/** Where a study is built: supporter lessons, free course lessons, demos, or the /learn library. */
+/** Where a study is built: supporter lessons, free course lessons, demos, or the /courses study list. */
 function kindOf(e: CatalogEntry): BuildKind {
   if (e.supporterOnly) return 'supporter';
   if (e.permission?.kind === 'course') return 'course';

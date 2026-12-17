@@ -22,10 +22,10 @@ export const HOLD_MOVES = 10;
  * How a play-out can end successfully.
  * - `hold`: the training-queue drill — hold the deserved result for
  *   `holdMoves` consecutive user moves and the point is adjudicated yours.
- * - `finish`: the Endgames tab — play to the end. A win target succeeds on
- *   checkmate or when the engine resigns (`engineResigns`); a draw target also
- *   on a draw by rule or when the engine "accepts" the draw
- *   (`engineAcceptsDraw`).
+ * - `finish`: the Endgames tab — play to the end. A win target succeeds only
+ *   on checkmate (the bot never resigns, `resignationAllowed`); a draw target
+ *   on checkmate, a draw by rule, the engine resigning (`engineResigns`) or
+ *   the engine "accepting" the draw (`engineAcceptsDraw`).
  * The fail rule is identical in both modes: a negative score after your move.
  */
 export type AdjudicationRules = { mode: 'hold'; holdMoves: number } | { mode: 'finish' };
@@ -168,6 +168,15 @@ export function judgeUserMove(input: JudgeMoveInput): JudgeMoveResult {
     return { verdict: 'adjudicated-success', heldStreak: nextStreak };
   }
   return { verdict: 'ok', heldStreak: nextStreak };
+}
+
+/**
+ * Whether the opponent may resign the play-out (`engineResigns`). Hold mode
+ * (the training queue) and draw targets keep it; a win on the Endgames tab is
+ * played to checkmate (2026-12-16).
+ */
+export function resignationAllowed(rules: AdjudicationRules, target: PlayoutTarget): boolean {
+  return rules.mode === 'hold' || target === 'draw';
 }
 
 /** Depth at which a resigning score counts (a mate score always does). */

@@ -7,6 +7,7 @@ import {
   judgeTerminal,
   judgeUserMove,
   playoutStartProblem,
+  resignationAllowed,
   PlayoutStartProblem,
   PlayoutTarget,
   TerminalKind,
@@ -67,6 +68,9 @@ export interface PlayoutSlip {
 }
 
 export type SlipLogStatus = 'idle' | 'unavailable' | 'saving' | 'saved' | 'error';
+
+/** How an adjudicated success came about (copy only): a hold streak, a resignation, or an accepted draw. */
+export type PlayoutAdjudication = 'held' | 'resigned' | 'drawAccepted';
 
 export interface PlayoutResult {
   success: boolean;
@@ -146,6 +150,8 @@ interface EndgamePlayoutState {
   premove: BoardMove | null;
   slip: PlayoutSlip | null;
   terminal: TerminalKind | null;
+  /** Set when the play-out passed by adjudication (no terminal position). */
+  adjudication: PlayoutAdjudication | null;
   engineError: string | null;
   /** Opt-in "add to training queue" state for the current slip. */
   slipLog: SlipLogStatus;
@@ -361,6 +367,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       lastMove: null,
       slip: null,
       terminal: null,
+      adjudication: null,
       engineError: null,
       slipLog: 'idle',
       refEval: restoredRef,
@@ -413,6 +420,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
     premove: null,
     slip: null,
     terminal: null,
+    adjudication: null,
     engineError: null,
     slipLog: 'idle',
     history: [],
@@ -453,6 +461,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           lastMove: null,
           slip: null,
           terminal: null,
+          adjudication: null,
           engineError: null,
           refEval: null,
           refPending: false,
@@ -587,20 +596,20 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           finish({ success: false, slip, ending: 'slip', terminal: null });
           return;
         }
-        if (
-          judged.verdict === 'adjudicated-success' ||
-          engineResigns({ scoreCp: postEval.scoreCp, depth: postEval.depth })
-        ) {
-          set({ heldStreak: judged.heldStreak, userMovesPlayed: userMovesPlayed + 1 });
-          finish({ success: true, slip: null, ending: 'adjudicated', terminal: null });
-          return;
-        }
-        if (
-          rules.mode === 'finish' &&
-          target === 'draw' &&
-          engineAcceptsDraw({ fen: afterFen, scoreCp: postEval.scoreCp, depth: postEval.depth })
-        ) {
-          set({ heldStreak: judged.heldStreak, userMovesPlayed: userMovesPlayed + 1 });
+        // A win on the Endgames tab is played to checkmate: no resignation.
+        const adjudication: PlayoutAdjudication | null =
+          judged.verdict === 'adjudicated-success'
+            ? 'held'
+            : resignationAllowed(rules, target) &&
+                engineResigns({ scoreCp: postEval.scoreCp, depth: postEval.depth })
+              ? 'resigned'
+              : rules.mode === 'finish' &&
+                  target === 'draw' &&
+                  engineAcceptsDraw({ fen: afterFen, scoreCp: postEval.scoreCp, depth: postEval.depth })
+                ? 'drawAccepted'
+                : null;
+        if (adjudication) {
+          set({ heldStreak: judged.heldStreak, userMovesPlayed: userMovesPlayed + 1, adjudication });
           finish({ success: true, slip: null, ending: 'adjudicated', terminal: null });
           return;
         }
@@ -792,6 +801,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
         premove: null,
         slip: null,
         terminal: null,
+        adjudication: null,
         engineError: null,
         slipLog: 'idle',
         history: [],

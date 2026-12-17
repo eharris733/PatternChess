@@ -3,7 +3,8 @@ import type { SessionUser } from '../auth';
 import type { AppEnv } from '../db';
 import { RpcError } from './core';
 import { registry } from './index';
-import { handlers, MAX_LINK_IDS, type GameLinkRow } from './vault';
+import { handlers as trainingHandlers } from './training';
+import { handlers, MAX_LINK_IDS, MAX_MARK_SCANNED, type GameLinkRow, type UnscannedGameRow } from './vault';
 import { openTestD1, type TestD1 } from './testD1';
 
 const alice: SessionUser = { id: 'u-alice', email: 'alice@example.com', name: 'Alice', image: null, provider: 'google' };
@@ -13,7 +14,7 @@ let db: TestD1;
 
 function call<T = unknown>(name: string, user: SessionUser, args: Record<string, unknown> = {}): Promise<T> {
   const ctx = { db, env: { DB: db } as unknown as AppEnv, user, request: new Request('https://x'), waitUntil: () => {} };
-  return handlers[name].handler(ctx, args) as Promise<T>;
+  return (handlers[name] ?? trainingHandlers[name]).handler(ctx, args) as Promise<T>;
 }
 
 function addUser(id: string, email: string) {
@@ -128,5 +129,49 @@ describe('brilliancies', () => {
     expect(await call<unknown[]>('brilliancies.list', alice)).toHaveLength(1);
     db.sqlite.prepare("DELETE FROM games WHERE id = 'g-li'").run();
     expect(await call<unknown[]>('brilliancies.list', alice)).toHaveLength(0);
+  });
+});
+
+describe('brilliant-move backfill', () => {
+  const analyzed = (id: string, at: string, playedAt: string) =>
+    db.sqlite.prepare('UPDATE games SET analyzed_at = ?, played_at = ?, user_color = ? WHERE id = ?').run(at, playedAt, 'white', id);
+
+  it('are user-scoped and registered', () => {
+    for (const n of ['brilliancies.unscannedGames', 'brilliancies.unscannedCount', 'brilliancies.markScanned']) {
+      expect(registry[n]?.auth).toBe('user');
+    }
+  });
+
+  it("lists the caller's analyzed, unscanned games newest first and counts them", async () => {
+    analyzed('g-li', '2026-11-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z');
+    analyzed('g-cc', '2026-11-01T00:00:00.000Z', '2026-10-05T00:00:00.000Z');
+    analyzed('g-bob', '2026-11-01T00:00:00.000Z', '2026-10-05T00:00:00.000Z');
+    const rows = await call<UnscannedGameRow[]>('brilliancies.unscannedGames', alice, { limit: 10 });
+    expect(rows.map((r) => r.id)).toEqual(['g-cc', 'g-li']);
+    expect(rows[0]).toEqual({ id: 'g-cc', pgn: '1. e4 *', username: 'me', user_color: 'white' });
+    expect(await call('brilliancies.unscannedCount', alice)).toEqual({ count: 2 });
+    expect((await call<UnscannedGameRow[]>('brilliancies.unscannedGames', alice, { limit: 1 })).map((r) => r.id)).toEqual(['g-cc']);
+  });
+
+  it('skips unanalyzed games, and markScanned stamps only the caller\'s games', async () => {
+    analyzed('g-li', '2026-11-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z');
+    analyzed('g-bob', '2026-11-01T00:00:00.000Z', '2026-10-05T00:00:00.000Z');
+    expect((await call<UnscannedGameRow[]>('brilliancies.unscannedGames', alice)).map((r) => r.id)).toEqual(['g-li']);
+    await call('brilliancies.markScanned', alice, { gameIds: ['g-li', 'g-bob'] });
+    expect(await call('brilliancies.unscannedGames', alice)).toEqual([]);
+    expect(await call('brilliancies.unscannedCount', alice)).toEqual({ count: 0 });
+    expect(await call('brilliancies.unscannedCount', bob)).toEqual({ count: 1 });
+    const tooMany = Array.from({ length: MAX_MARK_SCANNED + 1 }, (_, i) => `x${i}`);
+    await expect(call('brilliancies.markScanned', alice, { gameIds: tooMany })).rejects.toBeInstanceOf(RpcError);
+  });
+
+  it('games.markAnalyzed stamps the scan too (sync analysis scans as it goes)', async () => {
+    await call('games.markAnalyzed', alice, { gameId: 'g-li' });
+    const row = db.sqlite.prepare('SELECT analyzed_at, brilliancy_scanned_at FROM games WHERE id = ?').get('g-li') as {
+      analyzed_at: string;
+      brilliancy_scanned_at: string;
+    };
+    expect(row.brilliancy_scanned_at).toBe(row.analyzed_at);
+    expect(await call('brilliancies.unscannedCount', alice)).toEqual({ count: 0 });
   });
 });

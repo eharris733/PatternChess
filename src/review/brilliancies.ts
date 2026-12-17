@@ -22,23 +22,35 @@ export function findAnalysisBrilliancies(
   if (!playerSide) return [];
   const out: BrillianceInsert[] = [];
   for (let i = SKIP_OPENING_PLIES; i < positions.length - 1 && i < evals.length - 1; i++) {
-    const pos = positions[i];
-    if (!pos.uciMove || !pos.sanMove || pos.sideToMove !== playerSide) continue;
-    const p: ReviewPly = {
-      index: i,
-      fenBefore: pos.fen,
-      fenAfter: positions[i + 1].fen,
-      san: pos.sanMove,
-      uci: pos.uciMove,
-      mover: pos.sideToMove,
-      evalBefore: evals[i].scoreCp,
-      evalAfter: evals[i + 1].scoreCp,
-      bestMove: evals[i].bestMove,
-    };
-    if (!isBrilliant(p)) continue;
+    if (positions[i].sideToMove !== playerSide) continue;
+    const p = analysisPly(positions, i, evals[i], evals[i + 1]);
+    if (!p || !isBrilliant(p)) continue;
     out.push(brillianceRow(gameId, p, 'brilliant', 'analysis'));
   }
   return out;
+}
+
+/** The move from position `i` as a ReviewPly with sync analysis's evals (null when there's no move). */
+export function analysisPly(
+  positions: readonly ParsedPosition[],
+  i: number,
+  before: PositionScore,
+  after: PositionScore,
+): ReviewPly | null {
+  const pos = positions[i];
+  const next = positions[i + 1];
+  if (!pos?.uciMove || !pos.sanMove || !next) return null;
+  return {
+    index: i,
+    fenBefore: pos.fen,
+    fenAfter: next.fen,
+    san: pos.sanMove,
+    uci: pos.uciMove,
+    mover: pos.sideToMove,
+    evalBefore: before.scoreCp,
+    evalAfter: after.scoreCp,
+    bestMove: before.bestMove,
+  };
 }
 
 /** Brilliant and Great moves of the player's in a reviewed game. */
@@ -56,7 +68,7 @@ export function findReviewBrilliancies(
   return out;
 }
 
-function brillianceRow(gameId: string, p: ReviewPly, cls: 'brilliant' | 'great', source: 'analysis' | 'review'): BrillianceInsert {
+export function brillianceRow(gameId: string, p: ReviewPly, cls: 'brilliant' | 'great', source: 'analysis' | 'review'): BrillianceInsert {
   return {
     game_id: gameId,
     ply: p.index,

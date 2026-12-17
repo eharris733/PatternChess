@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 // The /training landing/picker screen (train everything, or filter by
-// opening/phase/pattern/situation first), plus the post-miss drill-feedback
-// prefs: autoplay (autoplay_refutation) and show-the-answer
-// (show_answer_on_miss), both also toggled from the board's gear.
+// opening/phase/pattern/situation first), plus the miss flow: three tries,
+// then the answer (review round 2), and the autoplay pref (autoplay_refutation)
+// in the board's gear.
 
 function makeProfile(autoplayRefutation: boolean, showAnswerOnMiss = false) {
   return {
@@ -188,6 +188,19 @@ async function startAndMiss(page: Page) {
   await expect(page.getByTestId('drill-miss')).toHaveText(/That's a (blunder|mistake)|Incorrect/, { timeout: 60_000 });
 }
 
+/** Green arrows on the board (the answer). */
+async function greenArrows(page: Page): Promise<number> {
+  return page.locator('cg-container svg.cg-shapes line[stroke="#15781B"]').count();
+}
+
+/** Nothing gives the answer away: no answer panel, no solution, no green arrow. */
+async function expectNoAnswer(page: Page) {
+  await expect(page.getByTestId('drill-revealed')).toHaveCount(0);
+  await expect(page.getByTestId('drill-answer')).toHaveCount(0);
+  await expect(page.getByText('gxh5')).toHaveCount(0);
+  expect(await greenArrows(page)).toBe(0);
+}
+
 /** A miss slides back to the position on its own: the board is live again. */
 async function waitForSlideBack(page: Page, used: number) {
   await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 10_000 });
@@ -195,24 +208,41 @@ async function waitForSlideBack(page: Page, used: number) {
   await expect(page.getByText('White to play')).toBeVisible();
 }
 
-test('a miss slides back with no button; after three, the answer shows on the board', async ({ page }) => {
+test('a miss slides back with no button; misses 1 and 2 show no answer, the third reveals it', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: false, blunders: [makeBlunder()] });
   await startAndMiss(page);
   // No Try again / Next: the board resets by itself.
   await expect(page.getByTestId('drill-try-again')).toHaveCount(0);
   await waitForSlideBack(page, 1);
-  await expect(page.getByTestId('drill-answer-shown')).toHaveCount(0);
+  await expectNoAnswer(page);
 
-  for (const used of [2, 3]) {
-    await playWrongMove(page);
-    await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
-    await waitForSlideBack(page, used);
-  }
-  await expect(page.getByTestId('drill-answer-shown')).toHaveText('Play the arrow move.');
-  await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 });
-  await expect(page.getByTestId('drill-solved')).toBeVisible();
+  await playWrongMove(page);
+  await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+  await expectNoAnswer(page);
+  await waitForSlideBack(page, 2);
+  await expectNoAnswer(page);
+
+  await playWrongMove(page);
+  await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+  await expectNoAnswer(page);
+  const revealed = page.getByTestId('drill-revealed');
+  await expect(revealed).toBeVisible({ timeout: 10_000 });
+  await expect(revealed.getByTestId('drill-answer')).toHaveText(/gxh5 · The answer/);
+  await expect(revealed.getByTestId('drill-tries')).toHaveAttribute('data-used', '3');
+  await expect.poll(() => greenArrows(page)).toBe(1);
   // Only the first try counts: the segment is a miss.
   await expect(page.getByTestId('session-segments').locator('[data-state="miss"]')).toHaveCount(1);
+  await revealed.getByTestId('drill-next').click();
+  await expect(page.getByTestId('training-complete')).toBeVisible();
+});
+
+test('the show-answer profile flag no longer reveals early: still three tries', async ({ page }) => {
+  // Lower-rated accounts got show_answer_on_miss at onboarding; it used to
+  // put the answer on the board after the first miss.
+  await stubTrainingAuth(page, { autoplayRefutation: true, showAnswerOnMiss: true, blunders: [makeBlunder()] });
+  await startAndMiss(page);
+  await waitForSlideBack(page, 1);
+  await expectNoAnswer(page);
 });
 
 test('a tap on the board during a miss slides it back at once', async ({ page }) => {
@@ -223,34 +253,18 @@ test('a tap on the board during a miss slides it back at once', async ({ page })
   await expect(page.getByText('White to play')).toBeVisible();
 });
 
-test('show the answer: the first miss puts the answer on the board', async ({ page }) => {
-  await stubTrainingAuth(page, {
-    autoplayRefutation: false,
-    showAnswerOnMiss: true,
-    blunders: [makeBlunder()],
-  });
-  await startAndMiss(page);
-  await waitForSlideBack(page, 1);
-  await expect(page.getByTestId('drill-answer-shown')).toBeVisible();
-});
-
-test('the board gear toggles the drill-feedback prefs', async ({ page }) => {
+test('the board gear toggles autoplay; the answer has no setting', async ({ page }) => {
   const rec = await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await page.goto('/training');
   await expect(page.getByText('White to play')).toBeVisible();
 
   await page.getByRole('button', { name: 'Drill settings' }).click();
   const dialog = page.getByRole('dialog', { name: 'Drill settings' });
-  await dialog.getByLabel(/Show the answer/).check();
+  await expect(dialog.getByLabel(/Show the answer/)).toHaveCount(0);
   await dialog.getByLabel(/Autoplay the lines/).uncheck();
   await expect
     .poll(() => rec.callsTo('profile.update').map((c) => c.args.patch))
-    .toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ show_answer_on_miss: true }),
-        expect.objectContaining({ autoplay_refutation: false }),
-      ]),
-    );
+    .toEqual(expect.arrayContaining([expect.objectContaining({ autoplay_refutation: false })]));
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });

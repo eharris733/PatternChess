@@ -23,8 +23,6 @@ import { useDailyQuota } from '../hooks/useDailyQuota';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { DailyLimitBanner } from '../components/supporter/DailyLimitBanner';
 import { LockIcon } from '../components/icons/LockIcon';
-import { HintIcon } from '../components/icons/HintIcon';
-import { UndoIcon } from '../components/icons/UndoIcon';
 import { detectTimezone, localDate } from '../services/streakService';
 import { recordStreakActivity } from '../services/streakUpdate';
 import { startEndgameScenarioVerification } from '../services/endgameScenarioVerifier';
@@ -40,14 +38,9 @@ import { BoardStage } from '../components/BoardStage';
 import { BoardActionOverlay, useActionOverlay } from '../components/BoardActionOverlay';
 import { FeedbackBadge } from '../components/FeedbackBadge';
 import { MiniBoard } from '../components/MiniBoard';
-import {
-  SlipReport,
-  SlipPreview,
-  usePlayoutHint,
-  useSlipLineViewer,
-} from '../components/endgame/PlayoutPanel';
+import { SlipPreview, usePlayoutHint } from '../components/endgame/PlayoutPanel';
+import { SlipSentence, slipPreview, type SlipView } from '../components/endgame/SlipSentence';
 import { OpponentSelect } from '../components/endgame/OpponentSelect';
-import { YourChancesBar } from '../components/endgame/YourChancesBar';
 import { EndgameMenu } from '../components/endgame/EndgameMenu';
 import { EndgamesIntroBubble } from '../components/endgame/EndgamesIntroBubble';
 import { Skeleton, SkeletonLabel } from '../components/Skeleton';
@@ -56,7 +49,7 @@ import { useT, type Translator } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
 import { useDailyPlan } from '../hooks/useDailyPlan';
 import { isEndgamesPlanRunState, stepAfter, usePlanStepStart } from '../hooks/usePlanStepStart';
-import { nextStepCopy, PlanHandoff, PlanRunNext } from '../components/insights/PlanRunNext';
+import { nextStepCopy, PlanHandoff } from '../components/insights/PlanRunNext';
 import { useEndgameOpponent } from '../hooks/useEndgameOpponent';
 import { endgameBotMover, preloadEndgameBot } from '../services/endgameBot';
 import { endgamesIntroPending, fewestPieces, finishEndgamesIntro } from '../lib/endgamesIntro';
@@ -105,20 +98,6 @@ function GoalPill({ target, goal = false }: { target: 'win' | 'draw'; goal?: boo
       {text}
     </span>
   );
-}
-
-/** "You were winning here against X on Dec 10, then lost." */
-function contextLine(s: EndgameScenario, game: GameRecord | undefined, t: Translator): string | null {
-  if (!game) return null;
-  const vars = { opponent: game.opponent, date: game.playedAt ? shortDate(game.playedAt) : '' };
-  if (!game.playedAt) {
-    if (s.deservedResult === 'win') {
-      return s.actualResult === 'draw' ? t('eg.ctx.winDrewNoDate', vars) : t('eg.ctx.winLostNoDate', vars);
-    }
-    return t('eg.ctx.drawLostNoDate', vars);
-  }
-  if (s.deservedResult === 'win') return s.actualResult === 'draw' ? t('eg.ctx.winDrew', vars) : t('eg.ctx.winLost', vars);
-  return t('eg.ctx.drawLost', vars);
 }
 
 /** What the finished play-out means for the ladder, shown under the result. */
@@ -259,19 +238,23 @@ export function EndgamesRoute() {
   const [resultNote, setResultNote] = useState<ResultNote | null>(null);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState<SlipPreview | null>(null);
+  // The failed play-out's sentence: which of its two moves is on the board.
+  const [slipView, setSlipView] = useState<SlipView>(null);
   const playout = useEndgamePlayoutStore();
   const hint = usePlayoutHint({
     bestMove: playout.refEval?.bestMove,
     solving: playout.phase === 'solving',
     moveCount: playout.userMovesPlayed,
   });
-  const slipViewer = useSlipLineViewer({
-    slip: playout.slip,
-    target: selected?.deservedResult ?? 'win',
-    userColor: selected?.userColor ?? 'white',
-    active: playout.phase === 'failed',
-    onPreview: setPreview,
-  });
+  const showSlip = (view: SlipView) => {
+    setSlipView(view);
+    setPreview(view && playout.slip ? slipPreview(playout.slip, view) : null);
+  };
+  // A new phase (retry, next play-out) puts the play-out's own board back.
+  useEffect(() => {
+    setSlipView(null);
+    setPreview(null);
+  }, [playout.phase, selected?.id]);
   const overlay = useActionOverlay(`${selected?.id ?? 'none'}:${playout.phase}`);
 
   // Leaving the tab abandons any in-flight play-out.
@@ -501,6 +484,7 @@ export function EndgamesRoute() {
     const playing =
       playout.phase === 'solving' || playout.phase === 'judging' || playout.phase === 'thinking';
     const finished = playout.phase === 'passed' || playout.phase === 'failed';
+    const live = !finished && playout.phase !== 'unplayable';
     const canTakeBack = playout.allowTakeBack && playing && playout.history.length > 0;
     const target = selected.deservedResult;
     const runAt = planRun ? planRun.ids.indexOf(selected.id) + 1 : 0;
@@ -512,23 +496,25 @@ export function EndgamesRoute() {
         ? externalAnalysisUrl(externalPlatform, displayedFen, { orientation: selected.userColor })
         : null;
 
-    // Moves the player made in this play-out, the last one included.
+    // Moves the player made in this play-out, the last one included. A win
+    // goal passes only on checkmate; a draw goal also by rule, resignation or
+    // an accepted draw.
     const moves = Math.max(1, playout.history.length);
     const passedDetail =
       playout.terminal === 'checkmate-by-user'
         ? t('eg.result.mateIn', { count: moves })
-        : target === 'win'
-          ? t('eg.result.resigned', { name: botName })
-          : playout.terminal
-            ? t('eg.result.drawIn', { count: moves })
+        : playout.terminal
+          ? t('eg.result.drawIn', { count: moves })
+          : playout.adjudication === 'resigned'
+            ? t('eg.result.resigned', { name: botName })
             : t('eg.result.drawAccepted', { name: botName });
     const passedMessage =
       playout.terminal === 'checkmate-by-user'
         ? t('eg.passed.mate')
-        : target === 'win'
-          ? t('eg.passed.win')
-          : playout.terminal
-            ? t('eg.passed.draw')
+        : playout.terminal
+          ? t('eg.passed.draw')
+          : playout.adjudication === 'resigned'
+            ? t('eg.passed.win')
             : t('eg.passed.engineDraw');
     const failedMessage =
       playout.terminal === 'checkmate-by-opponent'
@@ -551,57 +537,48 @@ export function EndgamesRoute() {
         playout.terminal === 'draw-rule' ||
         afterSlip == null ||
         -afterSlip > -LOST_AFTER_SLIP_CP);
-    const context = contextLine(selected, game, t);
-    const hintLabel = hint.level === 0 ? t('board.hint') : hint.level === 1 ? t('board.showMove') : t('board.hintShown');
+    // After a fail: retry (from the mistake when there is one), else move on —
+    // the plan's next step, the next due play-out, or the list.
+    const retryLabel = playout.slip ? t('eg.retryMistake') : t('eg.restart');
+    const goNext = () => {
+      if (runNext) startStep(runNext);
+      else if (hasNextDue) nextDue();
+      else backToList();
+    };
 
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
-        <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-3">
           <BoardStage
             paused={paused}
             overlay={
               intro === 'showing' && playout.history.length === 0 && playing ? (
                 <EndgamesIntroBubble onDismiss={() => setIntro('done')} />
               ) : (
-              overlay.enabled &&
-              finished &&
-              (slipViewer.autoplayActive ? (
-                // Let the lines play out visibly first; a tap jumps to the end.
-                <button
-                  type="button"
-                  aria-label={t('egDrill.skipAutoplay')}
-                  onClick={slipViewer.skipAutoplay}
-                  className="absolute inset-0 z-10 bg-transparent"
-                />
-              ) : (
-                <BoardActionOverlay
-                  message={playout.phase === 'passed' ? passedMessage : failedMessage}
-                  actionLabel={
-                    playout.phase === 'passed'
-                      ? runNext && runNext !== 'play'
-                        ? nextStepCopy(runNext, plan, t).action
-                        : hasNextDue
-                        ? t('eg.nextDue')
-                        : t('eg.returnToList')
-                      : playout.slip
-                        ? t('eg.retryMistake')
-                        : t('eg.restart')
-                  }
-                  onAction={() => {
-                    if (playout.phase === 'passed') {
-                      if (runNext && runNext !== 'play') startStep(runNext);
-                      else if (hasNextDue) nextDue();
-                      else backToList();
-                    } else retry(playout.slip ? 'slip' : 'start');
-                  }}
-                  dismissLabel={
-                    playout.phase === 'failed' && playout.slip
-                      ? t('train.reviewLines')
-                      : t('egDrill.viewBoard')
-                  }
-                  onDismiss={overlay.dismiss}
-                />
-              ))
+                overlay.enabled &&
+                finished && (
+                  <BoardActionOverlay
+                    message={playout.phase === 'passed' ? passedMessage : failedMessage}
+                    actionLabel={
+                      playout.phase === 'passed'
+                        ? runNext && runNext !== 'play'
+                          ? nextStepCopy(runNext, plan, t).action
+                          : hasNextDue
+                            ? t('eg.nextDue')
+                            : t('eg.returnToList')
+                        : retryLabel
+                    }
+                    onAction={() => {
+                      if (playout.phase === 'passed') {
+                        if (runNext && runNext !== 'play') startStep(runNext);
+                        else if (hasNextDue) nextDue();
+                        else backToList();
+                      } else retry(playout.slip ? 'slip' : 'start');
+                    }}
+                    dismissLabel={t('egDrill.viewBoard')}
+                    onDismiss={overlay.dismiss}
+                  />
+                )
               )
             }
           >
@@ -623,18 +600,19 @@ export function EndgamesRoute() {
             running={playout.phase === 'solving' && !paused}
             paused={paused}
             onTogglePaused={() => setPaused((p) => !p)}
-            showHint={false}
+            showHint={live}
             hintLevel={hint.level}
-            hintDisabled
+            hintDisabled={hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'}
             onHint={hint.show}
             externalUrl={null}
-            onStepLine={slipViewer.stepLine}
+            onTakeBack={live ? takeBack : undefined}
+            takeBackDisabled={!canTakeBack}
           />
         </div>
 
-        <aside className="card flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
-          <header className="flex items-center justify-between gap-3">
-            <span className="font-mono text-sm font-bold tabular-nums" data-testid="endgame-counter">
+        <aside className="card flex min-w-0 flex-col gap-4 overflow-x-hidden lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+          <header className="flex min-w-0 items-center justify-between gap-3">
+            <span className="truncate font-mono text-sm font-bold tabular-nums" data-testid="endgame-counter">
               {planRun && runAt > 0
                 ? t('eg.panel.counter', { at: String(runAt), total: String(Math.max(runAt, planRun.target)) })
                 : t('eg.panel.title')}
@@ -646,56 +624,22 @@ export function EndgamesRoute() {
             />
           </header>
 
-          <div className="flex flex-wrap items-center gap-2" data-testid="endgame-goal">
+          <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="endgame-goal">
             <GoalPill target={target} goal />
-            <span className="text-sm text-text-primary">
+            <span className="min-w-0 break-words text-sm text-text-primary">
               {target === 'win' ? t('eg.goal.mateBot', { name: botName }) : t('eg.goal.drawBot', { name: botName })}
             </span>
           </div>
 
-          {playout.phase !== 'passed' && playout.phase !== 'unplayable' && (
+          {/* The bot can be changed until the first move. */}
+          {playing && playout.history.length === 0 && (
             <OpponentSelect opponent={opp.opponent} defaultOpponent={opp.defaultOpponent} onChange={opp.choose} />
           )}
 
-          {!finished && context && (
-            <p className="text-sm text-text-primary" data-testid="endgame-context">
-              {context}
-            </p>
-          )}
-          {!finished && earlyUntil && (
-            <p className="text-xs text-text-primary" data-testid="sr-not-due">
-              {t('sr.notDueYet', { date: shortDate(earlyUntil) })}
-            </p>
-          )}
-
           {playing && (
-            <>
-              <p className="text-lg font-semibold text-text-primary" role="status" data-testid="playout-status">
-                {playout.phase === 'solving' ? t('eg.status.yourMove') : t('eg.status.thinking', { name: botName })}
-              </p>
-              <YourChancesBar userCp={playout.refEval?.scoreCp ?? null} resetKey={selected.id} />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn-outline inline-flex items-center gap-1.5"
-                  onClick={takeBack}
-                  disabled={!canTakeBack}
-                  data-testid="take-back"
-                >
-                  <UndoIcon className="h-4 w-4" />
-                  {t('board.takeBack')}
-                </button>
-                <button
-                  type="button"
-                  className="btn-outline inline-flex items-center gap-1.5"
-                  onClick={hint.show}
-                  disabled={hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'}
-                >
-                  <HintIcon className="h-4 w-4" />
-                  {hintLabel}
-                </button>
-              </div>
-            </>
+            <p className="break-words text-lg font-semibold text-text-primary" role="status" data-testid="playout-status">
+              {playout.phase === 'solving' ? t('eg.status.yourMove') : t('eg.status.thinking', { name: botName })}
+            </p>
           )}
 
           {playout.phase === 'unplayable' && (
@@ -719,30 +663,29 @@ export function EndgamesRoute() {
           )}
 
           {finished && (
-            <div className="flex flex-col gap-2" data-testid="playout-result">
-              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span
-                  className={clsx(
-                    'font-mono text-sm font-bold uppercase',
-                    playout.phase === 'passed' ? 'text-correct' : 'text-incorrect',
-                  )}
-                  data-testid="playout-verdict"
-                >
-                  {playout.phase === 'passed'
-                    ? target === 'win'
-                      ? t('eg.result.won')
-                      : t('eg.result.held')
-                    : failedWinIsDraw
-                      ? t('eg.result.draw')
-                      : t('eg.result.lost')}
-                </span>
-                <span
-                  className={clsx('text-sm text-text-primary', playout.phase === 'passed' && 'font-mono')}
-                  data-testid="playout-detail"
-                >
+            <div className="flex min-w-0 flex-col gap-2" data-testid="playout-result">
+              <span
+                className={clsx(
+                  'font-mono text-sm font-bold uppercase',
+                  playout.phase === 'passed' ? 'text-correct' : 'text-incorrect',
+                )}
+                data-testid="playout-verdict"
+              >
+                {playout.phase === 'passed'
+                  ? target === 'win'
+                    ? t('eg.result.won')
+                    : t('eg.result.held')
+                  : failedWinIsDraw
+                    ? t('eg.result.draw')
+                    : t('eg.result.lost')}
+              </span>
+              {playout.phase === 'failed' && playout.slip ? (
+                <SlipSentence slip={playout.slip} target={target} view={slipView} onView={showSlip} />
+              ) : (
+                <p className="text-sm text-text-primary" data-testid="playout-detail">
                   {playout.phase === 'passed' ? passedDetail : failedMessage}
-                </span>
-              </p>
+                </p>
+              )}
               {resultNote?.kind === 'tookBack' && (
                 <p className="text-sm text-text-primary" data-testid="playout-tookback">
                   {t('eg.result.tookBack')}
@@ -784,32 +727,14 @@ export function EndgamesRoute() {
           )}
 
           {playout.phase === 'failed' && (
-            <>
-              {playout.slip && (
-                <SlipReport
-                  slip={playout.slip}
-                  target={target}
-                  userColor={selected.userColor}
-                  logStatus={playout.slipLog}
-                  onLog={() => void playout.logSlip()}
-                  viewer={slipViewer}
-                />
-              )}
-              {playout.slip && (
-                <button className="btn-primary" onClick={() => retry('slip')}>
-                  {t('eg.retryMistake')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-                </button>
-              )}
-              <button className="btn-ghost" onClick={() => retry('start')}>
-                {t('eg.restart')}
+            <div className="flex flex-col gap-2">
+              <button className="btn-primary" onClick={() => retry(playout.slip ? 'slip' : 'start')} data-testid="playout-retry">
+                {retryLabel}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
               </button>
-              {hasNextDue && (
-                <button className="btn-ghost" onClick={nextDue}>
-                  {t('eg.nextDueLeft', { count: reviewQueue?.length ?? 0 })}
-                </button>
-              )}
-              {runNext && <PlanRunNext plan={plan} step={runNext} onGo={startStep} />}
-            </>
+              <button className="btn-ghost" onClick={goNext} data-testid="playout-next">
+                {t('common.next')}
+              </button>
+            </div>
           )}
         </aside>
       </div>
@@ -852,7 +777,8 @@ export function EndgamesRoute() {
     <div className="flex max-w-5xl flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="heading-lg">{t('eg.pageTitle')}</h1>
-        {total > 0 && (
+        {/* The type filter only when there is more than one type to pick. */}
+        {(typeCounts.size > 1 || typeFilter !== 'all') && (
           <select
             aria-label={t('eg.filterType')}
             className="min-h-11 border-2 border-text-primary bg-surface px-2 font-semibold text-text-primary"

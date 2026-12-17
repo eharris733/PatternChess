@@ -54,3 +54,38 @@ export async function upsertBrilliancies(rows: readonly BrillianceInsert[]): Pro
 export async function clearReviewBrilliancies(gameId: string): Promise<void> {
   await rpc('brilliancies.clearGame', { gameId });
 }
+
+/** An analyzed game the brilliant-move backfill hasn't scanned yet (analyzed before 2026-12-09). */
+export interface UnscannedGame {
+  id: string;
+  pgn: string;
+  username: string | null;
+  userColor: 'white' | 'black' | null;
+}
+
+/** The next analyzed games to scan for Brilliant moves, newest first. */
+export async function getUnscannedBrillianceGames(limit: number): Promise<UnscannedGame[]> {
+  const rows = await rpc<Array<{ id: string; pgn: string; username: string | null; user_color: string | null }>>(
+    'brilliancies.unscannedGames',
+    { limit },
+  );
+  return (rows ?? []).map((r) => ({
+    id: r.id,
+    pgn: r.pgn,
+    username: r.username,
+    userColor: r.user_color === 'white' || r.user_color === 'black' ? r.user_color : null,
+  }));
+}
+
+/** How many analyzed games are still waiting for the brilliant-move scan. */
+export async function countUnscannedBrillianceGames(): Promise<number> {
+  const res = await rpc<{ count: number }>('brilliancies.unscannedCount');
+  return res?.count ?? 0;
+}
+
+/** Stamp games as scanned for Brilliant moves (50 per call). */
+export async function markBrillianceScanned(gameIds: readonly string[]): Promise<void> {
+  for (let i = 0; i < gameIds.length; i += 50) {
+    await rpc('brilliancies.markScanned', { gameIds: gameIds.slice(i, i + 50) });
+  }
+}

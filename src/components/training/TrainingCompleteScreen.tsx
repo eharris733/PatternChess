@@ -41,7 +41,8 @@ function claimPlanDone(today: string): boolean {
  * says "Session done" and points at the next unfinished step.
  *
  * A plan run (`planRun`, started from the plan card) headlines the finished
- * step and moves on to the next unfinished one by itself (`PlanRunNext`).
+ * step and offers the next unfinished one (`PlanHandoff`); it never moves on
+ * by itself, so achievements and rewards that pop up stay on screen.
  */
 export function TrainingCompleteScreen({
   totalCorrect,
@@ -136,7 +137,6 @@ export function TrainingCompleteScreen({
   const fetchingBlunders = useIsFetching({ queryKey: ['blunders'] });
   const settled = refreshed && !plan.pending && fetchingTraining === 0 && fetchingBlunders === 0;
   const [planDone, setPlanDone] = useState(false);
-  const [stayed, setStayed] = useState(false);
   useEffect(() => {
     if (settled && plan.allDone && claimPlanDone(today)) setPlanDone(true);
   }, [settled, plan.allDone, today]);
@@ -159,9 +159,8 @@ export function TrainingCompleteScreen({
   const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : fixedDailyLimit('openings', plan.goals.level);
 
 
-  // A plan-run step is done and another waits: the hand-off screen, nothing
-  // else, until "Stay here" brings back the usual summary.
-  if (planRun && stepFinished && nudge && !planDone && !stayed) {
+  // A plan-run step is done and another waits: the hand-off screen, nothing else.
+  if (planRun && stepFinished && nudge && !planDone) {
     return (
       <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-complete" data-handoff="true">
         <h1 className="heading-lg text-center">
@@ -175,7 +174,7 @@ export function TrainingCompleteScreen({
           </p>
         )}
         {results.length > 0 && <SessionSegments results={results} />}
-        <PlanHandoff plan={plan} step={nudge} onGo={startStep} onStay={() => setStayed(true)} />
+        <PlanHandoff plan={plan} step={nudge} onGo={startStep} />
         <button className="btn-outline" onClick={onBackToDashboard}>
           {t('train.complete.backToDashboard')}
         </button>
@@ -234,7 +233,9 @@ export function TrainingCompleteScreen({
         </div>
       )}
       {streakToday && <p className="text-text-primary">{t('train.complete.day', { count: streak })}</p>}
-      {nudge && <PlanRunNext plan={plan} step={nudge} onGo={startStep} auto={planRun && !stayed} />}
+      {nudge && (
+        <PlanRunNext plan={plan} step={nudge} onGo={startStep} primary={planRun || !cappedOut || unlimited} />
+      )}
       {cappedOut && !planRun && !unlimited && <KeepPlayingFree source="complete" />}
       {cappedOut && !unlimited ? (
         <button

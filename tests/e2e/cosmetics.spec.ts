@@ -206,13 +206,14 @@ test('a freeze rung banks a streak freeze through the server and reveals it', as
 test('training settings show a preview that follows the switch', async ({ page }) => {
   const rec = await stub(page);
   await page.goto('/profile#training');
-  const card = page.getByTestId('pref-show-answer');
+  const card = page.getByTestId('pref-raw-evals');
   await expect(card.locator('svg').first()).toBeVisible();
-  await expect(card).not.toContainText('Best: Nc7+');
+  await expect(card.locator('svg text', { hasText: '+1.2' })).toHaveCount(0);
   await card.getByRole('checkbox').check();
-  await expect(card.locator('svg text', { hasText: 'Best: Nc7+' })).toBeVisible();
-  await expect.poll(() => patches(rec)).toContainEqual(expect.objectContaining({ show_answer_on_miss: true }));
-  for (const id of ['pref-hide-info', 'pref-raw-evals', 'pref-autoplay', 'pref-sounds']) {
+  await expect(card.locator('svg text', { hasText: '+1.2' })).toBeVisible();
+  await expect.poll(() => patches(rec)).toContainEqual(expect.objectContaining({ show_engine_evals: true }));
+  await expect(page.getByTestId('pref-show-answer')).toHaveCount(0);
+  for (const id of ['pref-hide-info', 'pref-autoplay', 'pref-sounds']) {
     await expect(page.getByTestId(id).locator('svg').first()).toBeVisible();
   }
 });

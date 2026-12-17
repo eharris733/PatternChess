@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '@mliebelt/pgn-parser';
 import { chapterFromGame, type ParsedGame } from '../learn/pgnToTree';
-import { countChapterMoments, countMoments, decisionCounts, setLessonEngine, useLearnDrillStore } from './learnDrillStore';
+import { countChapterMoments, countMoments, decisionCounts, missedToReplay, setLessonEngine, useLearnDrillStore } from './learnDrillStore';
 
 // White learner. Intro beat; 1.e4 (quiz, with a sound comment-only sideline
 // 1.d4 and a marked trap 1.f3); 1...c5 commented (beat); 2.Nf3 (quiz, note).
@@ -313,18 +313,85 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
     expect(counts().correct).toBe(1);
   });
 
-  it('a covered move counts as Missed, and misses never show the answer by themselves', () => {
+  it('a covered move counts as Missed; two misses go back to the position without the answer', () => {
     s().play('f2f3');
     expect(s().feedback).toEqual({ kind: 'covered', san: 'f3' });
     s().retry();
     s().play('f2f3');
     s().retry();
-    s().play('f2f3');
-    s().retry();
+    expect(s().phase).toBe('yourMove');
     expect(s().shapes).toEqual([]);
     expect(s().aside).toBeNull();
     s().play('e2e4');
     expect(counts()).toEqual({ todo: 3, missed: 1, correct: 0 });
+  });
+
+  it('the third miss gives the answer: an arrow, then the move plays and counts as missed', () => {
+    s().play('f2f3');
+    s().retry();
+    s().play('f2f3');
+    s().retry();
+    s().play('f2f3');
+    // The third miss says so: no "Try again".
+    expect(s().feedback).toEqual({ kind: 'covered', san: 'f3', last: true });
+    s().retry();
+    expect(s().phase).toBe('answer');
+    expect(s().feedback).toEqual({ kind: 'answer', san: 'e4' });
+    expect(s().shapes).toEqual([{ orig: 'e2', dest: 'e4', brush: 'green' }]);
+    expect(s().path).toHaveLength(0);
+    // The board isn't yours while the answer shows.
+    s().play('d2d4');
+    expect(s().phase).toBe('answer');
+    vi.advanceTimersByTime(1200);
+    expect(s().path.map((n) => n.san)).toEqual(['e4']);
+    expect(counts()).toEqual({ todo: 3, missed: 1, correct: 0 });
+    vi.advanceTimersByTime(500);
+    expect(s().phase).toBe('yourMove');
+    expect(s().missesHere).toBe(0);
+    // The answered decision is one to replay.
+    s().play('g1f3');
+    vi.advanceTimersByTime(500);
+    s().play('f1b5');
+    s().nextRun();
+    vi.advanceTimersByTime(2000);
+    s().next();
+    s().play('g1f3');
+    expect(s().phase).toBe('done');
+    expect(missedToReplay(s()).map((p) => p.length)).toEqual([0]);
+  });
+
+  it('a good-too move never counts toward the answer', () => {
+    for (let i = 0; i < 3; i++) {
+      s().play('d2d4');
+      s().retry();
+    }
+    expect(s().phase).toBe('yourMove');
+    s().play('f2f3');
+    s().retry();
+    expect(s().phase).toBe('yourMove');
+  });
+
+  it('a replay gives the answer after three misses too', () => {
+    s().play('e2e4');
+    vi.advanceTimersByTime(500);
+    s().hint();
+    s().play('g1f3');
+    vi.advanceTimersByTime(500);
+    s().play('f1b5');
+    s().nextRun();
+    vi.advanceTimersByTime(2000);
+    s().next();
+    s().play('g1f3');
+    expect(s().replayMissed()).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      s().play('b1c3');
+      s().retry();
+    }
+    expect(s().phase).toBe('answer');
+    expect(s().feedback).toEqual({ kind: 'answer', san: 'Nf3' });
+    vi.advanceTimersByTime(1200 + 700);
+    expect(s().phase).toBe('done');
+    expect(counts()).toEqual({ todo: 0, missed: 1, correct: 0 });
   });
 
   it('reveals a move only once played, and its alternatives once it is found', () => {

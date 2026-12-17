@@ -92,9 +92,12 @@ function lessonMarks(chapters: LearnChapter[]): number[] {
 function feedbackText(t: Translator, f: LessonFeedback, name: string | null): string {
   switch (f.kind) {
     case 'wrong':
-      return t('lesson.wrong');
+      return f.last ? t('lesson.wrongLast') : t('lesson.wrong');
     case 'covered':
+      if (f.last) return name ? t('lesson.coveredLast', { name, san: f.san }) : t('lesson.coveredAnonLast', { san: f.san });
       return name ? t('lesson.covered', { name, san: f.san }) : t('lesson.coveredAnon', { san: f.san });
+    case 'answer':
+      return t('lesson.answer', { san: f.san });
     case 'good':
       return name ? t('lesson.good', { name, san: f.san }) : t('lesson.goodAnon', { san: f.san });
     case 'hint':
@@ -120,23 +123,34 @@ export interface LessonPlayerProps {
   video?: YouTubePlayer;
   /** Title for the embedded video frame. */
   videoTitle?: string;
+  /**
+   * Who wrote the notes that have no `[%ts]` (a study's author). Set, those
+   * notes are quotes credited to them; unset (course lessons), they are engine notes.
+   */
+  noteAuthor?: string;
+  /** The chapter to open on (default 0); chapters up to it are open in the list. */
+  initialChapter?: number;
+  /** Called once each time a chapter is finished (its index). */
+  onChapterComplete?: (index: number) => void;
 }
 
 /**
  * The interactive lesson player shared by the creator-course demo (/c/:slug)
  * and course days (/courses/:slug/:day): one panel beside the board, every
- * move playable, the video when you want it.
+ * move playable, the video when you want it. Works with no video at all.
  *
  * Each chapter's lead-in autoplays, then `learnDrillStore` (lesson mode)
- * drills it line by line. The header row has the chapter, its menu and the
- * Video button; the side panel holds, top to bottom, the video (only once
- * opened), a progress bar with the instruction, the chapter's To do / Missed /
- * Correct counters with one button, and the move tree (every revealed move
- * previews its position). On phones the instruction sits above the board and
- * the rest below it. A note with a `[%ts]` is the creator's own words, shown
- * as a quote with their name and the moment; one without is an engine note.
- * A wrong move shows on the board (its refutation played quickly), then the
- * position resets by itself.
+ * drills it line by line. The header row has the way back and one chapter
+ * control ("Chapter 2 of 5: name") that expands to the chapter list. The side
+ * panel holds, top to bottom, "Watch the video" (it opens in place, and the
+ * panel widens so the clip is big), the instruction with the note, the To do
+ * / Missed / Correct counters with one button, and the move tree (every
+ * revealed move previews its position). On phones the video and instruction
+ * sit above the board and the rest below it. A note with a `[%ts]` is the
+ * creator's own words, shown as a quote with their name and the moment; one
+ * without is an engine note. A wrong move shows on the board (its refutation
+ * played quickly), then the position resets by itself; after the third miss
+ * at one move the answer shows and plays.
  */
 export function LessonPlayer({
   study: course,
@@ -146,17 +160,21 @@ export function LessonPlayer({
   back,
   video: videoProp,
   videoTitle,
+  noteAuthor,
+  initialChapter,
+  onChapterComplete,
 }: LessonPlayerProps) {
   const t = useT();
   const chapters = course.chapterData;
-  const [index, setIndex] = useState(0);
-  const [reached, setReached] = useState(0);
+  const firstChapter = Math.min(Math.max(0, Math.floor(initialChapter ?? 0)), Math.max(0, chapters.length - 1));
+  const [index, setIndex] = useState(firstChapter);
+  const [reached, setReached] = useState(firstChapter);
   const [finished, setFinished] = useState<ReadonlySet<number>>(() => new Set());
   // Plies of the chapter's lead-in shown so far; null once the drill runs.
   const [leadPly, setLeadPly] = useState<number | null>(null);
   const [preview, setPreview] = useState<LinePreview | null>(null);
   const [pick, setPick] = useState<TreePick | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   // The moment the video should show (`n` makes a repeat of the same time a new seek).
   const [videoAt, setVideoAt] = useState<{ ts: number; n: number } | null>(null);
@@ -164,7 +182,6 @@ export function LessonPlayer({
   const leadIn = useMemo(() => chapter.leadIn ?? [], [chapter]);
   const drill = useLearnDrillStore();
   const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLDivElement>(null);
   const { autoplay } = useDrillFeedbackPrefs();
   const source = course.source;
@@ -277,34 +294,31 @@ export function LessonPlayer({
     requestAnimationFrame(() => videoRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
 
-  // Close the chapter menu on an outside click or Escape.
+  // Escape folds the chapter list away.
   useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
+    if (!chaptersOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') setChaptersOpen(false);
     };
-    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [chaptersOpen]);
 
   const onChapter = drill.chapter?.id === chapter.id;
   const isLast = index + 1 >= chapters.length;
   const hasNextRun = onChapter && !drill.review && drill.runIndex + 1 < drill.runs.length;
   const chapterOver = onChapter && drill.phase === 'done' && !hasNextRun;
+  const onChapterCompleteRef = useRef(onChapterComplete);
+  onChapterCompleteRef.current = onChapterComplete;
   useEffect(() => {
     if (!chapterOver) return;
     setFinished((f) => (f.has(index) ? f : new Set([...f, index])));
+    // Every finish counts (a restarted chapter finished again calls it again).
+    onChapterCompleteRef.current?.(index);
   }, [chapterOver, index]);
 
   const restartChapter = () => {
-    setMenuOpen(false);
+    setChaptersOpen(false);
     setPreview(null);
     setPick(null);
     if (leadIn.length > 0) {
@@ -316,7 +330,7 @@ export function LessonPlayer({
     }
   };
   const goToChapter = (i: number) => {
-    setMenuOpen(false);
+    setChaptersOpen(false);
     setReached((r) => Math.max(r, i));
     if (i === index) restartChapter();
     else setIndex(i);
@@ -379,13 +393,6 @@ export function LessonPlayer({
 
   // --- what the panel says -------------------------------------------------
   const counts = onChapter ? decisionCounts(drill) : { todo: chapterDecisions(chapter), missed: 0, correct: 0 };
-  const progress = !onChapter
-    ? 0
-    : drill.review
-      ? drill.review.log.length / Math.max(1, drill.review.queue.length)
-      : chapterOver
-        ? 1
-        : Math.min(1, drill.momentsDone / Math.max(1, drill.momentsTotal));
   const runCount = onChapter && !drill.review ? drill.runs.length : 1;
   const branch = onChapter && !drill.review && drill.runIndex > 0 ? drill.runs[drill.runIndex].path : null;
   const branchLabel = branch?.length ? numbered(branch.at(-2)?.fen ?? chapter.startFen, [branch.at(-1)!.san]) : null;
@@ -415,6 +422,18 @@ export function LessonPlayer({
         <span key={i}>{seg.text}</span>
       ),
     );
+    if (ts == null && noteAuthor) {
+      return (
+        <figure className="border-l-4 border-gold-dark pl-3 flex flex-col gap-1" data-testid="course-quote">
+          <blockquote className="text-[15px] text-text-primary leading-relaxed" data-testid="course-message">
+            “{parts}”
+          </blockquote>
+          <figcaption className="text-[13px] text-text-primary" data-testid="course-speaker">
+            {noteAuthor}
+          </figcaption>
+        </figure>
+      );
+    }
     if (ts == null) {
       return (
         <p className="text-sm text-text-primary leading-relaxed" data-testid="course-message">
@@ -536,7 +555,7 @@ export function LessonPlayer({
     buttons = (
       <>
         {missed > 0 && (
-          <button type="button" className="btn-outline" onClick={() => drill.replayMissed()} data-testid="lesson-replay-missed">
+          <button type="button" className="btn-ghost" onClick={() => drill.replayMissed()} data-testid="lesson-replay-missed">
             {t('lesson.replayMissed', { count: missed })}
           </button>
         )}
@@ -545,7 +564,7 @@ export function LessonPlayer({
         </button>
       </>
     );
-  } else {
+  } else if (drill.phase !== 'answer') {
     buttons = (
       <button
         type="button"
@@ -588,7 +607,7 @@ export function LessonPlayer({
   const yourMove = !pick && !preview && leadPly == null && drill.phase === 'yourMove';
 
   // --- the move tree --------------------------------------------------------
-  const deciding = onChapter && (drill.phase === 'yourMove' || drill.phase === 'refute');
+  const deciding = onChapter && (drill.phase === 'yourMove' || drill.phase === 'refute' || drill.phase === 'answer');
   const holeAt = deciding ? (drill.path.at(-1)?.id ?? 'root') : null;
   const selectedId =
     pick?.kind === 'node' ? pick.node.id : !pick && !holeAt && leadPly == null ? (drill.path.at(-1)?.id ?? null) : null;
@@ -617,53 +636,82 @@ export function LessonPlayer({
     </span>
   );
 
+  // The video, folded away until asked for; open, it is as big as the layout allows.
+  const videoSlot = video.src ? (
+    videoOpen ? (
+      <div ref={videoRef} className="scroll-mt-20 lg:scroll-mt-4">
+        <LessonVideo
+          player={video}
+          title={videoTitle ?? source?.title ?? course.title}
+          marks={marks}
+          onClose={() => setVideoOpen(false)}
+        />
+      </div>
+    ) : (
+      <button
+        type="button"
+        className="flex h-11 w-full items-center gap-2 px-3 border-[1.5px] border-text-primary font-mono text-[13px] font-semibold text-text-primary hover:bg-accent/10"
+        onClick={() => openVideo()}
+        aria-expanded={false}
+        data-testid="lesson-video-toggle"
+      >
+        <VideoIcon className="h-[18px] w-[18px] shrink-0" />
+        <span className="flex-1 text-left">{t('lesson.watchVideo')}</span>
+        <ChevronIcon className="h-4 w-4 rotate-90" />
+      </button>
+    )
+  ) : null;
+  const wide = videoOpen && !!video.src;
+
   return (
     <div ref={rootRef} tabIndex={-1} className="flex flex-col gap-3 outline-none" data-testid="lesson-player">
       {header && <header className="flex flex-col gap-2">{header}</header>}
 
-      <div className="flex items-center gap-2 scroll-mt-20 lg:scroll-mt-4" data-testid="lesson-header">
-        {back && (
-          <Link
-            to={back.to}
-            className="inline-flex h-10 min-w-11 shrink-0 items-center justify-center border-[1.5px] border-text-primary text-text-primary hover:bg-accent/10"
-            aria-label={t('lesson.back')}
-            title={back.label}
-            data-testid="lesson-back"
-          >
-            <ChevronIcon className="h-4 w-4 rotate-180" />
-          </Link>
-        )}
-        <h2 className="flex-1 min-w-0 font-sans font-semibold text-base text-text-primary" data-testid="lesson-chapter-title">
-          {chapter.name}
-        </h2>
-        <div className="relative shrink-0" ref={menuRef}>
+      <div className="flex flex-col gap-2 scroll-mt-20 lg:scroll-mt-4" data-testid="lesson-header">
+        <div className="flex items-center gap-2">
+          {back && (
+            <Link
+              to={back.to}
+              className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center border-[1.5px] border-text-primary text-text-primary hover:bg-accent/10"
+              aria-label={t('lesson.back')}
+              title={back.label}
+              data-testid="lesson-back"
+            >
+              <ChevronIcon className="h-4 w-4 rotate-180" />
+            </Link>
+          )}
           <button
             type="button"
-            className="inline-flex h-10 min-w-11 items-center justify-center px-2.5 border-[1.5px] border-text-primary font-mono text-[13px] font-semibold tabular-nums text-text-primary hover:bg-accent/10"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            aria-label={t('lesson.chapterOf', { n: index + 1, total: chapters.length })}
-            data-testid="course-chapter-label"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 py-1.5 border-[1.5px] border-text-primary text-left text-text-primary hover:bg-accent/10"
+            onClick={() => setChaptersOpen((o) => !o)}
+            aria-expanded={chaptersOpen}
+            aria-controls="lesson-chapters"
+            data-testid="lesson-chapters-toggle"
           >
-            {index + 1}/{chapters.length}
+            <h2 className="min-w-0 flex-1 line-clamp-2 font-sans text-base font-semibold leading-snug">
+              <span data-testid="course-chapter-label">{t('lesson.chapterOf', { n: index + 1, total: chapters.length })}</span>
+              {': '}
+              <span data-testid="lesson-chapter-title">{chapter.name}</span>
+            </h2>
+            <ChevronIcon className={clsx('h-4 w-4 shrink-0 transition-transform', chaptersOpen ? '-rotate-90' : 'rotate-90')} />
           </button>
-          {menuOpen && (
-            <div
-              role="menu"
-              aria-label={t('lesson.chapters')}
-              className="absolute right-0 top-11 z-30 w-72 max-w-[85vw] border-2 border-text-primary bg-surface shadow-card flex flex-col py-1"
-              data-testid="lesson-chapter-menu"
-            >
-              {chapters.map((c, i) => (
+        </div>
+        {chaptersOpen && (
+          <ol
+            id="lesson-chapters"
+            aria-label={t('lesson.chapters')}
+            className="border-[1.5px] border-text-primary bg-surface flex flex-col py-1"
+            data-testid="lesson-chapter-menu"
+          >
+            {chapters.map((c, i) => (
+              <li key={c.id}>
                 <button
-                  key={c.id}
                   type="button"
-                  role="menuitem"
                   disabled={i > Math.max(reached, index)}
                   onClick={() => goToChapter(i)}
+                  aria-current={i === index ? 'step' : undefined}
                   className={clsx(
-                    'flex items-center gap-2 px-3 py-2 text-left text-sm text-text-primary hover:bg-accent/10 disabled:opacity-50 disabled:hover:bg-transparent',
+                    'flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text-primary hover:bg-accent/10 disabled:opacity-50 disabled:hover:bg-transparent',
                     i === index && 'bg-accent/15 font-semibold',
                   )}
                 >
@@ -672,40 +720,34 @@ export function LessonPlayer({
                   </span>
                   <span className="min-w-0">{c.name}</span>
                 </button>
-              ))}
+              </li>
+            ))}
+            <li className="mt-1 border-t border-text-primary/15">
               <button
                 type="button"
-                role="menuitem"
                 onClick={restartChapter}
-                className="mt-1 border-t border-text-primary/15 px-3 py-2 text-left text-sm font-semibold text-text-primary hover:bg-accent/10"
+                className="w-full px-3 py-2 text-left text-sm font-semibold text-text-primary hover:bg-accent/10"
                 data-testid="lesson-restart"
               >
                 {t('lesson.restartChapter')}
               </button>
-            </div>
-          )}
-        </div>
-        {video.src && (
-          <button
-            type="button"
-            className={clsx(
-              'inline-flex h-10 shrink-0 items-center gap-1.5 px-2.5 border-[1.5px] border-text-primary font-mono text-[13px] font-semibold',
-              videoOpen ? 'bg-text-primary text-bg' : 'text-text-primary hover:bg-accent/10',
-            )}
-            aria-pressed={videoOpen}
-            onClick={() => (videoOpen ? setVideoOpen(false) : openVideo())}
-            data-testid="lesson-video-toggle"
-          >
-            <VideoIcon className="h-[18px] w-[18px]" />
-            {t('lesson.video')}
-          </button>
+            </li>
+          </ol>
         )}
       </div>
 
       {/* Phones: video, instruction, board, counters + button, moves. Web: the
           board left and one panel right (on phones the panel's children join
-          the outer column through `contents`, so the board sits among them). */}
-      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(300px,min(calc(100vh_-_190px),620px))_minmax(340px,1fr)] lg:gap-x-5 lg:items-start">
+          the outer column through `contents`, so the board sits among them).
+          With the video open the panel takes the larger share, so the clip is big. */}
+      <div
+        className={clsx(
+          'flex flex-col gap-3 lg:grid lg:gap-x-5 lg:items-start',
+          wide
+            ? 'lg:grid-cols-[minmax(280px,min(calc(100vh_-_190px),440px))_minmax(420px,1fr)]'
+            : 'lg:grid-cols-[minmax(300px,min(calc(100vh_-_190px),620px))_minmax(340px,1fr)]',
+        )}
+      >
         {/* Keep the whole board above the fold. */}
         <div className="order-3 lg:order-none lg:col-start-1 lg:row-start-1 w-full mx-auto max-w-[max(280px,calc(100svh_-_300px))] lg:max-w-none">
           <div
@@ -725,29 +767,9 @@ export function LessonPlayer({
         </div>
 
         <div className="contents lg:flex lg:flex-col lg:gap-4 lg:col-start-2 lg:row-start-1 lg:border-2 lg:border-text-primary lg:bg-surface lg:p-4 lg:shadow-card min-w-0">
-          {videoOpen && video.src && (
-            <div ref={videoRef} className="order-1 lg:order-none">
-              <LessonVideo
-                player={video}
-                title={videoTitle ?? source?.title ?? course.title}
-                marks={marks}
-                onClose={() => setVideoOpen(false)}
-              />
-            </div>
-          )}
+          {videoSlot && <div className="order-1 lg:order-none min-w-0">{videoSlot}</div>}
 
           <div className="order-2 lg:order-none flex flex-col gap-2 min-w-0" data-testid="course-coach">
-            <div
-              className="h-2 bg-text-primary/15"
-              role="progressbar"
-              aria-label={t('lesson.progress')}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(progress * 100)}
-              data-testid="course-progress"
-            >
-              <div className="h-full bg-gold-dark transition-all duration-300" style={{ width: `${progress * 100}%` }} />
-            </div>
             {(runCount > 1 || branchLabel) && !pick && (
               <p className="text-xs font-semibold text-text-primary" data-testid="course-line-label">
                 {runCount > 1 && t('lesson.lineOf', { n: drill.runIndex + 1, total: runCount })}

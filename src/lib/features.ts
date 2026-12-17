@@ -8,8 +8,12 @@ import { isAdminEmail } from '../auth/admin';
 export const RELEASED = {
   /** /path progression ladder: cosmetic rewards per rung + supporter articles. Shipped 2026-11-22. */
   path: true,
-  /** /learn study library (+ "Suggested studies" on /openings, Learn achievements). */
-  learn: false,
+  /**
+   * Lichess studies as courses (/courses "Studies" + /courses/study/:slug, "Suggested studies"
+   * on /openings). Replaced the /learn library on 2026-12-16; no study has its author's
+   * permission yet, so the catalog is empty and this stays admin-only until the first one lands.
+   */
+  studies: false,
 } as const;
 
 export type Feature = keyof typeof RELEASED;

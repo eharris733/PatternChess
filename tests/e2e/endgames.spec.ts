@@ -206,7 +206,9 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
 
   await expect(page.getByTestId('endgame-goal')).toContainText('Goal: win it');
   await expect(page.getByTestId('endgame-goal')).toContainText('Checkmate Smothered Mate');
-  await expect(page.getByTestId('endgame-context')).toContainText('You were winning here against rival on');
+  // Only the goal, the bot (until the first move) and the status: no context lines, no chances bar.
+  await expect(page.getByTestId('endgame-context')).toHaveCount(0);
+  await expect(page.getByTestId('your-chances')).toHaveCount(0);
   await expect(page.getByTestId('playout-status')).toHaveText('Your move');
   await expect(page.getByTestId('endgame-counter')).toHaveText('Endgames');
   await waitForSolving(page);
@@ -232,7 +234,7 @@ const DRAW_SCENARIO = {
   actual_result: 'loss',
 };
 
-test('an eval-judged slip shows hint first, then the engine refutation line', async ({ page }) => {
+test('a slip ends in one sentence whose two moves show on the board, then Retry or Next', async ({ page }) => {
   await stubEndgameAuth(page, { blunders: [], scenarios: [DRAW_SCENARIO] });
   await page.goto('/endgames');
 
@@ -255,27 +257,33 @@ test('an eval-judged slip shows hint first, then the engine refutation line', as
 
   // Rb8+?? — hangs the rook; the eval judge calls the slip.
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
-  await expect(page.getByText(/That move gives up the draw/)).toBeVisible({ timeout: 60_000 });
-  // A failed hold is a loss.
-  await expect(page.getByTestId('playout-verdict')).toHaveText('Lost');
+  // A failed hold is a loss, told in one sentence.
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Lost', { timeout: 60_000 });
+  const sentence = page.getByTestId('slip-sentence');
+  await expect(sentence).toHaveText(/^Rb8\+ gives up the draw\. \S+ holds\.$/);
+  // No eval strings, no line tables, no logging, no restart.
+  await expect(page.getByTestId('slip-eval')).toHaveCount(0);
+  await expect(page.getByText('Why the draw is gone')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add to training queue' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Restart play-out' })).toHaveCount(0);
 
-  // The refutation viewer explains the fail, starting with the played move.
-  await expect(page.getByText('Why the draw is gone')).toBeVisible();
-  await expect(page.getByText(/engine holds with/)).toBeVisible();
-  const refutationMove = page.locator('[data-key="r1"]');
-  await expect(refutationMove).toBeVisible();
-  await refutationMove.click();
-  await expect(refutationMove).toHaveClass(/ring-accent/);
-  await expect(page.locator('cg-board')).toBeVisible();
+  // The played move shows the reply that punishes it; the engine move shows what held.
+  const played = page.getByTestId('slip-played');
+  const best = page.getByTestId('slip-best');
+  await played.click();
+  await expect(played).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('cg-container svg.cg-shapes g')).not.toHaveCount(0);
+  await best.click();
+  await expect(best).toHaveAttribute('aria-pressed', 'true');
+  await expect(played).toHaveAttribute('aria-pressed', 'false');
+  // A second click puts the play-out's board back.
+  await best.click();
+  await expect(best).toHaveAttribute('aria-pressed', 'false');
 
-  // Arrow keys step the line, same as the training shell.
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('[data-key="r2"]')).toHaveClass(/ring-accent/);
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.locator('[data-key="r0"]')).toHaveClass(/ring-accent/);
-
-  await expect(page.getByRole('button', { name: 'Add to training queue' })).toBeVisible();
+  await expect(page.getByTestId('playout-retry')).toHaveText(/Retry from the mistake/);
+  // Next with nothing else due goes back to the list.
+  await page.getByTestId('playout-next').click();
+  await expect(page.getByTestId('endgame-card')).toHaveCount(1);
 });
 
 test('the dashboard summarizes dropped endgames and links to the trainer', async ({ page }) => {
@@ -342,8 +350,11 @@ test('take-back rewinds the user move and the bot reply', async ({ page }) => {
   await expect(takeBack).toBeDisabled();
   await waitForSolving(page);
 
+  // The bot can be changed until the first move, then the select goes.
+  await expect(page.getByRole('combobox', { name: 'Opponent' })).toBeVisible();
   // Kc2 — quiet and level; the judge passes it and the bot replies.
   await dragMove(page, { file: 3, rank: 1 }, { file: 2, rank: 2 });
+  await expect(page.getByRole('combobox', { name: 'Opponent' })).toHaveCount(0);
   await expect(takeBack).toBeEnabled();
   await expect(page.getByTestId('playout-status')).toHaveText('Your move', { timeout: 60_000 });
   await expect(page.locator('cg-board square.last-move')).toHaveCount(2);
@@ -353,7 +364,7 @@ test('take-back rewinds the user move and the bot reply', async ({ page }) => {
   await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
 });
 
-test('a slip in the endgames tab is logged only on request, then retried', async ({ page }) => {
+test('stalemating a win reads Draw; Space retries from the mistake and mate wins', async ({ page }) => {
   await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO] });
   await page.goto('/endgames');
 
@@ -362,41 +373,45 @@ test('a slip in the endgames tab is logged only on request, then retried', async
 
   // Qg6?? — stalemate, forfeits the win.
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 6 });
-  await expect(page.getByText(/Stalemate — the win slipped away/)).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(page.getByTestId('playout-verdict')).toHaveText('Draw', { timeout: 60_000 });
+  await expect(page.getByTestId('slip-sentence')).toHaveText('Qg6 gives up the win. Qg7# wins.');
 
-  // Logging is opt-in: nothing was inserted automatically.
-  await expect(page.getByText(/Added to your training queue/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Add to training queue' }).click();
-  await expect(page.getByText(/Added to your training queue/)).toBeVisible();
-
-  // Space retries from the mistake (even with the log button still focused),
-  // and the mate still passes.
+  // Space retries from the mistake (even with a move button focused), and the mate still passes.
+  await page.getByTestId('slip-best').click();
   await page.keyboard.press('Space');
-  await expect(page.getByText(/Stalemate — the win slipped away/)).toHaveCount(0);
+  await expect(page.getByTestId('playout-verdict')).toHaveCount(0);
   await waitForSolving(page);
   await dragMove(page, { file: 6, rank: 5 }, { file: 6, rank: 7 });
   await expect(page.getByTestId('playout-verdict')).toHaveText('Won', { timeout: 60_000 });
+  await expect(page.getByTestId('playout-detail')).toHaveText('checkmate in 1 move');
 });
 
-test('show the answer: a slip opens on the move that holds', async ({ page }) => {
+test('the play-out panel never scrolls sideways on a phone, even with a long bot name', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await stubEndgameAuth(page, {
     blunders: [],
     scenarios: [DRAW_SCENARIO],
-    profile: { show_answer_on_miss: true },
+    rpc: {
+      // 1800 + 200: The Clown with the Crown, the longest name on the roster.
+      'bots.progress': () => ({
+        progress: [],
+        beaten: [],
+        story: { rating: { rating: 1800, platform: 'lichess', category: 'blitz', siteRating: 1800 }, selfRating: null, dealAcceptedAt: null, solved: 0 },
+      }),
+    },
   });
   await page.goto('/endgames');
   await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 30_000 });
-  await waitForSolving(page);
-
-  // Rb8+?? — hangs the rook.
-  await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
-  await expect(page.getByText(/That move gives up the draw/)).toBeVisible({ timeout: 60_000 });
-
-  await expect(page.getByText('Why the draw is gone')).toBeVisible();
-  await expect(page.getByText('What holds')).toBeVisible();
-  await expect(page.getByText('Holds the draw', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Opponent' })).toBeVisible();
+  await expect(page.getByTestId('endgame-goal')).toContainText('The Clown with the Crown');
+  const overflow = await page.evaluate(() => {
+    const aside = document.querySelector('aside.card') as HTMLElement;
+    return {
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      panel: aside.scrollWidth - aside.clientWidth,
+    };
+  });
+  expect(overflow).toEqual({ page: 0, panel: 0 });
 });
 
 // The owner's report: from the plan, the play-out opened with the king in
@@ -485,7 +500,7 @@ test('a scenario that is not due says so and shows its due date; the menu has no
   await expect(page.getByTestId('endgames-due-next')).toHaveText(`Next: Queen endgame vs rival · back on ${dueLabel}`);
 
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByTestId('sr-not-due')).toHaveText(`Due ${dueLabel}. Solving it now is practice.`);
+  await expect(page.getByTestId('endgame-goal')).toContainText('Goal: win it');
 
   // Snooze is gone (2026-12-16): the ⋯ menu only goes back or analyzes.
   await page.getByTestId('endgame-menu').click();

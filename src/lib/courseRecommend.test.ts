@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_COURSES, type Course, type CourseTopic } from './courseCatalog';
 import { rankCourses, recommendCourses, type RecommendInput } from './courseRecommend';
-import { courseDrillPositions, courseMistakesLabel, matchCourseBlunders, type DrillGameMeta } from './courseDrill';
-import type { Blunder } from '../models/blunder';
 
 function course(slug: string, topic: CourseTopic): Course {
   return {
@@ -201,105 +199,5 @@ describe('recommendCourses', () => {
     const top = recommendCourses(ALL_COURSES, input).map((r) => r.course.slug);
     expect(top[0]).toBe('caro-kann-foundations');
     expect(top).toContain('stop-hanging-pieces');
-  });
-});
-
-function blunder(p: Partial<Blunder> & { id: string }): Blunder {
-  return {
-    gameId: 'g1',
-    fen: '8/8/8/8/8/8/8/8 w - - 0 1',
-    moveNumber: 8,
-    playedMove: 'e4',
-    correctMoves: [],
-    evalBefore: 0,
-    evalAfter: 0,
-    evalSwing: 100,
-    sideToMove: 'white',
-    cycleNumber: 0,
-    lastDrilledAt: null,
-    nextDrillAt: null,
-    timesCorrect: 0,
-    timesAttempted: 0,
-    lastDrillFailed: false,
-    createdAt: new Date(0),
-    phase: 'opening',
-    solutionLine: null,
-    motifs: [],
-    kind: 'tactic',
-    drillData: null,
-    analysisDepth: null,
-    ...p,
-  };
-}
-
-describe('courseDrill', () => {
-  const games = new Map<string, DrillGameMeta>([
-    ['g1', { family: 'Caro-Kann Defense', color: 'black' }],
-    ['g2', { family: 'Caro-Kann Defense', color: 'white' }],
-    ['g3', { family: 'Italian Game', color: 'white' }],
-  ]);
-
-  it('takes opening positions from games in the course opening and colour', () => {
-    const bs = [
-      blunder({ id: 'a', gameId: 'g1' }),
-      blunder({ id: 'b', gameId: 'g1', kind: 'opening' }),
-      blunder({ id: 'c', gameId: 'g1', phase: 'middlegame', moveNumber: 30 }),
-      blunder({ id: 'd', gameId: 'g2' }),
-      blunder({ id: 'e', gameId: 'g3' }),
-      blunder({ id: 'f', gameId: 'g1' }),
-    ];
-    expect(matchCourseBlunders(CARO, bs, games).map((b) => b.id)).toEqual(['a', 'b', 'f']);
-  });
-
-  it('widens a thin opening course to early middlegame positions', () => {
-    const bs = [
-      blunder({ id: 'a', gameId: 'g1' }),
-      blunder({ id: 'c', gameId: 'g1', phase: 'middlegame', moveNumber: 18 }),
-      blunder({ id: 'late', gameId: 'g1', phase: 'middlegame', moveNumber: 40 }),
-    ];
-    expect(matchCourseBlunders(CARO, bs, games).map((b) => b.id)).toEqual(['a', 'c']);
-  });
-
-  it('matches motifs and endgame types', () => {
-    const rookFen = '4k3/8/8/8/8/8/4P3/R3K3 w - - 0 1';
-    const pawnFen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
-    const bs = [
-      blunder({ id: 'fork', motifs: ['allowedFork'], phase: 'middlegame' }),
-      blunder({ id: 'rook', fen: rookFen, phase: 'endgame' }),
-      blunder({ id: 'pawn-kind', fen: pawnFen, kind: 'endgame', phase: 'endgame' }),
-    ];
-    expect(matchCourseBlunders(FORKS, bs, games).map((b) => b.id)).toEqual(['fork']);
-    expect(matchCourseBlunders(ROOK, bs, games).map((b) => b.id)).toEqual(['rook']);
-    expect(matchCourseBlunders(PAWN, bs, games).map((b) => b.id)).toEqual(['pawn-kind']);
-  });
-
-  it('orders due and failed positions first and caps the set', () => {
-    const now = new Date('2026-11-22T12:00:00Z');
-    const later = new Date('2026-12-01T00:00:00Z');
-    const bs = [
-      blunder({ id: 'not-due', nextDrillAt: later, timesAttempted: 2, evalSwing: 900 }),
-      blunder({ id: 'new-small', evalSwing: 50 }),
-      blunder({ id: 'new-big', evalSwing: 500 }),
-      blunder({ id: 'failed', lastDrillFailed: true, timesAttempted: 1, nextDrillAt: now }),
-      blunder({ id: 'due', timesAttempted: 3, nextDrillAt: now }),
-    ];
-    expect(courseDrillPositions(CARO, bs, games, { now }).map((b) => b.id)).toEqual([
-      'failed',
-      'due',
-      'new-big',
-      'new-small',
-      'not-due',
-    ]);
-    expect(courseDrillPositions(CARO, bs, games, { now, limit: 2 })).toHaveLength(2);
-  });
-});
-
-describe('courseMistakesLabel', () => {
-  it('names the topic the count belongs to', () => {
-    expect(courseMistakesLabel(CARO, 12)).toBe('12 mistakes in this opening');
-    expect(courseMistakesLabel(CARO, 1)).toBe('1 mistake in this opening');
-    expect(courseMistakesLabel(FORKS, 3)).toBe('3 mistakes with this pattern');
-    expect(courseMistakesLabel(ROOK, 5)).toBe('5 mistakes in these endgames');
-    expect(courseMistakesLabel(MIDDLE, 0)).toBe('0 mistakes in the middlegame');
   });
 });

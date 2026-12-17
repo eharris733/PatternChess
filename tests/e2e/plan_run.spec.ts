@@ -160,7 +160,7 @@ async function solveFreeQueen(page: Page) {
   await page.keyboard.press('Space');
 }
 
-test('Start today\'s plan stops Train at the goal and moves on to openings by itself', async ({ page }) => {
+test('Start today\'s plan stops Train at the goal, then a tap starts openings', async ({ page }) => {
   await stub(page);
   await page.goto('/dashboard');
   await page.getByTestId('plan-start').click();
@@ -172,9 +172,9 @@ test('Start today\'s plan stops Train at the goal and moves on to openings by it
 
   const next = page.getByTestId('complete-next');
   await expect(next).toContainText('Review 1 opening');
-  await expect(next.getByTestId('plan-run-countdown')).toBeVisible();
-
-  // No click: the countdown starts the openings step.
+  // No countdown (review round 2): the next step starts on a tap.
+  await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
+  await next.getByTestId('plan-run-go').click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews', { timeout: 6_000 });
   await page.getByTestId('skip-intro').click();
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
@@ -188,17 +188,20 @@ test('Start today\'s plan stops Train at the goal and moves on to openings by it
   await expect(page.getByTestId('plan-run-countdown')).toHaveCount(0);
 });
 
-test('Stay here ends the run on the usual summary', async ({ page }) => {
+test('the hand-off never moves on by itself', async ({ page }) => {
   await stub(page);
   await page.goto('/dashboard');
   await page.getByTestId('plan-start').click();
   await solveFreeQueen(page);
   await solveFreeQueen(page);
-  await page.getByTestId('plan-run-stay').click();
 
   const done = page.getByTestId('training-complete');
-  await expect(done.getByTestId('complete-headline')).toHaveText('Blunders: 2 of 2 first try');
+  await expect(done.getByTestId('plan-run-go')).toBeVisible();
+  await expect(done.getByTestId('plan-run-stay')).toHaveCount(0);
+  await page.waitForTimeout(4_000);
+  await expect(done).toBeVisible();
   // A supporter's plan cap isn't a limit: no upsell.
   await expect(done.getByTestId('training-capped')).toHaveCount(0);
-  await expect(done.getByTestId('keep-training')).toBeVisible();
+  await done.getByRole('button', { name: 'Back to Today' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

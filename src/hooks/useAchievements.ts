@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { playSound } from '../lib/sounds';
-import { useFeature } from './useFeature';
+import { useCourseProgress } from './useCourseProgress';
 import { useBlunderStats } from './useBlunderStats';
 import { useGames } from './useGames';
 import { useEndgameScenarios } from './useEndgameScenarios';
@@ -90,6 +90,7 @@ export function useAchievements(): {
   const scenariosQuery = useEndgameScenarios();
   const totalsQuery = useTrainingTotals();
   const bookDepthQuery = useBookDepthGames();
+  const courseQuery = useCourseProgress();
 
   // Stable key for the preferred-time-controls array so the memo below doesn't
   // re-run on every render (arrays are referentially unstable).
@@ -112,6 +113,10 @@ export function useAchievements(): {
         for (const series of cat.series) ratingGained = Math.max(ratingGained, series.delta);
       }
     }
+
+    // Course lessons: every finished course day plus every study chapter.
+    let courseDays = 0;
+    for (const days of courseQuery.data?.byCourse.values() ?? []) courseDays += days.length;
 
     const scenarios = scenariosQuery.data ?? [];
     const endgamesRescued = scenarios.filter((s) => s.status === 'passed').length;
@@ -142,7 +147,7 @@ export function useAchievements(): {
       openingSolved: stats.openingSolved,
       openingMastered: stats.openingMastered,
       bookDepthGames: bookDepthQuery.data ?? 0,
-      learnChapters: profile?.learnChaptersDone.length ?? 0,
+      lessonsFinished: courseDays + (profile?.learnChaptersDone.length ?? 0),
       endgamePlayouts,
       endgameSolved: scenarioSolved + stats.endgameSolved,
       endgameMastered: scenarioMastered + stats.endgameMastered,
@@ -154,6 +159,7 @@ export function useAchievements(): {
     scenariosQuery.data,
     totalsQuery.data,
     bookDepthQuery.data,
+    courseQuery.data,
     profile?.openingReviewsOpened,
     profile?.learnChaptersDone,
     profile?.currentStreakDays,
@@ -168,12 +174,7 @@ export function useAchievements(): {
     prefKey,
   ]);
 
-  // Learn achievements stay hidden (and never chime) while /learn is unreleased.
-  const learnOn = useFeature('learn');
-  const achievements = useMemo(
-    () => evaluateAchievements(metrics).filter((a) => learnOn || a.metric !== 'learnChapters'),
-    [metrics, learnOn],
-  );
+  const achievements = useMemo(() => evaluateAchievements(metrics), [metrics]);
   const earned = achievements.filter((a) => a.earned).length;
 
   // Unlock cue: achievements are derived, not stored, so remember which ids
@@ -186,7 +187,8 @@ export function useAchievements(): {
     .map((a) => a.id)
     .join(',');
   useEffect(() => {
-    if (!profile?.id || statsQuery.isPending || totalsQuery.isPending || bookDepthQuery.isPending) return;
+    if (!profile?.id || statsQuery.isPending || totalsQuery.isPending || bookDepthQuery.isPending || courseQuery.isLoading)
+      return;
     const storageKey = `pc:ach-seen:${profile.id}`;
     let seen: string[] | null = null;
     try {
@@ -206,13 +208,14 @@ export function useAchievements(): {
     } catch {
       /* private mode etc. */
     }
-  }, [earnedKey, profile?.id, statsQuery.isPending, totalsQuery.isPending, bookDepthQuery.isPending]);
+  }, [earnedKey, profile?.id, statsQuery.isPending, totalsQuery.isPending, bookDepthQuery.isPending, courseQuery.isLoading]);
 
   // Record unlocks server-side for "N% of players" (achievements.rarity).
   // Sent once per id per browser (pc:ach-recorded:<uid>); the server ignores
   // repeats, so another browser or a cleared storage just re-sends.
   useEffect(() => {
-    if (!profile?.id || statsQuery.isPending || totalsQuery.isPending || bookDepthQuery.isPending) return;
+    if (!profile?.id || statsQuery.isPending || totalsQuery.isPending || bookDepthQuery.isPending || courseQuery.isLoading)
+      return;
     if (gamesQuery.isPending || scenariosQuery.isPending || !earnedKey) return;
     const key = `pc:ach-recorded:${profile.id}`;
     const recorded = readIdSet(key) ?? [];
@@ -227,6 +230,7 @@ export function useAchievements(): {
     statsQuery.isPending,
     totalsQuery.isPending,
     bookDepthQuery.isPending,
+    courseQuery.isLoading,
     gamesQuery.isPending,
     scenariosQuery.isPending,
   ]);
@@ -238,6 +242,7 @@ export function useAchievements(): {
     !statsQuery.isPending &&
     !totalsQuery.isPending &&
     !bookDepthQuery.isPending &&
+    !courseQuery.isLoading &&
     !gamesQuery.isPending &&
     !scenariosQuery.isPending;
   const viewedKey = profile?.id ? viewedStorageKey(profile.id) : null;
