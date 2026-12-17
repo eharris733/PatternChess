@@ -137,7 +137,6 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
 test('an opening drill plays the game out, then a book move is great and joins the repertoire', async ({ page }) => {
   const rpc = await stub(page);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   // Intro: the opening is named and the game replays before the prompt.
   await expect(page.getByTestId('opening-drill-name')).toHaveText("King's Pawn Game: Wayward Queen Attack");
@@ -164,7 +163,6 @@ test('with a repertoire move saved, another book move is a nudge toward it', asy
     { id: 'r1', user_id: 'e2e-user', color: 'white', epd: EPD, uci: 'f1c4', san: 'Bc4', created_at: PAST },
   ]);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
   await page.getByTestId('skip-intro').click();
   await expect(page.getByTestId('drill-prompt')).toHaveText('Play the move for White');
 
@@ -175,7 +173,6 @@ test('with a repertoire move saved, another book move is a nudge toward it', asy
 test('Space skips the intro, and an opening drill never fills the daily "Train" goal', async ({ page }) => {
   const rpc = await stub(page);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
   await expect(page.getByTestId('skip-intro')).toBeVisible();
   await page.keyboard.press('Space');
   // Well under the ~2.5s the full replay takes.

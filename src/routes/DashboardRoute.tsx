@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { useGameCount } from '../hooks/useGameCount';
 import { startBlunderMaintenance } from '../services/blunderEnrichmentBackfill';
@@ -7,22 +7,13 @@ import { startEndgameScenarioVerification } from '../services/endgameScenarioVer
 import { startOpeningBackfill } from '../services/openingClassificationService';
 import { startOpeningDeviationScan } from '../services/openingDeviationService';
 import { DailyHabitCard } from '../components/insights/DailyHabitCard';
-import { CycleTimelineCard } from '../components/insights/CycleTimelineCard';
-import { HowTrainingWorksCard } from '../components/insights/HowTrainingWorksCard';
 import { GetStartedHero } from '../components/insights/GetStartedHero';
-import { OpeningInsightsCard } from '../components/insights/OpeningInsightsCard';
-import { PhaseBlunderCard } from '../components/insights/PhaseBlunderCard';
-import { MotifWeaknessCard } from '../components/insights/MotifWeaknessCard';
-import { TimeManagementCard } from '../components/insights/TimeManagementCard';
-import { TimeTroubleCard } from '../components/insights/TimeTroubleCard';
-import { GameStateCard } from '../components/insights/GameStateCard';
-import { EndgameRescueCard } from '../components/insights/EndgameRescueCard';
-import { RatingProgressCard } from '../components/insights/RatingProgressCard';
-import { UpcomingEventsCard } from '../components/insights/UpcomingEventsCard';
-import { StatStrip } from '../components/insights/StatStrip';
-import { useBlunderStats } from '../hooks/useBlunderStats';
 import { FreshBlundersCard } from '../components/insights/FreshBlundersCard';
 import { NextAskSlot } from '../components/email/NextAskSlot';
+import { GoalLine } from '../components/today/GoalLine';
+import { ExploreTiles } from '../components/today/ExploreTiles';
+import { ChangePlanPanel } from '../components/today/ChangePlanPanel';
+import { useDailyPlan } from '../hooks/useDailyPlan';
 import { streakStatus } from '../services/streakService';
 import type { UserProfile } from '../models/userProfile';
 import { useT, type Translator } from '../i18n/useT';
@@ -45,9 +36,9 @@ function deferJob(start: () => () => void): () => void {
 export function DashboardRoute() {
   const t = useT();
   const { profile, user } = useAuth();
-  const navigate = useNavigate();
   const gameCountQuery = useGameCount();
-  const statsQuery = useBlunderStats();
+  const plan = useDailyPlan();
+  const [changing, setChanging] = useState(false);
 
   // All four jobs start a few seconds after mount (deferJob) so their count
   // queries, engine boot and CPU work don't compete with the dashboard's own
@@ -74,11 +65,6 @@ export function DashboardRoute() {
   // count as games, so a PGN-only user falls out of this state once they
   // import).
   const isFirstRun = !gamesLoading && !hasAccount && gamesCount === 0;
-  // The explainer earns its place only until the first drill; after that it
-  // collapses to a one-line disclosure (the card handles the dismissed state).
-  // Only once games are in: before that the onboarding gate (connect step)
-  // comes first, and the explainer must never sit in front of it.
-  const showExplainer = !gamesLoading && gamesCount > 0 && (statsQuery.data?.attempted ?? 1) === 0;
   const firstName =
     (profile?.displayName ??
       (user?.user_metadata?.full_name as string | undefined) ??
@@ -87,8 +73,11 @@ export function DashboardRoute() {
       .trim()
       .split(/\s+/)[0];
 
+  // Today (2026-12-16 review, item 4): the goal line, the plan with one
+  // button, and once it's done, Explore and "Change my plan". The insight
+  // cards live on Vault → Stats ("Your stats").
   return (
-    <div className="max-w-5xl mx-auto flex flex-col gap-5">
+    <div className="max-w-3xl mx-auto flex flex-col gap-5">
       <header className="flex flex-col gap-1">
         {isFirstRun ? (
           <>
@@ -100,9 +89,7 @@ export function DashboardRoute() {
         )}
       </header>
 
-      {!isFirstRun && <StatStrip />}
-
-      {showExplainer && <HowTrainingWorksCard />}
+      {!isFirstRun && <GoalLine />}
 
       {!isFirstRun && <FreshBlundersCard />}
 
@@ -110,41 +97,26 @@ export function DashboardRoute() {
 
       {isFirstRun ? <GetStartedHero /> : <DailyHabitCard />}
 
-      {/* Insight cards pack into two columns on wide screens. Each card
-          renders nothing until it has data, and the spacing sits on the
-          rendered children, so a missing card never leaves a gap. */}
-      {!isFirstRun && (
-        <div
-          className="columns-1 lg:columns-2 gap-5 [&>*]:mb-5 [&>*]:break-inside-avoid [&>*]:w-full"
-          data-testid="dashboard-insights"
-        >
-          <CycleTimelineCard />
-          <EndgameRescueCard />
-          <RatingProgressCard />
-          <UpcomingEventsCard />
-          <MotifWeaknessCard />
-          <OpeningInsightsCard />
-          <PhaseBlunderCard />
-          <TimeManagementCard />
-          <TimeTroubleCard />
-          <GameStateCard />
-          {!gamesLoading && gamesCount > 0 && (
-            <button
-              className="card block text-left hover:border-accent transition"
-              onClick={() => navigate('/vault?tab=games')}
-            >
-              <span className="label">{t('nav.vault')}</span>
-              <p className="heading-md mt-1">
-                {t.rich(
-                  'dash.vaultGames',
-                  { count: <span className="font-mono">{gamesCount.toLocaleString()}</span> },
-                  gamesCount,
-                )}
-              </p>
-              <p className="text-text-primary text-sm mt-1">{t('dash.vaultHelp')}</p>
-            </button>
-          )}
-        </div>
+      {!isFirstRun && plan.allDone && <ExploreTiles plan={plan} />}
+
+      {!isFirstRun && plan.allDone &&
+        (changing ? (
+          <ChangePlanPanel onClose={() => setChanging(false)} />
+        ) : (
+          <button
+            type="button"
+            className="self-start text-sm text-text-primary underline underline-offset-2"
+            onClick={() => setChanging(true)}
+            data-testid="change-plan-open"
+          >
+            {t('changePlan.open')}
+          </button>
+        ))}
+
+      {!isFirstRun && !gamesLoading && gamesCount > 0 && (
+        <Link to="/vault?tab=stats" className="self-start text-sm text-text-primary underline underline-offset-2" data-testid="your-stats">
+          {t('today.yourStats')}
+        </Link>
       )}
     </div>
   );

@@ -144,7 +144,7 @@ async function solveFive(page: Page, next: () => Promise<void>) {
   for (let i = 0; i < 5; i++) {
     await expect(page.getByTestId('guest-progress')).toHaveText(`${i}/5`, { timeout: 15_000 });
     await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 }); // gxh5
-    await expect(page.getByText('Solution correct').first()).toBeVisible();
+    await expect(page.getByTestId('drill-solved').first()).toBeVisible();
     await next();
   }
 }
@@ -195,7 +195,7 @@ test('a guest drills blunders only: opening drills wait for an account', async (
   for (let i = 0; i < 2; i++) {
     await expect(page.getByTestId('guest-progress')).toHaveText(`${i}/5`, { timeout: 15_000 });
     await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 }); // gxh5
-    await expect(page.getByText('Solution correct').first()).toBeVisible();
+    await expect(page.getByTestId('drill-solved').first()).toBeVisible();
     await page.keyboard.press('Space');
   }
   // The two blunders are done and nothing else is offered: the wall, never the opening.

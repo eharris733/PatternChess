@@ -125,7 +125,6 @@ async function dragMove(
 test('a failed session-progress write surfaces a dismissible banner', async ({ page }) => {
   await stubWithFailingSessionUpdate(page);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('Move 1 of 2')).toBeVisible();
 
@@ -134,7 +133,7 @@ test('a failed session-progress write surfaces a dismissible banner', async ({ p
   await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
   await expect(page.getByText('Move 2 of 2')).toBeVisible();
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 
   const banner = page.getByRole('alert').filter({ hasText: /may not have saved/i });
   await expect(banner).toBeVisible();

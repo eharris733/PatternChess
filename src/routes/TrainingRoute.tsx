@@ -4,7 +4,7 @@ import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { authService } from '../services/authService';
 import { recordShare } from '../share/recordShare';
-import { flushTrainingWrites, useTrainingStore } from '../state/trainingStore';
+import { flushTrainingWrites, sessionTotalOf, useTrainingStore } from '../state/trainingStore';
 import { useDueBlunders } from '../hooks/useDueBlunders';
 import { PRACTICE_AHEAD_BATCH, useUpcomingBlunders } from '../hooks/useUpcomingBlunders';
 import { BoardStage } from '../components/BoardStage';
@@ -30,7 +30,7 @@ import { Skeleton } from '../components/Skeleton';
 import { TrainingSkeleton } from '../components/training/TrainingSkeleton';
 import { EndgameDrillView } from '../components/training/EndgameDrillView';
 import { TrainLandingScreen } from '../components/training/TrainLandingScreen';
-import { TrainingAnalysisPanel } from '../components/training/TrainingAnalysisPanel';
+import { DrillPanel, DRILL_TRIES, drillPosition } from '../components/training/DrillPanel';
 import { TrainingCompleteScreen } from '../components/training/TrainingCompleteScreen';
 import { TrainingDeleteModal } from '../components/training/TrainingDeleteModal';
 import { TrainingShareModal } from '../components/training/TrainingShareModal';
@@ -187,7 +187,9 @@ function TrainingSession({
   }, [resumed]);
   const [pickedFilter, setPickedFilter] = useState<TrainingFocus | null>(resumed ? { planRun: true } : null);
   const [pickerOpen, setPickerOpen] = useState(forcePicker);
-  const filterChosen = !!location.state || pickedFilter !== null || autoStart;
+  // The Blunders tab opens straight into today's blunders (2026-12-16 review,
+  // item 5); "Choose a focus" opens the picker.
+  const filterChosen = !!location.state || pickedFilter !== null || autoStart || !forcePicker;
   const effectiveState: TrainingFocus = pickedFilter ?? location.state ?? {};
 
   const contextFilter = effectiveState.contextFilter ?? null;
@@ -450,13 +452,42 @@ function TrainingSession({
     stop: stopAutoplay,
     skip: skipAutoplay,
   } = useLineAutoplay({
-    runKey:
-      isRealMiss && autoplayEnabled
-        ? // sequenceToken is bumped on every load, so each miss gets one run.
-          `${state.currentIndex}:${state.sequenceToken}`
-        : null,
+    // A miss slides back on its own now (see the effect below), so the old
+    // refutation autoplay never runs; the hook stays for stop/skip.
+    runKey: null,
     segments: autoplaySegments,
   });
+
+  // A miss (2026-12-16 review, item 3): the wrong move stays on the board
+  // with its label for a beat (with the autoplay pref, the opponent's reply
+  // too), then the board slides back to the position. Only the first miss
+  // counts; after DRILL_TRIES misses, or the first with the show-answer pref,
+  // the answer arrow shows on the live board. A "good but not best" or
+  // repertoire nudge slides back the same way, a little slower.
+  const slideBackNow = () => {
+    const cur = useTrainingStore.getState();
+    if (cur.phase === 'incorrect') cur.retry();
+  };
+  useEffect(() => {
+    if (state.phase !== 'incorrect') return;
+    const token = state.sequenceToken;
+    const real = state.incorrectRequeue;
+    const reply = real && autoplayEnabled && state.playedRefutationMoves.length > 1;
+    const live = () => {
+      const cur = useTrainingStore.getState();
+      return cur.phase === 'incorrect' && cur.sequenceToken === token ? cur : null;
+    };
+    const timers = [
+      ...(reply ? [window.setTimeout(() => live()?.selectPlayedRefutationIndex(1), 700)] : []),
+      window.setTimeout(() => live()?.retry(), real ? (reply ? 1700 : 1100) : 1800),
+    ];
+    return () => timers.forEach((id) => window.clearTimeout(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.phase, state.sequenceToken]);
+  useEffect(() => {
+    if (state.phase !== 'solving' || state.answerShown || state.missStreak === 0) return;
+    if (state.missStreak >= DRILL_TRIES || showAnswer) useTrainingStore.getState().revealAnswer();
+  }, [state.phase, state.answerShown, state.missStreak, showAnswer]);
 
   // Opening drills: the user's repertoire is the expected answer, so the
   // store needs it before the first opening position is solved.
@@ -494,9 +525,8 @@ function TrainingSession({
 
   // Show-answer without autoplay: land on the answer instead of the refutation.
   useEffect(() => {
-    if (!isRealMiss || autoplayEnabled || !hasSolution) return;
-    setActiveTab('solution');
-    useTrainingStore.getState().selectSolutionIndex(-1);
+    // Replaced by the slide-back + answer arrow on the live board (2026-12-16 review, item 3).
+    return;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRealMiss, state.sequenceToken, autoplayEnabled, hasSolution]);
 
@@ -532,7 +562,13 @@ function TrainingSession({
     const { phase } = useTrainingStore.getState();
     if (phase === 'loading' || phase === 'empty') {
       useTrainingStore.getState().setRevealBeforeSolve(profile?.revealBeforeSolve ?? false);
-      useTrainingStore.getState().setDailyCap(dailyCap, openingsCap, tally.data?.correct ?? 0);
+      // A session has a fixed size (2026-12-16 review, item 3): free players
+      // and plan runs stop at their limits, and an unfiltered session without
+      // one (supporters) is one day's goal; "N more blunders" starts another.
+      const sessionCap =
+        dailyCap ??
+        (!planRun && !hasFilter(effectiveState) ? (profile?.dailyGoals.positionsPerDay ?? null) : null);
+      useTrainingStore.getState().setDailyCap(sessionCap, openingsCap, tally.data?.correct ?? 0);
       setBlunders(filteredBlunders);
       if (filteredBlunders.length > 0 && profile) {
         void beginSession(profile);
@@ -626,12 +662,7 @@ function TrainingSession({
         if (state.phase === 'introducing') skipIntro();
         else if (state.phase === 'reviewing') state.proceedFromReview();
         else if (state.phase === 'correct') state.advance();
-        else if (state.phase === 'incorrect') {
-          // Opening misses retry in place: find the move, then move on.
-          const isOpening = state.blunders[state.currentIndex]?.kind === 'opening';
-          if (state.incorrectRequeue && !isOpening) state.requeueAndAdvance();
-          else state.retry();
-        }
+        else if (state.phase === 'incorrect') state.retry();
       } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
         // Arrows step through the line the user is looking at: the visible
         // tab in the post-attempt phases, the refutation while reviewing.
@@ -803,7 +834,8 @@ function TrainingSession({
       <TrainingCompleteScreen
         totalCorrect={state.totalCorrect}
         totalAttempted={state.totalAttempted}
-        focusLabel={focusFilterLabel}
+        results={state.sessionLog}
+        sessionKind={kindFilter === 'opening' ? 'openings' : 'blunders'}
         returnLabel={returnPath ? returnLabel(returnPath, t) : null}
         onReturn={returnPath ? () => navigate(returnPath) : null}
         onKeepTraining={keepTraining}
@@ -932,6 +964,7 @@ function TrainingSession({
     return null;
   })();
 
+  const sessionTotal = Math.max(1, sessionTotalOf(state));
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
       {resumed && (
@@ -957,13 +990,22 @@ function TrainingSession({
             </button>
           </div>
         )}
-        {filterBanner}
+        {filterBanner ?? (isGuest ? null : (
+          <button
+            type="button"
+            className="self-end text-sm text-text-primary underline underline-offset-2"
+            onClick={backToPicker}
+            data-testid="choose-focus"
+          >
+            {t('landingTrain.chooseFocus')}
+          </button>
+        ))}
         <DrillWalkthrough blunder={blunder} opponent={state.game?.opponent ?? null} solving={state.phase === 'solving'} />
         {blunder && (
           <MobileDrillPrompt
             blunder={blunder}
-            index={state.currentIndex}
-            total={state.blunders.length}
+            index={Math.max(0, Math.min(sessionTotal, drillPosition(state).at) - 1)}
+            total={sessionTotal}
             movesRequired={state.userMovesRequired}
             drillPly={state.drillPly}
           />
@@ -974,15 +1016,26 @@ function TrainingSession({
             // The result itself lives off the board (side panel on desktop,
             // the pinned bar on phones) so the final position stays visible.
             // While the refutation autoplays, a tap on the board skips it.
-            overlay.enabled &&
-            (state.phase === 'correct' || state.phase === 'incorrect') &&
-            autoplayActive && (
+            // A tap during a miss's beat slides the board back at once.
+            state.phase === 'incorrect' ? (
               <button
                 type="button"
-                aria-label={t('train.skipRefutation')}
-                onClick={skipAutoplay}
+                aria-label={t('train.drill.tryNow')}
+                onClick={slideBackNow}
                 className="absolute inset-0 z-10 bg-transparent"
+                data-testid="drill-slide-back"
               />
+            ) : (
+              overlay.enabled &&
+              state.phase === 'correct' &&
+              autoplayActive && (
+                <button
+                  type="button"
+                  aria-label={t('train.skipRefutation')}
+                  onClick={skipAutoplay}
+                  className="absolute inset-0 z-10 bg-transparent"
+                />
+              )
             )
           }
         >
@@ -1011,24 +1064,18 @@ function TrainingSession({
         />
       </div>
 
-      <TrainingAnalysisPanel
+      <DrillPanel
         state={state}
         blunder={blunder}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        revealBeforeSolve={revealBeforeSolve}
         showEngineEvals={profile?.showEngineEvals ?? false}
-        refutationLabel={refutationLabel}
-        triedSan={triedSan}
         stepRefutation={stepRefutation}
         stepPostCorrect={stepPostCorrect}
-        stepPlayedRefutation={stepPlayedRefutation}
-        stepSolution={stepSolution}
-        showAnswer={showAnswer}
-        stopAutoplay={stopAutoplay}
+        onFocusLine={setActiveTab}
         onSkipIntro={skipIntro}
         paused={paused}
         deleting={deleting}
+        externalUrl={externalAnalysis?.url ?? null}
+        externalLabel={externalAnalysis?.label}
         onShareClick={() => {
           setShareCopied(false);
           setShareOpen(true);

@@ -5,7 +5,6 @@ import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
 import { stepAfter, usePlanStepStart } from '../../hooks/usePlanStepStart';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { refreshPlanCounts } from '../../state/trainingStore';
-import { TrophyIcon } from '../icons/TrophyIcon';
 import { PlanHandoff, PlanRunNext } from '../insights/PlanRunNext';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
@@ -16,9 +15,9 @@ import { detectTimezone, localDate } from '../../services/streakService';
 import { track } from '../../lib/analytics';
 import { inShowcase } from '../../lib/showcase';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
-import { CommitmentPicker } from '../CommitmentPicker';
-import { EmailAskCard } from '../email/EmailAskCard';
-import { emailAskVariant } from '../../lib/asks';
+import { PlanDoneSummary } from '../today/PlanDoneSummary';
+import { ExploreTiles } from '../today/ExploreTiles';
+import { SessionSegments } from './SessionSegments';
 
 // The first session that finishes the whole plan says so; later ones say "Session done".
 const PLAN_DONE_KEY = 'pc:plan-done-shown';
@@ -47,7 +46,6 @@ function claimPlanDone(today: string): boolean {
 export function TrainingCompleteScreen({
   totalCorrect,
   totalAttempted,
-  focusLabel = null,
   returnLabel = null,
   onReturn = null,
   onKeepTraining,
@@ -60,11 +58,13 @@ export function TrainingCompleteScreen({
   planRun = false,
   runStep = null,
   unlimited = false,
+  results = [],
+  sessionKind = 'blunders',
 }: {
   totalCorrect: number;
   totalAttempted: number;
-  /** The session's focus ("Opening reviews", "Fork"); Keep training stays in it. */
-  focusLabel?: string | null;
+  /** What the session drilled, for the headline ("Blunders: 8 of 10 first try"). */
+  sessionKind?: 'blunders' | 'openings';
   /** "Back to Openings" / "Back to Endgames" when the focus has a home page. */
   returnLabel?: string | null;
   onReturn?: (() => void) | null;
@@ -89,8 +89,10 @@ export function TrainingCompleteScreen({
   runStep?: Extract<PlanStepId, 'train' | 'openings'> | null;
   /** A supporter: a capped plan-run step is just the plan, never a limit. */
   unlimited?: boolean;
+  /** First-attempt result per position, in the order played (trainingStore.sessionLog). */
+  results?: boolean[];
 }) {
-  const { profile, user } = useAuth();
+  const { profile } = useAuth();
   const t = useT();
   const plan = useDailyPlan();
   const today = plan.today;
@@ -104,24 +106,6 @@ export function TrainingCompleteScreen({
     localDate(tz, profile.createdAt) === today &&
     !planRun &&
     totalAttempted > 0;
-  const emailReady = !!profile?.emailOptIn && (!!user?.email || !!profile?.contactEmailVerifiedAt);
-  // Day one also picks the daily commitment (default Regular) and, for a
-  // Lichess sign-in, asks for the address the day-two gate will want
-  // (2026-12-03: both moved here out of onboarding).
-  const [emailAskOpen, setEmailAskOpen] = useState(true);
-  const emailAsk =
-    firstDay && user?.provider === 'lichess' && profile
-      ? emailAskVariant({
-          authEmail: user.email,
-          contactEmail: profile.contactEmail,
-          contactEmailVerified: !!profile.contactEmailVerifiedAt,
-          optIn: profile.emailOptIn,
-        })
-      : null;
-  const emailTime = profile
-    ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2026, 0, 1, profile.emailHour))
-    : '';
-
   useEffect(() => {
     track('training_session_completed', {
       positions_attempted: totalAttempted,
@@ -174,7 +158,6 @@ export function TrainingCompleteScreen({
   const limitKind = cappedKind ?? 'positions';
   const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : fixedDailyLimit('openings', plan.goals.level);
 
-  const pct = totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : 0;
 
   // A plan-run step is done and another waits: the hand-off screen, nothing
   // else, until "Stay here" brings back the usual summary.
@@ -186,9 +169,12 @@ export function TrainingCompleteScreen({
         </h1>
         {totalAttempted > 0 && (
           <p className="text-center text-text-primary">
-            {t('train.complete.recall', { pct, correct: totalCorrect, total: totalAttempted })}
+            {runStep === 'openings'
+              ? t('train.complete.openingsLine', { count: totalAttempted, correct: totalCorrect })
+              : t('train.complete.blundersLine', { correct: totalCorrect, total: totalAttempted })}
           </p>
         )}
+        {results.length > 0 && <SessionSegments results={results} />}
         <PlanHandoff plan={plan} step={nudge} onGo={startStep} onStay={() => setStayed(true)} />
         <button className="btn-outline" onClick={onBackToDashboard}>
           {t('train.complete.backToDashboard')}
@@ -197,60 +183,57 @@ export function TrainingCompleteScreen({
     );
   }
 
+  // The whole plan is done (the session that finished it, or any run of it):
+  // one screen with the summary and what to explore (2026-12-16 review, item 10).
+  if (planDone || (planRun && settled && plan.allDone)) {
+    return (
+      <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
+        <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
+        <PlanDoneSummary plan={plan} showGoal />
+        <ExploreTiles plan={plan} />
+        <button className="btn-outline self-start" onClick={onBackToDashboard}>
+          {t('train.complete.backToDashboard')}
+        </button>
+      </div>
+    );
+  }
+
+  const openings = runStep === 'openings' || sessionKind === 'openings';
+  const missed = results.filter((r) => !r).length;
+  // An extra session: the plan was already done when it ended.
+  const extra = settled && plan.allDone && !planRun;
   return (
-    <div className="max-w-md mx-auto card text-center flex flex-col gap-4" data-testid="training-complete">
-      <TrophyIcon className="h-14 w-14 self-center text-gold-dark" />
-      <h1 className="heading-lg">
-        {planDone
-          ? t('train.complete.planDone')
-          : firstDay && totalCorrect > 0
-            ? t('train.complete.firstDay', { count: totalCorrect })
-          : (planRun ? stepFinished : cappedOut)
-            ? t((runStep ?? limitKind) === 'openings' ? 'limit.title.openings' : 'limit.title.positions')
-            : t('train.complete.sessionDone')}
+    <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-complete">
+      {extra && (
+        <span className="self-start border-2 border-gold-dark bg-accent/15 px-2 py-0.5 font-mono text-xs font-bold" data-testid="complete-extra">
+          {t('train.complete.extra')}
+        </span>
+      )}
+      <h1 className="heading-lg" data-testid="complete-headline">
+        {cappedOut && !planRun && !unlimited
+          ? t(limitKind === 'openings' ? 'limit.title.openings' : 'limit.title.positions')
+          : totalAttempted === 0
+            ? t('train.complete.sessionDone')
+            : openings
+              ? t('train.complete.openingsLine', { count: totalAttempted, correct: totalCorrect })
+              : t('train.complete.blundersLine', { correct: totalCorrect, total: totalAttempted })}
       </h1>
-      {totalAttempted > 0 && (
-        <p className="text-text-primary">
-          {t('train.complete.recall', { pct, correct: totalCorrect, total: totalAttempted })}
+      {results.length > 0 && <SessionSegments results={results} />}
+      {missed > 0 && (
+        <p className="text-text-primary" data-testid="complete-missed">
+          {t('train.complete.missedBack', { count: missed })}
         </p>
       )}
+      {firstDay && <p className="text-text-primary">{t('train.complete.tomorrow', { count: totalAttempted })}</p>}
       {cappedOut && !planRun && !unlimited && (
-        <div className="flex flex-col items-center gap-2" data-testid="training-capped">
+        <div className="flex flex-col gap-2" data-testid="training-capped">
           <p className="text-text-primary">
             {t(limitKind === 'positions' ? 'limit.body.positions' : 'limit.body.openings', { count: limitCount })}
           </p>
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
-      {firstDay && (
-        <div className="flex flex-col gap-1 border-2 border-text-primary p-3 text-left" data-testid="complete-tomorrow">
-          <span className="label">{t('train.complete.tomorrowTitle')}</span>
-          <p className="text-text-primary">{t('train.complete.tomorrow', { count: totalAttempted })}</p>
-          {emailReady && <p className="text-text-primary">{t('train.complete.emailAt', { time: emailTime })}</p>}
-        </div>
-      )}
-      {firstDay && (
-        <div className="flex flex-col gap-2 text-left" data-testid="complete-commitment">
-          <span className="label">{t('train.complete.howMany')}</span>
-          <CommitmentPicker compact />
-        </div>
-      )}
-      {emailAsk === 'add-address' && emailAskOpen && (
-        <div className="text-left" data-testid="complete-email-ask">
-          <EmailAskCard variant="add-address" onClose={() => setEmailAskOpen(false)} />
-        </div>
-      )}
       {streakToday && <p className="text-text-primary">{t('train.complete.day', { count: streak })}</p>}
-      {focusLabel && (
-        <p className="text-sm text-text-primary" data-testid="complete-focus">
-          {t('train.complete.focus', { focus: focusLabel })}
-        </p>
-      )}
-      {settled && plan.allDone && !planDone && (
-        <p className="text-sm text-text-primary" data-testid="complete-plan-done">
-          {t('plan.allDone')}
-        </p>
-      )}
       {nudge && <PlanRunNext plan={plan} step={nudge} onGo={startStep} auto={planRun && !stayed} />}
       {cappedOut && !planRun && !unlimited && <KeepPlayingFree source="complete" />}
       {cappedOut && !unlimited ? (
@@ -264,8 +247,10 @@ export function TrainingCompleteScreen({
           {t('limit.cta')}
         </button>
       ) : (
-        <button className={planRun && nudge ? 'btn-outline' : 'btn-primary'} onClick={onKeepTraining}>
-          {t('train.complete.keepTraining')}
+        <button className={nudge ? 'btn-outline' : 'btn-primary'} onClick={onKeepTraining} data-testid="keep-training">
+          {openings
+            ? t('train.complete.moreOpenings')
+            : t('train.complete.moreBlunders', { count: plan.goals.positionsPerDay })}
         </button>
       )}
       {onReturn && returnLabel && (

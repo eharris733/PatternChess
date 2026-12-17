@@ -35,6 +35,8 @@ export interface GameStatRow {
   clock_per_ply: unknown;
   rated: boolean | null;
   user_rating: number | null;
+  /** ISO time the game was played (the Today goal line's weekly change). */
+  played_at: string | null;
 }
 
 // Explicit so a fresh cache entry is reused by every card mounting in the same

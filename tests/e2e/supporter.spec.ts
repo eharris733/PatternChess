@@ -186,6 +186,6 @@ test('closing the support ask is instant and stays closed when the write hangs o
 test('supporters are never asked for support', async ({ page }) => {
   await stub(page, { opens: 6, supporter: ACTIVE });
   await page.goto('/dashboard');
-  await expect(page.getByText('Fix 10 blunders')).toBeVisible();
+  await expect(page.getByTestId('plan-step-train')).toBeVisible();
   await expect(page.getByTestId('supporter-ask')).toHaveCount(0);
 });

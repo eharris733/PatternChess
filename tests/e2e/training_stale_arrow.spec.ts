@@ -120,7 +120,6 @@ async function arrowCount(page: Page): Promise<number> {
 for (const reveal of [false, true]) for (const waitMs of [100, 2500]) test(`a solved position's arrow never stays on the next one (reveal ${reveal}, next after ${waitMs} ms)`, async ({ page }) => {
   await stubApp(page, { profile: { ...PROFILE, reveal_before_solve: reveal }, blunders: [BXA6, MATE], games: [GAME] });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   if (reveal) await page.getByRole('button', { name: /I'm ready/i }).click();
   await expect(page.getByText('Black to play')).toBeVisible();
@@ -128,7 +127,7 @@ for (const reveal of [false, true]) for (const waitMs of [100, 2500]) test(`a so
   await expect.poll(() => arrowCount(page)).toBeGreaterThan(0);
   await page.waitForTimeout(waitMs);
 
-  await page.getByRole('button', { name: /^Next \(space\)/i }).click();
+  await page.getByTestId('drill-next').click();
   if (reveal) await page.getByRole('button', { name: /I'm ready/i }).click();
   await expect(page.getByText('White to play')).toBeVisible();
   await page.waitForTimeout(3000);
@@ -137,24 +136,24 @@ for (const reveal of [false, true]) for (const waitMs of [100, 2500]) test(`a so
 });
 
 // After a miss with "show the answer" + autoplay on (the guest defaults for
-// lower ratings), the refutation and then the answer play on the board with
-// arrows; moving on mid-playback must not leave one on the next position.
-for (const waitMs of [300, 1500, 4000, 9000])
-  test(`a miss's autoplayed answer never leaves an arrow on the next position (next after ${waitMs} ms)`, async ({ page }) => {
+// lower ratings), the reply plays, the position slides back and the answer
+// arrow appears (2026-12-16); solving it and moving on must not leave one on
+// the next position.
+for (const waitMs of [300, 1500, 4000])
+  test(`a miss's answer arrow never stays on the next position (solve after ${waitMs} ms)`, async ({ page }) => {
     await stubApp(page, {
       profile: { ...PROFILE, reveal_before_solve: true, autoplay_refutation: true, show_answer_on_miss: true },
       blunders: [BXA6, MATE],
       games: [GAME],
     });
     await page.goto('/training');
-    await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
     await page.getByRole('button', { name: /I'm ready/i }).click();
     await expect(page.getByText('Black to play')).toBeVisible();
     await play(page, 'c8c2', 'black'); // the game move again: a miss
-    const go = page.getByRole('button', { name: /^(Next|Continue) \(space\)/i });
-    await expect(go).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('drill-answer-shown')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(waitMs);
-    await go.click();
+    await play(page, 'e2a6', 'black');
+    await page.getByTestId('drill-next').click();
     await page.getByRole('button', { name: /I'm ready/i }).click();
     await expect(page.getByText('White to play')).toBeVisible();
     await page.waitForTimeout(4000);
@@ -197,10 +196,12 @@ test('guest: the Bxa6 arrow is gone on the next position', async ({ page }) => {
   await page.getByTestId('onb-plan-start').click();
   await expect(page.getByTestId('guest-app-shell')).toBeVisible({ timeout: 15_000 });
   const ready = page.getByRole('button', { name: /I'm ready/i });
-  if (await ready.isVisible({ timeout: 8000 }).catch(() => false)) await ready.click();
+  // Reveal mode opens on the review step; wait for it (or the prompt) first.
+  await expect(ready.or(page.getByText('Black to play'))).toBeVisible({ timeout: 15_000 });
+  if (await ready.isVisible()) await ready.click();
   await expect(page.getByText('Black to play')).toBeVisible({ timeout: 15_000 });
   await play(page, 'e2a6', 'black');
-  const go = page.getByRole('button', { name: /^(Next|Continue) \(space\)/i });
+  const go = page.getByTestId('drill-next');
   await expect(go).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   await go.click();

@@ -147,7 +147,6 @@ test('an endgame drill in the training queue is played out and passes on mate', 
 }) => {
   await stubEndgameAuth(page, { blunders: [makeEndgameDrillRow()], scenarios: [] });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   // Concealed presentation — same prompt as a tactic drill.
   await expect(page.getByText('White to play')).toBeVisible({ timeout: 30_000 });
@@ -164,7 +163,6 @@ test('an endgame drill in the training queue is played out and passes on mate', 
 test('stalemating in a training-queue play-out fails the drill', async ({ page }) => {
   await stubEndgameAuth(page, { blunders: [makeEndgameDrillRow()], scenarios: [] });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible({ timeout: 30_000 });
   await waitForSolving(page);
@@ -260,7 +258,7 @@ test('the dashboard summarizes dropped endgames and links to the trainer', async
     blunders: [],
     scenarios: [SCENARIO, { ...DRAW_SCENARIO, status: 'passed' }],
   });
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
 
   // Breakdown card: points at stake, per-group rescue progress, status counts.
   await expect(page.getByText('Dropped endgames')).toBeVisible({ timeout: 30_000 });
@@ -426,7 +424,7 @@ test("the plan's Endgames step starts its play-out and hands off to the next ste
     sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester||0|', at: Date.now() }));
   });
   await page.goto('/dashboard');
-  await page.getByTestId('plan-step-endgames').getByRole('button', { name: 'Play' }).click();
+  await page.getByTestId('plan-step-endgames-open').click();
 
   // No list in between: the step's play-out is already on the board.
   await expect(page).toHaveURL(/\/endgames$/);

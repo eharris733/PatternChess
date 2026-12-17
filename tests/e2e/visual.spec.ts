@@ -19,10 +19,10 @@ const ROUTES: Array<{ path: string; name: string; expect: (p: import('@playwrigh
     expect: async (p) => {
       // The stubbed session has 3 games (games.totalCount), so it is past the
       // first run even with no linked account (PGN uploads count as games):
-      // the plan shows, and the Vault card reports the count, not the list.
+      // the plan shows, with the stats one link away (2026-12-16).
       await expect(p.getByText("Today's plan")).toBeVisible();
       await expect(p.getByText(/Welcome to PatternChess/i)).toHaveCount(0);
-      await expect(p.getByTestId('dashboard-insights').getByText('3 games')).toBeVisible();
+      await expect(p.getByTestId('your-stats')).toBeVisible();
     },
   },
   {
@@ -83,7 +83,7 @@ for (const route of ROUTES) {
     await stubAuth(page);
     await page.goto(route.path);
     // Sidebar always present on protected routes
-    await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Today$/ })).toBeVisible();
     await route.expect(page);
   });
 }
@@ -95,7 +95,7 @@ test('new user with no games sees the onboarding connect step', async ({ page })
   await expect(page.getByRole('button', { name: /Build my plan/i })).toBeVisible();
   await expect(page.getByText(/Which games to train on/i)).toBeVisible();
   // Still inside the shell.
-  await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Today$/ })).toBeVisible();
 });
 
 test('onboarding does not preempt the profile route', async ({ page }) => {

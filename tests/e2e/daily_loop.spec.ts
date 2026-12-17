@@ -76,17 +76,17 @@ test('the commitment level sizes the plan and the Play step counts games played 
     gamesToday: 1,
   });
   await page.goto('/dashboard');
-  await expect(page.getByTestId('commitment-level')).toHaveText('Serious');
-  await expect(page.getByText('Play 2 games')).toBeVisible();
-  await expect(page.getByText('Fix 20 blunders')).toBeVisible();
+  await expect(page.getByTestId('commitment-level')).toHaveText("Today's plan · Serious");
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/20');
   const playStep = page.getByTestId('plan-step-play');
-  await expect(playStep.getByText('1/2')).toBeVisible();
-  // Play comes last, and stays locked until the rest of the plan is done.
-  await expect(page.locator('[data-plan-step]').last()).toContainText('Play 2 games');
+  // Play comes last, and stays locked until the rest of the plan is done
+  // (a lock in place of its 1/2 count).
+  await expect(page.locator('[data-plan-step]').last()).toHaveAttribute('data-testid', 'plan-step-play');
   await expect(playStep).toHaveAttribute('data-state', 'locked');
   await expect(playStep.getByText('Unlocks when your plan is done.')).toBeVisible();
-  await expect(playStep.getByRole('button', { name: 'Play (locked)' })).toBeDisabled();
-  await expect(playStep.getByRole('link', { name: 'Play' })).toHaveCount(0);
+  await expect(page.getByTestId('plan-step-play-open')).toBeDisabled();
+  // One button starts the next step.
+  await expect(page.getByTestId('plan-start')).toHaveText('Start blunders');
 });
 
 test('the plan runs Train, Openings, Endgames, Play and always shows every step', async ({ page }) => {
@@ -94,14 +94,15 @@ test('the plan runs Train, Openings, Endgames, Play and always shows every step'
   await page.goto('/dashboard');
   const steps = page.locator('[data-plan-step]');
   await expect(steps).toHaveCount(4);
-  await expect(steps.nth(0)).toContainText('Fix 10 blunders');
+  await expect(steps.nth(0)).toContainText('Blunders');
+  await expect(steps.nth(0)).toContainText('0/10');
   // No opening drills or saved endgames yet: the steps still show, idle, with a way in.
   await expect(steps.nth(1)).toHaveAttribute('data-testid', 'plan-step-openings');
   await expect(steps.nth(1)).toHaveAttribute('data-state', 'idle');
-  await expect(steps.nth(1).getByRole('button', { name: 'Openings' })).toBeVisible();
+  await expect(page.getByTestId('plan-step-openings-open')).toBeEnabled();
   await expect(steps.nth(2)).toHaveAttribute('data-testid', 'plan-step-endgames');
   await expect(steps.nth(2)).toHaveAttribute('data-state', 'idle');
-  await expect(steps.nth(3)).toContainText('Play 1 game');
+  await expect(steps.nth(3)).toContainText('Play');
 });
 
 test('Play unlocks once the rest of the plan is done', async ({ page }) => {
@@ -113,7 +114,7 @@ test('Play unlocks once the rest of the plan is done', async ({ page }) => {
   await expect(playStep.getByTestId('play-next-villain')).toContainText('Next: Pawnguin.');
   await expect(page.getByTestId('check-new-games')).toBeVisible();
   await expect(page.getByTestId('plan-done')).toHaveCount(0);
-  await playStep.getByRole('button', { name: 'Play' }).click();
+  await page.getByTestId('plan-step-play-open').click();
   await expect(page).toHaveURL(/\/play$/);
 });
 
@@ -127,23 +128,28 @@ test('with Lichess and Chess.com both linked, Play goes to the bot ladder and ch
   await expect(playStep).toHaveAttribute('data-state', 'open');
   // Games on either site count; Play itself opens the in-app villains.
   await expect(playStep.getByRole('button', { name: 'Check for new games' })).toBeVisible();
-  await playStep.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByTestId('plan-step-play-open').click();
   await expect(page).toHaveURL(/\/play$/);
 });
 
 test('a finished plan invites you to keep going instead of saying see you tomorrow', async ({ page }) => {
   await stub(page, { drillsToday: 10, gamesToday: 1 });
   await page.goto('/dashboard');
-  await expect(page.getByTestId('plan-progress')).toContainText('Plan done');
-  await expect(page.getByTestId('plan-done')).toContainText('Plan done. Keep going?');
-  await expect(page.getByTestId('daily-plan').getByText(/tomorrow/i)).toHaveCount(0);
+  // The plan folds into one line; Explore and "Change my plan" follow.
+  await expect(page.getByTestId('plan-done')).toContainText("Today's plan is done");
+  await expect(page.getByTestId('daily-plan')).toHaveCount(0);
+  await expect(page.getByTestId('explore')).toBeVisible();
+  await expect(page.getByTestId('change-plan-open')).toBeVisible();
+  // Details: the checklist and tomorrow's plan.
+  await page.getByTestId('plan-done-toggle').click();
+  await expect(page.getByTestId('plan-tomorrow')).toContainText('Tomorrow: 10 blunders');
 });
 
 test('a zero-game commitment hides the Play step', async ({ page }) => {
   await stub(page, { profile: { commitment_level: 'custom', daily_positions_goal: 15, daily_games_goal: 0 } });
   await page.goto('/dashboard');
-  await expect(page.getByText('Fix 15 blunders')).toBeVisible();
-  await expect(page.getByText(/^Play \d+ games?$/)).toHaveCount(0);
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/15');
+  await expect(page.getByTestId('plan-step-play')).toHaveCount(0);
 });
 
 test('banked freezes keep a streak alive over a missed day and show as snowflakes', async ({ page }) => {
@@ -198,13 +204,12 @@ test('a picked commitment drives the plan at once, before the save returns', asy
   await page.goto('/profile#commitment');
   const picker = page.getByTestId('commitment-picker');
   await picker.getByTestId('commitment-casual').click();
-  await page.getByRole('link', { name: 'Dashboard' }).first().click();
-  await expect(page.getByTestId('daily-plan').getByText('Fix 5 blunders')).toBeVisible();
-  await expect(page.getByTestId('daily-plan').getByText('Fix 10 blunders')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Today' }).first().click();
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/5');
   release();
   // The server's row agrees once the write lands; nothing flips back.
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('daily-plan').getByText('Fix 5 blunders')).toBeVisible();
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/5');
 });
 
 test('a sync that finds new blunders is celebrated, and Train them now drills them', async ({ page }) => {

@@ -37,7 +37,7 @@ export type PositionSrStateItem = Pick<
 > &
   Partial<Pick<Blunder, 'nextDrillAt'>>;
 
-function shortDate(d: Date): string {
+export function shortDate(d: Date): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 

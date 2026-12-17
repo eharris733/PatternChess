@@ -120,16 +120,25 @@ async function playWrongMove(page: Page) {
   await dragMove(page, { file: 4, rank: 1 }, { file: 4, rank: 2 });
 }
 
-test('the training landing screen offers a focus before starting', async ({ page }) => {
+test('the Blunders tab opens on today\'s blunders; Choose a focus opens the picker', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await page.goto('/training');
 
-  await expect(page.getByRole('heading', { name: 'What do you want to train?' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Review \d+ positions?/ })).toBeVisible();
+  // Straight into the queue (2026-12-16 review, item 5), with a fixed total.
+  await expect(page.getByText('White to play')).toBeVisible();
+  await expect(page.getByTestId('drill-counter')).toHaveText('Blunders · 1 of 1');
+  await expect(page.getByTestId('drill-your-game')).toContainText('In your game you played');
+
+  await page.getByTestId('choose-focus').click();
+  await expect(page.getByRole('heading', { name: 'Choose a focus' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Review \d+ blunders?/ })).toBeVisible();
   await expect(page.getByText('By opening')).toBeVisible();
   await expect(page.getByText('By phase')).toBeVisible();
   await expect(page.getByText('By pattern')).toBeVisible();
   await expect(page.getByText('By situation')).toBeVisible();
+  // Openings and Endgames have their own tabs now.
+  await expect(page.getByTestId('focus-openings')).toHaveCount(0);
+  await expect(page.getByTestId('focus-endgames')).toHaveCount(0);
 
   // Picking a phase chip filters straight into the queue.
   await page.getByRole('button', { name: 'Opening', exact: true }).click();
@@ -138,7 +147,7 @@ test('the training landing screen offers a focus before starting', async ({ page
 
   // "Change focus" returns to the picker.
   await page.getByRole('button', { name: 'Change focus' }).click();
-  await expect(page.getByRole('heading', { name: 'What do you want to train?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a focus' })).toBeVisible();
 });
 
 test('an empty due queue skips the picker entirely', async ({ page }) => {
@@ -149,85 +158,85 @@ test('an empty due queue skips the picker entirely', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [] });
   await page.goto('/training');
   await expect(page.getByText(/You're caught up/i)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'What do you want to train?' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Choose a focus' })).toHaveCount(0);
 });
 
-test('finishing the review queue offers to keep training instead of a dead end', async ({ page }) => {
+test('a solve shows the verdict, what the game move cost, and the session summary', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   // gxh5 — the correct move, captures the queen.
   await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
-  await page.getByRole('button', { name: 'Next' }).click();
+  const solved = page.getByTestId('drill-solved');
+  await expect(solved.getByTestId('drill-verdict')).toContainText('gxh5');
+  await expect(solved.getByTestId('drill-verdict')).toContainText('Best move');
+  await expect(solved.getByTestId('drill-game-cost')).toContainText('Your game:');
+  await solved.getByTestId('drill-next').click();
 
-  await expect(page.getByRole('heading', { name: /Session done|Today's plan: done/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Keep training' }).click();
-  // Back at the picker (or the empty state, if the queue is genuinely drained)
-  // rather than stuck on the completion card.
-  await expect(page.getByRole('heading', { name: /Session done|Today's plan: done/ })).toHaveCount(0);
+  const done = page.getByTestId('training-complete');
+  await expect(done.getByTestId('complete-headline')).toContainText(/Blunders: 1 of 1 first try|Today's plan/);
+  await expect(done.getByTestId('session-segments').locator('[data-state="ok"]')).toHaveCount(1);
+  await done.getByTestId('keep-training').click();
+  await expect(page.getByTestId('training-complete')).toHaveCount(0);
 });
 
 async function startAndMiss(page: Page) {
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
   await expect(page.getByText('White to play')).toBeVisible();
   await playWrongMove(page);
-  await expect(page.getByText(/That's a (blunder|mistake)|Incorrect/)).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(page.getByTestId('drill-miss')).toHaveText(/That's a (blunder|mistake)|Incorrect/, { timeout: 60_000 });
 }
 
-test('autoplay (default on): the first wrong attempt steps the refutation without a click', async ({
-  page,
-}) => {
-  await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
-  await startAndMiss(page);
-  // Autoplay steps past r0 on its own within a couple of seconds, no click.
-  await expect(page.locator('[data-key="r1"]')).toHaveClass(/bg-accent/, { timeout: 5_000 });
-  // Show-answer is off by default: no Solution tab.
-  await expect(page.getByRole('button', { name: /^Solution:/ })).toHaveCount(0);
-});
+/** A miss slides back to the position on its own: the board is live again. */
+async function waitForSlideBack(page: Page, used: number) {
+  await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', String(used));
+  await expect(page.getByText('White to play')).toBeVisible();
+}
 
-test('autoplay off: a wrong attempt stays static', async ({ page }) => {
+test('a miss slides back with no button; after three, the answer shows on the board', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: false, blunders: [makeBlunder()] });
   await startAndMiss(page);
-  // No autoplay: stays on r0 well past the ~700ms step interval.
-  await page.waitForTimeout(2_500);
-  await expect(page.locator('[data-key="r0"]')).toHaveClass(/bg-accent/);
+  // No Try again / Next: the board resets by itself.
+  await expect(page.getByTestId('drill-try-again')).toHaveCount(0);
+  await waitForSlideBack(page, 1);
+  await expect(page.getByTestId('drill-answer-shown')).toHaveCount(0);
+
+  for (const used of [2, 3]) {
+    await playWrongMove(page);
+    await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+    await waitForSlideBack(page, used);
+  }
+  await expect(page.getByTestId('drill-answer-shown')).toHaveText('Play the arrow move.');
+  await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 });
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
+  // Only the first try counts: the segment is a miss.
+  await expect(page.getByTestId('session-segments').locator('[data-state="miss"]')).toHaveCount(1);
 });
 
-test('show the answer: a miss opens on the solution line', async ({ page }) => {
+test('a tap on the board during a miss slides it back at once', async ({ page }) => {
+  await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
+  await startAndMiss(page);
+  await page.getByTestId('drill-slide-back').click();
+  await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 1_000 });
+  await expect(page.getByText('White to play')).toBeVisible();
+});
+
+test('show the answer: the first miss puts the answer on the board', async ({ page }) => {
   await stubTrainingAuth(page, {
     autoplayRefutation: false,
     showAnswerOnMiss: true,
     blunders: [makeBlunder()],
   });
   await startAndMiss(page);
-  const solutionTab = page.getByRole('button', { name: 'Solution: gxh5' });
-  await expect(solutionTab).toBeVisible();
-  await expect(solutionTab).toHaveClass(/border-accent/);
-  await expect(page.getByText('BEST', { exact: true })).toBeVisible();
-});
-
-test('show the answer + autoplay: the refutation plays, then the solution', async ({ page }) => {
-  await stubTrainingAuth(page, {
-    autoplayRefutation: true,
-    showAnswerOnMiss: true,
-    blunders: [makeBlunder()],
-  });
-  await startAndMiss(page);
-  await expect(page.getByRole('button', { name: 'Solution: gxh5' })).toHaveClass(/border-accent/, {
-    timeout: 20_000,
-  });
+  await waitForSlideBack(page, 1);
+  await expect(page.getByTestId('drill-answer-shown')).toBeVisible();
 });
 
 test('the board gear toggles the drill-feedback prefs', async ({ page }) => {
   const rec = await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
   await expect(page.getByText('White to play')).toBeVisible();
 
   await page.getByRole('button', { name: 'Drill settings' }).click();

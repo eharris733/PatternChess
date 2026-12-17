@@ -108,7 +108,6 @@ async function dragMove(
 test('a stored mate line drills as a two-move sequence', async ({ page }) => {
   await stubTrainingAuth(page, [makeSequenceBlunder()]);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   await expect(page.getByText('Move 1 of 2')).toBeVisible();
@@ -122,13 +121,12 @@ test('a stored mate line drills as a two-move sequence', async ({ page }) => {
 
   // 2.Rb8# completes the drill.
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 });
 
 test('a wrong move mid-sequence fails the drill', async ({ page }) => {
   await stubTrainingAuth(page, [makeSequenceBlunder()]);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('Move 1 of 2')).toBeVisible();
   await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
@@ -140,35 +138,32 @@ test('a wrong move mid-sequence fails the drill', async ({ page }) => {
     timeout: 60_000,
   });
 
-  // A miss offers both: try it again now, or move on (it comes back later).
-  await expect(page.getByTestId('drill-next')).toBeVisible();
-  await page.getByTestId('drill-try-again').click();
-  await expect(page.getByText('Move 1 of 2')).toBeVisible();
+  // A miss slides back to the start by itself (2026-12-16): no buttons, no requeue.
+  await expect(page.getByTestId('drill-try-again')).toHaveCount(0);
+  await expect(page.getByText('Move 1 of 2')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', '1');
   // The retry solves it; it was already counted, so it doesn't climb.
   await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
   await expect(page.getByText('Move 2 of 2')).toBeVisible();
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 });
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('a miss pins Try again beside Next under the board', async ({ page }) => {
+  test('a miss slides back under the thumb with no result bar to dismiss', async ({ page }) => {
     await stubTrainingAuth(page, [makeSequenceBlunder()]);
     await page.goto('/training');
-    await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
     await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible();
     await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
     await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 2 of 2')).toBeVisible();
     await dragMove(page, { file: 0, rank: 7 }, { file: 0, rank: 1 });
 
-    const bar = page.getByTestId('mobile-drill-result');
-    await expect(bar).toBeVisible({ timeout: 60_000 });
-    await expect(bar.getByRole('button', { name: 'Next' })).toBeVisible();
-    await bar.getByTestId('mobile-drill-secondary').click();
-    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible();
+    await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('mobile-drill-result')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible({ timeout: 10_000 });
   });
 });
 
@@ -182,7 +177,7 @@ test('the motif card surfaces recurring weaknesses and drills them on click', as
     }),
   );
   await stubTrainingAuth(page, rows);
-  await page.goto('/dashboard');
+  await page.goto('/vault?tab=stats');
 
   await expect(page.getByText('Recurring weaknesses')).toBeVisible();
   await expect(page.getByText('Missed fork')).toBeVisible();
@@ -208,13 +203,12 @@ test('a legacy row without a solution line stays a single-move drill', async ({ 
   });
   await stubTrainingAuth(page, [legacy]);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('White to play')).toBeVisible();
   await expect(page.getByText(/Move 1 of/)).toHaveCount(0);
 
   await dragMove(page, { file: 3, rank: 2 }, { file: 3, rank: 4 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 });
 
 test('a Black-to-move drill prompts Black, on a board turned for Black', async ({ page }) => {
@@ -228,7 +222,6 @@ test('a Black-to-move drill prompts Black, on a board turned for Black', async (
   });
   await stubTrainingAuth(page, [black]);
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByTestId('drill-prompt')).toHaveText('Black to play');
   await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
@@ -241,5 +234,5 @@ test('a Black-to-move drill prompts Black, on a board turned for Black', async (
   await expect(page.getByTestId('drill-prompt')).toHaveText('Black to play');
 
   await dragMove(page, flip({ file: 1, rank: 8 }), flip({ file: 1, rank: 1 }));
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 });

@@ -184,6 +184,16 @@ export interface TrainingStateShape {
   /** Which daily limit ended it: positions if any skipped item was a goal position, else openings. */
   cappedKind: 'positions' | 'openings' | null;
   attemptedBlunderIds: Set<string>;
+  /**
+   * First-attempt result per position, in the order played (true = solved
+   * first try). Drives the session segments and the summary (2026-12-16
+   * review, item 3).
+   */
+  sessionLog: boolean[];
+  /** Misses on the position on the board (a miss slides back; after 3 the answer shows). */
+  missStreak: number;
+  /** The answer arrow is on the board (after 3 misses, or the show-answer pref). */
+  answerShown: boolean;
   fen: string;
   orientation: 'white' | 'black';
   movableFor: 'white' | 'black' | 'both' | null;
@@ -348,6 +358,8 @@ export interface TrainingStateShape {
   skipCurrent: () => void;
   retry: () => void;
   requeueAndAdvance: () => void;
+  /** Draw the expected move on the board while solving (no credit change: the first attempt is already logged). */
+  revealAnswer: () => void;
   deleteCurrent: () => Promise<DeleteResult>;
   /**
    * Park the current position for a week or a month: it leaves this session
@@ -379,6 +391,7 @@ type InitialShape = Omit<TrainingStateShape,
   | 'skipCurrent'
   | 'retry'
   | 'requeueAndAdvance'
+  | 'revealAnswer'
   | 'deleteCurrent'
   | 'snoozeCurrent'
   | 'toggleShowWhatYouPlayed'
@@ -409,6 +422,9 @@ function makeInitial(): InitialShape {
     cappedOut: false,
     cappedKind: null,
     attemptedBlunderIds: new Set<string>(),
+    sessionLog: [],
+    missStreak: 0,
+    answerShown: false,
     fen: new Chess().fen(),
     orientation: 'white',
     movableFor: null,
@@ -575,6 +591,37 @@ function countsTowardGoal(blunder: Blunder): boolean {
 }
 
 /** Whether a free player's daily cap is used up for this session. */
+/** The position `missStreak` counts misses on (a retry reloads the same one). */
+let missStreakFor: string | null = null;
+
+/**
+ * Positions this session will hand out, fixed when it starts (2026-12-16
+ * review, item 3: the old denominator grew from 1/2 to 1/130 mid-session):
+ * every position tried so far plus the untried ones the daily limits still
+ * let through.
+ */
+export function sessionTotalOf(
+  s: Pick<TrainingStateShape, 'blunders' | 'attemptedBlunderIds' | 'dailyCap' | 'openingsCap' | 'goalAttempted'>,
+): number {
+  let goal = s.goalAttempted;
+  let openings = openingsAttempted(s);
+  let total = s.attemptedBlunderIds.size;
+  const seen = new Set<string>();
+  for (const b of s.blunders) {
+    if (s.attemptedBlunderIds.has(b.id) || seen.has(b.id)) continue;
+    seen.add(b.id);
+    if (countsTowardGoal(b)) {
+      if (s.dailyCap != null && goal >= s.dailyCap) continue;
+      goal++;
+    } else {
+      if (s.openingsCap != null && openings >= s.openingsCap) continue;
+      openings++;
+    }
+    total++;
+  }
+  return total;
+}
+
 function capReached(s: Pick<TrainingStateShape, 'dailyCap' | 'goalAttempted'>): boolean {
   return s.dailyCap != null && s.goalAttempted >= s.dailyCap;
 }
@@ -880,6 +927,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       goalCorrect: 0,
       goalAttempted: 0,
       attemptedBlunderIds: new Set<string>(),
+      sessionLog: [],
+      missStreak: 0,
+      answerShown: false,
       phase: 'loading',
     });
     void get().loadCurrentBlunder();
@@ -957,6 +1007,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
 
   loadCurrentBlunder: async () => {
     const generation = ++loadGeneration;
+    set({ answerShown: false });
     drillShownAt = Date.now();
     // Daily limits (free players): skip new positions of a kind whose limit
     // is used up (already-tried retries still play), and end the session once
@@ -984,6 +1035,10 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       return;
     }
     track('drill_started', { ...drillProps(blunder), index: currentIndex, retry: get().attemptedBlunderIds.has(blunder.id) });
+    if (blunder.id !== missStreakFor) {
+      missStreakFor = blunder.id;
+      set({ missStreak: 0 });
+    }
 
     // Prefetch the next blunder's game so advancing to it is instant.
     const upcomingGameId = blunders[currentIndex + 1]?.gameId ?? null;
@@ -1034,7 +1089,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     // The review step is opt-in (revealBeforeSolve); by default every position is
     // a blind test and the review content is revealed after the attempt.
     let preplay: { afterFen: string; lastMove: [string, string]; from: string; to: string } | null = null;
-    if ((isNewBlunder || isRetry) && get().revealBeforeSolve) {
+    // A slide-back after a miss (same blunder) never shows the review step again.
+    const slideBack = missStreakFor === blunder.id && get().missStreak > 0;
+    if ((isNewBlunder || isRetry) && get().revealBeforeSolve && !slideBack) {
       try {
         const chess = new Chess(blunder.fen);
         const rawM = parseUciMove(blunder.playedMove);
@@ -1419,6 +1476,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           totalAttempted: isFirstAttempt ? s.totalAttempted + 1 : s.totalAttempted,
           ...goalCounts(s, blunder, isFirstAttempt, firstAttemptRecalled),
           attemptedBlunderIds: nextAttempted,
+          sessionLog: isFirstAttempt ? [...s.sessionLog, true] : s.sessionLog,
           shapes: [{ orig: toKey(move.from), dest: toKey(move.to), brush: 'green' }],
           incorrectFeedback: null,
           livePlayedEval: correctPlayedEval,
@@ -1557,6 +1615,8 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           totalAttempted: isFirstAttempt ? s.totalAttempted + 1 : s.totalAttempted,
           ...goalCounts(s, blunder, isFirstAttempt, firstAttemptRecalled),
           attemptedBlunderIds: nextAttempted,
+          sessionLog: isFirstAttempt ? [...s.sessionLog, false] : s.sessionLog,
+          missStreak: s.missStreak + 1,
           shapes: [],
           incorrectRequeue: true,
           lastAttemptWasFirst: isFirstAttempt,
@@ -1606,6 +1666,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         totalAttempted: isFirstAttempt ? s.totalAttempted + 1 : s.totalAttempted,
         ...goalCounts(s, blunder, isFirstAttempt, opts.success),
         attemptedBlunderIds: nextAttempted,
+        sessionLog: isFirstAttempt ? [...s.sessionLog, opts.success] : s.sessionLog,
         shapes: [],
         incorrectRequeue: true,
         lastAttemptWasFirst: isFirstAttempt,
@@ -1642,6 +1703,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       totalAttempted: s.totalAttempted + 1,
       ...goalCounts(s, blunder, true, false),
       attemptedBlunderIds: new Set(s.attemptedBlunderIds).add(blunder.id),
+      sessionLog: [...s.sessionLog, false],
     }));
   },
 
@@ -1672,6 +1734,19 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     if (get().phase !== 'incorrect') return;
     set({ phase: 'loading' });
     void get().loadCurrentBlunder();
+  },
+
+  revealAnswer: () => {
+    const state = get();
+    if (state.phase !== 'solving') return;
+    const b = state.blunders[state.currentIndex];
+    if (!b) return;
+    const uci = state.drillPlies[state.drillPly] ?? b.correctMoves[0]?.move;
+    if (!isUciMove(uci)) return;
+    set({
+      answerShown: true,
+      shapes: [{ orig: toKey(uci.slice(0, 2)), dest: toKey(uci.slice(2, 4)), brush: 'green' }],
+    });
   },
 
   requeueAndAdvance: () => {
@@ -1816,6 +1891,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
               totalAttempted: s.totalAttempted + 1,
               ...goalCounts(s, b, true, false),
               attemptedBlunderIds: new Set(s.attemptedBlunderIds).add(b.id),
+              sessionLog: [...s.sessionLog, false],
             }
           : {}),
       }));

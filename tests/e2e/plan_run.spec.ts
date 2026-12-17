@@ -156,7 +156,7 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
 async function solveFreeQueen(page: Page) {
   await expect(page.getByText('White to play')).toBeVisible();
   await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 }); // gxh5
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
   await page.keyboard.press('Space');
 }
 
@@ -197,8 +197,8 @@ test('Stay here ends the run on the usual summary', async ({ page }) => {
   await page.getByTestId('plan-run-stay').click();
 
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: "Today's blunders: done" })).toBeVisible();
+  await expect(done.getByTestId('complete-headline')).toHaveText('Blunders: 2 of 2 first try');
   // A supporter's plan cap isn't a limit: no upsell.
   await expect(done.getByTestId('training-capped')).toHaveCount(0);
-  await expect(done.getByRole('button', { name: 'Keep training' })).toBeVisible();
+  await expect(done.getByTestId('keep-training')).toBeVisible();
 });

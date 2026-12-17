@@ -500,7 +500,7 @@ test.describe('courses', () => {
     await expect(lesson).toContainText('Avoid Knight Forks: done for today');
     // The lesson is the first step, ahead of Train.
     await expect(plan.locator('[data-plan-step]').first()).toHaveAttribute('data-testid', 'plan-step-lesson');
-    await lesson.getByRole('button', { name: 'Next lesson' }).click();
+    await page.getByTestId('plan-step-lesson-open').click();
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/2$/);
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
     expect(state.rec.callsTo('courses.progress').length).toBeGreaterThan(0);
@@ -512,7 +512,7 @@ test.describe('courses', () => {
     const lesson = page.getByTestId('plan-step-lesson');
     await expect(lesson).toHaveAttribute('data-state', 'open');
     await expect(lesson).toContainText('Avoid Knight Forks · Day 1: Tips 1 to 3');
-    await lesson.getByRole('button', { name: 'Start' }).click();
+    await page.getByTestId('plan-step-lesson-open').click();
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/1$/);
   });
 

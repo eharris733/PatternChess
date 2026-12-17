@@ -105,13 +105,12 @@ test('a slow game read never holds the next position, and a double press skips n
     },
   });
   await page.goto('/training');
-  await page.getByRole('button', { name: /Review \d+ positions?/ }).click();
 
   await expect(page.getByText('Move 1 of 2')).toBeVisible();
   await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
   await expect(page.getByText('Move 2 of 2')).toBeVisible();
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
-  await expect(page.getByText('Solution correct')).toBeVisible();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
 
   // Double press: the first moves on, the second lands on the new drill.
   const started = Date.now();
@@ -123,5 +122,5 @@ test('a slow game read never holds the next position, and a double press skips n
   // …and still there: the double press didn't skip it to the complete screen.
   await page.waitForTimeout(500);
   await expect(page.getByText('Move 1 of 2')).toBeVisible();
-  await expect(page.getByText('Solution correct')).toHaveCount(0);
+  await expect(page.getByTestId('drill-solved')).toHaveCount(0);
 });
