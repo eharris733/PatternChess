@@ -123,6 +123,13 @@ final class GuestOnboardingUITests: XCTestCase {
         sleep(1)
         shot("72b-guest-first-position")
 
+        // The first drill after onboarding opens with three tips over the page.
+        let tipNext = app.buttons["drill-walkthrough-next"]
+        wait(tipNext, 20)
+        shot("72c-walkthrough")
+        for _ in 0..<3 { tipNext.tap() }
+        XCTAssertFalse(tipNext.waitForExistence(timeout: 2))
+
         // Five positions, then the wall (no way past it but signing up).
         for i in 0..<5 {
             solve()
@@ -166,7 +173,7 @@ final class GuestOnboardingUITests: XCTestCase {
         sleep(2)
         shot("75-after-sign-up")
 
-        // The rest of today's plan, then the summary: pick a plan, land on Today.
+        // The rest of today's blunders, then the summary, then Today.
         let summary = any("complete-title")
         for _ in 0..<10 where !summary.exists {
             solve()
@@ -177,16 +184,15 @@ final class GuestOnboardingUITests: XCTestCase {
         wait(summary, 20)
         sleep(2)
         shot("76-first-summary")
-        wait(any("first-day-commitment"), 5)
-        // The free plans fit on screen with the button that saves them.
-        XCTAssertTrue(app.buttons["commitment-serious"].isHittable)
-        app.buttons["commitment-serious"].tap()
-        sleep(1)
+        // The plan was picked during onboarding: the summary asks nothing, it hands off.
+        XCTAssertFalse(any("first-day-commitment").exists)
         let finish = app.buttons["complete-done"].firstMatch
-        for _ in 0..<4 where !finish.isHittable { app.swipeUp() }
-        shot("77-first-summary-picked")
-        finish.tap()
-        wait(any("plan-card"), 30)
+        if finish.waitForExistence(timeout: 5) {
+            for _ in 0..<4 where !finish.isHittable { app.swipeUp() }
+            finish.tap()
+        }
+        // Today: the plan card, or "Today's plan is done" when the games had no more to drill.
+        XCTAssertTrue(any("plan-card").waitForExistence(timeout: 30) || any("plan-done-toggle").exists)
         sleep(2)
         shot("78-today")
     }

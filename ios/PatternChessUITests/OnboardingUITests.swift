@@ -45,11 +45,19 @@ final class OnboardingUITests: XCTestCase {
         sleep(1)
         shot("23-plan")
         app.buttons["onb-plan-start"].tap()
-        XCTAssertTrue(app.staticTexts["debug-answer"].firstMatch.waitForExistence(timeout: 20))
+        // The scan screen opens the drill once the first position is in.
+        XCTAssertTrue(app.staticTexts["debug-answer"].firstMatch.waitForExistence(timeout: 90))
+        // The first drill after onboarding opens with three tips over the page.
+        let tipNext = app.buttons["drill-walkthrough-next"]
+        if tipNext.waitForExistence(timeout: 10) {
+            shot("24a-walkthrough")
+            for _ in 0..<3 { tipNext.tap() }
+        }
         sleep(1)
         shot("24-first-drill")
         // Leaving the first drill lands on Today.
-        app.buttons["drill-close"].tap()
+        let close = app.buttons["drill-close"].firstMatch
+        if close.exists, close.isHittable { close.tap() } else { app.buttons["tab-today"].tap() }
         XCTAssertTrue(app.descendants(matching: .any)["plan-card"].firstMatch.waitForExistence(timeout: 30))
         sleep(2)
         shot("25-today-after-onboarding")

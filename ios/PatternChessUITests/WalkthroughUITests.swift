@@ -21,6 +21,27 @@ final class WalkthroughUITests: XCTestCase {
         app.launch()
     }
 
+    /// Closes the reward popup if a new reward is waiting (it opens over Today).
+    private func dismissReward() {
+        let later = app.buttons["reward-later"]
+        if later.waitForExistence(timeout: 4) { later.tap(); sleep(1) }
+    }
+
+    /// Today's plan row for a step (the checklist; the old per-step buttons are
+    /// gone). A finished plan folds its rows behind "Details". Skips the test
+    /// when the account has nothing for that step.
+    private func planStep(_ id: String) throws -> XCUIElement {
+        let row = app.descendants(matching: .any)["plan-step-\(id)"].firstMatch
+        let toggle = app.buttons["plan-done-toggle"]
+        let deadline = Date().addingTimeInterval(40)
+        while Date() < deadline, !row.exists, !toggle.exists { usleep(300_000) }
+        if !row.exists, toggle.exists { toggle.tap(); sleep(1) }
+        guard row.waitForExistence(timeout: 5), row.isEnabled else {
+            throw XCTSkip("the test account has no \(id) step today")
+        }
+        return row
+    }
+
     private func shot(_ name: String) {
         let png = XCUIScreen.main.screenshot().pngRepresentation
         let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
@@ -61,8 +82,8 @@ final class WalkthroughUITests: XCTestCase {
     }
 
     func testOpeningIntroThenSolve() throws {
-        let review = app.buttons["plan-action-openings"]
-        wait(review, 40)
+        dismissReward()
+        let review = try planStep("openings")
         review.tap()
         let skip = app.buttons["drill-skip-intro"]
         if skip.waitForExistence(timeout: 15) {
@@ -235,8 +256,8 @@ final class WalkthroughUITests: XCTestCase {
     }
 
     func testEndgames() throws {
-        let start = app.buttons["plan-action-endgames"]
-        wait(start, 40)
+        dismissReward()
+        let start = try planStep("endgames")
         start.tap()
         let play = app.buttons.matching(identifier: "endgame-play").firstMatch
         wait(play, 30)
@@ -262,13 +283,18 @@ final class WalkthroughUITests: XCTestCase {
 
     func testWalkthrough() throws {
         // Today
-        let train = app.buttons["plan-action-train"]
-        wait(train, 40)
+        dismissReward()
+        let start = app.buttons["plan-start"]
+        let done = app.descendants(matching: .any)["plan-done"].firstMatch
+        let deadline = Date().addingTimeInterval(40)
+        while Date() < deadline, !start.exists, !done.exists { usleep(300_000) }
+        XCTAssertTrue(start.exists || done.exists, "Today never showed the plan")
         sleep(1)
         shot("01-today")
 
-        // Drill: solve the first position, then miss the next one.
-        train.tap()
+        // Drill: solve the first position, then miss the next one. A finished
+        // plan has no Start button: the Blunders tab opens the queue instead.
+        if start.exists { start.tap() } else { app.buttons["tab-train"].tap() }
         let board = app.otherElements["drill-board"].firstMatch
         wait(board)
         sleep(1)
@@ -306,7 +332,9 @@ final class WalkthroughUITests: XCTestCase {
             sleep(1)
             shot("04-drill-miss")
         }
-        app.buttons["drill-close"].tap()
+        // A drill opened from Today closes; one in the Blunders tab stays, so go back by tab.
+        let close = app.buttons["drill-close"].firstMatch
+        if close.exists, close.isHittable { close.tap() } else { app.buttons["tab-today"].tap() }
         sleep(2)
         shot("05-today-after")
 
@@ -320,7 +348,11 @@ final class WalkthroughUITests: XCTestCase {
             app.buttons["segment-Themes"].tap()
             sleep(2)
             shot("07-focus-themes")
-            app.swipeDown(velocity: .fast)
+            let close = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier == 'top-close' OR label == 'Close'")).firstMatch
+            if close.exists { close.tap() } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.065, dy: 0.083)).tap()
+            }
             sleep(1)
         }
 
