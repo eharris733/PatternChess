@@ -1,15 +1,16 @@
 // milestone copy, Brazilian Portuguese (você). A translation of en.ts: same
 // sets, slots and variant ids, same data conditions. Achievement titles and
 // descriptions come from the app as they are (the app's achievements are
-// English-only for now). Terms follow the app's pt catalog: "dominada",
-// "trilha", "degrau", "conquistas", "sequência".
+// English-only for now). Terms follow the app's pt catalog: "erros graves"
+// for path rungs, "posição dominada" for mastery (it counts openings and
+// endgames too), "trilha", "degrau", "conquistas", "sequência".
 
 import { v, type VariantPool } from '../variants';
 import { countOf, esc } from '../../templates/format';
 import type { EmailData } from '../../templates/types';
 import type { MilestoneCopy } from './en';
 
-const P = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
+const P = (n: number) => countOf(n, ['erro grave', 'erros graves'], 'pt');
 const one = <T>(n: number, a: T, b: T) => (n === 1 ? a : b);
 
 const m = (d: EmailData) => d.milestone;
@@ -58,28 +59,28 @@ const firstMastered = {
 
 const pathRung = {
   subject: [
-    v('sr1', (d) => `${P(count(d, 10))} ${one(count(d, 10), 'treinada', 'treinadas')}`),
-    v('sr2', (d) => `Um novo degrau na sua trilha: ${count(d, 10)} posições`),
-    v('sr3', (d) => `Você acabou de passar de ${count(d, 10)} posições`),
+    v('sr1', (d) => `${P(count(d, 10))} ${one(count(d, 10), 'treinado', 'treinados')}`),
+    v('sr2', (d) => `Um novo degrau na sua trilha: ${count(d, 10)} erros graves`),
+    v('sr3', (d) => `Você acabou de passar de ${count(d, 10)} erros graves treinados`),
   ] as VariantPool,
   preheader: [
-    v('pr1', (d) => (m(d)?.nextAt ? `Próximo degrau: ${m(d)!.nextAt} posições.` : 'Sua trilha tem um novo degrau.')),
-    v('pr2', () => 'Cada uma delas, um erro das suas próprias partidas.'),
+    v('pr1', (d) => (m(d)?.nextAt ? `Próximo degrau: ${m(d)!.nextAt} erros graves.` : 'Sua trilha tem um novo degrau.')),
+    v('pr2', () => 'Cada um deles saiu das suas próprias partidas.'),
   ] as VariantPool,
   opener: [
     v('or1', (d) => `Você treinou <b>${P(count(d, 10))}</b> das suas próprias partidas. É um novo degrau na sua trilha.`),
     v('or2', (d) =>
-      `${count(d, 10)} posições, cada uma um erro de uma partida que você jogou de verdade, e cada uma revista até a resposta ser sua. É um novo degrau na sua trilha.`,
+      `${count(d, 10)} erros graves, cada um de uma partida que você jogou de verdade, e cada um revisto até a resposta ser sua. É um novo degrau na sua trilha.`,
     ),
     v('or3', (d) => {
       const x = m(d);
       if (!x?.count || !x.nextAt) return null;
-      return `<b>${x.count}</b> posições treinadas, um novo degrau na sua trilha. O próximo é em ${x.nextAt}, a ${P(x.nextAt - x.count)} daqui.`;
+      return `<b>${x.count}</b> erros graves treinados, um novo degrau na sua trilha. O próximo é em ${x.nextAt}, a ${P(x.nextAt - x.count)} daqui.`;
     }),
   ] as VariantPool,
   closer: [
     v('cr1', () => 'Veja o que você desbloqueou na sua trilha.'),
-    v('cr2', () => 'Cada posição que você treina no plano do dia move a trilha, então ela continua subindo enquanto você continuar aparecendo.'),
+    v('cr2', () => 'Cada erro grave que você corrige no plano do dia move a trilha, então ela continua subindo enquanto você continuar aparecendo.'),
   ] as VariantPool,
 };
 
@@ -167,7 +168,7 @@ export const milestonePt: MilestoneCopy = {
   boardAlt: 'Sua primeira posição dominada',
   name: {
     'first-mastered': () => 'Primeira posição dominada',
-    'path-rung': (n) => `${n} posições treinadas`,
+    'path-rung': (n) => `${n} erros graves treinados`,
     streak: (n) => `Sequência de ${n} dias`,
     'rare-achievement': (title) => title,
   },

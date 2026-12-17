@@ -21,7 +21,7 @@ export const planPt: PlanCopy = {
   queueClear: 'Fila vazia: pratique adiantado',
   playLocked: 'Desbloqueia quando seu plano estiver concluído.',
   line: {
-    positions: (n) => plural(n, 'posição', 'posições'),
+    positions: (n) => plural(n, 'erro grave', 'erros graves'),
     openings: (n) => plural(n, 'revisão de abertura', 'revisões de abertura'),
     endgames: (n) => plural(n, 'final', 'finais'),
     games: (n) => plural(n, 'partida', 'partidas'),

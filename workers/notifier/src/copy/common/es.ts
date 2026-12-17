@@ -1,6 +1,6 @@
 // Spanish common copy (neutral Latin American Spanish, tú). Terms follow the
 // app's es catalog (src/i18n/es.json): "racha", "protector de racha",
-// "posiciones", "partidas". See en.ts for what each field is.
+// "errores graves", "partidas". See en.ts for what each field is.
 import type { CommonCopy } from './en';
 
 export const commonEs: CommonCopy = {
@@ -15,12 +15,12 @@ export const commonEs: CommonCopy = {
   postalAddress: 'EH Solutions LLC, 2592 Mass Ave, Cambridge, MA 02140',
 
   plan: {
-    train: (positions) => `entrena ${positions}`,
+    train: (positions) => `corrige ${positions}`,
     play: (games) => `juega ${games}`,
     then: ' y luego ',
   },
   nouns: {
-    position: ['posición', 'posiciones'],
+    position: ['error grave', 'errores graves'],
     game: ['partida', 'partidas'],
     day: ['día', 'días'],
   },

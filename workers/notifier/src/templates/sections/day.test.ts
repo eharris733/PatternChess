@@ -37,10 +37,10 @@ describe('day-of-week flavour (feature 10)', () => {
     expect(seen.size).toBe(2);
   });
 
-  it('builds a day subject on Monday, Friday and Sunday only, and never for zero positions', () => {
-    expect(daySubject(on(1), 10)).toBe('New week: 10 positions to start it');
-    expect(daySubject(on(5), 1)).toBe("1 position before the weekend's games");
-    expect(daySubject(on(7), 3)).toBe('Close out the week with 3 positions');
+  it('builds a day subject on Monday, Friday and Sunday only, and never for zero blunders', () => {
+    expect(daySubject(on(1), 10)).toBe('New week: fix 10 blunders to start it');
+    expect(daySubject(on(5), 1)).toBe("Fix 1 blunder before the weekend's games");
+    expect(daySubject(on(7), 3)).toBe('Close out the week by fixing 3 blunders');
     for (const dow of [2, 3, 4, 6]) expect(daySubject(on(dow), 10)).toBeNull();
     expect(daySubject(on(1), 0)).toBeNull();
     expect(daySubject(on(1), 999)!.length).toBeLessThanOrEqual(70);

@@ -7,7 +7,7 @@ import { countOf } from '../../templates/format';
 import type { EmailData } from '../../templates/types';
 import type { StreakAtRiskCopy } from './en';
 
-const P = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
+const P = (n: number) => countOf(n, ['erro grave', 'erros graves'], 'pt');
 const D = (n: number) => countOf(n, ['dia', 'dias'], 'pt');
 const one = <T>(n: number, a: T, b: T) => (n === 1 ? a : b);
 
@@ -41,7 +41,7 @@ const subject: VariantPool = [
 ];
 
 const preheader: VariantPool = [
-  v('p1', (d) => `Hoje ${one(d.positionsGoal, 'basta', 'bastam')} ${P(d.positionsGoal)}.`),
+  v('p1', (d) => `Hoje basta corrigir ${P(d.positionsGoal)}.`),
   v('p2', (d) => {
     const n = toFreeze(d);
     return n != null && n > 0 ? `Mais ${D(n + 1)} e você ganha um protetor de sequência.` : null;

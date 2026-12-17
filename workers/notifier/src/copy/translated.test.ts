@@ -361,8 +361,8 @@ describe('format helpers', () => {
     expect(countOf(2, ['game', 'games'])).toBe('2 games');
     expect(hi({ ...SAMPLE_MINIMAL, firstName: 'Ada' })).toBe('Hi Ada,');
     expect(hi({ ...SAMPLE_MINIMAL, firstName: null })).toBe('Hi,');
-    expect(planLine({ ...SAMPLE_MINIMAL, positionsGoal: 10, gamesGoal: 1, plan: undefined })).toBe('train 10 positions, then play 1 game');
-    expect(planLine({ ...SAMPLE_MINIMAL, positionsGoal: 1, gamesGoal: 0, plan: undefined })).toBe('train 1 position');
+    expect(planLine({ ...SAMPLE_MINIMAL, positionsGoal: 10, gamesGoal: 1, plan: undefined })).toBe('fix 10 blunders, then play 1 game');
+    expect(planLine({ ...SAMPLE_MINIMAL, positionsGoal: 1, gamesGoal: 0, plan: undefined })).toBe('fix 1 blunder');
     expect(longDate('2026-11-29')).toBe('Sunday, November 29');
     expect(dayMonth('2026-11-29')).toBe('Nov 29');
     expect(weekdayName(1)).toBe('Monday');
@@ -376,10 +376,10 @@ describe('format helpers', () => {
     expect(hi({ ...SAMPLE_MINIMAL, firstName: '<b>Ana</b>', locale: 'es' })).toBe('Hola, &lt;b&gt;Ana&lt;/b&gt;:');
     expect(hi({ ...SAMPLE_MINIMAL, firstName: 'Ana', locale: 'pt' })).toBe('Oi, Ana,');
     expect(planLine({ ...SAMPLE_MINIMAL, locale: 'es', positionsGoal: 10, gamesGoal: 1, plan: undefined })).toBe(
-      'entrena 10 posiciones y luego juega 1 partida',
+      'corrige 10 errores graves y luego juega 1 partida',
     );
     expect(planLine({ ...SAMPLE_MINIMAL, locale: 'pt', positionsGoal: 1, gamesGoal: 2, plan: undefined })).toBe(
-      'treine 1 posição e depois jogue 2 partidas',
+      'corrija 1 erro grave e depois jogue 2 partidas',
     );
     expect(longDate('2026-11-29', 'es')).toBe('domingo, 29 de noviembre');
     expect(longDate('2026-11-29', 'pt')).toBe('domingo, 29 de novembro');

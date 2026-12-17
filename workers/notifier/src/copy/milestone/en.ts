@@ -64,28 +64,28 @@ const firstMastered = {
 
 const pathRung = {
   subject: [
-    v('sr1', (d) => `${plural(count(d, 10), 'position')} trained`),
-    v('sr2', (d) => `A new rung on your path: ${count(d, 10)} positions`),
-    v('sr3', (d) => `You just passed ${count(d, 10)} positions`),
+    v('sr1', (d) => `${plural(count(d, 10), 'blunder')} trained`),
+    v('sr2', (d) => `A new rung on your path: ${count(d, 10)} blunders trained`),
+    v('sr3', (d) => `You just hit ${count(d, 10)} blunders trained`),
   ] as VariantPool,
   preheader: [
-    v('pr1', (d) => (m(d)?.nextAt ? `Next rung: ${m(d)!.nextAt} positions.` : 'Your path has a new rung.')),
+    v('pr1', (d) => (m(d)?.nextAt ? `Next rung: ${m(d)!.nextAt} blunders.` : 'Your path has a new rung.')),
     v('pr2', () => 'Every one of them a mistake from your own games.'),
   ] as VariantPool,
   opener: [
-    v('or1', (d) => `You've trained <b>${plural(count(d, 10), 'position')}</b> from your own games. That's a new rung on your path.`),
+    v('or1', (d) => `You've trained <b>${plural(count(d, 10), 'blunder')}</b> from your own games. That's a new rung on your path.`),
     v('or2', (d) =>
-      `${count(d, 10)} positions, each one a mistake from a game you actually played, each one looked at again until the answer was yours. That's a new rung on your path.`,
+      `${count(d, 10)} blunders, each one from a game you actually played, each one looked at again until the answer was yours. That's a new rung on your path.`,
     ),
     v('or3', (d) => {
       const x = m(d);
       if (!x?.count || !x.nextAt) return null;
-      return `<b>${x.count}</b> positions trained, a new rung on your path. The next one is at ${x.nextAt}, ${plural(x.nextAt - x.count, 'position')} away.`;
+      return `<b>${x.count}</b> blunders trained, a new rung on your path. The next one is at ${x.nextAt}, ${plural(x.nextAt - x.count, 'blunder')} away.`;
     }),
   ] as VariantPool,
   closer: [
     v('cr1', () => 'See what it opened up on your path.'),
-    v('cr2', () => "A day's plan moves the path by exactly its Train count, so it keeps climbing as long as you keep showing up."),
+    v('cr2', () => 'Every blunder you fix in your daily plan moves the path, so it keeps climbing as long as you keep showing up.'),
   ] as VariantPool,
 };
 
@@ -175,7 +175,7 @@ export const milestoneEn = {
   /** MilestoneFacts.label / detail (logged and shown in admin previews). */
   name: {
     'first-mastered': () => 'First mastered position',
-    'path-rung': (n: number) => `${n} positions trained`,
+    'path-rung': (n: number) => `${n} blunders trained`,
     streak: (n: number) => `${n}-day streak`,
     'rare-achievement': (title: string) => title,
   },

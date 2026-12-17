@@ -47,7 +47,7 @@ function originalHeadline(d: EmailData): string {
 }
 
 const subject: VariantPool = [
-  v('s1', (d) => `Your week: ${plural(rep(d).solved, 'position')} solved, ${d.streak}-day streak`),
+  v('s1', (d) => `Your week: ${plural(rep(d).solved, 'blunder')} solved, ${d.streak}-day streak`),
   v('s2', (d) => {
     const prev = d.reportDelta?.previous;
     const r = rep(d);
@@ -61,7 +61,7 @@ const subject: VariantPool = [
   ),
   v('s5', (d) => {
     const r = rep(d);
-    return r.eloChange != null && r.eloChange > 0 ? `Your week: +${r.eloChange} rating, ${plural(r.solved, 'position')} solved` : null;
+    return r.eloChange != null && r.eloChange > 0 ? `Your week: +${r.eloChange} rating, ${plural(r.solved, 'blunder')} solved` : null;
   }),
   v('s6', (d) => {
     const m = rep(d).topMotif;
@@ -69,10 +69,10 @@ const subject: VariantPool = [
   }),
   v('s7', (d) =>
     d.reportDelta?.personalBests.includes('most-solved-week') && rep(d).solved > 0
-      ? `Your best week yet: ${plural(rep(d).solved, 'position')} solved`
+      ? `Your best week yet: ${plural(rep(d).solved, 'blunder')} solved`
       : null,
   ),
-  v('s8', (d) => (rep(d).activeDays === 0 ? 'A quiet week. Your positions kept their place' : null)),
+  v('s8', (d) => (rep(d).activeDays === 0 ? 'A quiet week. Your blunders kept their place' : null)),
 ];
 
 const preheader: VariantPool = [
@@ -85,7 +85,7 @@ const preheader: VariantPool = [
   }),
   v('p3', (d) => {
     const r = rep(d);
-    return r.attempted > 0 ? fit(`${r.solved} of ${r.attempted} positions solved this week. Here's the rest.`, PREHEADER_MAX) : null;
+    return r.attempted > 0 ? fit(`${r.solved} of ${r.attempted} blunders solved this week. Here's the rest.`, PREHEADER_MAX) : null;
   }),
   v('p4', (d) => (rep(d).gamesPlayed > 0 ? `${plural(rep(d).gamesPlayed, 'game')} played this week. Here's how the training went.` : null)),
   v('p5', () => 'Your week in numbers, and one thing to look for in your next game.'),
@@ -110,14 +110,14 @@ const headline: VariantPool = [
   }),
   v('h4', (d) =>
     rep(d).activeDays === 0
-      ? 'Nothing logged this week. Your positions kept their place in the queue, and one session picks it straight back up.'
+      ? 'Nothing logged this week. Your blunders kept their place in the queue, and one session picks it straight back up.'
       : null,
   ),
   v('h5', (d) => {
     const r = rep(d);
     const prev = d.reportDelta?.previous;
     const diff = prev ? r.solved - prev.solved : 0;
-    return prev && diff > 0 ? `<b>${plural(r.solved, 'position')}</b> solved this week, ${diff} more than last week.` : null;
+    return prev && diff > 0 ? `<b>${plural(r.solved, 'blunder')}</b> solved this week, ${diff} more than last week.` : null;
   }),
   v('h6', (d) =>
     d.streak >= 7 && rep(d).activeDays > 0
@@ -178,7 +178,7 @@ export const weeklyReportEn = {
     daysTrained: 'Days trained',
     /** "6 of 7" */
     daysValue: (n: number) => `${n} of 7`,
-    solved: 'Positions solved',
+    solved: 'Blunders solved',
     /** "52 of 61" */
     solvedValue: (solved: number, attempted: number) => `${solved} of ${attempted}`,
     mastered: 'Newly mastered',

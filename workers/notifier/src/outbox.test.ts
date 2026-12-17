@@ -107,11 +107,11 @@ describe('rendered emails', () => {
     // Subject variant s1 is the plan line (copy/daily_plan/en.ts).
     const s1 = (d: ReturnType<typeof toEmailData>) => ({ ...d, variantOverride: 's1' });
     const e = renderEmail('daily_plan', s1(toEmailData(DATA)), links);
-    expect(e.subject).toBe("Today's plan: train 10 positions, then play 1 game");
+    expect(e.subject).toBe("Today's plan: fix 10 blunders, then play 1 game");
     expect(e.variant).toMatch(/^daily_plan:s1\.p\d\.o\d\.c\d$/);
-    expect(e.text.indexOf('Positions to train')).toBeLessThan(e.text.indexOf('Games to play'));
+    expect(e.text.indexOf('Blunders to fix')).toBeLessThan(e.text.indexOf('Games to play'));
     const noGames = renderEmail('daily_plan', s1(toEmailData({ ...DATA, gamesGoal: 0 })), links);
-    expect(noGames.subject).toBe("Today's plan: train 10 positions");
+    expect(noGames.subject).toBe("Today's plan: fix 10 blunders");
     expect(noGames.html).not.toContain('Games to play');
   });
   it('shows the motif label in the weekly report', () => {

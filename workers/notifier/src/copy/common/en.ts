@@ -23,14 +23,14 @@ export const commonEn = {
   footerUnsubscribeText: 'Unsubscribe',
   postalAddress: 'EH Solutions LLC, 2592 Mass Ave, Cambridge, MA 02140',
 
-  /** format.ts planLine: "train 10 positions, then play 1 game". */
+  /** format.ts planLine: "fix 10 blunders, then play 1 game". */
   plan: {
-    train: (positions: string) => `train ${positions}`,
+    train: (positions: string) => `fix ${positions}`,
     play: (games: string) => `play ${games}`,
     then: ', then ',
   },
   nouns: {
-    position: ['position', 'positions'] as Pair,
+    position: ['blunder', 'blunders'] as Pair,
     game: ['game', 'games'] as Pair,
     day: ['day', 'days'] as Pair,
   },

@@ -47,7 +47,7 @@ function confirmPage(appUrl: string, action: string, alreadyOff: boolean): Respo
       ? `<h1>Reminders are already paused</h1>
          <p>You won't get training reminders. Your account and training stay exactly as they are.</p>`
       : `<h1>Pause training reminders?</h1>
-         <p>No more reminders until you turn them back on. Your positions and progress stay exactly as they are.</p>
+         <p>No more reminders until you turn them back on. Your blunders and progress stay exactly as they are.</p>
          <form method="post" action="${esc(action)}"><button type="submit">Pause reminders</button></form>`,
     appUrl,
   );

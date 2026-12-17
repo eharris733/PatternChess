@@ -1,6 +1,6 @@
 // daily_plan copy, Brazilian Portuguese (você). A translation of en.ts: same
 // slots and variant ids (the stats key), same data conditions. Terms follow
-// the app's pt catalog: "posições", "erro grave", "sequência", "partidas".
+// the app's pt catalog: "erros graves" (the Train step is "Corrija N erros graves"), "sequência", "partidas".
 // Opening names and SAN stay as they are; "Elo" stays.
 
 import { v, type VariantPool } from '../variants';
@@ -21,7 +21,7 @@ function longDay(iso: string | null | undefined): string | null {
   return DAY_MONTH.format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-const P = (n: number) => countOf(n, ['posição', 'posições'], 'pt');
+const P = (n: number) => countOf(n, ['erro grave', 'erros graves'], 'pt');
 
 /** "no blitz" / "no rápido"; unknown categories as they come. */
 const TC: Record<string, string> = {
@@ -52,11 +52,11 @@ function extraSteps(d: EmailData): string | null {
 
 const subject: VariantPool = [
   v('s1', (d) => fit(`Plano de hoje: ${planLine(d)}`, SUBJECT_MAX) ?? `Plano de hoje: ${planLine({ ...d, plan: undefined })}`),
-  v('s2', (d) => (d.dueNow > 0 ? `${P(d.dueNow)} das suas partidas para revisar hoje` : null)),
+  v('s2', (d) => (d.dueNow > 0 ? `${P(d.dueNow)} das suas partidas para corrigir hoje` : null)),
   v('s3', (d) => (d.featured ? fit(`Você jogou ${d.featured.playedSan} aqui. O que era melhor?`, SUBJECT_MAX) : null)),
   v('s4', (d) => {
     const g = ratingGain(d);
-    return g ? fit(`Você subiu ${g.gain} ${g.tc} esta semana. As posições de hoje estão prontas`, SUBJECT_MAX) : null;
+    return g ? fit(`Você subiu ${g.gain} ${g.tc} esta semana. Corrija os erros graves de hoje`, SUBJECT_MAX) : null;
   }),
   v('s5', (d) =>
     d.recent && d.recent.blundersYesterday >= 2 ? `As partidas de ontem deixaram ${P(d.recent.blundersYesterday)} para corrigir` : null,
@@ -71,7 +71,7 @@ const subject: VariantPool = [
 
 const preheader: VariantPool = [
   v('p1', (d) => `${P(d.dueNow)} para hoje. Uns dez minutos.`),
-  v('p2', (d) => `${P(d.positionsGoal)} e o dia está feito.`),
+  v('p2', (d) => `Corrija ${P(d.positionsGoal)} e o dia está feito.`),
   v('p3', (d) => {
     const f = d.featured;
     if (!f) return null;
@@ -85,7 +85,7 @@ const preheader: VariantPool = [
   v('p5', (d) => (d.streak >= 2 ? `Sequência de ${d.streak} dias. A sessão de hoje a mantém viva.` : null)),
   v('p6', (d) => {
     const extra = extraSteps(d);
-    return extra ? fit(`Primeiro as posições, depois ${extra}.`, PREHEADER_MAX) : null;
+    return extra ? fit(`Primeiro os erros graves, depois ${extra}.`, PREHEADER_MAX) : null;
   }),
 ];
 
@@ -99,7 +99,7 @@ const opener: VariantPool = [
   ),
   v('o2', (d) =>
     d.dueNow > 0
-      ? `<b>${P(d.dueNow)}</b> das suas próprias partidas ${d.dueNow === 1 ? 'volta' : 'voltam'} hoje. Resolva uma e ela volta mais tarde, com um intervalo cada vez maior, até o lance sair no automático.`
+      ? `<b>${P(d.dueNow)}</b> das suas próprias partidas ${d.dueNow === 1 ? 'volta' : 'voltam'} hoje. Corrija um e ele volta mais tarde, com um intervalo cada vez maior, até o lance sair no automático.`
       : null,
   ),
   v('o3', (d) =>
@@ -109,7 +109,7 @@ const opener: VariantPool = [
   ),
   v('o4', (d) => {
     const n = todaysCount(d.positionsGoal, d.dueNow);
-    return n > 0 ? `Hoje é rapidinho: <b>${P(n)}</b> e seu treino do dia está feito.` : null;
+    return n > 0 ? `Hoje é rapidinho: corrija <b>${P(n)}</b> e seu treino do dia está feito.` : null;
   }),
   v('o5', (d) => {
     const r = d.recent;
@@ -120,7 +120,7 @@ const opener: VariantPool = [
   }),
   v('o6', (d) =>
     d.featured?.openingName
-      ? `A fila de hoje inclui uma posição de uma das suas partidas de <b>${esc(d.featured.openingName)}</b>.`
+      ? `A fila de hoje inclui um erro grave de uma das suas partidas de <b>${esc(d.featured.openingName)}</b>.`
       : null,
   ),
 ];
@@ -132,7 +132,7 @@ const closer: VariantPool = [
   v('c4', () => 'Antes de cada lance hoje: xeques, capturas, ameaças. Depois decida.'),
   v('c5', (d) =>
     d.gamesGoal > 0
-      ? `Depois jogue ${d.gamesGoal === 1 ? 'sua partida' : `suas ${d.gamesGoal} partidas`}. O que escapar ali vira uma posição aqui.`
+      ? `Depois jogue ${d.gamesGoal === 1 ? 'sua partida' : `suas ${d.gamesGoal} partidas`}. O que escapar ali vira um erro grave para corrigir aqui.`
       : null,
   ),
   v('c6', () => 'Repetição espaçada só funciona se você aparecer. Hoje conta.'),
@@ -142,5 +142,5 @@ export const dailyPlanPt: DailyPlanCopy = {
   slots: { subject, preheader, opener, closer },
   label: 'Plano de hoje',
   cta: 'Começar o plano de hoje',
-  stats: { toTrain: 'Posições para treinar', due: 'Pendentes na sua fila', games: 'Partidas para jogar' },
+  stats: { toTrain: 'Erros graves para corrigir', due: 'Pendentes na sua fila', games: 'Partidas para jogar' },
 };

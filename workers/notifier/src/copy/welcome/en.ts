@@ -24,27 +24,27 @@ const SUBJECT_MAX = 70;
 
 const subject: VariantPool = [
   v('s1', () => 'Your first PatternChess plan is ready'),
-  v('s2', (d) => (d.dueNow > 0 ? `Welcome. Your games gave us ${plural(d.dueNow, 'position')} to work on` : null)),
+  v('s2', (d) => (d.dueNow > 0 ? `Welcome. Your games gave us ${plural(d.dueNow, 'blunder')} to work on` : null)),
   v('s3', () => 'Welcome to PatternChess, from Elliot'),
   v('s4', () => 'Ten minutes a day, built from your own games'),
   v('s5', (d) => (d.firstName ? fit(`${d.firstName}, your first plan is ready`, SUBJECT_MAX) : null)),
   v('s6', (d) => {
     const n = todaysCount(d.positionsGoal, d.dueNow);
-    return n > 0 ? `Your first ${plural(n, 'position')}, from your own games` : null;
+    return n > 0 ? `Your first ${plural(n, 'blunder')}, from your own games` : null;
   }),
 ];
 
 const preheader: VariantPool = [
-  v('p1', () => 'A few positions a day from your own games. That is the whole trick.'),
+  v('p1', () => 'Fix a few blunders from your own games every day. That is the whole trick.'),
   v('p2', (d) => {
     const n = todaysCount(d.positionsGoal, d.dueNow);
-    return n > 0 ? `${plural(d.dueNow, 'position')} where a better move was there. Start with ${n}.` : null;
+    return n > 0 ? `Your games turned up ${plural(d.dueNow, 'blunder')}. Start with ${n}.` : null;
   }),
   v('p3', () => 'Every mistake comes back at a wider gap until the right move is automatic.'),
   v('p4', (d) =>
     d.gamesGoal > 0
-      ? `${plural(d.positionsGoal, 'position')} and ${plural(d.gamesGoal, 'game')} a day. That's the plan.`
-      : `${plural(d.positionsGoal, 'position')} a day. That's the plan.`,
+      ? `Fix ${plural(d.positionsGoal, 'blunder')} and play ${plural(d.gamesGoal, 'game')} a day. That's the plan.`
+      : `Fix ${plural(d.positionsGoal, 'blunder')} a day. That's the plan.`,
   ),
   v('p5', () => 'A short note on how to get the most out of it.'),
 ];
@@ -58,13 +58,13 @@ const opener: VariantPool = [
   v('o2', (d) => `I'm Elliot, and I make PatternChess. Thanks for signing up. Your daily plan is <b>${planLine(d)}</b>.`),
   v('o3', (d) =>
     d.dueNow > 0
-      ? `Thanks for signing up. We went through your games and found <b>${plural(d.dueNow, 'position')}</b> where a better move was there to find. ${d.dueNow === 1 ? "It's" : "They're"} your training queue now.`
+      ? `Thanks for signing up. We went through your games and found <b>${plural(d.dueNow, 'blunder')}</b> to fix. ${d.dueNow === 1 ? "It's" : "They're"} your training queue now.`
       : null,
   ),
   v(
     'o4',
     () =>
-      "Thanks for signing up. Every position in your plan comes from a game you played, so the patterns you drill are the ones you'll actually meet.",
+      "Thanks for signing up. Every blunder, opening and endgame in your plan comes from a game you played, so the patterns you drill are the ones you'll actually meet.",
   ),
 ];
 
@@ -72,10 +72,10 @@ const how: VariantPool = [
   v(
     'h1',
     () =>
-      'Solve a position on the first try and it comes back in 3 days, then 7, then 21. Miss it and you see it again tomorrow. Four clean solves and it counts as mastered.',
+      'Get a blunder right on the first try and it comes back in 3 days, then 7, then 21. Miss it and you see it again tomorrow. Four clean solves and it counts as mastered.',
   ),
-  v('h2', () => 'Each position comes back on day 1, 3, 7 and 21, at a wider gap each time, until the right move is automatic.'),
-  v('h3', () => 'The routine I suggest: do the positions, then play. Your new games feed tomorrow\'s queue.'),
+  v('h2', () => 'Each blunder comes back on day 1, 3, 7 and 21, at a wider gap each time, until the right move is automatic.'),
+  v('h3', () => 'The routine I suggest: fix your blunders, then play. Your new games feed tomorrow\'s queue.'),
   v('h4', (d) => {
     const p = d.plan;
     if (!p || (p.openings.goal <= 0 && p.endgames.goal <= 0)) return null;
@@ -95,7 +95,7 @@ const emails: VariantPool = [
   v(
     'e2',
     () =>
-      'On days you have positions due I send a short reminder, and on Sundays a recap of your week. Too many emails? The links at the bottom change that in one click.',
+      'On days you have blunders due I send a short reminder, and on Sundays a recap of your week. Too many emails? The links at the bottom change that in one click.',
   ),
   v(
     'e3',

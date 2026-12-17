@@ -11,7 +11,7 @@ export const reportExtrasEs: ReportExtrasCopy = {
   deltaCaption: 'Cambio frente a la semana anterior',
   rows: {
     days: 'Días entrenados',
-    solved: 'Posiciones resueltas',
+    solved: 'Errores graves resueltos',
     mastered: 'Nuevas dominadas',
     games: 'Partidas jugadas',
     minutes: 'Tiempo entrenando',
@@ -23,7 +23,7 @@ export const reportExtrasEs: ReportExtrasCopy = {
   minutesValue: (n) => `${n} min`,
 
   personalBest: {
-    'most-solved-week': 'la mayor cantidad de posiciones que has resuelto en una semana',
+    'most-solved-week': 'la mayor cantidad de errores graves que has resuelto en una semana',
     'most-active-days': 'la mayor cantidad de días que has entrenado en una semana',
     'most-minutes-week': 'el mayor tiempo que has entrenado en una semana',
   },
@@ -34,10 +34,10 @@ export const reportExtrasEs: ReportExtrasCopy = {
 
   rungs: (climbed, pathLink, toNext, nextAt) =>
     `Esta semana subiste ${climbed === 1 ? 'un peldaño' : `${climbed} peldaños`} en ${pathLink('tu camino')}.` +
-    (toNext && nextAt ? ` El siguiente se abre en ${nextAt} posiciones; te faltan ${toNext}.` : ' Era el peldaño más alto.'),
+    (toNext && nextAt ? ` El siguiente se abre en ${nextAt} errores graves; te faltan ${toNext}.` : ' Era el peldaño más alto.'),
 
   motif: (label, solved, attempted) =>
-    `Patrón más entrenado: <b>${motifLabel(label, 'es')}</b>, ${solved} de ${attempted} resueltas al primer intento.`,
+    `Patrón más entrenado: <b>${motifLabel(label, 'es')}</b>, ${solved} de ${attempted} resueltos al primer intento.`,
 
   toughestCaption: (misses) =>
     `Tu posición más difícil de la semana: la has fallado ${misses} ${misses === '1' ? 'vez' : 'veces'} hasta ahora. Dale una vuelta más.`,
