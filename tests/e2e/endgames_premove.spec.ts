@@ -2,7 +2,7 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { stubApp } from './helpers/api';
 
 // Endgame play-outs on a phone: tap-tap moves, a premove queued while the
-// engine judges / the bot replies, and the "Your chances" bar.
+// engine judges / the bot replies.
 
 test.use({ ...devices['Pixel 7'] });
 
@@ -53,7 +53,7 @@ test('a premove queued while the bot replies is shown, then played', async ({ pa
   await expect(page.locator('cg-board square.current-premove')).toHaveCount(0, { timeout: 30_000 });
   await page.getByTestId('endgame-menu').click();
   await expect(page.getByRole('menuitem', { name: /Open on lichess/ })).toHaveAttribute('href', /\/3K4\/4P3\/8_[bw]_/, { timeout: 30_000 });
-  // The full-strength judge still scores the position: "Your chances" as a percentage.
-  await expect(page.getByTestId('your-chances')).toContainText(/\d+%/, { timeout: 30_000 });
+  // The panel stays simple: no chances bar (2026-12-16).
+  await expect(page.getByTestId('your-chances')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
