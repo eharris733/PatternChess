@@ -45,6 +45,8 @@ struct OnboardingHeader: View {
 /// Every number is real (SyncCoordinator); nothing is staged.
 struct ScanStep: View {
     var ready: Bool
+    /// After the questions: training opens by itself, so there is no button.
+    var autoStart = false
     var onContinue: () -> Void
     @Environment(SyncCoordinator.self) private var sync
 
@@ -78,19 +80,19 @@ struct ScanStep: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PCBottomBar(rule: false) {
+            if !autoStart { PCBottomBar(rule: false) {
                 Button(ready ? "See my blunders" : "Scanning your games…", action: onContinue)
                     .buttonStyle(.pcPrimary)
                     .disabled(!ready)
                     .accessibilityIdentifier("scan-continue")
-            }
+            } }
         }
         .onChange(of: ready) { _, now in if now { Haptics.success() } }
     }
 
     private var headline: String {
         let n = sync.blundersFound
-        return n == 0 ? "Looking for your blunders" : "\(n) blunder\(n == 1 ? "" : "s") found"
+        return n == 0 ? "Finding your biggest blunders" : "\(n) blunder\(n == 1 ? "" : "s") found"
     }
 
     private var progressLine: String {

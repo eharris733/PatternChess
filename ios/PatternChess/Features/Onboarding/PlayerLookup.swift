@@ -42,6 +42,19 @@ struct PlayerLookup: Equatable {
         name.range(of: #"^[A-Za-z0-9_-]{2,30}$"#, options: .regularExpression) != nil
     }
 
+    /// Lookups made while typing, one per name.
+    @MainActor private static let cache = LookupCache<Outcome> { $0 != .unavailable }
+
+    /// `fetch`, from the lookup made while typing when there is one.
+    @MainActor static func find(_ username: String, on platform: ChessPlatform) async -> Outcome {
+        await cache.value(LookupCache<Outcome>.key(platform.rawValue, username)) { await fetch(username, on: platform) }
+    }
+
+    /// The tiles when the site didn't answer: they still work, without numbers.
+    static func unknownTimeControls(_ platform: ChessPlatform) -> [TimeControlRating] {
+        OnboardingPicks.timeControls(for: platform).map { TimeControlRating(tc: $0, rating: nil, games: 0, unknown: true) }
+    }
+
     static func fetch(_ username: String, on platform: ChessPlatform) async -> Outcome {
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isValidName(name) else { return .notFound }
@@ -86,7 +99,7 @@ struct PlayerLookup: Equatable {
             games += played
         }
         let byTc: [TimeControlCategory: Stat?] = [.bullet: s?.chess_bullet, .blitz: s?.chess_blitz, .rapid: s?.chess_rapid]
-        let timeControls = OnboardingPicks.timeControls(for: .chesscom).map { tc in
+        let timeControls = s == nil ? unknownTimeControls(.chesscom) : OnboardingPicks.timeControls(for: .chesscom).map { tc in
             TimeControlRating(tc: tc, rating: (byTc[tc] ?? nil)?.last?.rating, games: played(byTc[tc] ?? nil))
         }
         // The API lowercases `username`; the profile URL keeps the player's own spelling.

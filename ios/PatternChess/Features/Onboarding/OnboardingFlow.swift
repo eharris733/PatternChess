@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// A signed-in player with no games yet: the same questions a guest gets
-/// (the web's /start): username, time controls, then target, minutes, focus
-/// and the plan while the games load.
+/// (the web's /start): where they play (unless the account has a username, as
+/// a Lichess sign-in does), time controls, then target, minutes, focus and the
+/// plan while the games load. Once answered, the import screen.
 struct OnboardingFlow: View {
     /// Done: open training on this position, or the app when there is none.
     var onFinish: (_ leadId: String?) -> Void
@@ -20,31 +21,42 @@ struct OnboardingFlow: View {
 
     var body: some View {
         Group {
-            if app.hasLinkedAccount {
-                if store.inProgress(for: linkedUsername) {
-                    OnboardingQuestions(
-                        onStart: { onFinish($0) },
-                        onWait: {},
-                        onChangeUsername: { Task { await unlink() } }
-                    )
-                } else {
-                    FirstScanFlow(
-                        onStart: { onFinish($0) },
-                        onSkip: { onFinish(nil) },
-                        onChangeUsername: { Task { await unlink() } },
-                        autoStart: store.state?.finished == true
-                    )
-                }
+            if app.hasLinkedAccount, store.state?.started == true, store.inProgress(for: linked?.username) {
+                OnboardingQuestions(
+                    onStart: { onFinish($0) },
+                    onWait: {},
+                    onChangeUsername: { Task { await unlink() } }
+                )
+            } else if app.hasLinkedAccount, questionsDone {
+                FirstScanFlow(
+                    onStart: { onFinish($0) },
+                    onSkip: { onFinish(nil) },
+                    onChangeUsername: { Task { await unlink() } },
+                    autoStart: true
+                )
             } else if let player, store.state != nil {
                 VStack(spacing: 0) {
-                    OnboardingHeader(step: OnboardingStep.tc.headerIndex, onBack: { self.player = nil })
+                    OnboardingHeader(
+                        step: OnboardingStep.tc.headerIndex,
+                        onBack: app.hasLinkedAccount ? nil : { self.player = nil },
+                        trailing: ("Sign out", "onboarding-sign-out", { confirmSignOut = true })
+                    )
                     TimeControlStep(busy: saving, error: saveError) { Task { await saveTimeControls(player) } }
                 }
                 .transition(.move(edge: .trailing))
+            } else if let linked {
+                VStack(spacing: 0) {
+                    OnboardingHeader(
+                        step: OnboardingStep.tc.headerIndex,
+                        trailing: ("Sign out", "onboarding-sign-out", { confirmSignOut = true })
+                    )
+                    PCLoadingFill(label: "Looking up your rating…")
+                }
+                .task { await lookUp(linked) }
             } else {
                 VStack(spacing: 0) {
                     OnboardingHeader(step: 1, trailing: ("Sign out", "onboarding-sign-out", { confirmSignOut = true }))
-                    UsernameStep(cta: "Continue", initial: router.typedUsername, onSubmit: pick)
+                    UsernameStep(title: "Where do you play?", cta: "Continue", initial: router.typedUsername, onSubmit: pick)
                 }
             }
         }
@@ -55,8 +67,22 @@ struct OnboardingFlow: View {
         }
     }
 
-    private var linkedUsername: String? {
-        [app.profile?.lichessUsername, app.profile?.chesscomUsername].compactMap { $0 }.first { !$0.isEmpty }
+    private var linked: (platform: ChessPlatform, username: String)? {
+        if let u = app.profile?.lichessUsername, !u.isEmpty { return (.lichess, u) }
+        if let u = app.profile?.chesscomUsername, !u.isEmpty { return (.chesscom, u) }
+        return nil
+    }
+
+    private var questionsDone: Bool {
+        guard let p = app.profile else { return false }
+        return store.state?.finished == true || AccountQuestions.done(p.id, hasAnswers: p.onboardingAnswers != nil)
+    }
+
+    /// The account came with a username: its ratings, then straight to the time controls.
+    private func lookUp(_ linked: (platform: ChessPlatform, username: String)) async {
+        let found = await PlayerLookup.find(linked.username, on: linked.platform).player
+        if Task.isCancelled { return }
+        _ = await pick(linked.platform, found ?? PlayerLookup(username: linked.username, ratings: []))
     }
 
     private func pick(_ platform: ChessPlatform, _ player: PlayerLookup) async -> String? {
@@ -108,7 +134,6 @@ struct FirstScanFlow: View {
     /// Nothing to train yet, go on anyway.
     var onSkip: () -> Void
     var skipTitle = "Open the app"
-    var cleanMessage = "We didn't find a big enough mistake in your recent games. New games are checked as you play them."
     var onChangeUsername: () -> Void
     /// After the questions: open training on the first position as soon as
     /// it's in (the web's FirstImportScreen), with no results screen.
@@ -139,22 +164,15 @@ struct FirstScanFlow: View {
             } else {
                 switch scan.state {
                 case .scanning, .ready:
-                    ScanStep(ready: scan.state == .ready, onContinue: showResults)
+                    ScanStep(ready: scan.state == .ready, autoStart: autoStart, onContinue: showResults)
                 case .failed:
                     PCEmptyState(
                         title: "The scan stopped",
                         message: sync.phase == .failed ? sync.statusLine : "We couldn't load your positions. Check your connection.",
                         icon: .offline, actionTitle: "Try again", action: retry
                     )
-                case .noGames:
-                    PCEmptyState(
-                        title: "No games to check",
-                        message: "We found no recent standard games for \(username). Variants and games against computers don't count.",
-                        icon: .games, actionTitle: "Use another username", action: onChangeUsername
-                    )
-                    skip
-                case .clean:
-                    PCEmptyState(title: "No big blunders found", message: cleanMessage, icon: .clean, actionTitle: skipTitle, action: onSkip)
+                case .noGames, .clean:
+                    nothingFound
                 }
             }
         }
@@ -174,6 +192,32 @@ struct FirstScanFlow: View {
             message: "The games and positions found so far are deleted.",
             confirm: "Start over", cancel: "Keep this one", action: onChangeUsername
         )
+    }
+
+    /// The import finished with nothing to train: check every game, or go on.
+    @ViewBuilder private var nothingFound: some View {
+        let n = sync.gamesAnalyzed
+        let every = app.profile?.preferredRatedOnly == false
+            && Set(TimeControlCategory.parseList(app.profile?.preferredTimeControls)) == Set(TimeControlCategory.allCases)
+        PCEmptyState(
+            title: "No blunders found yet",
+            message: n > 0 ? "We checked \(n) game\(n == 1 ? "" : "s") and found nothing to train."
+                : every ? "We found no games for \(username)." : "\(username) has no rated games in the time controls you picked.",
+            icon: n > 0 ? .clean : .games,
+            actionTitle: every ? "Check again" : "Check all my games",
+            action: { Task { await checkEveryGame() } }
+        )
+        .accessibilityIdentifier("first-import-empty")
+        skip
+    }
+
+    /// `importEveryGame`: casual games and every time control, from the start.
+    private func checkEveryGame() async {
+        var patch = ImportDefaults.widenedPatch
+        patch[.lastSyncedLichessAt] = .some(nil)
+        patch[.lastSyncedChesscomAt] = .some(nil)
+        await app.update(patch)
+        retry()
     }
 
     private var skip: some View {

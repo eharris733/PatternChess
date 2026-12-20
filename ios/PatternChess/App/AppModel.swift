@@ -18,6 +18,8 @@ final class AppModel {
     private(set) var botsBeaten: Set<String> = []
     /// The profile didn't load.
     private(set) var loadFailure: Error?
+    /// The profile read failed and is being tried again (AccountLoad).
+    private(set) var accountLoad: AccountLoad.State = .ok
     /// Today's counts didn't load, and there are none from before.
     private(set) var countsFailure: Error?
     private(set) var loading = false
@@ -111,25 +113,30 @@ final class AppModel {
         loadFailure = nil
         defer { loading = false }
         do {
-            let p = try await API.getOrCreateProfile()
+            let p = try await AccountLoad.readWithRetries(
+                onRetry: { accountLoad = .retrying }, giveUp: AccountLoad.isOrphan
+            ) { try await API.getOrCreateProfile() }
             profile = p
             loadFailure = nil
+            accountLoad = .ok
         } catch {
             loadFailure = error
+            accountLoad = .failed
             return
         }
         // Stamp the device timezone once, like the web's AuthProvider.
         if profile?.timezone == nil {
             _ = try? await API.updateProfile([.timezone: .string(LocalDate.detectTimezone())])
         }
-        async let supporterTask = try? API.mySupporterStatus()
-        async let totalsTask = try? API.trainingTotals()
-        async let gamesTask = try? API.totalGameCount()
+        // Each with a limit: the splash waits for these.
+        async let supporterTask = try? AccountLoad.withTimeout(AccountLoad.timeout) { try await API.mySupporterStatus() }
+        async let totalsTask = try? AccountLoad.withTimeout(AccountLoad.timeout) { try await API.trainingTotals() }
+        async let gamesTask = try? AccountLoad.withTimeout(AccountLoad.timeout) { try await API.totalGameCount() }
         supporter = await supporterTask ?? nil
         supporterLoaded = true
         totals = await totalsTask
         gameCount = await gamesTask
-        await refreshCounts()
+        try? await AccountLoad.withTimeout(AccountLoad.timeout) { await self.refreshCounts() }
     }
 
     func refreshCounts() async {

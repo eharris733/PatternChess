@@ -21,6 +21,7 @@ struct AccountHeader: View {
                 .accessibilityIdentifier("account-avatar")
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
+                        ChessTitle(title: app.profile?.chessTitle, size: 19)
                         Text(app.profile?.displayName ?? "Player")
                             .font(PCFont.headingLG)
                             .lineLimit(2)

@@ -93,7 +93,10 @@ final class OnboardingQuestionsTests: XCTestCase {
         XCTAssertEqual(PlanBuild.percent(input(.idle, fetched: 0)), 0)
         XCTAssertEqual(PlanBuild.percent(input(.fetching, fetched: 10)), 21)
         XCTAssertEqual(PlanBuild.percent(input(.analyzing)), 40)
-        XCTAssertEqual(PlanBuild.percent(input(.analyzing, at: 3)), 97)
+        XCTAssertEqual(PlanBuild.percent(input(.analyzing, at: 3)), 75)
+        // Clean games: still moving, never full.
+        XCTAssertEqual(PlanBuild.percent(input(.analyzing, at: 6)), 80)
+        XCTAssertEqual(PlanBuild.percent(input(.analyzing, at: 90)), 95)
         XCTAssertEqual(PlanBuild.percent(input(.analyzing, at: 3, found: 2)), 100)
         XCTAssertEqual(PlanBuild.percent(input(.done, at: 20)), 100)
     }
@@ -106,18 +109,18 @@ final class OnboardingQuestionsTests: XCTestCase {
         XCTAssertNil(PlanBuild.stall(input(.done, fetched: 0), secondsSinceChange: PlanBuild.stallSeconds))
     }
 
-    func testEndgamesComeFirstOnlyWhenPickedBeforeOpenings() {
-        XCTAssertEqual(PlanBuild.middleStepOrder([]), [.openings, .endgames])
-        XCTAssertEqual(PlanBuild.middleStepOrder([.endgames]), [.endgames, .openings])
-        XCTAssertEqual(PlanBuild.middleStepOrder([.openings, .endgames]), [.openings, .endgames])
-        XCTAssertEqual(PlanBuild.middleStepOrder([.tactics, .endgames, .openings]), [.endgames, .openings])
-        XCTAssertEqual(PlanBuild.middleStepOrder([.tactics]), [.openings, .endgames])
+    func testWhatWasPickedComesFirstInItsOrder() {
+        XCTAssertEqual(PlanBuild.order([]), [.train, .openings, .endgames, .lesson, .play])
+        XCTAssertEqual(PlanBuild.order([.endgames]), [.endgames, .train, .openings, .lesson, .play])
+        XCTAssertEqual(PlanBuild.order([.openings, .endgames]), [.openings, .endgames, .train, .lesson, .play])
+        XCTAssertEqual(PlanBuild.order([.tactics, .endgames, .openings]), [.train, .endgames, .openings, .lesson, .play])
+        XCTAssertEqual(PlanBuild.order([.tactics, .converting]), [.train, .openings, .endgames, .lesson, .play])
     }
 
     func testThePlanRowsFollowTheMinutesAndTheFocus() {
         let rows = PlanBuild.rows(level: .regular, focus: [.endgames])
-        XCTAssertEqual(rows.map(\.id), ["blunders", "endgames", "openings", "play"])
-        XCTAssertEqual(rows.map(\.detail), ["10 blunders", "2 endgames", "3 opening reviews", "1 game"])
+        XCTAssertEqual(rows.map(\.id), ["endgames", "blunders", "openings", "play"])
+        XCTAssertEqual(rows.map(\.detail), ["2 endgames", "10 blunders", "3 opening reviews", "1 game"])
         let prodigy = PlanBuild.rows(level: .obsessed, focus: [])
         XCTAssertEqual(prodigy.map(\.detail), ["20 blunders", "5 opening reviews", "2 endgames", "2 games"])
         XCTAssertEqual(PlanBuild.rows(level: .casual, focus: []).first?.detail, "5 blunders")
