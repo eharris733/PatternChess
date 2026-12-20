@@ -131,6 +131,8 @@ struct DrillView: View {
     /// The Blunders tab: no close, "Choose a focus", "Back to Today" switches tab.
     private let embedded: Bool
     private let onChooseFocus: () -> Void
+    /// The way back at the end of a session ("Back to Openings" from there).
+    private let backLabel: String
 
     struct GuestHooks {
         /// Positions tried / solved so far, for the top bar and the wall.
@@ -140,7 +142,8 @@ struct DrillView: View {
     }
 
     init(focus: DrillFocus, planRun: Bool = false, lead: String? = nil, guest: GuestHooks? = nil,
-         embedded: Bool = false, onChooseFocus: @escaping () -> Void = {}) {
+         embedded: Bool = false, backLabel: String = DrillCopy.backToToday, onChooseFocus: @escaping () -> Void = {}) {
+        self.backLabel = backLabel
         _focus = State(initialValue: focus)
         _planRun = State(initialValue: planRun)
         self.lead = lead
@@ -177,6 +180,7 @@ struct DrillView: View {
                         focus: focus,
                         planRun: planRun,
                         embedded: embedded,
+                        backLabel: backLabel,
                         onClose: close,
                         onRestart: restart,
                         onPlanStep: goToPlanStep

@@ -9,6 +9,8 @@ final class OpeningsModel {
     private(set) var entries: [OpeningReport.Entry]?
     private(set) var timeControls: [TimeControlCategory]?
     private(set) var error: Error?
+    /// The scan has been over some of this player's games.
+    private(set) var hasReport = false
 
     func load(profile: ProfileRow?) async {
         do {
@@ -18,6 +20,7 @@ final class OpeningsModel {
             let (d, b, t) = try await (deviations, drills, table)
             entries = OpeningReport.entries(deviations: d, drills: b, table: t)
             timeControls = t.timeControls
+            hasReport = !d.isEmpty
             error = nil
         } catch {
             if entries == nil { self.error = error }
@@ -61,7 +64,7 @@ struct OpeningsRoot: View {
             await model.load(profile: app.profile)
         }
         .fullScreenCover(item: $drill, onDismiss: { Task { await model.load(profile: app.profile) } }) { req in
-            NavigationStack { DrillView(focus: req.focus) }
+            NavigationStack { DrillView(focus: req.focus, backLabel: "Back to Openings") }
                 .paywallSheet()
                 .environment(app)
                 .environment(router)
@@ -97,7 +100,7 @@ struct OpeningsListView: View {
         VStack(spacing: 0) {
             PCTopBar(title: "Openings", icon: .openings, leading: .close, leadingID: "openings-close", onLeading: onClose)
             if let entries = model.entries {
-                if entries.allSatisfy({ $0.leaks.isEmpty && !$0.checking }) {
+                if !model.hasReport {
                     PCEmptyState(
                         title: "No opening report yet",
                         message: "It comes from checking your games against opening theory on patternchess.com.",

@@ -100,6 +100,17 @@ final class OpeningsUITests: XCTestCase {
         wait(any("openings-title"))
     }
 
+    func testTheFocusPickerOpensOpenings() throws {
+        try launch(["PC_DEBUG_TAB": "train"])
+        wait(app.buttons["choose-focus"], 40)
+        app.buttons["choose-focus"].tap()
+        wait(any("tool-openings"))
+        any("tool-openings").tap()
+        wait(any("openings-title"), 30)
+        app.buttons["openings-close"].tap()
+        wait(app.buttons["choose-focus"])
+    }
+
     func testLeaveAnOpeningOutAndBack() throws {
         try launch(["PC_DEBUG_SHEET": "openings"])
         wait(any("opening-card"), 40)

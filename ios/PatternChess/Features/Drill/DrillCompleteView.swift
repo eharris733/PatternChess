@@ -10,6 +10,7 @@ struct DrillCompleteView: View {
     var planRun = false
     /// The Blunders tab: "Back to Today" switches tab instead of closing.
     var embedded = false
+    var backLabel = DrillCopy.backToToday
     let onClose: () -> Void
     var onRestart: (DrillFocus) -> Void = { _ in }
     /// Open a plan step (in place for Train / Openings).
@@ -266,7 +267,7 @@ struct DrillCompleteView: View {
     }
 
     private func backButton(primary: Bool) -> some View {
-        Button(DrillCopy.backToToday, action: onClose)
+        Button(backLabel, action: onClose)
             .buttonStyle(primary ? .pcPrimary : .pc(.plain))
             .accessibilityIdentifier("complete-done")
     }
