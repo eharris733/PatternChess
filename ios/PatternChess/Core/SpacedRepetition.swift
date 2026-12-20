@@ -178,13 +178,13 @@ enum SpacedRepetition {
     /// - Only the session's first attempt moves the ladder; retries count attempts only.
     /// - Due item: a solve climbs one rung (capped at mastery), a miss resets to 0
     ///   and flags `lastDrillFailed`; either way `nextDrillAt` is rescheduled from now.
-    /// - Not due yet: a solve only moves `lastDrilledAt` (practice); a first-attempt miss resets like any miss.
+    /// - Not due yet: a first attempt is practice, solved or missed; only `lastDrilledAt` moves.
     @discardableResult
     static func advanceSr(
         _ item: inout SrState, success: Bool, isFirstAttempt: Bool, practice: Bool = false,
         now: Date = Date(), calendar: Calendar = .current
     ) -> SrOutcome {
-        let early = isFirstAttempt && success && !isDue(nextDrillAt: item.nextDrillAt, now: now)
+        let early = isFirstAttempt && !isDue(nextDrillAt: item.nextDrillAt, now: now)
         item.lastDrilledAt = now
         // `practice`: the caller says this result never moves the ladder (a play-out with a take back).
         if early || practice { return SrOutcome(practice: true) }

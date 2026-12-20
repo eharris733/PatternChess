@@ -183,15 +183,15 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(s.cycleNumber, 1)
     }
 
-    func testEarlyMissResetsLikeAnyMiss() {
+    func testEarlyMissIsPractice() {
         let now = iso("2026-11-23T12:00:00Z")
         var s = SrState(cycleNumber: 3, nextDrillAt: iso("2026-11-30T12:00:00Z"))
         let out = SpacedRepetition.advanceSr(&s, success: false, isFirstAttempt: true, now: now, calendar: utcCalendar)
-        XCTAssertFalse(out.practice)
-        XCTAssertEqual(s.cycleNumber, 0)
-        XCTAssertTrue(s.lastDrillFailed)
-        XCTAssertEqual(s.timesAttempted, 1)
-        XCTAssertEqual(s.nextDrillAt, plusDays(now, SpacedRepetition.spacedRepetitionDays[0]))
+        XCTAssertTrue(out.practice)
+        XCTAssertEqual(s.cycleNumber, 3)
+        XCTAssertFalse(s.lastDrillFailed)
+        XCTAssertEqual(s.timesAttempted, 0)
+        XCTAssertEqual(s.nextDrillAt, iso("2026-11-30T12:00:00Z"))
     }
 
     func testBlunderPatchShapeAndValues() throws {
