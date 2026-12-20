@@ -116,11 +116,15 @@ signed-in players with no games yet (`SignedInRoot.needsOnboarding`). It mirrors
 the web's /start (2026-12-16): one question per screen, asked while the games load.
 
 1. **Welcome** (`WelcomeView`): a board that plays a blunder and then the move
-   that was missed. Get started, I have an account, Just play a bot.
+   that was missed. Get started, I have an account, Just play a bot. On a phone
+   that has signed in before (`ReturningPlayer`) it says "Welcome back", Sign in first.
 2. **Username** (`UsernameStep`, `PlayerLookup`): Chess.com or Lichess, looked up
    live into a player card. Only a 404 says there's no such player; a timeout or
    rate limit says we couldn't check. The lookup also brings each time control's
-   rating and game count (`PlayerLookup.timeControls`).
+   rating and game count (`PlayerLookup.timeControls`). One answer is kept per name
+   (`PlayerLookup.find`). A signed-in player is asked "Where do you play?", or goes
+   straight to the time controls when the account has a username (Lichess sign-in).
+   Accounts get the same questions until `AccountQuestions.done`.
 3. **Time controls** (`TimeControlStep`): one or more, with the player's ratings,
    the most played one picked (`OnboardingPicks`; Chess.com's rapid tile imports
    its classical-length games too). Continuing starts the import: a signed-out
@@ -129,19 +133,22 @@ the web's /start (2026-12-16): one question per screen, asked while the games lo
    the username plus rated games in those time controls (`ImportDefaults.onboardingPatch`).
 4. **Target rating** (`TargetStep`): a slider from now to +700 in the most played
    pick, over a rating curve with "About the top N% of Lichess blitz players"
-   when Lichess gives a percentile (`RatingTarget`). Skipped with no rating there.
+   when Lichess gives a percentile (`RatingTargetMath`), or our own estimate for
+   Chess.com. Skipped with no rating there.
 5. **Minutes a day** (`MinutesStep`): 5 / 10 / 15 / 20 = Consistent / Improver /
    Serious / Prodigy.
 6. **Focus** (`FocusStep`): up to 3 areas. "See my plan" saves the plan numbers and
    `onboarding_answers` (`{ v: 1, target, focus }`) through `profile.update`.
 7. **Plan** (`PlanStep`): "Your plan to 1870", the steps in focus order
-   (`PlanBuild.rows`), "Building your plan N%" (`PlanBuild.percent`; after 25 s
-   without progress it names the slow part and offers Retry). **Start with
-   blunders** marks the first drill's walkthrough (`UserDefaults`
+   (`PlanBuild.rows`), then one thing at the bottom: "Finding your first
+   position" (`PlanBuild.percent`), replaced by **Start training** once one is in
+   (after 25 s without progress it names the slow part, offers Retry and lets the
+   player go on). It marks the first drill's walkthrough (`UserDefaults`
    `pc:drill-walkthrough` = `pending`) and opens the first position; with none in
    yet, the scan screen (`ScanStep`, `FirstScan`, `FirstScanFlow(autoStart:)`)
-   opens it as soon as there is one (`Core/FirstPosition.swift`). No games, no
-   blunders and a failed import each get their own screen.
+   opens it as soon as there is one (`Core/FirstPosition.swift`). With nothing to
+   train it offers "Check all my games" (casual games, every time control); a
+   failed import has its own screen.
 
 The import under the questions is the same pipeline as before (`SyncCoordinator`:
 the newest 20 games are analyzed while the rest of 100 download; lost games first;
@@ -171,6 +178,29 @@ the first two villains run on the phone through Maia and nothing is recorded;
 Today, Train, Insights and Games show `AccountWallView`, whose "Find my
 blunders" goes back to the username screen. No RPC fires there
 (`AppModel(signedOut:)`, and `RPCClient.call` refuses non-public RPCs without a token).
+
+**Loading the account** (`Core/AccountLoad.swift`): a failed read is tried again
+after 1.2 s and 3 s (8 s each), then "We couldn't load your account" with Try
+again and Sign out; it also retries when the connection comes back. A session
+whose account is gone signs out.
+
+## Courses
+
+`Features/Courses/` (cover: list → course → day), `Core/Learn/` and
+`Core/Courses.swift`, from the web's /courses. `LessonDrill` is
+`learnDrillStore`'s lesson mode: notes never stop play, two hints (piece, then
+move), the third miss shows the move, other good moves count. Nothing scrolls
+but the notes under the board. `LessonPlayerView(model:)` + `LessonActionBar`
+also run lessons with no video (`video: nil`) and other notes (`ownNotes: true`).
+
+- **Video** (`YouTubePlayerView`): the YouTube embed takes the board's place; the
+  timeline is marked with the lesson's moments.
+- **Place**: saved with `courses.savePlace` (debounced, flushed on leaving) and
+  opened again from `courses.progress.places`.
+- **Plan**: finishing a lesson never adds the course; the done card asks once
+  (`CoursePlanAsk`), and the course screen has the switch (`courses.setFocus`).
+- `CoursesUITests` plays day 1 to the end (an account that has games, day 1 not
+  done), and checks hints, misses, chapters and the video.
 
 ## Email sign-in
 
@@ -211,7 +241,7 @@ are identified by their user id (never guests); no replay, no usernames or email
   Insights); `GuestOnboardingUITests` types a Lichess name
   (`PC_LICHESS_USER`, e.g. `maia1`), trains 5 positions as a guest, signs up
   from the wall, picks a daily plan and lands on Today; `OnboardingUITests` does the
-  same for a fresh account (`PC_NEW_EMAIL`, `PC_NEW_PASSWORD`, `PC_CHESSCOM_USER`); `AccountScreenUITests` checks the account sheet's top bar and
+  same for a fresh account (`PC_NEW_EMAIL`, `PC_NEW_PASSWORD`, `PC_CHESSCOM_USER`; without the last, the account's own username); `AccountScreenUITests` checks the account sheet's top bar and
   daily-plan presets:
 
 ```bash
@@ -298,7 +328,7 @@ but story items). Linking a sign-in method stays on the web.
 
 ## Not on iOS yet
 
-Courses and lessons, the path page, share images, translations, push
+The path page, share images, translations, push
 notifications, the Learn library (and its achievements), motif tagging for
 iOS-analyzed games (the web's background deepening fills it), and the
 opening-deviation scan.

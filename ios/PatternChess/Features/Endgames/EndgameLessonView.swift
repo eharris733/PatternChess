@@ -25,12 +25,11 @@ struct EndgameLessonScreen: View {
         VStack(spacing: 0) {
             PCTopBar(title: theme.label, icon: .lesson, leading: .back, onLeading: onBack)
             if let player {
-                ScrollView {
-                    LessonPlayerView(model: player, videoTitle: "").padding(16)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .safeAreaInset(edge: .bottom, spacing: 0) { LessonActionBar(model: player) }
-                .onChange(of: lastMovePlayed(player)) { _, done in if done { onLearned() } }
+                LessonPlayerView(model: player, videoTitle: "")
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .safeAreaInset(edge: .bottom, spacing: 0) { LessonActionBar(model: player) }
             } else {
                 PCEmptyState(title: "That lesson isn't available", icon: .lesson)
             }
@@ -41,7 +40,8 @@ struct EndgameLessonScreen: View {
         .accessibilityIdentifier("endgame-lesson")
         .onAppear {
             guard player == nil, let study = Self.study(theme) else { return }
-            let model = LessonPlayerModel(study: study, video: nil, finishLabel: "Now practice it", autoplay: autoplay)
+            let model = LessonPlayerModel(study: study, video: nil, finishLabel: "Now practice it", autoplay: autoplay, ownNotes: true)
+            model.onLastMove = onLearned
             model.onFinish = {
                 onLearned()
                 onPractice()
@@ -49,10 +49,5 @@ struct EndgameLessonScreen: View {
             player = model
         }
         .onDisappear { player?.stop() }
-    }
-
-    /// `onChapterComplete` for the last chapter: learned once its last line is played.
-    private func lastMovePlayed(_ p: LessonPlayerModel) -> Bool {
-        p.isLast && p.drill.phase == .done && !p.hasNextRun
     }
 }

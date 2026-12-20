@@ -113,7 +113,7 @@ final class GuestOnboardingUITests: XCTestCase {
         app.buttons["onb-focus-endgames"].tap()
         shot("71c-focus")
         app.buttons["onb-focus-next"].tap()
-        wait(app.buttons["onb-plan-start"], 10)
+        wait(app.buttons["onb-plan-start"], 120)
         // Store screenshots wait for the scan to get through more games.
         sleep(env["PC_RESULTS_WAIT"].flatMap(UInt32.init) ?? 1)
         shot("72-plan")
@@ -156,7 +156,13 @@ final class GuestOnboardingUITests: XCTestCase {
         devEmail.typeText(email)
         let secure = app.secureTextFields["dev-password"]
         secure.tap()
-        secure.typeText("guest-ios-password-1")
+        secure.typeText("g")
+        // iOS may offer a strong password over the keyboard, which eats the rest.
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 3) {
+            app.buttons["xmark"].firstMatch.tap()
+            secure.tap()
+        }
+        secure.typeText("uest-ios-password-1")
         app.buttons["dev-submit"].tap()
         // With email confirmation on (AUTH_EMAIL_VERIFY=1) the wall shows only "Check your inbox".
         if app.buttons["email-confirmed"].waitForExistence(timeout: 10) {

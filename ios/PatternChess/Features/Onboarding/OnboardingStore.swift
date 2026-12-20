@@ -19,7 +19,7 @@ final class OnboardingStore {
         var step: OnboardingStep = .tc
         /// The import has started (the time controls were picked).
         var started = false
-        /// "Start with blunders" was pressed: training takes over.
+        /// "Start training" was pressed: training takes over.
         var finished = false
     }
 
@@ -47,7 +47,7 @@ final class OnboardingStore {
     func begin(_ platform: ChessPlatform, _ player: PlayerLookup) {
         var s = State(platform: platform.rawValue, username: player.username)
         s.ratings = player.timeControls.isEmpty
-            ? OnboardingPicks.timeControls(for: platform).map { TimeControlRating(tc: $0, rating: nil, games: 0) }
+            ? PlayerLookup.unknownTimeControls(platform)
             : player.timeControls
         s.picked = OnboardingPicks.defaultPicks(s.ratings)
         state = s
@@ -98,7 +98,7 @@ final class OnboardingStore {
         }
     }
 
-    /// "Start with blunders": the first drill shows its walkthrough.
+    /// "Start training": the first drill shows its walkthrough.
     func markWalkthroughPending() {
         defaults.set("pending", forKey: Self.walkthroughKey)
     }

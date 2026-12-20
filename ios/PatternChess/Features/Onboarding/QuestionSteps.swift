@@ -2,8 +2,8 @@ import SwiftUI
 
 // The onboarding questions (the web's /start, 2026-12-16): time controls,
 // target rating, minutes a day, focus, then the plan. Everything after the
-// time controls is asked while the games load; "Building your plan N%" runs
-// under each question.
+// time controls is asked while the games load; the plan's button appears once
+// the first position is in.
 
 extension OnboardingStep {
     /// Position in the header's boxes: the username is box 1.
@@ -21,6 +21,8 @@ struct QuestionScreen<Content: View>: View {
     var onNext: () -> Void
     var onSkip: (() -> Void)? = nil
     var skipID: String = "onb-skip"
+    /// In place of the buttons until there is something to go on to.
+    var waiting: AnyView? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -44,7 +46,7 @@ struct QuestionScreen<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PCBottomBar(rule: false) {
-                HStack(spacing: 16) {
+                if let waiting { waiting } else { HStack(spacing: 16) {
                     Button(action: onNext) {
                         if busy { PCLoader(size: 22) } else { Text(next) }
                     }
@@ -59,7 +61,7 @@ struct QuestionScreen<Content: View>: View {
                             .frame(minWidth: PC.tap, minHeight: PC.tap)
                             .accessibilityIdentifier(skipID)
                     }
-                }
+                } }
             }
         }
     }
@@ -104,7 +106,9 @@ struct TimeControlStep: View {
     }
 
     private func tile(_ row: TimeControlRating, on: Bool) -> some View {
-        Button {
+        // Nothing to train on there.
+        let empty = OnboardingPicks.isEmpty(row, in: store.state?.ratings ?? [])
+        return Button {
             Haptics.select()
             store.update { s in
                 if let i = s.picked.firstIndex(of: row.tc) { s.picked.remove(at: i) } else { s.picked.append(row.tc) }
@@ -120,7 +124,7 @@ struct TimeControlStep: View {
                 Text(row.rating.map { String($0) } ?? "–")
                     .font(PCFont.mono(28, .semibold, relativeTo: .title2))
                     .monospacedDigit()
-                Text(row.games > 0 ? "\(row.games.formatted()) game\(row.games == 1 ? "" : "s")" : "No games yet")
+                Text(row.unknown == true ? " " : row.games > 0 ? "\(row.games.formatted()) game\(row.games == 1 ? "" : "s")" : "No games yet")
                     .font(PCFont.small)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -132,6 +136,8 @@ struct TimeControlStep: View {
             .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: on ? 4 : PC.hairline))
         }
         .buttonStyle(PCRowButtonStyle())
+        .disabled(empty && !on)
+        .opacity(empty && !on ? 0.5 : 1)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("onb-tc-\(row.tc.rawValue)")
     }
@@ -152,7 +158,7 @@ extension TimeControlCategory {
 
 /// "Where do you want your blitz rating?": a slider from now to +700 over the
 /// rating curve, with "About the top N% of Lichess blitz players" when Lichess
-/// gave a percentile. Skippable.
+/// gave a percentile, or our own estimate for Chess.com. Skippable.
 struct TargetStep: View {
     var onNext: () -> Void
     @State private var pool: RatingTargetMath.Pool?
@@ -177,7 +183,7 @@ struct TargetStep: View {
         let range = RatingTargetMath.range(current: current)
         let value = s.target ?? range.start
         let tc = main.label.lowercased()
-        let lo = pool.map { min(Double(range.min - 200), ($0.mean - 2.2 * $0.spread).rounded()) } ?? Double(range.min)
+        let lo = pool.map { RatingTargetMath.histogramStart($0, rangeMin: range.min) } ?? Double(range.min)
         let hi = Double(range.max)
         let bars = pool.map { RatingTargetMath.histogram($0, from: lo, to: hi, buckets: 36) }
         let offset = (Double(range.min) - lo) / (hi - lo)
@@ -239,7 +245,7 @@ struct TargetStep: View {
                 }
                 .frame(height: 32)
                 if let pool {
-                    Text("About the top \(RatingTargetMath.formatTopPercent(RatingTargetMath.topPercent(pool, value)))% of Lichess \(tc) players.")
+                    Text("About the top \(RatingTargetMath.formatTopPercent(RatingTargetMath.topPercent(pool, value)))% of \(s.platform == ChessPlatform.chesscom.rawValue ? "Chess.com \(tc) players (our estimate)" : "Lichess \(tc) players").")
                         .font(PCFont.body)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("onb-target-top")
@@ -250,6 +256,7 @@ struct TargetStep: View {
     }
 
     private func loadPool(_ s: OnboardingStore.State, main: TimeControlCategory, current: Int) async {
+        if s.platform == ChessPlatform.chesscom.rawValue { pool = RatingTargetMath.chesscomPool(main) }
         guard s.platform == ChessPlatform.lichess.rawValue, pool == nil,
               let pct = await PlayerLookup.lichessPercentile(s.username, main), !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.25)) { pool = RatingTargetMath.pool(rating: current, percentile: pct, tc: main) }
@@ -269,7 +276,6 @@ struct MinutesStep: View {
         let s = store.state
         let level = s?.level ?? .regular
         let minutes = DailyGoal.commitmentMinutes[level] ?? 10
-        let goals = DailyGoal.goalsFor(level)
         QuestionScreen(
             title: "How much time a day?",
             hint: s?.target.map { "Your plan to \($0) fits the time you have." },
@@ -320,9 +326,6 @@ struct MinutesStep: View {
                     }
                 }
                 .accessibilityHidden(true)
-                Text(DailyGoal.planSummary(positionsPerDay: goals.positionsPerDay, gamesPerDay: goals.gamesPerDay, level: level))
-                    .font(PCFont.body)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .pcCard(padding: 16, shadow: true)
             .animation(.easeOut(duration: 0.2), value: level)
@@ -387,24 +390,49 @@ struct FocusStep: View {
 
 // MARK: - The plan
 
-/// "Your plan to 1870": the day's steps in focus order, how far the plan is
-/// built, and "Start with blunders".
+/// "Your plan to 1870": the day's steps in focus order. One place, one state
+/// at the bottom: how close the first position is, then "Start training".
 struct PlanStep: View {
-    var ready: Bool
-    var buildLine: BuildLine
+    var input: PlanBuild.Input
+    /// A position is ready to drill (FirstScan).
+    var found: Bool
+    var failedMessage: String?
+    var onRetry: () -> Void
     var onStart: () -> Void
+    @State private var changedAt = Date()
     private var store: OnboardingStore { .shared }
+    private var key: String { "\(input.phase)|\(input.fetched)|\(input.analyzeIndex)|\(input.blundersFound)" }
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let still = context.date.timeIntervalSince(changedAt)
+            let stall = found ? nil : failedMessage ?? PlanBuild.stall(input, secondsSinceChange: still).map(stallLine)
+            // A failed import never traps anyone here: training has its own way on.
+            let ready = found || PlanBuild.percent(input) >= 100 || stall != nil
+                || (input.phase == .idle && still >= PlanBuild.idleReadySeconds)
+            screen(ready: ready, stall: stall)
+        }
+        .onChange(of: key) { changedAt = Date() }
+    }
+
+    private func stallLine(_ s: PlanBuild.Stall) -> String {
+        switch s {
+        case .site: "\(store.platform?.label ?? "The chess site") is slow to send your games."
+        case .engine: "Checking your games is slow on this device."
+        }
+    }
+
+    @ViewBuilder private func screen(ready: Bool, stall: String?) -> some View {
         let s = store.state
         let level = s?.level ?? .regular
         let rows = PlanBuild.rows(level: level, focus: s?.focus ?? [])
         QuestionScreen(
             title: s?.target.map { "Your plan to \($0)" } ?? "Your plan for today",
             hint: "About \(DailyGoal.commitmentMinutes[level] ?? 10) minutes a day, all from your own games.",
-            next: "Start with blunders",
+            next: "Start training",
             nextID: "onb-plan-start",
-            onNext: onStart
+            onNext: onStart,
+            waiting: ready ? nil : AnyView(BuildLine(percent: PlanBuild.percent(input)))
         ) {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
@@ -429,7 +457,21 @@ struct PlanStep: View {
             }
             .padding(.vertical, 2)
             .pcCard(padding: 14, shadow: true)
-            buildLine
+            if let stall {
+                HStack(spacing: 10) {
+                    Text(stall).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Retry") {
+                        changedAt = Date()
+                        onRetry()
+                    }
+                    .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                    .accessibilityIdentifier("onb-build-retry")
+                }
+                .padding(10)
+                .overlay(Rectangle().strokeBorder(PC.ink.opacity(0.3), lineWidth: PC.border))
+                .accessibilityIdentifier("onb-build-stall")
+            }
         }
     }
 
@@ -445,65 +487,22 @@ struct PlanStep: View {
 
 // MARK: - Build progress
 
-/// "Building your plan N%", with what is slow and a Retry when it stalls.
+/// "Finding your first position", where the button will be.
 struct BuildLine: View {
-    var input: PlanBuild.Input
-    /// A position is ready to drill (FirstScan): 100%.
-    var ready: Bool
-    var failedMessage: String?
-    var platform: ChessPlatform?
-    var onRetry: () -> Void
-    @State private var changedAt = Date()
-
-    private var key: String { "\(input.phase)|\(input.fetched)|\(input.analyzeIndex)|\(input.blundersFound)" }
+    var percent: Int
 
     var body: some View {
-        let pct = ready ? 100 : min(99, PlanBuild.percent(input))
-        TimelineView(.periodic(from: .now, by: 5)) { context in
-            let stall = ready ? nil : PlanBuild.stall(input, secondsSinceChange: context.date.timeIntervalSince(changedAt))
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(ready ? "Your first blunder is ready." : "Building your plan \(pct)%")
-                        .font(PCFont.label)
-                        .contentTransition(.numericText())
-                        .accessibilityIdentifier("onb-build-line")
-                    Spacer(minLength: 8)
-                    if input.blundersFound > 0 {
-                        Text("\(input.blundersFound) found so far")
-                            .font(PCFont.mono(12, .semibold))
-                            .monospacedDigit()
-                    }
-                }
-                PCProgressBar(value: Double(pct) / 100)
-                if let message = failedMessage ?? stall.map(stallLine) {
-                    HStack(spacing: 10) {
-                        Text(message).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Button("Retry") {
-                            changedAt = Date()
-                            onRetry()
-                        }
-                        .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-                        .accessibilityIdentifier("onb-build-retry")
-                    }
-                    .padding(10)
-                    .overlay(Rectangle().strokeBorder(PC.ink.opacity(0.3), lineWidth: PC.border))
-                    .accessibilityIdentifier("onb-build-stall")
-                }
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Finding your first position")
+                .font(PCFont.label)
+                .accessibilityIdentifier("onb-build-line")
+            PCProgressBar(value: Double(percent) / 100)
         }
         .foregroundStyle(PC.ink)
-        .onChange(of: key) { changedAt = Date() }
-        .animation(.easeOut(duration: 0.25), value: pct)
+        .frame(minHeight: 56)
+        .animation(.easeOut(duration: 0.25), value: percent)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("onb-build")
-    }
-
-    private func stallLine(_ s: PlanBuild.Stall) -> String {
-        switch s {
-        case .site: "\(platform?.label ?? "The chess site") is slow to send your games."
-        case .engine: "Checking your games is slow on this device."
-        }
     }
 }
 
@@ -529,7 +528,7 @@ extension PlanBuild.Input {
 // MARK: - The questions while the games load
 
 /// Target → minutes → focus → plan for an account whose import has started
-/// (a guest, or a new account). The scan runs under it; "Start with blunders"
+/// (a guest, or a new account). The scan runs under it; "Start training"
 /// opens the first position, or hands over to the waiting screen
 /// (`onWait`) when none is in yet.
 struct OnboardingQuestions: View {
@@ -559,17 +558,16 @@ struct OnboardingQuestions: View {
                     store.saveAnswers(app: app)
                     go(.plan)
                 })
-                case .plan: PlanStep(ready: scan.state == .ready, buildLine: buildLine, onStart: start)
+                case .plan: PlanStep(
+                    input: PlanBuild.Input(sync: sync),
+                    found: scan.state == .ready,
+                    failedMessage: sync.phase == .failed || scan.state == .failed ? sync.statusLine : nil,
+                    onRetry: retry, onStart: start
+                )
                 }
             }
             .id(step)
             .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)))
-            if step != .plan {
-                buildLine
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .overlay(alignment: .top) { Rectangle().fill(PC.ink.opacity(0.2)).frame(height: PC.hairline) }
-            }
         }
         .animation(.easeInOut(duration: 0.25), value: step)
         .pcScreen()
@@ -586,16 +584,6 @@ struct OnboardingQuestions: View {
             isPresented: $confirmChange, title: "Use another username?",
             message: "The games and positions found so far are deleted.",
             confirm: "Start over", cancel: "Keep this one", action: onChangeUsername
-        )
-    }
-
-    private var buildLine: BuildLine {
-        BuildLine(
-            input: PlanBuild.Input(sync: sync),
-            ready: scan.state == .ready,
-            failedMessage: sync.phase == .failed || scan.state == .failed ? sync.statusLine : nil,
-            platform: store.platform,
-            onRetry: retry
         )
     }
 
@@ -629,6 +617,7 @@ struct OnboardingQuestions: View {
     private func start() {
         Analytics.capture("onboarding_answered", ["step": "plan", "build_pct": scan.state == .ready ? 100 : PlanBuild.percent(.init(sync: sync)), "flow": "ios"])
         store.markWalkthroughPending()
+        if !app.isGuestAccount, let id = app.profile?.id { AccountQuestions.markDone(id) }
         store.update { $0.finished = true }
         if scan.state == .ready, let lead = scan.lead { onStart(lead.id) } else { onWait() }
     }

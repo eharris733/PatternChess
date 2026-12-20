@@ -235,12 +235,22 @@ struct SignedInRoot: View {
             if app.profile == nil {
                 if let error = app.loadFailure {
                     VStack(spacing: 0) {
-                        PCErrorState(title: "Couldn't load your account", error: error) { Task { await bootstrap() } }
+                        PCEmptyState(
+                            title: "We couldn't load your account",
+                            message: "Your training is safe. \(PCErrorState.message(error))",
+                            icon: .offline, actionTitle: "Try again"
+                        ) { Task { await bootstrap() } }
+                        .accessibilityIdentifier("account-load-error")
                         Button("Sign out") { Task { await auth.signOut() } }
                             .buttonStyle(.pcSecondary)
                             .padding(20)
                     }
                     .pcScreen()
+                    // The connection is back: no tap needed.
+                    .task {
+                        await NetworkWatch.backOnline()
+                        if !Task.isCancelled { await bootstrap() }
+                    }
                 } else if auth.isGuest, router.guestStart != nil {
                     // Straight from the time controls into the questions, no splash between.
                     VStack(spacing: 0) {
@@ -251,7 +261,15 @@ struct SignedInRoot: View {
                 } else if router.resumeTraining {
                     PCLoadingFill(label: "Saving your progress…").pcScreen()
                 } else {
-                    SplashView()
+                    SplashView().overlay(alignment: .bottom) {
+                        if app.accountLoad == .retrying {
+                            Text("Still loading. Trying again…")
+                                .font(PCFont.label)
+                                .foregroundStyle(PC.ink)
+                                .padding(.bottom, 40)
+                                .accessibilityIdentifier("account-retrying")
+                        }
+                    }
                 }
             } else if auth.isGuest {
                 // A guest account (typed a username, no sign-up yet): straight to
@@ -368,7 +386,13 @@ struct SignedInRoot: View {
 
     /// Loads the account and decides where it opens. Also "Try again".
     private func bootstrap() async {
+        guard !app.loading else { return }
         await app.load()
+        if let error = app.loadFailure, AccountLoad.isOrphan(error) {
+            // The session outlived its account.
+            await auth.signOut()
+            return
+        }
         guard !auth.isGuest, onboarding == nil, app.profile != nil else { return }
         let new = Self.needsOnboarding(gameCount: app.gameCount, hasLinkedAccount: app.hasLinkedAccount)
         onboarding = new

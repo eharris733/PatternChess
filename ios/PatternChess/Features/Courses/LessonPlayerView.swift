@@ -1,57 +1,110 @@
 import SwiftUI
 
-/// The lesson on the board: progress, the board, the coach under it (status,
-/// the creator's quote with its moment in the clip, engine notes, the
-/// refutation of a wrong move), the chapter, and the clip to watch along.
-/// The main button lives in the screen's bottom bar (`LessonActionBar`).
-/// Ports the layout of src/components/courses/LessonPlayer.tsx.
+/// The lesson on the board: the chapter (a list behind it) and "Watch the
+/// video" with its still, the board, one segment per move to find, and what
+/// the creator said since your last move. Whose move it is and the one button
+/// live in the screen's bottom bar (`LessonActionBar`).
+///
+/// Give it the screen's height (not a ScrollView): the board takes what it can
+/// and only a long note or the move list scrolls, so the lesson itself never
+/// does. Ports the phone layout of src/components/courses/LessonPlayer.tsx.
 struct LessonPlayerView: View {
     @Bindable var model: LessonPlayerModel
-    /// The clip's title above the player.
-    var videoTitle: String
-    /// Scrolls the page to the clip (a quote's timestamp was tapped).
+    /// The clip's title, for VoiceOver.
+    var videoTitle: String = ""
+    /// A quote's timestamp was tapped (the clip opens in the board's place).
     var onShowVideo: () -> Void = {}
-    @State private var misses = 0
+    @State private var chaptersShown = false
+    @Environment(\.openURL) private var openURL
 
     private var drill: LessonDrill { model.drill }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            progressRow
-            board
-            coach
-            chapterCard
-            if let video = model.video {
-                CourseVideoCard(title: "Watch along", videoId: video.id, start: video.start, end: video.end,
-                                controller: model.videoController)
-                    .id("lesson-video")
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            stage.layoutPriority(1)
+            panel
         }
+        .foregroundStyle(PC.ink)
         .onAppear { model.begin() }
         .onChange(of: model.syncKey, initial: true) { model.sync() }
+        .onChange(of: drill.totalMisses) { old, new in
+            guard new > old else { return }
+            Haptics.error()
+            Sounds.play(.incorrect)
+        }
         .onChange(of: drill.phase) { _, phase in
-            switch phase {
-            case .refute:
-                misses += 1
-                Haptics.error()
-                Sounds.play(.incorrect)
-            case .done:
-                Haptics.success()
-                Sounds.play(.correct)
-            default: break
+            guard phase == .done else { return }
+            Haptics.success()
+            Sounds.play(.correct)
+        }
+        .sheet(isPresented: $chaptersShown) { chapterList }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lesson-player")
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Button { chaptersShown = true } label: {
+                HStack(spacing: 8) {
+                    if model.chapters.count > 1 {
+                        Text("\(model.index + 1)/\(model.chapters.count)")
+                            .font(PCFont.mono(14, .semibold))
+                            .accessibilityIdentifier("course-chapter-label")
+                    }
+                    Text(model.chapter.name)
+                        .font(PCFont.inter(14, .semibold, relativeTo: .subheadline))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Glyph(.down, size: 12)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 48)
+                .background(PC.surface)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PCRowButtonStyle())
+            .accessibilityHint("Chapters")
+            .accessibilityIdentifier("lesson-chapters-toggle")
+            if let video = model.video { videoButton(video) }
         }
     }
 
-    private var progressRow: some View {
-        let p = model.progress
-        return HStack(spacing: 10) {
-            PCProgressBar(value: p.total > 0 ? Double(p.done) / Double(p.total) : 0, height: 12)
-            Text(model.momentLabel)
-                .font(PCFont.mono(13, .semibold))
-                .foregroundStyle(PC.ink)
-                .fixedSize()
-                .accessibilityIdentifier("course-progress")
+    private func videoButton(_ video: LessonPlayerModel.Video) -> some View {
+        Button {
+            if model.videoOpen { model.closeVideo() } else { model.openVideo() }
+        } label: {
+            HStack(spacing: 0) {
+                VideoStill(videoId: video.id).frame(height: 44)
+                Text(model.videoOpen ? "Close\nvideo" : "Watch the\nvideo")
+                    .font(PCFont.inter(14, .semibold, relativeTo: .subheadline))
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 8)
+            }
+            .fixedSize()
+            .frame(height: 48)
+            .background(PC.action.opacity(0.2))
+            .background(PC.surface)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PCRowButtonStyle())
+        .accessibilityLabel(model.videoOpen ? LessonCopy.closeVideo : LessonCopy.watchVideo)
+        .accessibilityIdentifier("lesson-video-toggle")
+    }
+
+    /// The board, or the clip (which shows its own board) in its place.
+    @ViewBuilder private var stage: some View {
+        if model.videoOpen, let video = model.video {
+            LessonVideoPanel(video: video, controller: model.videoController, marks: model.marks,
+                             moment: model.moment ?? model.videoAt)
+        } else {
+            board
         }
     }
 
@@ -63,124 +116,210 @@ struct LessonPlayerView: View {
             lastMove: model.boardLastMove,
             movable: model.boardMovable ? side : nil,
             arrows: model.shapes.compactMap { s in s.dest.map { BoardArrow(from: s.orig, to: $0, color: Self.brush(s.brush)) } },
-            marks: model.shapes.filter { $0.dest == nil }.map { BoardMark(square: $0.orig, color: Self.brush($0.brush).opacity(0.45)) },
+            marks: model.shapes.filter { $0.dest == nil }.map { BoardMark(square: $0.orig, color: Self.brush($0.brush).opacity(0.6)) },
             onMove: { drill.play($0.uci) }
         )
         .aspectRatio(1, contentMode: .fit)
-        .shake(misses)
         .accessibilityIdentifier("course-board")
+        // Gold around the board: your move.
+        .padding(4)
+        .overlay(Rectangle().strokeBorder(model.boardMovable ? PC.goldDark : .clear, lineWidth: 4))
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, -4)
     }
 
     static func brush(_ name: String) -> Color {
         switch name {
         case "red": PC.incorrect.opacity(0.8)
         case "blue": PC.inaccuracy.opacity(0.8)
-        case "yellow": PC.mistake.opacity(0.8)
+        case "yellow": PC.action.opacity(0.95)
         default: PC.correct.opacity(0.8)
         }
     }
 
-    // MARK: Coach
+    // MARK: Panel
 
-    private var coachTone: CoachCard<AnyView>.Tone {
-        switch drill.phase {
-        case .refute: .wrong
-        case .done: .correct
-        default: .neutral
-        }
-    }
-
-    private var coach: some View {
-        CoachCard(tone: coachTone) {
-            AnyView(coachBody)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("course-coach")
-    }
-
-    private var coachBody: some View {
-            VStack(alignment: .leading, spacing: 10) {
-                if let status = model.status {
-                    Text(status.text)
-                        .font(PCFont.bodyStrong)
-                        .foregroundStyle(status.tone == .correct ? PC.correctText : status.tone == .wrong ? PC.incorrectText : PC.ink)
-                        .accessibilityIdentifier("course-status")
-                }
-                if model.leadPly != nil {
-                    Text(model.leadInText)
-                        .font(PCFont.mono(14, .medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("course-leadin")
-                } else {
-                    if let branch = model.branchLabel {
-                        Text(branch).font(PCFont.mono(14, .semibold)).accessibilityIdentifier("course-branch")
+    private var panel: some View {
+        let s = model.segments
+        return VStack(alignment: .leading, spacing: 8) {
+            SessionSegments(results: s.results, total: max(1, s.total), current: s.current)
+                .accessibilityIdentifier("course-progress")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    // First, so opening them shows something without scrolling.
+                    if model.movesOpen {
+                        LessonMovesView(model: model)
+                        Rectangle().fill(PC.ink.opacity(0.15)).frame(height: PC.border)
                     }
-                    if drill.message != nil { note }
-                    if let aside = drill.aside {
-                        Text(aside).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("course-aside")
+                    if let line = model.lineLabel {
+                        Text(line).font(PCFont.inter(14, .semibold, relativeTo: .subheadline))
+                            .accessibilityIdentifier("course-line-label")
                     }
-                    if drill.phase == .refute, let r = drill.refutation { refutation(r) }
-                    if let line = model.previewText { previewLine(line) }
+                    if let text = model.refutationSentence {
+                        Text(text).font(PCFont.body).accessibilityIdentifier("course-refutation-text")
+                    }
+                    ForEach(Array(model.said.enumerated()), id: \.offset) { _, note in
+                        LessonNoteView(model: model, note: note, onShowVideo: onShowVideo)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(minHeight: 84)
+            // Something new to read starts at its first line.
+            .id("\(model.index)|\(drill.notes.map(\.text).joined())|\(drill.message ?? "")")
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("course-coach")
+        }
     }
 
-    /// The note: the creator's own words (with their name and the moment in
-    /// the clip) when it has a timestamp, else an engine note.
-    @ViewBuilder private var note: some View {
-        let text = noteText
+    // MARK: Chapters
+
+    private var chapterList: some View {
+        VStack(spacing: 0) {
+            PCTopBar(title: "Chapters", icon: .lesson, leading: .close) { chaptersShown = false }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.chapters.enumerated()), id: \.offset) { i, c in
+                            chapterRow(i, c)
+                            if i + 1 < model.chapters.count { Rectangle().fill(PC.ink.opacity(0.12)).frame(height: 1.5) }
+                        }
+                    }
+                    .background(PC.surface)
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                    Button(LessonCopy.restartChapter) {
+                        chaptersShown = false
+                        model.restart()
+                    }
+                    .buttonStyle(.pc(.secondary))
+                    .accessibilityIdentifier("lesson-restart")
+                    Button(model.movesOpen ? LessonCopy.hideMoves : LessonCopy.showMoves) {
+                        chaptersShown = false
+                        model.toggleMoves()
+                    }
+                    .buttonStyle(.pc(.secondary))
+                    .accessibilityIdentifier("lesson-moves-toggle")
+                    if let sub = model.subscribe {
+                        Button(LessonCopy.subscribe(sub.name)) {
+                            model.onSubscribe()
+                            openURL(sub.url)
+                        }
+                        .buttonStyle(.pc(.secondary))
+                        .accessibilityIdentifier("lesson-subscribe")
+                    }
+                }
+                .padding(16)
+            }
+        }
+        .foregroundStyle(PC.ink)
+        .pcScreen()
+        .presentationDetents([.medium, .large])
+    }
+
+    private func chapterRow(_ i: Int, _ c: LearnChapter) -> some View {
+        let open = i <= max(model.reached, model.index)
+        return Button {
+            chaptersShown = false
+            model.goToChapter(i)
+        } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if model.finished.contains(i) {
+                        Glyph(.check, size: 14).foregroundStyle(PC.correctText)
+                    } else if open {
+                        Text("\(i + 1)").font(PCFont.mono(13, .bold))
+                    } else {
+                        Glyph(.lock, size: 13)
+                    }
+                }
+                .frame(width: 22)
+                Text(c.name)
+                    .font(i == model.index ? PCFont.bodyStrong : PCFont.body)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: PC.tap)
+            .background(i == model.index ? PC.action.opacity(0.2) : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PCRowButtonStyle())
+        .disabled(!open)
+        .accessibilityIdentifier("lesson-chapter-\(i + 1)")
+    }
+}
+
+/// One note: the creator's own words (with their name and the moment in the
+/// clip) when it has a timestamp, our own words in our own lessons, else an
+/// engine note. Move lines quoted in it play on the board.
+private struct LessonNoteView: View {
+    let model: LessonPlayerModel
+    let note: LessonDrill.Note
+    var onShowVideo: () -> Void
+
+    var body: some View {
+        let segments = model.noteSegments(note)
+        let quote = note.ts != nil && !model.ownNotes
+        let words = text(segments, quote: quote)
             .font(PCFont.body)
+            .lineSpacing(1)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in
-                guard url.scheme == "pcline", let i = Int(url.host ?? ""), i < model.messageSegments.count,
-                      let line = model.messageSegments[i].line else { return .systemAction }
+                guard url.scheme == "pcline", let i = Int(url.host ?? ""), i < segments.count,
+                      let line = segments[i].line else { return .systemAction }
                 model.showLine(line)
                 return .handled
             })
             .accessibilityIdentifier("course-message")
-        if let ts = drill.messageTs {
-            VStack(alignment: .leading, spacing: 6) {
-                text
-                HStack(spacing: 6) {
-                    Text("— \(model.study.speaker)").font(PCFont.label)
-                        .accessibilityIdentifier("course-speaker")
-                    if model.video != nil {
-                        Button {
-                            model.seekVideo(ts)
-                            onShowVideo()
-                        } label: {
-                            GlyphLabel(YouTube.clock(ts), .play, size: 11)
-                                .font(PCFont.mono(13, .semibold))
-                                .padding(.horizontal, 8)
-                                .frame(minHeight: 32)
-                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
-                        }
-                        .buttonStyle(PCRowButtonStyle())
-                        .accessibilityLabel("Watch this moment, \(YouTube.clock(ts))")
-                        .accessibilityIdentifier("course-watch")
-                    } else {
-                        Text(YouTube.clock(ts)).font(PCFont.mono(13, .semibold))
-                    }
-                }
+        if quote || model.ownNotes {
+            VStack(alignment: .leading, spacing: 2) {
+                words
+                if quote, let ts = note.ts { credit(ts) }
             }
             .padding(.leading, 12)
-            .overlay(alignment: .leading) { Rectangle().fill(PC.action).frame(width: 4) }
+            .overlay(alignment: .leading) { Rectangle().fill(PC.goldDark).frame(width: 4) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("course-quote")
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Pill(text: "Engine")
-                text
+                words
             }
         }
     }
 
-    /// The note with its move lines as links (`pcline://<segment>`).
-    private var noteText: Text {
-        let segments = model.messageSegments
-        var out = AttributedString(drill.messageTs != nil ? "“" : "")
+    private func credit(_ ts: Double) -> some View {
+        HStack(spacing: 6) {
+            Text(model.study.speaker).font(PCFont.small).accessibilityIdentifier("course-speaker")
+            Text("·").font(PCFont.small)
+            if model.video != nil {
+                Button {
+                    model.openVideo(at: ts)
+                    onShowVideo()
+                } label: {
+                    HStack(spacing: 4) {
+                        Glyph(.play, size: 10)
+                        Text(YouTube.clock(ts)).underline()
+                    }
+                    .font(PCFont.mono(14, .semibold))
+                    .frame(minWidth: PC.tap, minHeight: 36, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PCRowButtonStyle())
+                .accessibilityLabel("Watch this moment in the video (\(YouTube.clock(ts)))")
+                .accessibilityIdentifier("course-watch")
+            } else {
+                Text(YouTube.clock(ts)).font(PCFont.mono(14, .semibold))
+            }
+        }
+    }
+
+    /// The words with their move lines as links (`pcline://<segment>`).
+    private func text(_ segments: [CommentLines.Segment], quote: Bool) -> Text {
+        var out = AttributedString(quote ? "“" : "")
         for (i, seg) in segments.enumerated() {
             var part = AttributedString(seg.text)
             if seg.line != nil {
@@ -191,86 +330,175 @@ struct LessonPlayerView: View {
             }
             out += part
         }
-        if drill.messageTs != nil { out += AttributedString("”") }
+        if quote { out += AttributedString("”") }
         return Text(out)
-    }
-
-    @ViewBuilder private func refutation(_ r: LessonDrill.Refutation) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Rectangle().fill(PC.ink.opacity(0.2)).frame(height: 1)
-            if r.pending {
-                Text("Engine is checking the move…").font(PCFont.small)
-            } else {
-                if let line = model.refutationText {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Pill(text: r.fromEngine ? "Engine" : "Refutation")
-                        Text(line).font(PCFont.mono(14, .semibold)).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("course-refutation-line")
-                    }
-                }
-                if let text = r.engineText {
-                    Text(text).font(PCFont.bodyStrong).accessibilityIdentifier("course-refutation-text")
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("course-refutation")
-    }
-
-    private func previewLine(_ line: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Rectangle().fill(PC.ink.opacity(0.2)).frame(height: 1)
-            Text(line).font(PCFont.mono(14, .semibold)).fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("course-line-preview")
-        }
-    }
-
-    // MARK: Chapter
-
-    private var chapterCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.chapterLabel).font(PCFont.label).accessibilityIdentifier("course-chapter-label")
-                Text(model.chapter.name).font(PCFont.headingMD).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 4)
-            Button("Restart") { model.restart() }
-                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-                .accessibilityIdentifier("course-restart")
-        }
-        .foregroundStyle(PC.ink)
-        .pcCard(padding: 14)
     }
 }
 
-/// The lesson's main button (and Replay beside it), for the screen's bottom bar.
+/// The moves played so far, each a button that shows its position.
+private struct LessonMovesView: View {
+    let model: LessonPlayerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !model.leadIn.isEmpty {
+                FlowRow(spacing: 4) {
+                    ForEach(Array(model.leadIn.prefix(model.leadPly ?? model.leadIn.count).enumerated()), id: \.offset) { i, m in
+                        token(LessonCopy.moveLabel(m.san, fenAfter: m.fen), on: model.selectedMove == "lead-\(i)") { model.show(.lead(i)) }
+                    }
+                }
+            }
+            MoveRows(items: model.moveItems, model: model)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lesson-moves")
+    }
+
+    static func tokenLabel(_ text: String, on: Bool) -> some View {
+        Text(text)
+            .font(PCFont.mono(13, .semibold))
+            .padding(.horizontal, 8)
+            .frame(minHeight: 34)
+            .background(on ? PC.action.opacity(0.35) : PC.surface)
+            .overlay(Rectangle().strokeBorder(on ? PC.goldDark : PC.ink.opacity(0.3), lineWidth: PC.hairline))
+    }
+
+    private func token(_ text: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Self.tokenLabel(text, on: on) }.buttonStyle(PCRowButtonStyle())
+    }
+
+    /// Runs of moves, broken where the creator showed other lines (indented under the move).
+    private struct MoveRows: View {
+        let items: [LessonMoveList.Item]
+        let model: LessonPlayerModel
+
+        private enum Row { case moves([LessonMoveList.Item]), lines([[LessonMoveList.Item]]) }
+
+        private var rows: [Row] {
+            var out: [Row] = [], run: [LessonMoveList.Item] = []
+            for item in items {
+                if case .alternatives(let lines) = item {
+                    out.append(.moves(run))
+                    out.append(.lines(lines))
+                    run = []
+                } else {
+                    run.append(item)
+                }
+            }
+            return run.isEmpty ? out : out + [.moves(run)]
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    switch row {
+                    case .moves(let moves):
+                        FlowRow(spacing: 4) {
+                            ForEach(Array(moves.enumerated()), id: \.offset) { _, item in cell(item) }
+                        }
+                    case .lines(let lines):
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                                AnyView(MoveRows(items: line, model: model))
+                            }
+                        }
+                        .padding(.leading, 10)
+                        .overlay(alignment: .leading) { Rectangle().fill(PC.ink.opacity(0.15)).frame(width: 2) }
+                    }
+                }
+            }
+        }
+
+        @ViewBuilder private func cell(_ item: LessonMoveList.Item) -> some View {
+            switch item {
+            case .move(let node, let label):
+                Button { model.show(.node(node)) } label: {
+                    LessonMovesView.tokenLabel(label, on: model.selectedMove == node.id)
+                }
+                .buttonStyle(PCRowButtonStyle())
+                .accessibilityIdentifier("lesson-move")
+            case .hole(let label):
+                Text(label)
+                    .font(PCFont.mono(13, .semibold))
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 34)
+                    .overlay(Rectangle().strokeBorder(PC.goldDark, style: StrokeStyle(lineWidth: PC.hairline, dash: [4, 3])))
+            case .alternatives:
+                EmptyView()
+            }
+        }
+    }
+}
+
+/// Always the screen's last row: whose move it is (or what became of the last
+/// try) and the one button. A finished chapter stacks: what's done and the
+/// replay, then the full-width button.
 struct LessonActionBar: View {
     @Bindable var model: LessonPlayerModel
 
     var body: some View {
-        if let primary = model.primary {
-            PCBottomBar {
-                HStack(spacing: 10) {
-                    if model.canReplay {
-                        Button("Replay") { model.replay() }
-                            .buttonStyle(.pc(.secondary))
-                            .accessibilityIdentifier("course-replay-line")
+        let standing = model.standing
+        PCBottomBar {
+            if model.chapterOver && !model.previewing && !model.videoOpen {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    status(standing)
+                    Spacer(minLength: 4)
+                    if model.missedCount > 0 {
+                        Button(LessonCopy.replayMissed(model.missedCount)) { model.drill.replayMissed() }
+                            .font(PCFont.inter(14, .semibold, relativeTo: .subheadline))
+                            .underline()
+                            .buttonStyle(PCRowButtonStyle())
+                            .accessibilityIdentifier("lesson-replay-missed")
                     }
-                    Button(primary.title) { model.perform(primary.action) }
-                        .buttonStyle(.pcPrimary)
-                        .accessibilityIdentifier(Self.id(primary.action))
                 }
+                button(fullWidth: true)
+            } else if model.videoOpen {
+                button(fullWidth: true)
+            } else {
+                HStack(spacing: 12) {
+                    status(standing).frame(maxWidth: .infinity, alignment: .leading)
+                    button(fullWidth: false)
+                }
+                .frame(minHeight: 56)
             }
+        }
+        .foregroundStyle(PC.ink)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lesson-actions")
+    }
+
+    private func status(_ s: (text: String, miss: Bool)) -> some View {
+        Text(s.text)
+            .font(PCFont.inter(17, .semibold, relativeTo: .headline))
+            .foregroundStyle(s.miss ? PC.incorrectText : PC.ink)
+            .lineLimit(3)
+            .minimumScaleFactor(0.75)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("course-status")
+    }
+
+    @ViewBuilder private func button(fullWidth: Bool) -> some View {
+        if let primary = model.primary {
+            let hint = primary.action == .hint
+            let quiet = hint || primary.action == .skip
+            Button { model.perform(primary.action) } label: {
+                if hint { GlyphLabel(primary.title, .bulb, size: 16) } else { Text(primary.title) }
+            }
+            .buttonStyle(.pc(quiet ? .secondary : .primary, fullWidth: fullWidth))
+            .disabled(hint && !model.canHint)
+            .fixedSize(horizontal: !fullWidth, vertical: false)
+            .accessibilityIdentifier(Self.id(primary.action))
         }
     }
 
     static func id(_ action: LessonPlayerModel.Action) -> String {
         switch action {
-        case .skip: "course-skip"
-        case .retry: "course-retry"
-        case .closePreview: "course-back-to-lesson"
+        case .skip: "lesson-skip"
+        case .closePreview: "lesson-back-to-lesson"
         case .next: "course-continue"
-        case .afterDone: "course-next"
+        case .nextRun, .nextChapter: "course-next"
+        case .hint: "lesson-hint"
+        case .backToBoard: "lesson-back-to-board"
         }
     }
 }

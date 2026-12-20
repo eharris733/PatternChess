@@ -115,6 +115,8 @@ struct WelcomeView: View {
     var onStart: () -> Void
     var onSignIn: () -> Void
     var onPlayBot: () -> Void
+    /// Signed in on this phone before: Sign in first (the web's WelcomeBack).
+    var returning = ReturningPlayer.known()
     /// What the lockup, caption and headline take; grows with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var textSpace: CGFloat = 270
 
@@ -128,11 +130,13 @@ struct WelcomeView: View {
                         .frame(maxWidth: min(geo.size.width - 40, max(200, geo.size.height - textSpace)))
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
-                        Text("Stop procrastinating your improvement")
+                        Text(returning ? "Welcome back" : "Stop procrastinating your improvement")
                             .font(PCFont.display)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Train the blunders from your own games.")
-                            .font(PCFont.body)
+                        if !returning {
+                            Text("Train the blunders from your own games.")
+                                .font(PCFont.body)
+                        }
                     }
                     .multilineTextAlignment(.center)
                 }
@@ -145,12 +149,21 @@ struct WelcomeView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PCBottomBar(rule: false) {
-                Button("Get started", action: onStart)
-                    .buttonStyle(.pcPrimary)
-                    .accessibilityIdentifier("start-begin")
-                Button("I have an account", action: onSignIn)
-                    .buttonStyle(.pcSecondary)
-                    .accessibilityIdentifier("start-have-account")
+                if returning {
+                    Button("Sign in", action: onSignIn)
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("start-have-account")
+                    Button("New here? Start with a username", action: onStart)
+                        .buttonStyle(.pcSecondary)
+                        .accessibilityIdentifier("start-begin")
+                } else {
+                    Button("Get started", action: onStart)
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("start-begin")
+                    Button("I have an account", action: onSignIn)
+                        .buttonStyle(.pcSecondary)
+                        .accessibilityIdentifier("start-have-account")
+                }
                 Button("Just play a bot", action: onPlayBot)
                     .buttonStyle(PCRowButtonStyle())
                     .font(PCFont.label)

@@ -191,9 +191,9 @@ struct UsernameStep: View {
         guard name.count >= 2 else { state = .idle; return }
         state = .looking
         lookupTask = Task {
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(250))
             if Task.isCancelled { return }
-            let outcome = await PlayerLookup.fetch(name, on: p)
+            let outcome = await PlayerLookup.find(name, on: p)
             if Task.isCancelled { return }
             switch outcome {
             case .found(let player):
@@ -203,7 +203,7 @@ struct UsernameStep: View {
                 state = .unavailable
             case .notFound:
                 var other: ChessPlatform?
-                if only == nil, await PlayerLookup.fetch(name, on: p.other).player != nil { other = p.other }
+                if only == nil, await PlayerLookup.find(name, on: p.other).player != nil { other = p.other }
                 if Task.isCancelled { return }
                 state = .notFound(other: other)
             }

@@ -55,7 +55,6 @@ struct GuestTrainingRoot: View {
                     },
                     onSkip: { wall = Wall(final: false) },
                     skipTitle: "Sign up free",
-                    cleanMessage: "We didn't find a big enough mistake in your recent games. Sign up free and new games are checked as you play them.",
                     onChangeUsername: startOver,
                     autoStart: OnboardingStore.shared.state?.finished == true
                 )

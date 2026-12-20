@@ -35,6 +35,8 @@ struct TimeControlRating: Codable, Equatable, Sendable {
     var tc: TimeControlCategory
     var rating: Int?
     var games: Int
+    /// The site didn't answer: no "No games yet" for it.
+    var unknown: Bool?
 }
 
 enum OnboardingPicks {
@@ -70,6 +72,11 @@ enum OnboardingPicks {
         return ratings.first { $0.tc == main }?.rating
     }
 
+    /// Nothing to train on in this one, when the others have games (never when the site didn't answer).
+    static func isEmpty(_ row: TimeControlRating, in ratings: [TimeControlRating]) -> Bool {
+        row.unknown != true && row.games == 0 && ratings.contains { $0.games > 0 }
+    }
+
     /// The step after the time controls: the target only when there's a rating to aim from.
     static func stepAfterTimeControls(_ ratings: [TimeControlRating], _ picked: [TimeControlCategory]) -> OnboardingStep {
         currentRating(ratings, picked) == nil ? .minutes : .target
@@ -91,6 +98,20 @@ enum RatingTargetMath {
     }
 
     struct Pool: Equatable { var mean: Double; var spread: Double }
+
+    /// `CHESSCOM_POOL`: our estimate of Chess.com's pools (December 2026).
+    static func chesscomPool(_ tc: TimeControlCategory) -> Pool {
+        switch tc {
+        case .bullet: Pool(mean: 640, spread: 500)
+        case .blitz: Pool(mean: 640, spread: 470)
+        case .rapid, .classical: Pool(mean: 640, spread: 440)
+        }
+    }
+
+    /// Where the histogram starts: the pool's low end, never under 100.
+    static func histogramStart(_ pool: Pool, rangeMin: Int) -> Double {
+        max(100, min(Double(rangeMin - 200), (pool.mean - 2.2 * pool.spread).rounded()))
+    }
 
     /// Standard normal CDF (Abramowitz–Stegun 7.1.26).
     static func normalCdf(_ z: Double) -> Double {
@@ -144,10 +165,10 @@ enum RatingTargetMath {
     }
 }
 
-/// "Building your plan N%" (src/lib/planBuild.ts): how close the first import
-/// is to a first drill. Fetching the first batch is the first 40%, the first
-/// three games' analysis the rest; never 100 before a position is found in
-/// those three (or the import is over).
+/// "Finding your first position" (src/lib/planBuild.ts): how close the first
+/// import is to a first drill. Fetching the first batch is the first 40% and
+/// the first three games' analysis takes it to 75%. With clean games the bar
+/// keeps moving a little per game, so it never sits full while the search goes on.
 enum PlanBuild {
     enum Phase: Equatable { case idle, fetching, analyzing, done, error }
 
@@ -162,13 +183,19 @@ enum PlanBuild {
     static let firstGames = 3
     /// No progress for this long: say what is slow and offer Retry.
     static let stallSeconds: TimeInterval = 25
+    /// An import that isn't running (a relaunch after it finished): nothing
+    /// more will arrive here, so the plan opens training.
+    static let idleReadySeconds: TimeInterval = 4
 
     static func percent(_ p: Input) -> Int {
         switch p.phase {
         case .done: return 100
         case .analyzing:
             if p.blundersFound > 0, p.analyzeIndex >= firstGames { return 100 }
-            return Int((40 + 57 * min(1, Double(p.analyzeIndex) / Double(firstGames))).rounded())
+            if p.analyzeIndex <= firstGames {
+                return Int((40 + 35 * Double(p.analyzeIndex) / Double(firstGames)).rounded())
+            }
+            return Int((75 + 20 * (1 - pow(0.9, Double(p.analyzeIndex - firstGames)))).rounded())
         case .fetching:
             return Int((4 + 34 * min(1, Double(p.fetched) / Double(firstBatch))).rounded())
         case .idle, .error:
@@ -188,16 +215,8 @@ enum PlanBuild {
         }
     }
 
-    enum MiddleStep: String, Equatable { case openings, endgames }
-
-    /// `middleStepOrder`: Endgames before Openings when Endgames was picked
-    /// first (or alone). Other picks choose the course, not the order.
-    static func middleStepOrder(_ focus: [FocusArea]) -> [MiddleStep] {
-        let o = focus.firstIndex(of: .openings)
-        let e = focus.firstIndex(of: .endgames)
-        if let e, e < (o ?? .max) { return [.endgames, .openings] }
-        return [.openings, .endgames]
-    }
+    /// `PlanPrefs.defaultPlanOrder` for the questions' own picks.
+    static func order(_ focus: [FocusArea]) -> [PlanStepId] { PlanPrefs.defaultPlanOrder(focus.map(\.rawValue)) }
 
     struct Row: Equatable, Identifiable {
         var id: String
@@ -207,22 +226,24 @@ enum PlanBuild {
 
     private static func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
 
-    /// The plan screen's steps: Blunders, the middle two in focus order, then Play.
+    /// The plan screen's steps, in the order the focus gives them.
     static func rows(level: CommitmentLevel, focus: [FocusArea]) -> [Row] {
         let goals = DailyGoal.goalsFor(level)
-        var rows = [Row(id: "blunders", title: "Blunders", detail: plural(goals.positionsPerDay, "blunder", "blunders"))]
-        for step in middleStepOrder(focus) {
+        return order(focus).compactMap { step in
             switch step {
+            case .train:
+                Row(id: "blunders", title: "Blunders", detail: plural(goals.positionsPerDay, "blunder", "blunders"))
             case .openings:
-                rows.append(Row(id: "openings", title: "Openings",
-                                detail: plural(DailyGoal.openingsPerDay(for: level), "opening review", "opening reviews")))
+                Row(id: "openings", title: "Openings",
+                    detail: plural(DailyGoal.openingsPerDay(for: level), "opening review", "opening reviews"))
             case .endgames:
-                rows.append(Row(id: "endgames", title: "Endgames",
-                                detail: plural(DailyGoal.playoutsPerDay(for: level), "endgame", "endgames")))
+                Row(id: "endgames", title: "Endgames",
+                    detail: plural(DailyGoal.playoutsPerDay(for: level), "endgame", "endgames"))
+            case .lesson: nil
+            case .play:
+                goals.gamesPerDay > 0 ? Row(id: "play", title: "Play", detail: plural(goals.gamesPerDay, "game", "games")) : nil
             }
         }
-        if goals.gamesPerDay > 0 { rows.append(Row(id: "play", title: "Play", detail: plural(goals.gamesPerDay, "game", "games"))) }
-        return rows
     }
 }
 

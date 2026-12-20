@@ -77,6 +77,7 @@ struct LeaderboardChapter: View {
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
+                    ChessTitle(title: row.title)
                     Text(row.label).font(PCFont.body).lineLimit(1)
                     if row.supporter != nil {
                         Icon(.supporter, size: 18)

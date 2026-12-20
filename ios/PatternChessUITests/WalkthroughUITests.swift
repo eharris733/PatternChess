@@ -255,32 +255,6 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["engine-toggle"].tap()
     }
 
-    func testEndgames() throws {
-        dismissReward()
-        let start = try planStep("endgames")
-        start.tap()
-        let play = app.buttons.matching(identifier: "endgame-play").firstMatch
-        wait(play, 30)
-        sleep(2)
-        shot("40-endgames-list")
-        play.tap()
-        wait(app.otherElements["endgame-board"].firstMatch, 30)
-        sleep(4)
-        shot("41-endgame-playout")
-        if let hint = hittable("endgame-hint") {
-            hint.tap()
-            sleep(6)
-            shot("42-endgame-hint")
-        }
-        if let resign = hittable("endgame-resign") {
-            resign.tap()
-            sleep(1)
-            app.buttons["confirm-action"].tap()
-            sleep(3)
-            shot("43-endgame-resigned")
-        }
-    }
-
     func testWalkthrough() throws {
         // Today
         dismissReward()

@@ -224,6 +224,7 @@ final class AuthStore {
             Analytics.reset()
             return
         }
+        ReturningPlayer.mark()
         Analytics.identify(userId: user.id, provider: lastProvider, createdAt: user.createdAt)
         // Only a sign-in made just now counts (not a restored session).
         guard let provider = pendingProvider else { return }
@@ -390,7 +391,10 @@ final class AuthStore {
     }
 
     /// After a successful deletion: forget the token and go back to sign-in.
-    func finishDeletion() { clearLocal() }
+    func finishDeletion() {
+        ReturningPlayer.forget()
+        clearLocal()
+    }
 
     // MARK: Email (2026-12-03: email + password with a confirmed address)
 
