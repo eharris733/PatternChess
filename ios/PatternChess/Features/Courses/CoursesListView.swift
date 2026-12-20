@@ -1,15 +1,13 @@
 import SwiftUI
 
-/// The course list: the course you follow first ("Continue"), then every
-/// course by type, each on its video's still. Ports src/routes/CoursesRoute.tsx
-/// (without "Recommended for you").
+/// The course list: your course first (the one in the plan, else the one
+/// played last), "Recommended for you" from your own games, then every course
+/// by type. Ports src/routes/CoursesRoute.tsx.
 struct CoursesListView: View {
     var onClose: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(CourseNavigator.self) private var nav
-    @State private var starting: String?
-    @State private var startFailed = false
 
     private static let types: [(String, String)] = [("opening", "Openings"), ("motif", "Tactics"), ("phase", "Game phases")]
 
@@ -22,7 +20,10 @@ struct CoursesListView: View {
         }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
-        .task { await store.load() }
+        .task {
+            await store.load()
+            await store.loadRecommendations()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -38,11 +39,8 @@ struct CoursesListView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
-                    if let focus = store.focus { focusCard(focus) }
-                    if startFailed {
-                        Text("Couldn't start that course. Try again in a moment.")
-                            .font(PCFont.small).foregroundStyle(PC.incorrectText)
-                    }
+                    if let current = store.focus ?? store.lastPlayed { currentCard(current) }
+                    recommended
                     ForEach(Self.types, id: \.0) { type, heading in
                         let courses = store.courses.filter { $0.topic.type == type }
                         if !courses.isEmpty {
@@ -52,7 +50,7 @@ struct CoursesListView: View {
                             }
                         }
                     }
-                    Text("Every lesson plays on the creator's own YouTube channel, embedded with credit. Follow them on YouTube for the full videos.")
+                    Text("Every video lesson plays on the creator's own YouTube channel, embedded with credit. Follow them on YouTube for the full videos.")
                         .font(PCFont.small)
                         .foregroundStyle(PC.ink)
                 }
@@ -66,7 +64,7 @@ struct CoursesListView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Short lessons, matched to your games").font(PCFont.headingXL)
-            Text("Each course turns a chess creator's YouTube videos into short lessons. Play through the lesson, then drill the mistakes from your own games on the same idea. The next lesson is ready as soon as you finish one.")
+            Text("Each course turns a chess creator's YouTube videos into short lessons. The next lesson is ready as soon as you finish one.")
                 .font(PCFont.body)
             if app.supporterLoaded && !app.isSupporter {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -82,7 +80,26 @@ struct CoursesListView: View {
         .foregroundStyle(PC.ink)
     }
 
-    private func focusCard(_ course: Course) -> some View {
+    @ViewBuilder private var recommended: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel(text: "Recommended for you")
+            if let recs = store.recommendations {
+                if recs.isEmpty {
+                    Text("Once a few of your games are analyzed, we'll match courses to the openings you play and the mistakes that cost you. Until then, any course below is a good start.")
+                        .font(PCFont.body)
+                        .foregroundStyle(PC.ink)
+                } else {
+                    ForEach(recs) { card($0.course, reason: $0.reason) }
+                }
+            } else {
+                SkeletonCards(count: 1, height: 220)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("course-recommendations")
+    }
+
+    private func currentCard(_ course: Course) -> some View {
         let done = store.done(course.slug)
         let next = CoursePacing.nextDay(total: course.days.count, done: done)
         return VStack(alignment: .leading, spacing: 12) {
@@ -101,6 +118,7 @@ struct CoursesListView: View {
                 .font(PCFont.small)
                 .fixedSize(horizontal: false, vertical: true)
             Button(next != nil ? "Continue" : "Open course") {
+                // Straight to the lesson: it opens where it was left.
                 if let next { nav.openDay(course.slug, next.day) } else { nav.open(.course(course.slug)) }
             }
             .buttonStyle(.pcPrimary)
@@ -112,58 +130,35 @@ struct CoursesListView: View {
         .accessibilityIdentifier("course-focus")
     }
 
-    private func card(_ course: Course) -> some View {
+    private func card(_ course: Course, reason: String? = nil) -> some View {
         let done = store.done(course.slug).count
         let total = course.days.count
         let finished = done >= total
-        let isFocus = store.focus?.slug == course.slug
-        return VStack(alignment: .leading, spacing: 0) {
-            Button { nav.open(.course(course.slug)) } label: {
+        let inPlan = store.focus?.slug == course.slug
+        return Button { nav.open(.course(course.slug)) } label: {
+            VStack(alignment: .leading, spacing: 0) {
                 CourseThumbnail(course: course)
-            }
-            .buttonStyle(PCRowButtonStyle())
-            .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: PC.border) }
-            VStack(alignment: .leading, spacing: 10) {
-                if isFocus { Text("Your course").font(PCFont.label) }
-                Text(course.summary).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    if finished { Glyph(.check, size: 13).foregroundStyle(PC.correctText) }
-                    if done > 0 { Text("\(min(done, total))/\(total) done").font(PCFont.mono(13, .semibold)) }
-                    Spacer()
-                    if !isFocus && !finished {
-                        Button(starting == course.slug ? "Starting…" : done > 0 ? "Follow" : "Start") { start(course) }
-                            .buttonStyle(.pc(.primary, fullWidth: false, compact: true))
-                            .disabled(starting != nil)
-                            .accessibilityIdentifier("course-start-\(course.slug)")
-                    } else {
-                        Button(finished ? "Rewatch" : "Continue") { nav.open(.course(course.slug)) }
-                            .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-                            .accessibilityIdentifier("course-open-\(course.slug)")
+                    .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: PC.border) }
+                VStack(alignment: .leading, spacing: 10) {
+                    if inPlan { Text("In your plan").font(PCFont.label) }
+                    if let reason { Text(reason).font(PCFont.bodyStrong).fixedSize(horizontal: false, vertical: true) }
+                    Text(course.summary).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        if finished { Glyph(.check, size: 13).foregroundStyle(PC.correctText) }
+                        if done > 0 { Text("\(min(done, total))/\(total) done").font(PCFont.mono(13, .semibold)) }
+                        Spacer()
+                        Text(finished ? "Rewatch" : done > 0 ? "Continue" : "Start").font(PCFont.mono(14, .semibold))
+                        Glyph(.forward, size: 12)
                     }
                 }
+                .multilineTextAlignment(.leading)
+                .padding(14)
             }
-            .padding(14)
+            .foregroundStyle(PC.ink)
+            .background(PC.surface)
+            .overlay(Rectangle().strokeBorder(inPlan ? PC.goldDark : PC.ink, lineWidth: PC.border))
         }
-        .foregroundStyle(PC.ink)
-        .background(PC.surface)
-        .overlay(Rectangle().strokeBorder(isFocus ? PC.goldDark : PC.ink, lineWidth: PC.border))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("course-card-\(course.slug)")
-    }
-
-    /// Start (or follow) a course: it joins today's plan, then its next lesson opens.
-    private func start(_ course: Course) {
-        starting = course.slug
-        startFailed = false
-        Task {
-            defer { starting = nil }
-            do {
-                try await store.setFocus(course.slug)
-                let next = CoursePacing.nextDay(total: course.days.count, done: store.done(course.slug))
-                nav.openDay(course.slug, next?.day ?? 1)
-            } catch {
-                startFailed = true
-            }
-        }
+        .buttonStyle(PCRowButtonStyle())
+        .accessibilityIdentifier(reason == nil ? "course-card-\(course.slug)" : "course-rec-\(course.slug)")
     }
 }

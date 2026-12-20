@@ -9,7 +9,7 @@ extension API {
         try await RPCClient.shared.call("courses.catalog", as: CourseCatalog.self)
     }
 
-    /// `courses.progress`: every finished lesson plus the followed course.
+    /// `courses.progress`: every finished lesson, the course in the plan, the place inside each lesson.
     static func courseProgress() async throws -> CourseProgress {
         try await RPCClient.shared.call("courses.progress", as: CourseProgress.self)
     }
@@ -28,11 +28,20 @@ extension API {
         ], as: [CourseProgressRow].self)
     }
 
-    /// `courses.setFocus`: follow a course (its next lesson joins the plan), or nil to stop.
+    /// `courses.setFocus`: put a course in the daily plan, or nil to take it out.
     @discardableResult
     static func setCourseFocus(_ slug: String?) async throws -> String? {
         struct Focus: Decodable { var focus: String? }
         let result = try await RPCClient.shared.call("courses.setFocus", ["slug": slug.map(RPCValue.string)], as: Focus.self)
         return result.focus
+    }
+
+    /// `courses.savePlace`: where a lesson stands, so it opens there next time, on any device.
+    static func saveLessonPlace(_ p: CoursePlaceRow) async throws {
+        struct Saved: Decodable {}
+        _ = try await RPCClient.shared.call("courses.savePlace", [
+            "slug": .string(p.courseSlug), "day": .int(p.day), "chapter": .int(p.chapter), "moves": .int(p.moves),
+            "found": .int(p.found), "total": .int(p.total), "videoAt": p.videoAt.map(RPCValue.double),
+        ], as: Saved?.self)
     }
 }

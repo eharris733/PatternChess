@@ -6,13 +6,11 @@ enum CourseRoute: Hashable {
     case day(String, Int)
 }
 
-/// Navigation inside the Courses cover, plus the drill it opens over itself
-/// ("Now your games"): the app-wide drill cover can't open over this one.
+/// Navigation inside the Courses cover.
 @MainActor
 @Observable
 final class CourseNavigator {
     var path: [CourseRoute] = []
-    var drill: AppRouter.DrillRequest?
 
     func open(_ route: CourseRoute) { path.append(route) }
 
@@ -32,10 +30,6 @@ final class CourseNavigator {
 struct CoursesRoot: View {
     let request: AppRouter.CoursesRequest
     @Environment(AppModel.self) private var app
-    @Environment(AppRouter.self) private var router
-    @Environment(SupporterStore.self) private var store
-    @Environment(AuthStore.self) private var auth
-    @Environment(SyncCoordinator.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @State private var nav = CourseNavigator()
 
@@ -45,26 +39,18 @@ struct CoursesRoot: View {
                 .navigationDestination(for: CourseRoute.self) { route in
                     switch route {
                     case .course(let slug): CourseScreen(slug: slug)
-                    case .day(let slug, let day): CourseDayScreen(slug: slug, day: day)
+                    // Next lesson swaps the day in place: a fresh screen for each.
+                    case .day(let slug, let day): CourseDayScreen(slug: slug, day: day).id(route)
                     }
                 }
         }
         .environment(nav)
-        .paywallSheet(when: nav.drill == nil)
+        .paywallSheet()
         .onAppear {
             guard nav.path.isEmpty, let slug = request.slug else { return }
             nav.path = [.course(slug)] + (request.day.map { [.day(slug, $0)] } ?? [])
         }
-        .fullScreenCover(item: $nav.drill) { req in
-            NavigationStack { DrillView(focus: req.focus) }
-                .paywallSheet()
-                .environment(sync)
-                .environment(app)
-                .environment(router)
-                .environment(store)
-                .environment(auth)
-                .onDisappear { Task { await app.refreshCounts() } }
-        }
+        .onAppear { if app.courses.progress == nil { Task { await app.courses.load() } } }
     }
 }
 

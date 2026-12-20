@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// One course: its cover, the creator's credit, progress, following, and the
+/// One course: its cover, the creator's credit, progress, the plan, and the
 /// lessons (done / open / locked; supporter days marked). On the web this is
 /// the day page's side column (src/routes/CourseDayRoute.tsx `DayList`).
 struct CourseScreen: View {
     let slug: String
     @Environment(AppModel.self) private var app
     @Environment(CourseNavigator.self) private var nav
-    @Environment(\.openURL) private var openURL
-    @State private var following = false
-    @State private var followFailed = false
+    @State private var saving = false
+    @State private var planFailed = false
 
     private var store: CourseStore { app.courses }
 
@@ -69,7 +68,7 @@ struct CourseScreen: View {
                 }
                 .foregroundStyle(PC.ink)
 
-                followCard(course)
+                planCard(course)
             }
             .padding(16)
         }
@@ -126,51 +125,58 @@ struct CourseScreen: View {
         .accessibilityValue(status.rawValue)
     }
 
-    private func followCard(_ course: Course) -> some View {
-        let isFocus = store.progress?.focus == course.slug
+    private func planCard(_ course: Course) -> some View {
+        let inPlan = store.progress?.focus == course.slug
         return VStack(alignment: .leading, spacing: 10) {
-            Text(isFocus
-                 ? "You're following this course. Its next lesson is in today's plan."
-                 : "Follow this course to put its next lesson in today's plan.")
+            Text(inPlan ? "This course is in your daily plan. One lesson a day." : "Put one lesson a day in your daily plan.")
                 .font(PCFont.body)
                 .fixedSize(horizontal: false, vertical: true)
-            if followFailed {
+            if planFailed {
                 Text("Couldn't save that. Try again in a moment.").font(PCFont.small).foregroundStyle(PC.incorrectText)
             }
-            Button(isFocus ? "Stop following" : "Follow this course") {
-                following = true
-                followFailed = false
+            Button(inPlan ? "Remove the course from my plan" : "Add to my plan") {
+                saving = true
+                planFailed = false
                 Task {
-                    defer { following = false }
-                    do { try await store.setFocus(isFocus ? nil : course.slug) } catch { followFailed = true }
+                    defer { saving = false }
+                    do { try await store.setFocus(inPlan ? nil : course.slug) } catch { planFailed = true }
                 }
             }
             .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-            .disabled(following)
-            .accessibilityIdentifier(isFocus ? "course-unfocus" : "course-focus-button")
+            .disabled(saving)
+            .accessibilityIdentifier(inPlan ? "course-unfocus" : "course-focus-button")
         }
         .foregroundStyle(PC.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .pcCard()
     }
 }
 
-/// "Lessons by Metal Eagle Chess on YouTube." with a link to the channel.
+/// "Lessons by Metal Eagle Chess on YouTube." and the Subscribe link (clicks
+/// counted like the web's).
 struct CreatorCredit: View {
     let course: Course
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            (Text("Lessons by ") + Text(course.creator.name).font(PCFont.bodyStrong).underline()
-                + Text(" on YouTube. Subscribe to their channel for the full videos."))
-                .font(PCFont.body)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            Button { if let url = URL(string: course.creator.channelUrl) { openURL(url) } } label: {
+                (Text("Lessons by ") + Text(course.creator.name).font(PCFont.bodyStrong).underline() + Text(" on YouTube."))
+                    .font(PCFont.body)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(PCRowButtonStyle())
+            .accessibilityIdentifier("course-credit")
+            if let url = course.subscribeURL {
+                Button(LessonCopy.subscribe(course.creator.name)) {
+                    Analytics.capture("course_subscribe_clicked", ["course_slug": course.slug])
+                    openURL(url)
+                }
+                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                .accessibilityIdentifier("course-subscribe")
+            }
         }
         .foregroundStyle(PC.ink)
-        .contentShape(Rectangle())
-        .onTapGesture { if let url = URL(string: course.creator.channelUrl) { openURL(url) } }
-        .accessibilityAddTraits(.isLink)
-        .accessibilityIdentifier("course-credit")
     }
 }

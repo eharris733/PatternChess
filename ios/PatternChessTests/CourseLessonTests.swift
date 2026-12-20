@@ -228,9 +228,11 @@ final class LessonDrillRefutationTests: XCTestCase {
         XCTAssertFalse(r.fromEngine)
         XCTAssertEqual(r.engineText, "Black wins the queen.")
         d.retry()
+        // Back to the position, without the answer.
         XCTAssertEqual(d.phase, .yourMove)
         XCTAssertNil(d.refutation)
-        XCTAssertEqual(d.shapes.first, LearnShape(orig: "f3", dest: "f4", brush: "red"))
+        XCTAssertEqual(d.shapes, [])
+        XCTAssertEqual(d.feedback, .covered(san: "f4", last: false))
     }
 
     func testAsksTheEngineAboutAMarkedMoveWithNoLineUnderIt() async {
@@ -252,9 +254,13 @@ final class LessonDrillRefutationTests: XCTestCase {
         d.start(refuteChapter, runs: true, refute: true)
         d.play("c1e1")
         await d.settle()
-        XCTAssertEqual(d.phase, .yourMove)
+        XCTAssertEqual(d.phase, .refute)
+        XCTAssertEqual(d.refutation?.good, true)
         XCTAssertEqual(d.totalMisses, 0)
-        XCTAssertEqual(d.aside?.hasPrefix("Good move too"), true)
+        XCTAssertEqual(d.feedback, .good(san: "Re1", main: "Rd1"))
+        // Then the author's move plays.
+        d.retry()
+        XCTAssertEqual(d.path.map(\.san), ["Rd1"])
     }
 
     func testRefutesABadOffTreeMoveWithTheEngineLineAndASentence() async {
@@ -279,17 +285,6 @@ final class LessonDrillRefutationTests: XCTestCase {
         XCTAssertEqual(d.phase, .refute)
         XCTAssertEqual(d.refutation?.pending, false)
         XCTAssertEqual(d.totalMisses, 1)
-    }
-
-    func testTwoMissesShowTheMainMove() {
-        let d = LessonDrill(timing: .instant)
-        d.start(refuteChapter, runs: true, refute: true)
-        d.play("f3f4")
-        d.retry()
-        d.play("c1f1")
-        XCTAssertEqual(d.aside, "Try Rd1.")
-        d.retry()
-        XCTAssertEqual(d.shapes.last, LearnShape(orig: "c1", dest: "d1", brush: "green"))
     }
 }
 
@@ -437,7 +432,7 @@ final class FrenchLessonWalkTests: XCTestCase {
                         XCTAssertEqual(d.totalMisses, 0)
                     case .refute:
                         XCTFail("\(name) \(ch.name): refuted"); return (0, 0, 0)
-                    case .idle, .opponent, .replay:
+                    case .idle, .opponent, .replay, .answer:
                         XCTFail("\(name) \(ch.name): \(d.phase) with instant timing"); return (0, 0, 0)
                     case .done:
                         break
@@ -505,9 +500,8 @@ final class CourseCatalogTests: XCTestCase {
 
     func testLabels() throws {
         let french = try XCTUnwrap(catalog().course("french-complete-repertoire"))
-        XCTAssertEqual(CourseDrill.mistakesLabel(french, 1), "1 mistake in this opening")
-        XCTAssertEqual(CourseDrill.mistakesLabel(french, 12), "12 mistakes in this opening")
-        XCTAssertTrue(CourseDrill.emptyText(french).hasPrefix("None of your French Defense games as "))
+        XCTAssertEqual(french.subscribeURL?.absoluteString.hasSuffix("?sub_confirmation=1"), true)
+        XCTAssertEqual(french.subscribeURL?.absoluteString.contains("/?"), false)
         XCTAssertEqual(YouTube.clock(321), "5:21")
         XCTAssertEqual(YouTube.id(fromURL: "https://www.youtube.com/watch?v=v5O0qL4Z6KY"), "v5O0qL4Z6KY")
         XCTAssertEqual(YouTube.id(fromURL: "https://youtu.be/v5O0qL4Z6KY?t=3"), "v5O0qL4Z6KY")

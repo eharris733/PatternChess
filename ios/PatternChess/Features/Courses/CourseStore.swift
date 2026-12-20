@@ -2,9 +2,9 @@ import Foundation
 import Observation
 
 /// Courses state for the app: the catalog (once per session), progress and the
-/// followed course (refreshed with today's counts), each day's lesson, and the
-/// player's own positions per course. The plan's "Today's lesson" step reads
-/// `planLesson`. Ports useCourseProgress / useCourses (src/hooks/).
+/// course in the plan (refreshed with today's counts), each day's lesson, the
+/// place inside a lesson, and "Recommended for you". The plan's "Today's
+/// lesson" step reads `planLesson`. Ports useCourseProgress / useCourses (src/hooks/).
 @MainActor
 @Observable
 final class CourseStore {
@@ -15,7 +15,11 @@ final class CourseStore {
     private(set) var failure: Error?
 
     private var dayCache: [String: CourseDayContent] = [:]
-    private var drillCache: (blunders: [BlunderRow], games: [String: CourseDrill.GameMeta]?)?
+    /// "Recommended for you"; nil until the player's numbers are in.
+    private(set) var recommendations: [CourseRecommendation]?
+    private var waitingPlace: CoursePlaceRow?
+    private var placeTask: Task<Void, Never>?
+    private static let placeSaveDelay = Duration.milliseconds(1200)
 
     var courses: [Course] { catalog?.courses ?? [] }
     var freeDays: Int { catalog?.freeDays ?? CoursePacing.freeCourseDays }
@@ -29,7 +33,18 @@ final class CourseStore {
         CoursePacing.dayStatuses(total: course.days.count, done: done(course.slug))
     }
 
-    /// The followed course for `DailyPlanInput.lesson`.
+    /// `lastPlayedCourse`: the unfinished course with the latest finished lesson.
+    var lastPlayed: Course? {
+        var best: (course: Course, at: String)?
+        for course in courses {
+            let days = done(course.slug)
+            guard !days.isEmpty, days.count < course.days.count, let at = days.map(\.localDate).max() else { continue }
+            if best == nil || at > best!.at { best = (course, at) }
+        }
+        return best?.course
+    }
+
+    /// The course in the plan, for `DailyPlanInput.lesson`.
     var planLesson: PlanLessonInput? {
         guard let course = focus else { return nil }
         return PlanLessonInput(courseSlug: course.slug, courseTitle: course.title,
@@ -40,7 +55,10 @@ final class CourseStore {
     func load() async {
         do {
             if catalog == nil { catalog = try await API.courseCatalog() }
-            progress = try await API.courseProgress()
+            var fresh = try await API.courseProgress()
+            // A place still on its way to the server is newer than the one read.
+            if let waitingPlace, let kept = fresh.merged(waitingPlace) { fresh.setPlace(kept, for: kept.courseSlug) }
+            progress = fresh
             failure = nil
         } catch {
             if progress == nil { failure = error }
@@ -48,14 +66,47 @@ final class CourseStore {
         loaded = true
     }
 
-    /// Mark a lesson done on the player's local date; finishing one follows the course.
+    /// Mark a lesson done on the player's local date (its place goes with it).
+    /// Never puts the course in the plan: the player is asked.
     func complete(_ course: Course, day: Int, localDate: String) async throws {
+        dropPlace()
         let rows = try await API.completeCourseDay(slug: course.slug, day: day, localDate: localDate)
         var p = progress ?? CourseProgress(focus: nil, days: [])
         p.days = p.days.filter { $0.courseSlug != course.slug } + rows
+        p.setPlace(nil, for: course.slug)
         progress = p
-        // Finishing a lesson means you're following the course: its next lesson joins the plan.
-        if p.focus == nil { try? await setFocus(course.slug) }
+    }
+
+    // MARK: The place inside a lesson
+
+    /// Keeps the place at once, and saves it to the account shortly after
+    /// (`flushPlace` right away when the lesson is left).
+    func savePlace(_ place: CoursePlaceRow) {
+        guard var p = progress, let kept = p.merged(place) else { return }
+        p.setPlace(kept, for: kept.courseSlug)
+        progress = p
+        waitingPlace = kept
+        guard placeTask == nil else { return }
+        placeTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.placeSaveDelay)
+            guard !Task.isCancelled else { return }
+            self?.flushPlace()
+        }
+    }
+
+    func flushPlace() {
+        placeTask?.cancel()
+        placeTask = nil
+        guard let place = waitingPlace else { return }
+        waitingPlace = nil
+        // The next move saves again, so a failed write costs at most a few moves.
+        Task { try? await API.saveLessonPlace(place) }
+    }
+
+    private func dropPlace() {
+        placeTask?.cancel()
+        placeTask = nil
+        waitingPlace = nil
     }
 
     func setFocus(_ slug: String?) async throws {
@@ -73,26 +124,25 @@ final class CourseStore {
         return content
     }
 
-    /// Every live position on the course's idea (`total`) and the ones to drill
-    /// now (`positions`). Endgame play-out items aren't drillable on iOS, so
-    /// they are left out of both.
-    func drill(_ course: Course, refresh: Bool = false) async throws -> (positions: [BlunderRow], total: Int) {
-        var cache = refresh ? nil : drillCache
-        if cache == nil {
-            cache = (try await API.allLiveBlunders(), nil)
+    /// `useCourseRecommendations`: the top 3 courses for this player's games.
+    func loadRecommendations() async {
+        guard !courses.isEmpty else { return }
+        do {
+            async let gamesTask = API.allGameStatRows()
+            async let blundersTask = API.allBlunderStatRows()
+            async let motifsTask = API.motifCounts()
+            async let deviationsTask = try? API.openingDeviations()
+            async let scenariosTask = try? API.endgameScenarios()
+            let (games, blunders, motifs) = try await (gamesTask, blundersTask, motifsTask)
+            let finished = Set(courses.filter { done($0.slug).count >= $0.days.count }.map(\.slug))
+            let input = CourseRecommend.input(games: games, blunders: blunders, motifs: motifs,
+                                              deviations: await deviationsTask ?? [],
+                                              scenarios: await scenariosTask ?? [], finished: finished)
+            recommendations = CourseRecommend.recommend(courses, input)
+        } catch {
+            // Extra to the list: every course is below it anyway.
+            if recommendations == nil { recommendations = [] }
         }
-        if course.topic.type == "opening", cache?.games == nil {
-            var games: [String: CourseDrill.GameMeta] = [:]
-            for g in try await API.allGameStatRows() {
-                games[g.id] = CourseDrill.GameMeta(family: g.openingFamily, color: g.userColor)
-            }
-            cache?.games = games
-        }
-        drillCache = cache
-        let blunders = (cache?.blunders ?? []).filter { $0.drillKind != .endgame }
-        let games = cache?.games ?? [:]
-        return (CourseDrill.positions(course, blunders: blunders, games: games),
-                CourseDrill.match(course, blunders: blunders, games: games).count)
     }
 
     func reset() {
@@ -100,6 +150,7 @@ final class CourseStore {
         progress = nil
         loaded = false
         dayCache = [:]
-        drillCache = nil
+        recommendations = nil
+        dropPlace()
     }
 }

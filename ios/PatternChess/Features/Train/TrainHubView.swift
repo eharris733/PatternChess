@@ -221,14 +221,14 @@ struct ToolCard: View {
     }
 }
 
-/// Courses on the Train tab: the course you follow (its next lesson), else an invitation.
+/// Courses on the Train tab: your course (its next lesson), else an invitation.
 private struct CoursesCard: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         let store = app.courses
-        let focus = store.focus
+        let focus = store.focus ?? store.lastPlayed
         let next = focus.flatMap { CoursePacing.nextDay(total: $0.days.count, done: store.done($0.slug)) }
         Button {
             if let focus { router.openCourses(slug: focus.slug, day: next?.day) } else { router.openCourses() }

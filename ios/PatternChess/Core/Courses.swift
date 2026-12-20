@@ -78,6 +78,12 @@ struct Course: Codable, Hashable, Sendable, Identifiable {
         return "\(v) views on YouTube"
     }
 
+    /// The creator's channel, with YouTube's own "Subscribe?" question.
+    var subscribeURL: URL? {
+        let base = creator.channelUrl.hasSuffix("/") ? String(creator.channelUrl.dropLast()) : creator.channelUrl
+        return URL(string: base + "?sub_confirmation=1")
+    }
+
     var lessonCountLabel: String { days.count == 1 ? "1 lesson" : "\(days.count) lessons" }
 }
 
@@ -106,12 +112,68 @@ struct CourseProgressRow: Codable, Hashable, Sendable {
     var done: CourseDayDone { CourseDayDone(day: day, localDate: localDate) }
 }
 
-/// `courses.progress`: every finished lesson plus the followed course.
+/// Where a lesson was left (`course_places` row, `courses.savePlace`).
+struct CoursePlaceRow: Codable, Hashable, Sendable {
+    var courseSlug: String
+    var day: Int
+    var chapter: Int
+    /// Moves found in that chapter.
+    var moves: Int
+    /// Moves found in the lesson, of `total`.
+    var found: Int
+    var total: Int
+    var videoAt: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case courseSlug = "course_slug"
+        case day, chapter, moves, found, total
+        case videoAt = "video_at"
+    }
+}
+
+/// `courses.progress`: every finished lesson, the course in the plan and the
+/// place inside each lesson left halfway.
 struct CourseProgress: Codable, Hashable, Sendable {
     var focus: String?
     var days: [CourseProgressRow]
+    @Lenient var places: [CoursePlaceRow]? = nil
 
     func done(_ slug: String) -> [CourseDayDone] { days.filter { $0.courseSlug == slug }.map(\.done) }
+
+    func place(_ slug: String) -> CoursePlaceRow? { places?.first { $0.courseSlug == slug } }
+
+    /// Replaces a course's place; nil removes it.
+    mutating func setPlace(_ place: CoursePlaceRow?, for slug: String) {
+        places = (places ?? []).filter { $0.courseSlug != slug } + (place.map { [$0] } ?? [])
+    }
+
+    /// `useSaveLessonPlace`: what to keep of a new place: nil when the same
+    /// day is already further along (an earlier chapter, played again); the
+    /// clip's position survives a save without one.
+    func merged(_ new: CoursePlaceRow) -> CoursePlaceRow? {
+        guard let now = place(new.courseSlug), now.day == new.day else { return new }
+        if now.found > new.found { return nil }
+        var kept = new
+        kept.videoAt = new.videoAt ?? now.videoAt
+        return kept
+    }
+}
+
+/// "Add this course to your daily plan?" is asked once per course, after a
+/// finished lesson. Ports src/lib/coursePlanAsk.ts (the answer lives on the
+/// server; this only remembers, per device, that we asked).
+enum CoursePlanAsk {
+    private static func key(_ uid: String, _ slug: String) -> String { "pc:course-plan-asked:\(uid):\(slug)" }
+
+    static func asked(uid: String?, slug: String, defaults: UserDefaults = .standard) -> Bool {
+        guard let uid else { return true }
+        return defaults.bool(forKey: key(uid, slug))
+    }
+
+    static func markAsked(uid: String?, slug: String, defaults: UserDefaults = .standard) {
+        guard let uid else { return }
+        defaults.set(true, forKey: key(uid, slug))
+    }
 }
 
 /// `courses.dayContent`: one lesson's clip, takeaway and built lesson.
@@ -122,99 +184,4 @@ struct CourseDayContent: Decodable, Sendable {
     var takeaway: String?
     var lesson: String?
     var lessonStudy: LearnStudy?
-}
-
-/// "Now your games": the player's own positions on a course's idea. Ports
-/// src/lib/courseDrill.ts (`matchCourseBlunders`, `courseDrillPositions`,
-/// `courseMistakesLabel`) — change both sides together.
-enum CourseDrill {
-    /// `COURSE_DRILL_SIZE`.
-    static let size = 10
-    /// An opening course widens to early middlegame positions from those games when the opening itself has too few.
-    static let openingWidenBelow = 3
-    static let openingWidenMaxMove = 20
-
-    struct GameMeta: Hashable, Sendable {
-        var family: String?
-        /// `white` | `black` | nil.
-        var color: String?
-    }
-
-    private static func inCourseGame(_ course: Course, _ b: BlunderRow, _ games: [String: GameMeta]) -> Bool {
-        guard let id = b.gameId, let meta = games[id], let family = meta.family, course.topic.keys.contains(family) else { return false }
-        return course.topic.color == nil || meta.color == course.topic.color
-    }
-
-    /// `matchCourseBlunders`: every live position on the course topic.
-    static func match(_ course: Course, blunders: [BlunderRow], games: [String: GameMeta]) -> [BlunderRow] {
-        let keys = course.topic.keys
-        switch course.topic.type {
-        case "opening":
-            let fromGames = blunders.filter { inCourseGame(course, $0, games) }
-            let core = fromGames.filter { $0.drillKind == .opening || ($0.drillKind == .tactic && $0.blunderPhase == .opening) }
-            if core.count >= openingWidenBelow { return core }
-            let early = fromGames.filter {
-                $0.drillKind == .tactic && $0.blunderPhase != .opening && $0.moveNumber <= openingWidenMaxMove
-            }
-            return core + early
-        case "motif":
-            return blunders.filter { $0.drillKind == .tactic && ($0.motifs ?? []).contains { keys.contains($0) } }
-        default:
-            let phase = keys.first ?? ""
-            let type = course.topic.endgameType.flatMap(EndgameType.init(rawValue:))
-            return blunders.filter { b in
-                let inPhase = phase == "endgame"
-                    ? b.drillKind == .endgame || (b.drillKind == .tactic && b.blunderPhase == .endgame)
-                    : b.drillKind == .tactic && b.blunderPhase.rawValue == phase
-                guard inPhase else { return false }
-                return type == nil || EndgameType.classify(fen: b.fen) == type
-            }
-        }
-    }
-
-    /// Due first, then the ones failed last time, then new ones, then the biggest swings.
-    private static func rank(_ b: BlunderRow, now: Date) -> (Int, Int) {
-        let due = b.nextDrillDate.map { $0 <= now } ?? true
-        let tier = due ? (b.failedLast ? 0 : b.attemptCount == 0 ? 2 : 1) : 3
-        return (tier, -abs(b.evalSwing ?? 0))
-    }
-
-    /// `courseDrillPositions`: up to `limit` matching positions, the most useful first.
-    static func positions(_ course: Course, blunders: [BlunderRow], games: [String: GameMeta],
-                          now: Date = Date(), limit: Int = size) -> [BlunderRow] {
-        let ranked = match(course, blunders: blunders, games: games).enumerated().map { (i: $0.offset, b: $0.element, k: rank($0.element, now: now)) }
-        return Array(ranked.sorted { x, y in
-            x.k.0 != y.k.0 ? x.k.0 < y.k.0 : x.k.1 != y.k.1 ? x.k.1 < y.k.1 : x.i < y.i
-        }.prefix(limit).map(\.b))
-    }
-
-    /// `courseMistakesLabel`: "12 mistakes in this opening".
-    static func mistakesLabel(_ course: Course, _ n: Int) -> String {
-        let count = "\(n.formatted()) \(n == 1 ? "mistake" : "mistakes")"
-        switch course.topic.type {
-        case "opening": return "\(count) in this opening"
-        case "motif": return "\(count) with this pattern"
-        default:
-            if course.topic.endgameType != nil { return "\(count) in these endgames" }
-            let place = ["opening": "the opening", "middlegame": "the middlegame", "endgame": "the endgame"]
-            let key = course.topic.keys.first ?? ""
-            return "\(count) in \(place[key] ?? key)"
-        }
-    }
-
-    /// What "Now your games" says when nothing matches yet (`emptyDrillText`).
-    static func emptyText(_ course: Course) -> String {
-        let key = course.topic.keys.first ?? ""
-        switch course.topic.type {
-        case "opening":
-            let side = course.topic.color.map { " as \($0 == "white" ? "White" : "Black")" } ?? ""
-            return "None of your \(key) games\(side) has a mistake to drill yet. Play it a few times this week and the moments you miss will land here."
-        case "motif":
-            return "None of your analyzed blunders is tagged \"\(Labels.motif[key] ?? key)\" yet. When one turns up in your games, it lands here."
-        default:
-            let what = course.topic.endgameType.flatMap(EndgameType.init(rawValue:))?.label.lowercased()
-                ?? (key == "endgame" ? "endgame" : key)
-            return "No \(what) mistakes from your games yet. Longer games reach them more often, so play a few and check back."
-        }
-    }
 }
