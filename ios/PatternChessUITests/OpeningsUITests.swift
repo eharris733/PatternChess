@@ -14,7 +14,7 @@ final class OpeningsUITests: XCTestCase {
         app = XCUIApplication()
         let env = ProcessInfo.processInfo.environment
         try XCTSkipIf(env["PC_DEV_EMAIL"] == nil, "needs the local backend and a test account")
-        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD", "PC_DEBUG_THEME"] {
+        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD", "PC_DEBUG_THEME", "PC_RESET_SESSION"] {
             if let v = env[key] { app.launchEnvironment[key] = v }
         }
         app.launchEnvironment.merge(extra) { $1 }

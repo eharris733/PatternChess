@@ -400,6 +400,9 @@ struct PlanStep: View {
     var onRetry: () -> Void
     var onStart: () -> Void
     @State private var changedAt = Date()
+    /// Once "Start training" shows it stays: an import that picks up again
+    /// never takes the button from under a finger.
+    @State private var offered = false
     private var store: OnboardingStore { .shared }
     private var key: String { "\(input.phase)|\(input.fetched)|\(input.analyzeIndex)|\(input.blundersFound)" }
 
@@ -408,9 +411,10 @@ struct PlanStep: View {
             let still = context.date.timeIntervalSince(changedAt)
             let stall = found ? nil : failedMessage ?? PlanBuild.stall(input, secondsSinceChange: still).map(stallLine)
             // A failed import never traps anyone here: training has its own way on.
-            let ready = found || PlanBuild.percent(input) >= 100 || stall != nil
+            let ready = offered || found || PlanBuild.percent(input) >= 100 || stall != nil
                 || (input.phase == .idle && still >= PlanBuild.idleReadySeconds)
             screen(ready: ready, stall: stall)
+                .onChange(of: ready, initial: true) { if ready { offered = true } }
         }
         .onChange(of: key) { changedAt = Date() }
     }

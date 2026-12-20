@@ -60,11 +60,11 @@ final class OnboardingUITests: XCTestCase {
         app.buttons["onb-plan-start"].tap()
         // The scan screen opens the drill once the first position is in.
         XCTAssertTrue(app.staticTexts["debug-answer"].firstMatch.waitForExistence(timeout: 90))
-        // The first drill after onboarding opens with three tips over the page.
+        // The first drill after onboarding opens with four tips over the page.
         let tipNext = app.buttons["drill-walkthrough-next"]
         if tipNext.waitForExistence(timeout: 10) {
             shot("24a-walkthrough")
-            for _ in 0..<3 { tipNext.tap() }
+            for _ in 0..<4 { tipNext.tap() }
         }
         sleep(1)
         shot("24-first-drill")

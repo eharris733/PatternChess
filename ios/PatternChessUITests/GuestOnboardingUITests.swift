@@ -123,11 +123,11 @@ final class GuestOnboardingUITests: XCTestCase {
         sleep(1)
         shot("72b-guest-first-position")
 
-        // The first drill after onboarding opens with three tips over the page.
+        // The first drill after onboarding opens with four tips over the page.
         let tipNext = app.buttons["drill-walkthrough-next"]
         wait(tipNext, 20)
         shot("72c-walkthrough")
-        for _ in 0..<3 { tipNext.tap() }
+        for _ in 0..<4 { tipNext.tap() }
         XCTAssertFalse(tipNext.waitForExistence(timeout: 2))
 
         // Five positions, then the wall (no way past it but signing up).
