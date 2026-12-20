@@ -1,0 +1,30 @@
+[Event "The mate to aim for"]
+[ChapterName "The mate to aim for"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "4k3/8/8/4K3/8/8/8/R7 w - - 0 1"]
+
+{ This is the finish: Black's king on the edge, your king right in front of it, and a rook check along the edge. }
+1. Ke6 { The kings face each other, so Black's king can't come forward. }
+1... Kd8
+2. Rc1 { A wall. Black's king has to go back. }
+2... Ke8
+3. Rc8# { The kings face each other and the rook gives check. Checkmate. }
+*
+
+[Event "Push the king back"]
+[ChapterName "Push the king back"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/8/8/3k4/R7/3K4/8/8 w - - 0 1"]
+
+{ How do you get the king to the edge? Wait until the kings face each other, then check. Black has to take a step back. }
+1. Ra5+ { The kings face each other, so check. }
+1... Kc6
+2. Kc4 { Your king follows. }
+2... Kb6 { Black attacks your rook. }
+3. Rh5 { Slide to the far side, on the same row. }
+( 3. Ra6+ $4 { The king takes the rook, and the win is gone. } 3... Kxa6 )
+3... Kc6
+4. Rh6+ { Facing again, so check. Repeat this until Black's king is on the edge. }
+*

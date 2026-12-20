@@ -1,0 +1,12 @@
+[Event "Pick the safe corner"]
+[ChapterName "Pick the safe corner"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "k7/8/1K6/8/8/8/1b6/7R b - - 0 1"]
+
+{ Rook against bishop is a draw when your king sits in the corner your bishop can't reach. Your bishop moves on dark squares, and a8 is light. }
+1... Be5 { Get ready to block on b8. }
+( 1... Ba1 $4 { White's rook simply takes the bishop. } 2. Rxa1+ )
+2. Rh8+ { The check you were waiting for. }
+2... Bb8 { Block. The bishop is pinned and your king has no squares, so if White just waits, it's stalemate. }
+*

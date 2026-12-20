@@ -57,7 +57,7 @@ const opener: VariantPool = [
   v(
     'o1',
     (d) =>
-      `Analisamos suas partidas e encontramos <b>${P(d.dueNow)}</b>: ${one(d.dueNow, 'um momento', 'momentos')} em que um lance mudou a partida. Cada um volta no dia 1, 3, 7 e 21, até o lance certo sair no automático.`,
+      `Analisamos suas partidas e encontramos <b>${P(d.dueNow)}</b>: ${one(d.dueNow, 'um momento', 'momentos')} em que um lance mudou a partida. Cada um volta no dia 1, 3, 5 e 7, até o lance certo sair no automático.`,
   ),
   v(
     'o2',
@@ -79,7 +79,7 @@ const opener: VariantPool = [
   v(
     'o5',
     (d) =>
-      `<b>${P(d.dueNow)}</b> das suas partidas ${one(d.dueNow, 'está pronto', 'estão prontos')}. Corrija um de primeira e ele volta em 3 dias, depois em 7, depois em 21. Se errar, você o vê de novo amanhã.`,
+      `<b>${P(d.dueNow)}</b> das suas partidas ${one(d.dueNow, 'está pronto', 'estão prontos')}. Corrija um de primeira e ele volta em 3 dias, depois em 5, depois em 7. Se errar, você o vê de novo amanhã.`,
   ),
 ];
 

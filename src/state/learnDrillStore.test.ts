@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '@mliebelt/pgn-parser';
 import { chapterFromGame, type ParsedGame } from '../learn/pgnToTree';
-import { countChapterMoments, countMoments, decisionCounts, missedToReplay, setLessonEngine, useLearnDrillStore } from './learnDrillStore';
+import { countChapterMoments, countMoments, decisionCounts, missedToReplay, setLessonEngine, useLearnDrillStore, withoutMove } from './learnDrillStore';
 
 // White learner. Intro beat; 1.e4 (quiz, with a sound comment-only sideline
 // 1.d4 and a marked trap 1.f3); 1...c5 commented (beat); 2.Nf3 (quiz, note).
@@ -223,9 +223,11 @@ describe('learnDrillStore refutations (course lessons)', () => {
     expect(s().phase).toBe('refute');
     expect(s().totalMisses).toBe(0);
     expect(s().currentMissed).toBe(false);
-    expect(s().feedback).toEqual({ kind: 'good', san: 'Re1' });
+    expect(s().feedback).toMatchObject({ kind: 'good', san: 'Re1', main: ch.moves[0].san });
+    // The creator's move is played and the lesson goes on.
     s().retry();
-    expect(s().phase).toBe('yourMove');
+    expect(s().path[0].id).toBe(ch.moves[0].id);
+    expect(s().totalMisses).toBe(0);
   });
 
   it('refutes a bad off-tree move with the engine line and a plain sentence', async () => {
@@ -276,6 +278,33 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
     vi.useRealTimers();
   });
 
+  it('notes never stop play: they stay until your next move', () => {
+    finishMain();
+    expect(s().nextRun()).toBe(true);
+    vi.advanceTimersByTime(2000);
+    expect(s().phase).toBe('yourMove');
+    expect(s().notes.map((n) => n.text)).toEqual(['The Sicilian.']);
+    s().play('g1f3');
+    expect(s().notes).toEqual([]);
+    expect(s().phase).toBe('done');
+  });
+
+  it('opens at the place it was left: mid-line, at the next line, or at the start', () => {
+    s().start(lesson, { runs: true, refute: true, found: 2 });
+    expect(s().path.map((n) => n.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    expect(s().phase).toBe('yourMove');
+    expect(counts()).toEqual({ todo: 2, missed: 0, correct: 2 });
+    // Every move of the main line found: the Sicilian line is next.
+    s().start(lesson, { runs: true, refute: true, found: 3 });
+    expect(s().runIndex).toBe(1);
+    expect(s().path.map((n) => n.san)).toEqual(['e4', 'c5']);
+    expect(s().notes.map((n) => n.text)).toEqual(['The Sicilian.']);
+    // More than there is (the lesson was edited since): from the top.
+    s().start(lesson, { runs: true, refute: true, found: 99 });
+    expect(s().path).toHaveLength(0);
+    expect(s().phase).toBe('yourMove');
+  });
+
   it('counts the learner decisions of every line as To do', () => {
     // Main line: e4, Nf3, Bb5. Sicilian line: Nf3.
     expect(s().decisionsTotal).toBe(4);
@@ -301,16 +330,15 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
     expect(counts()).toEqual({ todo: 2, missed: 1, correct: 1 });
   });
 
-  it("the creator's other good move is a nudge, never a miss, and never the answer", () => {
+  it("the creator's other good move counts: the main move is played and the lesson goes on", () => {
     s().play('d2d4');
     expect(s().phase).toBe('refute');
     expect(s().refutation?.good).toBe(true);
-    expect(s().feedback).toEqual({ kind: 'good', san: 'd4' });
+    expect(s().feedback).toEqual({ kind: 'good', san: 'd4', main: 'e4' });
     expect(s().message).toBe('Fine too.');
     s().retry();
-    expect(s().path).toHaveLength(0);
-    s().play('e2e4');
-    expect(counts().correct).toBe(1);
+    expect(s().path.map((n) => n.san)).toEqual(['e4']);
+    expect(counts()).toEqual({ todo: 3, missed: 0, correct: 1 });
   });
 
   it('a covered move counts as Missed; two misses go back to the position without the answer', () => {
@@ -360,15 +388,13 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
     expect(missedToReplay(s()).map((p) => p.length)).toEqual([0]);
   });
 
-  it('a good-too move never counts toward the answer', () => {
-    for (let i = 0; i < 3; i++) {
-      s().play('d2d4');
-      s().retry();
-    }
-    expect(s().phase).toBe('yourMove');
+  it('a good-too move after a miss stays a miss', () => {
     s().play('f2f3');
     s().retry();
-    expect(s().phase).toBe('yourMove');
+    s().play('d2d4');
+    s().retry();
+    expect(s().path.map((n) => n.san)).toEqual(['e4']);
+    expect(counts()).toEqual({ todo: 3, missed: 1, correct: 0 });
   });
 
   it('a replay gives the answer after three misses too', () => {
@@ -397,9 +423,6 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
   it('reveals a move only once played, and its alternatives once it is found', () => {
     expect(s().revealed.size).toBe(0);
     const [e4, d4, f3] = lesson.moves;
-    s().play('d2d4');
-    s().retry();
-    expect(s().revealed.has(d4.id)).toBe(false);
     s().play('e2e4');
     expect(s().revealed.has(e4.id)).toBe(true);
     // The creator's other lines under 1.e4, with their continuations.
@@ -463,5 +486,29 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
     s().play('g1f3');
     expect(s().phase).toBe('done');
     expect(s().replayMissed()).toBe(false);
+  });
+});
+
+describe('a note never gives the move away', () => {
+  it('drops only the sentences that name it', () => {
+    expect(withoutMove('The king is stuck. Now Nxd2 wins it.', 'Nxd2+')).toBe('The king is stuck.');
+    expect(withoutMove('Bd2 is the main line.', 'd2')).toBe('Bd2 is the main line.');
+    expect(withoutMove('White goes e4.', 'e4')).toBe('');
+  });
+
+  it('holds the sentence back until the move is played, then shows all of it', () => {
+    vi.useFakeTimers();
+    const ch = chapterFromGame(
+      (parse('[Event "t"]\n{ [%ts 0:05] Take the centre. I always go e4. }\n1. e4 e5 2. Nf3 *', { startRule: 'games' }) as unknown as ParsedGame[])[0],
+      0,
+    );
+    s().start(ch, { runs: true, refute: true });
+    vi.runOnlyPendingTimers();
+    expect(s().phase).toBe('yourMove');
+    expect(s().notes.map((n) => n.text)).toEqual(['Take the centre.']);
+    s().play('e2e4');
+    expect(s().notes.map((n) => n.text)).toContain('Take the centre. I always go e4.');
+    s().reset();
+    vi.useRealTimers();
   });
 });

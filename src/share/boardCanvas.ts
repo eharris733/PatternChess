@@ -5,6 +5,7 @@
  * so the same frames feed PNG screenshots and GIF encoding.
  */
 import { Chess } from 'chess.js';
+import { boardSkinUrl, isBoardSkin, type BoardSkin } from '../lib/boardSkins';
 
 export type Orientation = 'white' | 'black';
 
@@ -37,6 +38,8 @@ export interface ShareTheme {
   light: string;
   dark: string;
   lastMove: string;
+  /** The player's board skin, drawn once loadPieceImages() has loaded its art; the flat colours until then. */
+  boardSkin?: BoardSkin | null;
   /** Bar background — the darker of the theme's text and page colours. */
   ink: string;
   /** Bar text — the lighter of the two. */
@@ -71,6 +74,7 @@ export function readShareTheme(): ShareTheme {
     light: v('--board-light') || DEFAULT_THEME.light,
     dark: v('--board-dark') || DEFAULT_THEME.dark,
     lastMove: v('--board-last-move') || DEFAULT_THEME.lastMove,
+    boardSkin: documentBoardSkin(),
     ink: inkRgb ? `rgb(${inkRgb.join(',')})` : DEFAULT_THEME.ink,
     paper: paperRgb ? `rgb(${paperRgb.join(',')})` : DEFAULT_THEME.paper,
   };
@@ -84,6 +88,26 @@ const MONO = '"JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospa
 const SANS = 'Inter, "Inter Fallback", system-ui, sans-serif';
 
 export type PieceImages = Record<string, HTMLImageElement>; // key: 'wK', 'bp', …
+
+const boardImages = new Map<BoardSkin, HTMLImageElement>();
+
+function documentBoardSkin(): BoardSkin | null {
+  if (typeof document === 'undefined') return null;
+  const v = document.documentElement.dataset.boardSkin;
+  return isBoardSkin(v) ? v : null;
+}
+
+/** Loads the page's board skin, if it has one, for drawBoardFrame. */
+async function loadBoardImage(): Promise<void> {
+  const skin = documentBoardSkin();
+  if (!skin || boardImages.has(skin)) return;
+  const img = new Image();
+  img.src = boardSkinUrl(skin);
+  await img.decode().then(
+    () => boardImages.set(skin, img),
+    () => undefined,
+  );
+}
 
 const piecesPromises = new Map<string, Promise<PieceImages>>();
 
@@ -106,9 +130,14 @@ function documentPieceSet(): string {
  * Loads one piece set's images: cburnett from the SVGs chessground already
  * ships (embedded data URIs), any other set from public/pieces/<set>/
  * (src/lib/pieceSets.ts). Defaults to the set the page is showing, so share
- * images match the player's board.
+ * images match the player's board, and loads the page's board skin with it.
  */
-export function loadPieceImages(set: string = documentPieceSet()): Promise<PieceImages> {
+export async function loadPieceImages(set: string = documentPieceSet()): Promise<PieceImages> {
+  const [pieces] = await Promise.all([loadPieceSet(set), loadBoardImage()]);
+  return pieces;
+}
+
+function loadPieceSet(set: string): Promise<PieceImages> {
   const cached = piecesPromises.get(set);
   if (cached) return cached;
   const promise = (async () => {
@@ -270,7 +299,9 @@ export function drawBoardFrame(
 
   ctx.save();
   ctx.translate(0, captionH);
-  for (let r = 0; r < 8; r++) {
+  const skin = theme.boardSkin ? boardImages.get(theme.boardSkin) : undefined;
+  if (skin) ctx.drawImage(skin, 0, 0, opts.size, opts.size);
+  for (let r = 0; r < 8 && !skin; r++) {
     for (let c = 0; c < 8; c++) {
       ctx.fillStyle = (r + c) % 2 === 0 ? theme.light : theme.dark;
       ctx.fillRect(c * unit, r * unit, unit, unit);

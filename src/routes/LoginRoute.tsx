@@ -24,6 +24,9 @@ function oauthErrorMessage(search: string, t: Translator): string | null {
   return t('login.didNotFinish');
 }
 
+/** How long the sign-in page waits for the session check before showing the form anyway. */
+const LOGIN_WAIT_MS = 2000;
+
 export function LoginRoute() {
   const { session, loading } = useAuth();
   const t = useT();
@@ -66,10 +69,23 @@ export function LoginRoute() {
     return () => window.clearTimeout(t);
   }, []);
 
-  if (loading) {
+  // The session check usually answers at once; a slow one never hides the page.
+  // Once the form shows it stays: signing up re-reads the session, and swapping
+  // the form out then lost what it had to say ("Check your inbox").
+  const [shown, setShown] = useState(!loading);
+  useEffect(() => {
+    if (shown) return;
+    const id = window.setTimeout(() => setShown(true), loading ? LOGIN_WAIT_MS : 0);
+    return () => window.clearTimeout(id);
+  }, [loading, shown]);
+
+  if (loading && !shown) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-text-secondary text-sm">{t('common.loading')}</div>
+        <div className="flex flex-col items-center gap-3 text-text-primary text-sm">
+          <BrandLockup size="xl" />
+          {t('common.loading')}
+        </div>
       </div>
     );
   }

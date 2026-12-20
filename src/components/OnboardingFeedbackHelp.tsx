@@ -80,7 +80,6 @@ export function OnboardingFeedbackHelp({ gamesImported }: { gamesImported: boole
   const on = helpOn({
     autoplayRefutation: profile.autoplayRefutation,
     showAnswerOnMiss: profile.showAnswerOnMiss,
-    revealBeforeSolve: profile.revealBeforeSolve,
   });
   const threshold = String(HELP_RATING_THRESHOLD);
   const byRating = rating != null && on === rating < HELP_RATING_THRESHOLD;

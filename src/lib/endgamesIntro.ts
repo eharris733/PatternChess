@@ -30,18 +30,3 @@ export function pieceCount(fen: string): number {
   for (const ch of placement) if (/[a-zA-Z]/.test(ch)) n += 1;
   return n;
 }
-
-/** The item with the fewest pieces on the board (the first on a tie), or null. */
-export function fewestPieces<T>(items: readonly T[], fenOf: (item: T) => string): T | null {
-  let best: T | null = null;
-  let bestN = Infinity;
-  for (const item of items) {
-    const n = pieceCount(fenOf(item));
-    if (n < bestN) {
-      best = item;
-      bestN = n;
-    }
-  }
-  return best;
-}
-

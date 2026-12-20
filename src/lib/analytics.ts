@@ -36,6 +36,7 @@ export type AnalyticsEvent =
   | 'training_session_completed'
   | 'daily_cap_hit'
   | 'keep_playing_clicked'
+  | 'other_ways_opened'
   | 'position_snoozed'
   | 'daily_goal_updated'
   | 'plan_changed'
@@ -43,6 +44,7 @@ export type AnalyticsEvent =
   | 'pgn_import_completed'
   | 'supporter_checkout_started'
   | 'course_day_completed'
+  | 'course_subscribe_clicked'
   | 'app_opened'
   // Landing funnel, mirrored live from funnelService (same names as the D1 backfill).
   | 'landing_viewed'

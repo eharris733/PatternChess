@@ -18,7 +18,7 @@ import { guardSrPatch, handlers, normalizeInsertRows, pickPatch } from './traini
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 // 0027: games.markAnalyzed also stamps brilliancy_scanned_at.
-const MIGRATIONS = ['0002_auth.sql', '0001_app.sql', '0027_brilliancy_scan.sql'].map((f) => readFileSync(join(root, 'd1/migrations', f), 'utf8'));
+const MIGRATIONS = ['0002_auth.sql', '0001_app.sql', '0027_brilliancy_scan.sql', '0028_plan_titles_practice.sql', '0029_course_place.sql', '0030_lesson_video_learned.sql', '0031_endgame_record.sql'].map((f) => readFileSync(join(root, 'd1/migrations', f), 'utf8'));
 
 type Val = string | number | null;
 
@@ -230,6 +230,19 @@ describe('games', () => {
     expect(row).toMatchObject({ eco: 'C20', opening_name: 'Header name', opening_family: 'King Pawn' });
     expect(row.opening_classified_at).toMatch(/Z$/);
     expect(await call(alice, 'games.unclassifiedOpenings', { limit: 10 })).toEqual([]);
+  });
+
+  it('setEndgames stamps only the caller’s games, and the queue skips ones without a side', async () => {
+    const [a, b] = await call<{ id: string }[]>(alice, 'games.insert', {
+      games: [game('a', { user_color: 'white' }), game('b', { user_color: null })],
+    });
+    const [c] = await call<{ id: string }[]>(bob, 'games.insert', { games: [game('c', { user_color: 'black' })] });
+    expect((await call<{ id: string }[]>(alice, 'games.withoutEndgame', {})).map((g) => g.id)).toEqual([a.id]);
+    expect(b.id).toBeTruthy();
+    const rows = [a, c].map((g) => ({ id: g.id, endgame: 'rook:level' }));
+    expect(await call(alice, 'games.setEndgames', { rows })).toBe(1);
+    expect(await call(alice, 'games.withoutEndgame', {})).toEqual([]);
+    await expect(call(alice, 'games.setEndgames', { rows: [{ id: a.id, endgame: 'x y' }] })).rejects.toThrow();
   });
 
   it('delete / deleteMany count only the caller’s games and cascade blunders', async () => {
@@ -573,6 +586,25 @@ describe('endgame scenarios', () => {
   });
 });
 
+describe('endgame practice', () => {
+  const patch = { status: 'passed', attempts: 1, cycle_number: 1, times_correct: 1, times_attempted: 1, last_drill_failed: false };
+  it('keeps one row per player and position, and guards the ladder', async () => {
+    await call(alice, 'endgamePractice.updateSr', { positionId: 'lucena', patch: { ...patch, cycle_number: 4, next_drill_at: '2999-01-01T00:00:00.000Z' } });
+    const [row] = await call<Record<string, unknown>[]>(alice, 'endgamePractice.list');
+    // Never more than one rung per write.
+    expect(row).toMatchObject({ position_id: 'lucena', status: 'passed', cycle_number: 1, last_drill_failed: false });
+    // Not due yet: a replay never climbs.
+    await call(alice, 'endgamePractice.updateSr', { positionId: 'lucena', patch: { ...patch, attempts: 2, cycle_number: 2 } });
+    const rows = await call<Record<string, unknown>[]>(alice, 'endgamePractice.list');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ attempts: 2, cycle_number: 1 });
+    expect(await call(bob, 'endgamePractice.list')).toEqual([]);
+  });
+  it('knows only the built-in positions', async () => {
+    await expect(call(alice, 'endgamePractice.updateSr', { positionId: 'nope', patch })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe('annotations + benchmarks', () => {
   it('save upserts on the caller’s own game only', async () => {
     const [g] = await call<{ id: string }[]>(alice, 'games.insert', { games: [game('a')] });
@@ -590,6 +622,16 @@ describe('annotations + benchmarks', () => {
     expect(await call(bob, 'benchmarks.list', { kind: 'k' })).toEqual([
       { kind: 'k', bucket: 'b', value: 1.5, sample_size: 10, source: null },
     ]);
+  });
+});
+
+describe('endgame lessons', () => {
+  it('remembers the finished ones per player, once each', async () => {
+    await call(alice, 'endgameLessons.markDone', { lesson: 'lucena' });
+    await call(alice, 'endgameLessons.markDone', { lesson: 'lucena' });
+    expect(await call(alice, 'endgameLessons.list')).toEqual(['lucena']);
+    expect(await call(bob, 'endgameLessons.list')).toEqual([]);
+    await expect(call(alice, 'endgameLessons.markDone', { lesson: 'nope' })).rejects.toMatchObject({ status: 400 });
   });
 });
 

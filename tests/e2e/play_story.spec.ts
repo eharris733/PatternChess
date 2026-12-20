@@ -60,7 +60,7 @@ async function playE4(page: Page) {
 test('with no rated games the map asks how strong you are, then every challenger plays relative to it', async ({ page }) => {
   const rec = await stub(page);
   await page.goto('/play/lord-of-the-board');
-  await expect(page.getByTestId('story-progress')).toHaveText('0 of 10 challengers beaten');
+  await expect(page.getByTestId('story-prologue')).toContainText('You’re just an ordinary kid');
   await expect(page.getByTestId('story-rating-picker')).toBeVisible();
   await page.getByTestId('story-rating-1200').click();
   const call = await rec.waitFor('bots.setSelfRating', () => true);
@@ -76,7 +76,7 @@ test('challengers adapt to your rating from games; Apollyon is +600', async ({ p
   await expect(page.getByTestId('story-bot-apollyon-elo')).toHaveText('Plays like 2100 (you +600)');
   await expect(page.getByTestId('story-bot-radomir')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('story-bot-loche')).toHaveAttribute('data-state', 'locked');
-  await expect(page.getByTestId('story-bot-radomir-rewards')).toContainText('Rough Wooden');
+  await expect(page.getByTestId('story-bot-radomir-rewards')).toContainText('Rough Wooden pieces');
 });
 
 test('Chapter 2 is for supporters: a free player who finished Chapter 1 gets the supporter sheet', async ({ page }) => {
@@ -88,6 +88,18 @@ test('Chapter 2 is for supporters: a free player who finished Chapter 1 gets the
   await page.getByTestId('story-bot-aeryn').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page).toHaveURL(/\/play\/lord-of-the-board$/);
+});
+
+test('a story under way opens at the next duel; a new one opens on its prologue', async ({ page }) => {
+  await stub(page, { rating: 1500, beaten: ['radomir', 'loche'] });
+  await page.goto('/play/lord-of-the-board');
+  await expect(page.getByText('You’re just an ordinary kid')).toHaveCount(0);
+  await expect(page.getByTestId('you-are-here')).toBeInViewport({ timeout: 8_000 });
+  await expect(page.getByTestId('story-bot-ida-valaris')).toBeInViewport();
+  await stub(page, { rating: 1500 });
+  await page.reload();
+  await page.waitForTimeout(1500);
+  await expect(page.getByText('You’re just an ordinary kid')).toBeInViewport();
 });
 
 test('supporters never skip ahead', async ({ page }) => {
@@ -123,7 +135,8 @@ test('a first win shows the story beat, its rewards and the next challenger', as
   await playE4(page);
   await page.getByTestId('story-resign').click();
   await expect(page.getByTestId('story-defeat')).toContainText('Radomir shoves the board at you');
-  await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden');
+  await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden pieces');
+  await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden board');
   await expect(page.getByTestId('story-face-next')).toHaveText('Duel Loche');
 });
 
@@ -171,4 +184,54 @@ test.describe('phone', () => {
     expect(board!.width).toBeGreaterThan(250);
     expect(controls!.y + controls!.height).toBeLessThanOrEqual(844 + 1);
   });
+});
+
+test('Radomir has music: it plays from the duel screen, the button stops it, leaving ends it', async ({ page }) => {
+  // Every Audio the page makes, so the test can ask what is playing.
+  await page.addInitScript(() => {
+    const made: HTMLAudioElement[] = [];
+    (window as any).__audio = made;
+    const Native = window.Audio;
+    (window as any).Audio = function (src?: string) {
+      const el = new Native(src);
+      made.push(el);
+      return el;
+    };
+  });
+  const playing = () =>
+    page.evaluate(() => ((window as any).__audio as HTMLAudioElement[]).filter((a) => !a.paused).map((a) => new URL(a.src).pathname));
+  await stub(page, { rating: 1500, beaten: ['radomir', 'loche'] });
+  await page.goto('/play/lord-of-the-board');
+  await page.getByTestId('story-bot-radomir').click();
+  await expect.poll(playing).toEqual(['/audio/story/village-v1.mp3']);
+  await page.getByTestId('story-start').click();
+  await page.getByTestId('story-music').click();
+  await expect(page.getByTestId('story-music')).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(playing).toEqual([]);
+  await page.getByTestId('story-music').click();
+  await expect.poll(playing).toEqual(['/audio/story/village-v1.mp3']);
+  await page.goBack();
+  await expect(page.getByTestId('story-map')).toBeVisible();
+  await expect.poll(playing).toEqual([]);
+  // A scene without a track has no button.
+  await page.goto('/play/ida-valaris');
+  await expect(page.getByTestId('story-intro')).toBeVisible();
+  await expect(page.getByTestId('story-music')).toHaveCount(0);
+});
+
+test('a board earned in the story can be worn from the profile; the others lead to the story', async ({ page }) => {
+  const rec = await stub(page, { rating: 1500, beaten: ['radomir'] });
+  await page.goto('/profile#look');
+  const later = page.getByTestId('reward-later');
+  await page.getByTestId('board-skin-option-rough-wooden').waitFor();
+  if (await later.isVisible()) await later.click();
+  await expect(page.getByTestId('board-skin-option-chivalric')).toContainText('Beat Aeryn in The Lord of the Board');
+  await page.getByTestId('board-skin-option-rough-wooden').click();
+  await expect(page.locator('html')).toHaveAttribute('data-board-skin', 'rough-wooden');
+  await expect.poll(() => rec.callsTo('profile.update').map((c) => c.args.patch)).toContainEqual({ board_skin: 'rough-wooden' });
+  await page.getByTestId('board-skin-option-theme').click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-board-skin', /.+/);
+  await expect.poll(() => rec.callsTo('profile.update').map((c) => c.args.patch)).toContainEqual({ board_skin: null });
+  await page.getByTestId('board-skin-option-chivalric').click();
+  await expect(page).toHaveURL(/\/play\/lord-of-the-board$/);
 });

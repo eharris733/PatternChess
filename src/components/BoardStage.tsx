@@ -15,7 +15,7 @@ export function BoardStage({
   children: ReactNode;
 }) {
   return (
-    <div className="relative">
+    <div className="relative mx-auto w-full max-w-[min(640px,calc(100dvh-var(--board-chrome,5rem)))]">
       <div
         className={clsx(
           'transition duration-200',

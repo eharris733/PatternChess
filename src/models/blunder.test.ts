@@ -45,15 +45,15 @@ const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime())
 
 describe('spaced-repetition ladder', () => {
   it('is the shortened 4-rung expanding ladder', () => {
-    expect([...SPACED_REPETITION_DAYS]).toEqual([1, 3, 7, 21]);
+    expect([...SPACED_REPETITION_DAYS]).toEqual([1, 3, 5, 7]);
     expect(MASTERED_REVIEW_DAYS).toBe(56);
   });
 
   it('intervalDaysForCycle walks the rungs then holds at the maintenance interval', () => {
     expect(intervalDaysForCycle(0)).toBe(1);
     expect(intervalDaysForCycle(1)).toBe(3);
-    expect(intervalDaysForCycle(2)).toBe(7);
-    expect(intervalDaysForCycle(3)).toBe(21);
+    expect(intervalDaysForCycle(2)).toBe(5);
+    expect(intervalDaysForCycle(3)).toBe(7);
     expect(intervalDaysForCycle(4)).toBe(MASTERED_REVIEW_DAYS);
     expect(intervalDaysForCycle(9)).toBe(MASTERED_REVIEW_DAYS);
   });
@@ -63,8 +63,8 @@ describe('spaced-repetition ladder', () => {
     for (const [cycle, days] of [
       [0, 1],
       [1, 3],
-      [2, 7],
-      [3, 21],
+      [2, 5],
+      [3, 7],
       [4, 56],
     ] as const) {
       const b = makeBlunder({ cycleNumber: cycle, lastDrilledAt: drilled });
@@ -79,7 +79,7 @@ describe('spaced-repetition ladder', () => {
 
   it('nextIntervalDaysIfSolved previews the post-solve interval', () => {
     expect(nextIntervalDaysIfSolved({ cycleNumber: 0 })).toBe(3);
-    expect(nextIntervalDaysIfSolved({ cycleNumber: 2 })).toBe(21);
+    expect(nextIntervalDaysIfSolved({ cycleNumber: 2 })).toBe(7);
     expect(nextIntervalDaysIfSolved({ cycleNumber: 3 })).toBe(MASTERED_REVIEW_DAYS);
   });
 
@@ -134,8 +134,8 @@ describe('sortDueQueue', () => {
       id: 'learning-cycle3',
       cycleNumber: 3,
       timesAttempted: 4,
-      lastDrillFailed: false, // 21-day interval
-      nextDrillAt: daysAgo(5), // ~24% overdue
+      lastDrillFailed: false, // 7-day interval
+      nextDrillAt: daysAgo(2), // ~29% overdue
     });
 
     const order = sortDueQueue([deeplyOverdueLongInterval, barelyOverdueShortInterval], now).map(

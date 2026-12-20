@@ -20,13 +20,12 @@
  */
 cg-board {
   background-color: var(--board-light);
-  background-image: conic-gradient(
-    var(--board-dark) 25%,
-    var(--board-light) 0 50%,
-    var(--board-dark) 0 75%,
-    var(--board-light) 0
+  /* A board skin (boardSkins.css) swaps the checker for its own picture. */
+  background-image: var(
+    --board-image,
+    conic-gradient(var(--board-dark) 25%, var(--board-light) 0 50%, var(--board-dark) 0 75%, var(--board-light) 0)
   );
-  background-size: 25% 25%;
+  background-size: var(--board-image-size, 25% 25%);
   background-position: 0 0;
 }
 cg-board square.last-move {

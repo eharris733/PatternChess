@@ -212,10 +212,10 @@ function parseSolutionLine(v: unknown): SolutionLine | null {
  * failed" interval; each first-attempt solve advances `cycleNumber` by one and
  * the next review lands `SPACED_REPETITION_DAYS[cycleNumber]` days later. A
  * position is mastered once `cycleNumber >= SPACED_REPETITION_DAYS.length`
- * (four successful spaced retrievals, ~32 days). Shortened from a 7-rung /
- * 112-day ladder on 2026-09-02 — see docs/improvements-plan.md.
+ * (four successful spaced retrievals, about two weeks). Shortened from 7 rungs
+ * on 2026-09-02 and from 1/3/7/21 on 2026-12-20; the gaps keep growing.
  */
-export const SPACED_REPETITION_DAYS = [1, 3, 7, 21] as const;
+export const SPACED_REPETITION_DAYS = [1, 3, 5, 7] as const;
 
 /** Maintenance interval for mastered positions: they never leave the queue. */
 export const MASTERED_REVIEW_DAYS = 56;

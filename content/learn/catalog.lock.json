@@ -133,7 +133,7 @@
   },
   "yt-v5O0qL4Z6KY-french-complete-repertoire-d1": {
     "lastModified": null,
-    "builtAt": "2026-12-15T09:13:20.315Z"
+    "builtAt": "2026-12-20T00:21:09.385Z"
   },
   "yt-v5O0qL4Z6KY-french-complete-repertoire-d2": {
     "lastModified": null,
@@ -182,5 +182,61 @@
   "yt-bUNSGU3-ff0-french-complete-repertoire-d13": {
     "lastModified": null,
     "builtAt": "2026-12-15T09:13:20.436Z"
+  },
+  "pc-endgame-lucena": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.545Z"
+  },
+  "pc-endgame-philidor": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.546Z"
+  },
+  "pc-endgame-vancura": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.548Z"
+  },
+  "pc-endgame-back-rank": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.549Z"
+  },
+  "pc-endgame-king-in-front": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.550Z"
+  },
+  "pc-endgame-king-leads": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.551Z"
+  },
+  "pc-endgame-outside-pawn": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.551Z"
+  },
+  "pc-endgame-corner-king": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.552Z"
+  },
+  "pc-endgame-queen-vs-pawn": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.553Z"
+  },
+  "pc-endgame-opposite-bishops": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.554Z"
+  },
+  "pc-endgame-rook-vs-bishop": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.555Z"
+  },
+  "pc-endgame-queen-mate": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.556Z"
+  },
+  "pc-endgame-rook-mate": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.558Z"
+  },
+  "pc-endgame-two-bishops": {
+    "lastModified": null,
+    "builtAt": "2026-12-20T00:21:09.559Z"
   }
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_FOCUS_KEYS,
-  defaultOpeningFocus,
   drillOpeningKey,
   focusStateOf,
   openingKey,
@@ -52,14 +51,6 @@ describe('focus states', () => {
     expect(focusStateOf(f, 'A|w')).toBe('in');
     expect(focusStateOf(null, 'A|w')).toBe('in');
   });
-
-  it('defaults to the lowest-scoring of the top openings', () => {
-    expect(defaultOpeningFocus([{ key: 'A|w', score: 0.6 }, { key: 'B|b', score: 0.38 }, { key: 'C|b', score: 0.38 }])).toEqual({
-      working: ['B|b'],
-      out: [],
-    });
-    expect(defaultOpeningFocus([])).toBeNull();
-  });
 });
 
 describe('planOpeningDrills', () => {
@@ -69,7 +60,7 @@ describe('planOpeningDrills', () => {
     expect(drillOpeningKey(drill('1', null, WHITE))).toBeNull();
   });
 
-  it('drops left-out openings and puts working-on openings first', () => {
+  it('drops left-out openings and puts the most-played ones first, whatever was marked Working on', () => {
     const list = [
       drill('vienna', 'Vienna Game', WHITE),
       drill('sicilian', 'Sicilian Defense', BLACK),
@@ -77,8 +68,9 @@ describe('planOpeningDrills', () => {
       drill('unknown', null, WHITE),
       drill('caro2', 'Caro-Kann Defense', BLACK),
     ];
-    const focus = { working: ['Caro-Kann Defense|b'], out: ['Sicilian Defense|b'] };
-    expect(planOpeningDrills(list, focus).map((d) => d.id)).toEqual(['caro', 'caro2', 'vienna', 'unknown']);
+    const focus = { working: ['Vienna Game|w'], out: ['Sicilian Defense|b'] };
+    const games = new Map([['Caro-Kann Defense|b', 31], ['Vienna Game|w', 9], ['Sicilian Defense|b', 50]]);
+    expect(planOpeningDrills(list, focus, games).map((d) => d.id)).toEqual(['caro', 'caro2', 'vienna', 'unknown']);
   });
 
   it('leaves the list alone with no focus, and a white key never matches a black drill', () => {

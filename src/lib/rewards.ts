@@ -16,10 +16,12 @@ import { FLAIRS } from './flair';
 const FLAIR_TITLE: Record<string, string> = Object.fromEntries(FLAIRS.map((f) => [f.id, f.title]));
 import { BOARD_THEME_LABEL, type BoardTheme } from './themeIds';
 import { PIECE_SET_INFO, type PieceSet } from './pieceSets';
+import { BOARD_SKIN_LABEL, type BoardSkin } from './boardSkins';
 
 export type RewardItem =
   | { kind: 'theme'; id: BoardTheme }
   | { kind: 'pieceSet'; id: PieceSet }
+  | { kind: 'board'; id: BoardSkin }
   | { kind: 'avatar'; part: AvatarPart; id: string }
   | { kind: 'flair'; id: string }
   | { kind: 'streakFreeze' };
@@ -59,23 +61,28 @@ export const REWARDS: readonly Reward[] = [
   { id: 'ach-master-50-rhosgfx', item: { kind: 'pieceSet', id: 'rhosgfx' }, unlock: { achievement: 'master-50' } },
   { id: 'ach-endgame-rescue-5-mohawk', item: { kind: 'avatar', part: 'hair', id: 'mohawk' }, unlock: { achievement: 'endgame-rescue-5' } },
   { id: 'ach-invite-1-pink', item: { kind: 'avatar', part: 'hairColor', id: 'pink' }, unlock: { achievement: 'invite-1' } },
-  // The Lord of the Board (Kaleth's rewards, in story order).
+  // The Lord of the Board (Kaleth's rewards, in story order; every piece set comes with its board).
   { id: 'story-radomir-rough-wooden', item: { kind: 'pieceSet', id: 'rough-wooden' }, unlock: { story: 'radomir', by: 'Radomir' } },
+  { id: 'story-radomir-board', item: { kind: 'board', id: 'rough-wooden' }, unlock: { story: 'radomir', by: 'Radomir' } },
   { id: 'story-loche-adept', item: { kind: 'flair', id: 'adept' }, unlock: { story: 'loche', by: 'Loche' } },
   { id: 'story-ida-class-clown', item: { kind: 'flair', id: 'class-clown' }, unlock: { story: 'ida-valaris', by: 'Ida Valaris' } },
   { id: 'story-graegan-hunter', item: { kind: 'flair', id: 'hunter' }, unlock: { story: 'graegan', by: 'the Graegan' } },
   { id: 'story-graegan-cloak', item: { kind: 'avatar', part: 'outfit', id: 'hunter-cloak' }, unlock: { story: 'graegan', by: 'the Graegan' } },
   { id: 'story-aeryn-rebel', item: { kind: 'flair', id: 'rebel' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
   { id: 'story-aeryn-chivalric', item: { kind: 'pieceSet', id: 'chivalric' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
+  { id: 'story-aeryn-board', item: { kind: 'board', id: 'chivalric' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
   { id: 'story-brun-liberator', item: { kind: 'flair', id: 'liberator' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
   { id: 'story-brun-dallenhorn', item: { kind: 'pieceSet', id: 'dallenhorn' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
+  { id: 'story-brun-board', item: { kind: 'board', id: 'dallenhorn' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
   { id: 'story-malluk-ascendant', item: { kind: 'flair', id: 'ascendant' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
   { id: 'story-malluk-robe', item: { kind: 'avatar', part: 'outfit', id: 'angelic-robe' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
   { id: 'story-malluk-wings', item: { kind: 'avatar', part: 'back', id: 'angel-wings' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
   { id: 'story-imogen-ascendant-set', item: { kind: 'pieceSet', id: 'ascendant' }, unlock: { story: 'imogen', by: 'Imogen' } },
+  { id: 'story-imogen-board', item: { kind: 'board', id: 'ascendant' }, unlock: { story: 'imogen', by: 'Imogen' } },
   { id: 'story-imatra-avenger', item: { kind: 'flair', id: 'avenger' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
   { id: 'story-imatra-oathkeeper', item: { kind: 'avatar', part: 'outfit', id: 'oathkeeper-armor' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
   { id: 'story-imatra-chaos', item: { kind: 'pieceSet', id: 'chaos' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
+  { id: 'story-imatra-board', item: { kind: 'board', id: 'chaos' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
   { id: 'story-apollyon-lord', item: { kind: 'flair', id: 'lord-of-the-board' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
   { id: 'story-apollyon-crown', item: { kind: 'avatar', part: 'accessory', id: 'dispossessed-crown' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
   { id: 'story-apollyon-robe', item: { kind: 'avatar', part: 'outfit', id: 'fallen-robe' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
@@ -166,6 +173,8 @@ export function rewardTitle(item: RewardItem): string {
       return `${BOARD_THEME_LABEL[item.id]} theme`;
     case 'pieceSet':
       return `${PIECE_SET_INFO[item.id].label} pieces`;
+    case 'board':
+      return `${BOARD_SKIN_LABEL[item.id]} board`;
     case 'avatar': {
       const label = AVATAR_OPTIONS[item.part].find((o) => o.id === item.id)?.label ?? item.id;
       if (item.part === 'hairColor') return `${label} hair for your avatar`;

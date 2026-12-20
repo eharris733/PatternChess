@@ -51,7 +51,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         className={clsx(
           'relative shrink-0 border-r-2 border-text-primary bg-surface hidden lg:flex flex-col transition-[width] duration-200',
           collapsed ? 'w-14' : 'w-[220px]',
+          'cursor-pointer',
         )}
+        // Empty space folds and unfolds it; links and buttons keep their own job.
+        onClick={(e) => {
+          if (!(e.target as Element).closest('a, button, input, select, [role="button"]')) setCollapsed((c) => !c);
+        }}
         onTransitionEnd={(e) => {
           // Boards size off the remaining width; make sure chessground
           // recomputes its bounds once the sidebar has settled.
@@ -60,7 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
         }}
       >
-        <SidebarNav collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+        <SidebarNav collapsed={collapsed} />
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -89,7 +94,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* /training on a phone: tight padding so the board gets the width. */}
           <div
             className={clsx(
-              'sm:p-6 lg:p-10 max-w-[1400px] mx-auto',
+              // The drill screens fit the window, so they get less padding.
+              'sm:p-6 lg:p-10 lg:has-[.drill-grid]:p-6 max-w-[1400px] mx-auto',
               pathname.startsWith('/training') ? 'px-2 pt-2 pb-4' : 'p-4',
             )}
           >
@@ -106,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="absolute inset-0 bg-text-primary/40 backdrop-blur-sm"
           />
           <div className="relative h-full w-[260px] max-w-[80vw] bg-surface border-r-2 border-text-primary flex flex-col overflow-y-auto overscroll-contain">
-            <SidebarNav collapsed={false} onToggle={() => setMobileNavOpen(false)} />
+            <SidebarNav collapsed={false} onLogoClick={() => setMobileNavOpen(false)} />
           </div>
         </div>
       )}

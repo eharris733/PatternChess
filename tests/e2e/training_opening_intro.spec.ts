@@ -113,6 +113,15 @@ async function stub(page: Page) {
   });
 }
 
+/** Opening drills live in an openings session, as /openings starts it. */
+async function openOpenings(page: Page) {
+  await page.goto('/openings');
+  await page.evaluate(() => {
+    window.history.pushState({ usr: { kindFilter: 'opening', returnTo: '/openings' }, key: 'e2e', idx: 1 }, '', '/training');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+  });
+}
+
 async function dragMove(page: Page, from: { file: number; rank: number }, to: { file: number; rank: number }) {
   const board = page.locator('cg-board');
   await board.scrollIntoViewIfNeeded();
@@ -130,14 +139,14 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
 
 test('an opening drill plays the game out, then a book move reads Book move with the chart and your games', async ({ page }) => {
   const rpc = await stub(page);
-  await page.goto('/training');
+  await openOpenings(page);
 
   // Intro: the opening is named and the game replays before the prompt.
   await expect(page.getByTestId('opening-drill-name')).toHaveText("King's Pawn Game: Wayward Queen Attack");
   await expect(page.getByTestId('skip-intro')).toBeVisible();
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
   await expect(page.getByTestId('drill-your-game')).toHaveText(
-    'In your game you played 2.Qh5 here. Find the move strong players play.',
+    'Find the book move.',
   );
   // No move lists: the intro already played the opening out on the board.
   await expect(page.getByTestId('opening-line')).toHaveCount(0);
@@ -150,6 +159,8 @@ test('an opening drill plays the game out, then a book move reads Book move with
   const chart = verdict.getByTestId('theory-moves-line');
   await expect(chart).toContainText('Players rated 2200+ (OTB) play');
   await expect(chart).toContainText('80%');
+  // Solved: now the move from the game shows.
+  await expect(verdict.getByTestId('opening-game-move')).toContainText('2.Qh5');
   // No repertoire, no move lists, no "Best: X (your move)" line.
   await expect(page.getByTestId('add-to-repertoire')).toHaveCount(0);
   await expect(page.getByTestId('opening-game-line')).toHaveCount(0);
@@ -167,7 +178,7 @@ test('an opening drill plays the game out, then a book move reads Book move with
 
 test('three misses on an opening drill reveal the book move with the same panel', async ({ page }) => {
   await stub(page);
-  await page.goto('/training');
+  await openOpenings(page);
   await page.getByTestId('skip-intro').click();
   for (let miss = 1; miss <= 3; miss++) {
     await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
@@ -187,13 +198,19 @@ test('three misses on an opening drill reveal the book move with the same panel'
   await expect(revealed.getByTestId('drill-verdict')).toHaveText('Nf3 · Book move');
   await expect(revealed.getByTestId('theory-moves-line')).toContainText('80%');
   await expect(revealed.getByTestId('opening-position-game')).toHaveCount(1);
-  await revealed.getByTestId('drill-next').click();
+  await page.getByTestId('drill-next').click();
+  // Back for another try before the session ends.
+  await expect(page.getByTestId('drill-title')).toHaveText('Missed ones');
+  await expect(page.getByTestId('drill-counter')).toHaveText('1 left');
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 10_000 });
+  await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 });
+  await page.getByTestId('drill-next').click();
   await expect(page.getByTestId('training-complete')).toBeVisible();
 });
 
 test('a miss reads Not book, then the board slides back', async ({ page }) => {
   await stub(page);
-  await page.goto('/training');
+  await openOpenings(page);
   await page.getByTestId('skip-intro').click();
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
 
@@ -206,7 +223,7 @@ test('a miss reads Not book, then the board slides back', async ({ page }) => {
 
 test('Space skips the intro, and an opening drill never fills the daily "Train" goal', async ({ page }) => {
   const rpc = await stub(page);
-  await page.goto('/training');
+  await openOpenings(page);
   await expect(page.getByTestId('skip-intro')).toBeVisible();
   await page.keyboard.press('Space');
   // Well under the ~2.5s the full replay takes.

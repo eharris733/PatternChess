@@ -202,6 +202,7 @@ const LIST_RPCS = new Set([
   'blunders.unenriched',
   'endgameScenarios.list',
   'endgameScenarios.unverified',
+  'endgamePractice.list',
   'repertoire.list',
   'vault.gameLinks',
   'sessions.recent',

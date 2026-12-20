@@ -3,23 +3,23 @@
 [Orientation "black"]
 [LeadIn "1.e4"]
 
-{ [%ts 0:24] So in this first chapter, we'll be looking at the Nc3 variation of the French Defense. I give the credit to [Eugene Perelshteyn] to find the way to play against that with the [McCutcheon] French. }
-1... e6 2. d4 d5 3. Nc3 { [%ts 0:41] I did not choose to do the [Winawer]. It was really too much theory for me. I have a lot of things to worry about, like college and life. }
-3... Nf6 ( 3... dxe4 ) ( 3... Be7 ) 4. Bg5 Bb4 { [%ts 1:28] That's why I settled with Bb4, a very fine opening variation. } ( 4... dxe4 ) ( 4... h6 )
-( 4... Be7 { [%ts 1:04] I had a history to not play [Be7] here, because I played this initially, but after this one, Nfd7, I think that it's traditionally dubious to have this bishop be [traded] off for a bad bishop… and also I really, really dislike this [Chatard] attack with h4. I have really bad results. } )
-5. e5 h6 { [%ts 1:37] After e5, there's a lot of things that white can do after h6. We'll be looking at the deviations of Bxf6, [exf6], [Bh4], Be3, Bc1, and Bd2 was the main line, so we're looking at all of them. }
-6. Bd2 { [%ts 1:51] So let's start with the main line, Bd2. }
-6... Bxc3 { [%ts 1:58] Now we go as black takes on c3. They take with either the pawn or the bishop. } ( 6... Nfd7 )
-7. bxc3 Ne4 8. Qg4 { [%ts 2:06] Now we go Ne4, and white can go Qg4, attack g7. }
-8... Kf8 { [%ts 2:12] It's a rule of thumb in this repertoire to go Kf8. So there's a lot of people wondering why I don't go g6, but I have tested this line honestly, and I don't like the results that black gets. } ( 8... g6 )
-9. Bd3 Nxd2 10. Kxd2 c5 { [%ts 2:32] So white goes [Bd3], attacking e4 with the bishop. Now Nxd2 comes, white takes back the king, and now c5. } ( 10... Qg5+ ) ( 10... a5 ) ( 10... a6 )
-11. h4 Nc6 ( 11... c4 ) ( 11... b6 ) ( 11... a6 ) 12. Rh3 { [%ts 2:43] White goes usually h4, Nc6, Rh3 to go Rg3, attacking g7 some more. }
-12... c4 { [%ts 2:56] So now black goes c4, attacking the bishop. }
-13. Be2 b5 ( 13... Bd7 ) ( 13... a5 ) ( 13... Rb8 ) 14. Rg3 Rg8 { [%ts 3:04] And again, white goes Rg3, attacking this g7 pawn. We go Rg8. } ( 14... Rh7 ) ( 14... g6 )
-15. Qf4 { [%ts 3:10] And white goes Qf4, trying to do this Bh5, attacking f7 threat. }
-15... Bd7 ( 15... Qe7 ) ( 15... Rb8 ) ( 15... a5 ) 16. Bh5 Be8 { [%ts 3:18] So now, how to defend this one? We go [Bd7]. After Bh5, we go Be8. Now bishop is doing something. It was a really bad bishop, but now it's really useful. } ( 16... Qe7 )
-17. Ne2 a5 { [%ts 3:30] Now Ne2 is played, and black goes a5 to go b4. } ( 17... Rb8 ) ( 17... Qe7 ) ( 17... Qa5 )
-18. Rb1 b4 { [%ts 3:36] So after Rb1, we go b4… In conclusion, this is a really good way to fight for a win as black in this line. } ( 18... Rb8 )
+{ [%ts 0:24] In this first chapter we'll be looking at the Nc3 variation of the French Defense. I give the credit to Eugene Perelshteyn for finding the way to play against it: the McCutcheon French. }
+1... e6 2. d4 d5 3. Nc3 { [%ts 0:41] I did not choose the Winawer. It was really too much theory for me. I have a lot of things to worry about, like college and life. }
+3... Nf6 ( 3... dxe4 ) ( 3... Be7 ) 4. Bg5 Bb4 { [%ts 1:28] That's why I settled on Bb4, a very fine opening variation. } ( 4... dxe4 ) ( 4... h6 )
+( 4... Be7 { [%ts 1:04] I used to play Be7 here. But after Nfd7, I think it's dubious to have this bishop traded off for a bad bishop. And I really, really dislike this Chatard attack with h4. I have really bad results. } )
+5. e5 h6 { [%ts 1:37] After e5 h6, there are a lot of things White can do. We'll look at the deviations Bxf6, exf6, Bh4, Be3 and Bc1, and Bd2 is the main line, so we're looking at all of them. }
+6. Bd2 { [%ts 1:51] Let's start with the main line, Bd2. }
+6... Bxc3 { [%ts 1:58] As Black, we take on c3. They take back with either the pawn or the bishop. } ( 6... Nfd7 )
+7. bxc3 Ne4 8. Qg4 { [%ts 2:06] Now we go Ne4, and White can go Qg4 to attack g7. }
+8... Kf8 { [%ts 2:12] It's a rule of thumb in this repertoire to go Kf8. A lot of people wonder why I don't go g6. I have tested that line honestly, and I don't like the results Black gets. } ( 8... g6 )
+9. Bd3 Nxd2 10. Kxd2 c5 { [%ts 2:32] White goes Bd3, attacking e4 with the bishop. Nxd2 comes, White takes back with the king, and now c5. } ( 10... Qg5+ ) ( 10... a5 ) ( 10... a6 )
+11. h4 Nc6 ( 11... c4 ) ( 11... b6 ) ( 11... a6 ) 12. Rh3 { [%ts 2:43] White usually goes h4, Nc6, Rh3, to go Rg3 and attack g7 some more. }
+12... c4 { [%ts 2:56] Now Black goes c4, attacking the bishop. }
+13. Be2 b5 ( 13... Bd7 ) ( 13... a5 ) ( 13... Rb8 ) 14. Rg3 Rg8 { [%ts 3:04] White goes Rg3, attacking this g7 pawn, and we go Rg8. } ( 14... Rh7 ) ( 14... g6 )
+15. Qf4 { [%ts 3:10] White goes Qf4, with the threat of Bh5, attacking f7. }
+15... Bd7 ( 15... Qe7 ) ( 15... Rb8 ) ( 15... a5 ) 16. Bh5 Be8 { [%ts 3:18] How do we defend this one? We go Bd7. After Bh5 we go Be8. Now the bishop is doing something. It was a really bad bishop, and now it's really useful. } ( 16... Qe7 )
+17. Ne2 a5 { [%ts 3:30] Now Ne2 is played, and Black goes a5, to go b4. } ( 17... Rb8 ) ( 17... Qe7 ) ( 17... Qa5 )
+18. Rb1 b4 { [%ts 3:36] After Rb1, we go b4. This is a really good way to fight for a win as Black in this line. } ( 18... Rb8 )
 *
 
 [Event "The McCutcheon: 6.Bd2"]
@@ -27,12 +27,12 @@
 [Orientation "black"]
 [LeadIn "1.e4 e6 2.d4 d5 3.Nc3 Nf6 4.Bg5 Bb4 5.e5 h6 6.Bd2 Bxc3 7.Bxc3"]
 
-{ [%ts 3:47] So now going back to this bishop c3 line, why don't we look at the bishop takes c3 line instead of b takes c3? }
-7... Ne4 8. Bb4 { [%ts 3:55] Now we go as black, Ne4, and white usually goes [Bb4] to cut off the king from going kingside castling. }
-8... c5 { [%ts 4:01] Now black goes c5, attacking the bishop and the pawn on d4. } ( 8... Bd7 ) ( 8... a6 ) ( 8... c6 )
-9. Bxc5 { [%ts 4:28] If white plays a smart way, they go Bxc5 instead. }
-( 9. dxc5 $2 { [%ts 4:05] So there's two ways to take on c5 for white. So people can go dxc5, but it's a really big mistake, because we have this cool shot, Nxf2. } 9... Nxf2 10. Kxf2 Qh4+ { [%ts 4:18] After the king takes, we have this cool fork of the king and the bishop with Qh4. } 11. g3 Qxb4 { [%ts 4:22] After g3, Qxb4, and black is doing really, really well. } )
-9... Nxc5 ( 9... Qa5+ ) ( 9... Nc6 ) 10. dxc5 Qc7 { [%ts 4:35] And as a result, we do Nxc5. After d takes c5, we go, as black, Qc7, attacking this pawn on c5 or the pawn on e5 at the same time. } ( 10... b6 ) ( 10... Qa5+ ) ( 10... O-O )
-11. Nf3 Nd7 { [%ts 4:48] So white goes usually, Nf3. We go [Nd7], we don't take on c5 already. } ( 11... Qxc5 ) ( 11... Nc6 ) ( 11... O-O )
-12. Qd4 { [%ts 4:53] But after Qd4, we have a choice to take with a queen or knight. }
+{ [%ts 3:47] Going back: why don't we look at Bxc3 instead of bxc3? }
+7... Ne4 8. Bb4 { [%ts 3:55] We go Ne4, and White usually goes Bb4, to stop the king from castling kingside. }
+8... c5 { [%ts 4:01] Now Black goes c5, attacking the bishop and the pawn on d4. } ( 8... Bd7 ) ( 8... a6 ) ( 8... c6 )
+9. Bxc5 { [%ts 4:28] If White plays it smart, they go Bxc5 instead. }
+( 9. dxc5 $2 { [%ts 4:05] There are two ways for White to take on c5. People can go dxc5, but it's a really big mistake, because we have this cool shot, Nxf2. } 9... Nxf2 10. Kxf2 Qh4+ { [%ts 4:18] After the king takes, we have this cool fork of the king and the bishop with Qh4. } 11. g3 Qxb4 { [%ts 4:22] After g3 Qxb4, Black is doing really, really well. } )
+9... Nxc5 ( 9... Qa5+ ) ( 9... Nc6 ) 10. dxc5 Qc7 { [%ts 4:35] We take back with Nxc5. After dxc5 we go Qc7, attacking the pawns on c5 and e5 at the same time. } ( 10... b6 ) ( 10... Qa5+ ) ( 10... O-O )
+11. Nf3 Nd7 { [%ts 4:48] White usually goes Nf3. We go Nd7, and don't take on c5 yet. } ( 11... Qxc5 ) ( 11... Nc6 ) ( 11... O-O )
+12. Qd4 { [%ts 4:53] After Qd4, we have a choice: take with the queen or the knight. }
 *

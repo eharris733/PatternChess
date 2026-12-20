@@ -10,6 +10,7 @@ export function SessionSegments({
   results,
   total = results.length,
   current = false,
+  returning = null,
   className,
 }: {
   results: readonly boolean[];
@@ -17,6 +18,8 @@ export function SessionSegments({
   total?: number;
   /** The next segment is the position on the board. */
   current?: boolean;
+  /** A missed position back on the board: its segment is the gold one. */
+  returning?: number | null;
   className?: string;
 }) {
   const t = useT();
@@ -31,7 +34,7 @@ export function SessionSegments({
       data-testid="session-segments"
     >
       {Array.from({ length: n }, (_, i) => {
-        const state = i < results.length ? (results[i] ? 'ok' : 'miss') : current && i === results.length ? 'cur' : 'todo';
+        const state = i === returning ? 'cur' : i < results.length ? (results[i] ? 'ok' : 'miss') : current && i === results.length ? 'cur' : 'todo';
         return (
           <i
             key={i}

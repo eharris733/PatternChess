@@ -393,6 +393,7 @@ export type Database = {
           external_game_id: string
           id: string
           opening_classified_at: string | null
+          endgame: string | null
           opening_deviation_version: number | null
           opening_family: string | null
           opening_name: string | null
@@ -419,6 +420,7 @@ export type Database = {
           external_game_id: string
           id?: string
           opening_classified_at?: string | null
+          endgame?: string | null
           opening_deviation_version?: number | null
           opening_family?: string | null
           opening_name?: string | null
@@ -445,6 +447,7 @@ export type Database = {
           external_game_id?: string
           id?: string
           opening_classified_at?: string | null
+          endgame?: string | null
           opening_deviation_version?: number | null
           opening_family?: string | null
           opening_name?: string | null
@@ -634,6 +637,7 @@ export type Database = {
           board_theme: string
           path_rewards_claimed: Json
           piece_set: string | null
+          board_skin: string | null
           theme: string | null
           chesscom_username: string | null
           commitment_level: string
@@ -694,6 +698,7 @@ export type Database = {
           board_theme?: string
           path_rewards_claimed?: Json
           piece_set?: string | null
+          board_skin?: string | null
           theme?: string | null
           chesscom_username?: string | null
           commitment_level?: string
@@ -754,6 +759,7 @@ export type Database = {
           board_theme?: string
           path_rewards_claimed?: Json
           piece_set?: string | null
+          board_skin?: string | null
           theme?: string | null
           chesscom_username?: string | null
           commitment_level?: string

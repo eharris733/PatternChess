@@ -1,0 +1,16 @@
+[Event "Stop the pawn, bring the king"]
+[ChapterName "Stop the pawn, bring the king"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/8/8/8/3Q4/6K1/3pk3/8 w - - 0 1"]
+
+{ Black threatens to queen. Force Black's king in front of its own pawn. Each time it stands there, your king gets a free move. }
+1. Qe4+ { Check, and Black's king has to choose a side. }
+1... Kd1 { Black's king blocks its own pawn. }
+( 1... Kf1 { The other way. Keep giving checks that bring you closer. } 2. Qf3+ Ke1 3. Qe3+ Kd1 4. Kf2 { Black's king is in front of the pawn, so your king comes closer. } )
+2. Kf2 { The free move. Bring the king closer. }
+2... Kc1
+3. Qc4+ { Check again, so the pawn can't queen. }
+3... Kb2
+4. Ke2 { Your king reaches the pawn. It falls, and the queen wins easily. }
+*

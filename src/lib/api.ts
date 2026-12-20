@@ -39,7 +39,7 @@ export function isUnauthorizedError(err: unknown): boolean {
   return err instanceof ApiError && err.isUnauthorized;
 }
 
-export async function rpc<T = unknown>(name: string, args: object = {}, init: { signal?: AbortSignal } = {}): Promise<T> {
+export async function rpc<T = unknown>(name: string, args: object = {}, init: { signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/rpc/${encodeURIComponent(name)}`, {
@@ -48,6 +48,7 @@ export async function rpc<T = unknown>(name: string, args: object = {}, init: { 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
       signal: init.signal,
+      ...(init.keepalive ? { keepalive: true } : {}),
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;

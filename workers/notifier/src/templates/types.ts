@@ -89,6 +89,8 @@ export interface PlanFacts {
     doneToday?: boolean;
   } | null;
   games: { goal: number };
+  /** The plan's goals in the player's order (a removed goal is missing). Optional for older fixtures: the default order. */
+  order?: ('train' | 'openings' | 'endgames' | 'lesson' | 'play')[];
 }
 
 /** Week-over-week comparison values (last week's numbers for each report stat). */

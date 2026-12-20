@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp } from './helpers/api';
+import { stubApp, stubSession } from './helpers/api';
 
 // Vault filter bar + expandable blunder-position thumbnails.
 // Stubs the session and the games/blunders RPCs so no real user is needed.
@@ -248,8 +248,9 @@ test('a shared puzzle link carries the invite code and says what a sign-up earns
   await expect(share.getByTestId('share-referral-reward')).toContainText('3 months of Supporter free');
   await expect(share.getByTestId('share-referral-reward')).toContainText('They get a month too.');
 
-  // The friend opening it has the code saved for their sign-up.
+  // The friend opening it (signed out) has the code saved for their sign-up.
   const link = await share.getByLabel('Share link').inputValue();
+  await stubSession(page, null);
   await page.goto(new URL(link).pathname + new URL(link).search);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('pc:ref'))).toBe('abcd1234');
 });

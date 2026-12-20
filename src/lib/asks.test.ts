@@ -9,8 +9,8 @@ function inputs(opens: number, over: Partial<AskInputs> = {}): AskInputs {
   return {
     opens,
     now: NOW,
-    eligible: { email: true, course: true, supporter: true, ...over.eligible } as Record<AskKind, boolean>,
-    history: { email: fresh, course: fresh, supporter: fresh, ...over.history } as Record<AskKind, AskHistory>,
+    eligible: { email: true, supporter: true, ...over.eligible } as Record<AskKind, boolean>,
+    history: { email: fresh, supporter: fresh, ...over.history } as Record<AskKind, AskHistory>,
   };
 }
 
@@ -34,13 +34,13 @@ describe('nextAsk', () => {
   it('asks for email from open 2', () => {
     expect(nextAsk(inputs(2))).toBe('email');
   });
-  it('moves to the course ask at open 3 once email is answered', () => {
+  it('moves to the supporter ask at open 4 once email is answered', () => {
     const answered = { email: { promptedAt: daysAgo(1), count: 1 } };
-    expect(nextAsk(inputs(2, { history: answered as never }))).toBeNull();
-    expect(nextAsk(inputs(3, { history: answered as never }))).toBe('course');
+    expect(nextAsk(inputs(3, { history: answered as never }))).toBeNull();
+    expect(nextAsk(inputs(4, { history: answered as never }))).toBe('supporter');
   });
   it('skips asks that do not apply', () => {
-    const eligible = { email: false, course: false, supporter: true };
+    const eligible = { email: false, supporter: true };
     expect(nextAsk(inputs(3, { eligible: eligible as never }))).toBeNull();
     expect(nextAsk(inputs(4, { eligible: eligible as never }))).toBe('supporter');
   });

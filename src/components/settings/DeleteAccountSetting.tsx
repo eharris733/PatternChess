@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { authService } from '../../services/authService';
 import { useSupporter } from '../../hooks/useSupporter';
 import { ACCOUNT_DELETED_PARAM } from '../landing/AccountDeletedNotice';
+import { forgetReturningPlayer } from '../../lib/returningPlayer';
 import { useT } from '../../i18n/useT';
 
 /** The word the server wants in `{ confirm }` (functions/api/account/delete.ts); never translated. */
@@ -60,6 +61,7 @@ export function DeleteAccountSetting() {
       authService.signOut().catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]);
+    forgetReturningPlayer();
     window.location.replace(`/?${ACCOUNT_DELETED_PARAM}=${result.appleSubscriptionActive ? 'apple' : '1'}`);
   };
 

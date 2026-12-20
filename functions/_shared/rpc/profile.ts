@@ -13,11 +13,14 @@ import {
 } from '../supporterGrants';
 import { sanitizeAvatar } from '../../../src/lib/avatar';
 import { sanitizeOnboardingAnswers } from '../../../src/lib/onboardingQuestions';
+import { refreshChessTitle } from '../chessTitle';
 import { sanitizeOpeningFocus } from '../../../src/lib/openingFocus';
 import { PIECE_SETS } from '../../../src/lib/pieceSets';
+import { BOARD_SKINS } from '../../../src/lib/boardSkins';
 import { BOARD_THEMES as ALL_THEMES, LEGACY_BOARD_THEMES } from '../../../src/lib/themeIds';
 import { FREEZE_RUNGS } from '../../../src/lib/rewards';
-import { FREE_MAX_POSITIONS } from '../../../src/lib/dailyGoal';
+import { FREE_MAX_ENDGAMES, FREE_MAX_OPENINGS, FREE_MAX_POSITIONS } from '../../../src/lib/dailyGoal';
+import { sanitizePlanPrefs, type PlanPrefs } from '../../../src/lib/planPrefs';
 import {
   argOptString,
   argString,
@@ -134,6 +137,13 @@ const openingFocus: Validator = (v, col) => {
   return focus;
 };
 
+const dailyPlan: Validator = (v, col) => {
+  if (v === null) return null;
+  const plan = sanitizePlanPrefs(v);
+  if (!plan) throw fail(col, 'needs at least one goal');
+  return plan;
+};
+
 const contactEmail: Validator = (v, col) => {
   if (v === null) return null;
   if (typeof v !== 'string') throw fail(col, 'must be a string');
@@ -159,6 +169,7 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   // cosmetics (0005); unlocks are client-checked like flair
   theme: oneOf(ALL_THEMES, true),
   piece_set: oneOf(PIECE_SETS, true),
+  board_skin: oneOf(BOARD_SKINS, true),
   avatar,
   // updateTrainingPrefs + milestone flags
   show_engine_evals: bool,
@@ -183,6 +194,8 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   commitment_level: oneOf(COMMITMENT_LEVELS),
   daily_positions_goal: int(1, 100),
   daily_games_goal: int(0, 10),
+  // the player's own goals and order (0028); src/lib/planPrefs.ts
+  daily_plan: dailyPlan,
   // email prefs
   email_opt_in: bool,
   email_hour: int(0, 23), // also stamps email_hour_source = 'user' (profileUpdateSql)
@@ -326,7 +339,7 @@ export const STAT_ROWS_PAGE_MAX = 5000;
 const BLUNDER_STAT_COLUMNS =
   'id, kind, phase, game_id, eval_before, move_number, side_to_move, cycle_number, times_correct, times_attempted, last_drilled_at, last_drill_failed';
 const GAME_STAT_COLUMNS =
-  'id, opening_family, opening_name, eco, user_color, result, platform, time_control, clock_per_ply, rated, user_rating, played_at';
+  'id, opening_family, opening_name, eco, user_color, result, platform, time_control, clock_per_ply, rated, user_rating, played_at, endgame';
 
 function pageArgs(args: { afterId?: unknown; limit?: unknown }): { afterId: string; limit: number } {
   const afterId = argOptString(args as Record<string, unknown>, 'afterId') ?? '';
@@ -380,9 +393,12 @@ export const handlers: RpcRegistry = {
   /** Allowlisted column update of the caller's profile; returns the new row (null: no profile). */
   'profile.update': userRpc<{ patch: Record<string, unknown> }>(async (ctx, args) => {
     const patch = sanitizeProfilePatch(args.patch);
-    // Obsessed and custom goals past 20 positions are Supporter plans (src/lib/dailyGoal.ts).
+    // Goals past the biggest free preset are Supporter plans (src/lib/dailyGoal.ts).
+    const plan = patch.daily_plan as PlanPrefs | null | undefined;
     const wantsSupporterPlan =
-      (typeof patch.daily_positions_goal === 'number' && patch.daily_positions_goal > FREE_MAX_POSITIONS);
+      (typeof patch.daily_positions_goal === 'number' && patch.daily_positions_goal > FREE_MAX_POSITIONS) ||
+      (plan?.openings ?? 0) > FREE_MAX_OPENINGS ||
+      (plan?.endgames ?? 0) > FREE_MAX_ENDGAMES;
     if (wantsSupporterPlan && !(await hasSupporterPerks(ctx.db, ctx.user.id))) {
       throw forbidden('That plan is for supporters', 'supporter_plan');
     }
@@ -401,6 +417,9 @@ export const handlers: RpcRegistry = {
     // a resend slot, so "Send it again" right after saving waits a minute.
     if (addressChanged) {
       ctx.waitUntil(takeResendSlot(ctx).then((ok) => (ok ? sendConfirmation(ctx) : null)));
+    }
+    if (('lichess_username' in patch || 'chesscom_username' in patch) && !ctx.user.isGuest) {
+      ctx.waitUntil(refreshChessTitle(ctx.db, ctx.user.id));
     }
     return row;
   }),
@@ -463,7 +482,11 @@ export const handlers: RpcRegistry = {
   }),
 
   /** bump_app_open(): +1 per tab session, returns the new total. */
-  'profile.bumpAppOpen': userRpc(async (ctx) => bump(ctx, 'app_opens')),
+  'profile.bumpAppOpen': userRpc(async (ctx) => {
+    // Once per open, after the response: the title shown beside the name.
+    if (!ctx.user.isGuest) ctx.waitUntil(refreshChessTitle(ctx.db, ctx.user.id));
+    return bump(ctx, 'app_opens');
+  }),
 
   /** mark_ask_prompted(p_ask): stamp <ask>_prompted_at and bump <ask>_prompt_count. */
   'profile.markAskPrompted': userRpc<{ ask: string }>(async (ctx, args) => {

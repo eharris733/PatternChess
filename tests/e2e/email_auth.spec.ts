@@ -27,6 +27,27 @@ test('sign-up asks to confirm the address before any session', async ({ page }) 
   await expect(page).toHaveURL(/\/login/);
 });
 
+test('a slow session re-read after sign-up never wipes the message', async ({ page }) => {
+  await signedOut(page);
+  let signedUp = false;
+  await page.route('**/api/auth/get-session*', async (route) => {
+    if (signedUp) await new Promise((r) => setTimeout(r, 1500));
+    await route.fallback();
+  });
+  await page.route('**/api/auth/sign-up/email', async (route) => {
+    signedUp = true;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: null, user: { id: 'u1' } }) });
+  });
+  await page.goto('/login');
+  await page.getByTestId('email-auth-switch').click();
+  await page.getByTestId('email-auth-email').fill('ada@example.com');
+  await page.getByTestId('email-auth-password').fill('correct-horse-1');
+  await page.getByTestId('email-auth-submit').click();
+  await expect(page.getByTestId('email-auth-sent')).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(page.getByTestId('email-auth-sent')).toContainText('ada@example.com');
+});
+
 test('an unconfirmed account trying to log in gets a fresh link', async ({ page }) => {
   await signedOut(page);
   await page.route('**/api/auth/sign-in/email', (route) =>

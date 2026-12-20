@@ -28,9 +28,23 @@ export const HOLD_MOVES = 10;
  *   the engine "accepting" the draw (`engineAcceptsDraw`).
  * The fail rule is identical in both modes: a negative score after your move.
  */
-export type AdjudicationRules = { mode: 'hold'; holdMoves: number } | { mode: 'finish' };
+export type AdjudicationRules =
+  | { mode: 'hold'; holdMoves: number }
+  | {
+      mode: 'finish';
+      /** A non-terminal move fails below this win % (default `FAIL_BELOW_PCT`). */
+      failBelowPct?: number;
+      /** How level counts as level when the engine accepts a draw (default `DRAW_ACCEPT_CP`). */
+      drawAcceptCp?: number;
+    };
 export const HOLD_RULES: AdjudicationRules = { mode: 'hold', holdMoves: HOLD_MOVES };
 export const FINISH_RULES: AdjudicationRules = { mode: 'finish' };
+/**
+ * A practice hold (Philidor, the opposition) starts level and the side holding
+ * reads slightly worse all the way, so "a negative score fails" would fail
+ * every good move. It fails once the position is really going (about -1.7).
+ */
+export const PRACTICE_HOLD_RULES: AdjudicationRules = { mode: 'finish', failBelowPct: 35, drawAcceptCp: 60 };
 
 // Every play-out starts from a position where the user was better (over +1,
 // see `isTrainableScenario`). The one fail rule: after the user's move the
@@ -157,9 +171,10 @@ export interface JudgeMoveResult {
  */
 export function judgeUserMove(input: JudgeMoveInput): JudgeMoveResult {
   const { target, userWinPctBefore, userWinPctAfter, recommended, heldStreak, rules } = input;
-  const alreadyBelow = userWinPctBefore != null && userWinPctBefore < FAIL_BELOW_PCT;
+  const failBelow = (rules.mode === 'finish' && rules.failBelowPct) || FAIL_BELOW_PCT;
+  const alreadyBelow = userWinPctBefore != null && userWinPctBefore < failBelow;
   const madeWorse = !alreadyBelow || userWinPctBefore - userWinPctAfter >= ALREADY_BELOW_DROP_PCT;
-  if (!recommended && userWinPctAfter < FAIL_BELOW_PCT && madeWorse) {
+  if (!recommended && userWinPctAfter < failBelow && madeWorse) {
     return { verdict: 'fail', heldStreak: 0 };
   }
   const holdPct = target === 'win' ? WIN_HOLD_PCT : DRAW_HOLD_PCT;
@@ -227,6 +242,8 @@ export interface DrawAcceptInput {
   /** Raw side-to-move score in cp; only the magnitude matters. */
   scoreCp: number;
   depth: number | null;
+  /** Defaults to `DRAW_ACCEPT_CP`. */
+  acceptCp?: number;
 }
 
 /**
@@ -237,7 +254,7 @@ export interface DrawAcceptInput {
 export function engineAcceptsDraw(input: DrawAcceptInput): boolean {
   if (trivialDrawMaterial(input.fen)) return true;
   const quiet = halfmoveClock(input.fen) >= DRAW_ACCEPT_QUIET_PLIES;
-  const level = Math.abs(input.scoreCp) <= DRAW_ACCEPT_CP;
+  const level = Math.abs(input.scoreCp) <= (input.acceptCp ?? DRAW_ACCEPT_CP);
   const deep = (input.depth ?? 0) >= DRAW_ACCEPT_MIN_DEPTH;
   return quiet && level && deep;
 }

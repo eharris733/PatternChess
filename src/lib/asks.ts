@@ -1,18 +1,20 @@
 // Staged dashboard asks, keyed on app opens (profiles.app_opens, bumped once
-// per tab session). At most one shows at a time, as a dismissable card above
-// the daily plan, never a modal and never mid-drill:
+// per tab session). At most one shows at a time, as a dismissable card under
+// today's goals, never a modal and never mid-drill:
 //
 //   open ≥ 2  email      turn reminders on / add an address (Lichess sign-ins)
-//   open ≥ 3  course     "we picked a course from your games" (a course is live, none followed)
 //   open ≥ 4  supporter  after at least one finished session
+//
+// (The course ask is gone since 2026-12-19: the dashboard's recommendations
+// name a course that fits your games.)
 //
 // An answered or dismissed ask comes back once, 14 days later, then never.
 
-export type AskKind = 'email' | 'course' | 'supporter';
+export type AskKind = 'email' | 'supporter';
 
-export const ASK_ORDER: readonly AskKind[] = ['email', 'course', 'supporter'];
+export const ASK_ORDER: readonly AskKind[] = ['email', 'supporter'];
 
-export const ASK_MIN_OPENS: Record<AskKind, number> = { email: 2, course: 3, supporter: 4 };
+export const ASK_MIN_OPENS: Record<AskKind, number> = { email: 2, supporter: 4 };
 
 export const ASK_REOFFER_DAYS = 14;
 

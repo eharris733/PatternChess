@@ -120,7 +120,8 @@ test('signed out: the sign-in redirect comes back to the linked position', async
 });
 
 test('a free player past today\'s limit gets the daily-limit sheet, not the drill', async ({ page }) => {
-  const rec = await stub(page, { attemptedToday: 1 });
+  // The free limit is 20 a day, whatever the plan's own goal is.
+  const rec = await stub(page, { attemptedToday: 20 });
   await page.goto('/training?b=t2');
   await expect(page.getByTestId('daily-limit')).toBeVisible();
   await expect(page).toHaveURL(/\/training$/);
@@ -132,6 +133,6 @@ test('a malformed id is ignored', async ({ page }) => {
   const rec = await stub(page);
   await page.goto('/training?b=%3Cscript%3E');
   // Blunders opens straight into today's queue (2026-12-16).
-  await expect(page.getByTestId('drill-counter')).toHaveText('Blunders · 1 of 1');
+  await expect(page.getByTestId('drill-counter')).toHaveText('1 left');
   expect(rec.callsTo('blunders.byIds')).toHaveLength(0);
 });

@@ -35,12 +35,16 @@ import { Chess } from 'chess.js';
  * `message` is only ever the author's note; app text goes in `aside`.
  *
  * Lesson mode (`refute: true`, the lesson player) differs in a few ways:
+ * notes never stop play (2026-12-19): they collect in `notes` (everything said
+ * since your last move) and stay beside the board while you find the next one;
+ * another good move is accepted, then the author's move is played and the
+ * lesson goes on; `start(…, { found })` opens the chapter after that many moves;
  * misses 1–2 go back to the position (`retry()`); after the third miss at the
  * same decision `retry()` gives the answer instead (phase `answer`: a green
  * arrow, then the move plays with its note, logged as missed). `hint()` marks
  * the piece, then the move, and either counts the decision as missed; an authored sideline the
- * author left unmarked is a "good too, find the main move" nudge (shown, then
- * reset, never a miss); app copy is the structured `feedback` (the component
+ * author left unmarked is "good too" (shown, then the main move plays; never a
+ * miss); app copy is the structured `feedback` (the component
  * words it). Every learner decision is logged (`decisionLog`: To do / Missed /
  * Correct), `replayMissed()` drills just the missed ones again (no SR), and
  * `revealed` is the move-tree spoiler guard: a node shows once it was played,
@@ -99,10 +103,19 @@ export type LessonFeedback =
   /** `last`: the third miss here, so the answer comes next (no "Try again"). */
   | { kind: 'wrong'; last?: boolean }
   | { kind: 'covered'; san: string; last?: boolean }
-  | { kind: 'good'; san: string }
+  /** Another good move: `main` is the author's, played next. */
+  | { kind: 'good'; san: string; main: string }
   | { kind: 'hint'; level: 1 | 2 }
   /** Lesson mode, after the third miss: the move, shown and then played. */
   | { kind: 'answer'; san: string };
+
+/** Something the author said, kept beside the board until your next move. */
+export interface LessonNote {
+  text: string;
+  ts: number | null;
+  /** The position it's about, for move lines quoted in it. */
+  fen: string;
+}
 
 export type DecisionResult = 'ok' | 'miss';
 
@@ -234,6 +247,10 @@ interface LearnDrillState {
   messageTs: number | null;
   /** Position `message` is about (after the commented move), for move lines quoted in it. */
   messageFen: string | null;
+  /** Lesson mode: what the author said since your last move. */
+  notes: LessonNote[];
+  /** Lesson mode: notes that name the move to find, shown in full once it's played. */
+  held: LessonNote[];
   /** Moments completed so far in this chapter (see countChapterMoments). */
   momentsDone: number;
   /** Moments in this chapter, adjusted when the learner takes an accepted alternative. */
@@ -256,7 +273,7 @@ interface LearnDrillState {
   review: MissedReplay | null;
   /** Node ids the move tree may show (lesson mode's spoiler guard). */
   revealed: ReadonlySet<string>;
-  start: (chapter: LearnChapter, opts?: { runs?: boolean; refute?: boolean }) => void;
+  start: (chapter: LearnChapter, opts?: { runs?: boolean; refute?: boolean; found?: number }) => void;
   /** Start the next run of this chapter; false when there is none. */
   nextRun: () => boolean;
   reset: () => void;
@@ -301,6 +318,60 @@ function authoredLine(nodes: LearnNode[], max = REFUTATION_PLIES): LineMove[] {
 const CLEAR_NOTE = { message: null, aside: null, refutation: null, messageTs: null, messageFen: null } as const;
 const CLEAR_DECISION = { feedback: null, hintLevel: 0, currentMissed: false } as const;
 
+function noteOf(n: Pick<LearnNode, 'comment' | 'ts' | 'fen'>): LessonNote[] {
+  return n.comment ? [{ text: n.comment, ts: n.ts ?? null, fen: n.fen }] : [];
+}
+
+/**
+ * Where a chapter stands after `found` learner decisions (main moves, run by
+ * run): the place a lesson left halfway opens at. Null once nothing is left.
+ */
+export function placeAfter(
+  chapter: LearnChapter,
+  runs: readonly LessonRun[],
+  found: number,
+): { runIndex: number; path: LearnNode[]; log: DecisionLogEntry[]; notes: LessonNote[] } | null {
+  const log: DecisionLogEntry[] = [];
+  let left = found;
+  for (let i = 0; i < runs.length; i++) {
+    const path = [...runs[i].path];
+    let notes: LessonNote[] = path.length ? noteOf(path[path.length - 1]) : [];
+    let { fen, nodes } = runStart(chapter, runs[i]);
+    while (nodes.length > 0) {
+      const main = nodes[0];
+      if (sideToMove(fen) === chapter.orientation) {
+        if (left === 0) return { runIndex: i, path, log, notes };
+        left--;
+        log.push({ path: [...path], result: 'ok' });
+        notes = [];
+      }
+      notes = [...notes, ...noteOf(main)];
+      path.push(main);
+      fen = main.fen;
+      nodes = main.children;
+    }
+  }
+  return null;
+}
+
+/** SAN without the marks people leave out when they write ("Nxe5+" and "Ne5"). */
+const bareSan = (s: string) => s.replace(/[+#x=[\]]/g, '');
+
+/** True when `text` names the move `san`. */
+function namesMove(text: string, san: string): boolean {
+  const move = bareSan(san).replace(/[-]/g, '\\-');
+  return new RegExp(`(^|[^A-Za-z0-9])${move}(?![A-Za-z0-9])`).test(bareSan(text));
+}
+
+/** `text` without the sentences that name `san` ('' when nothing is left). */
+export function withoutMove(text: string, san: string): string {
+  if (!namesMove(text, san)) return text;
+  return text
+    .split(/(?<=[.!?…])\s+/)
+    .filter((sentence) => !namesMove(sentence, san))
+    .join(' ');
+}
+
 function withIds(set: ReadonlySet<string>, nodes: LearnNode[]): ReadonlySet<string> {
   if (nodes.every((n) => set.has(n.id))) return set;
   const out = new Set(set);
@@ -337,6 +408,13 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
     }
     if (sideToMove(drillFen(s)) === s.chapter.orientation) {
       set({ phase: 'yourMove', missesHere: 0, ...CLEAR_DECISION });
+      // Lesson mode never gives the move away: a sentence that names it waits
+      // until it's been found (or shown after the third miss).
+      if (s.refuteMode) {
+        const held = s.notes.filter((n) => namesMove(n.text, next[0].san));
+        const notes = s.notes.map((n) => ({ ...n, text: withoutMove(n.text, next[0].san) })).filter((n) => n.text);
+        set(held.length > 0 ? { notes, held } : { held: [] });
+      }
       // Warm the engine on the position, so a wrong move is answered quickly.
       void analyse(drillFen(s))?.catch(() => {});
       return;
@@ -348,6 +426,18 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       const cur = get();
       if (cur.phase !== 'opponent') return;
       const reply = childrenAt(cur)[0];
+      if (cur.refuteMode) {
+        set({
+          path: [...cur.path, reply],
+          revealed: withIds(cur.revealed, [reply]),
+          shapes: reply.shapes ?? [],
+          ...CLEAR_NOTE,
+          notes: [...cur.notes, ...noteOf(reply)],
+          momentsDone: cur.momentsDone + (reply.comment ? 1 : 0),
+        });
+        advance();
+        return;
+      }
       if (reply.comment) {
         // A beat: show the author's note on the opponent's move and wait.
         set({
@@ -375,6 +465,8 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
     totalMisses: 0,
     shapes: [],
     ...CLEAR_NOTE,
+    notes: [],
+    held: [],
     momentsDone: 0,
     momentsTotal: 0,
     runs: [MAIN_RUN],
@@ -397,6 +489,8 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         totalMisses: 0,
         shapes: [],
         ...CLEAR_NOTE,
+        notes: [],
+        held: [],
         momentsDone: 0,
         momentsTotal: countChapterMoments(chapter, withRuns),
         runs: withRuns ? chapterRuns(chapter) : [MAIN_RUN],
@@ -408,6 +502,22 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         review: null,
         revealed: new Set<string>(),
       });
+      if (opts?.refute) {
+        const at = opts.found ? placeAfter(chapter, get().runs, opts.found) : null;
+        if (at) {
+          const played = new Set(at.path.map((n) => n.id));
+          for (const d of at.log) for (const n of d.path) played.add(n.id);
+          set({ path: at.path, runIndex: at.runIndex, decisionLog: at.log, notes: at.notes, revealed: played });
+        } else if (chapter.intro) {
+          set({
+            notes: [{ text: chapter.intro, ts: chapter.introTs ?? null, fen: chapter.startFen }],
+            shapes: chapter.introShapes ?? [],
+            momentsDone: 1,
+          });
+        }
+        advance();
+        return;
+      }
       if (chapter.intro) {
         set({
           phase: 'explain',
@@ -434,6 +544,8 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         missesHere: 0,
         shapes: [],
         ...CLEAR_NOTE,
+        notes: [],
+        held: [],
         ...CLEAR_DECISION,
       });
       const step = () => {
@@ -449,7 +561,18 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
             step();
             return;
           }
-          // The sideline itself: read its note, then drill the answer.
+          // The sideline itself: its note, then drill the answer.
+          if (cur.refuteMode) {
+            set({
+              path,
+              revealed,
+              shapes: node.shapes ?? [],
+              notes: noteOf(node),
+              momentsDone: cur.momentsDone + (node.comment ? 1 : 0),
+            });
+            advance();
+            return;
+          }
           if (node.comment) {
             set({
               path,
@@ -478,6 +601,8 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         phase: 'idle',
         shapes: [],
         ...CLEAR_NOTE,
+        notes: [],
+        held: [],
         momentsDone: 0,
         momentsTotal: 0,
         runs: [MAIN_RUN],
@@ -505,7 +630,13 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       const s = get();
       if (s.phase !== 'refute' || !s.refutation) return;
       const main = childrenAt(s)[0];
-      if (s.refuteMode && main && !s.refutation.good && s.missesHere >= LESSON_MISSES_BEFORE_ANSWER) {
+      if (s.refuteMode && main && s.refutation.good) {
+        // Good too: the author's move is played, and the lesson goes on.
+        set({ phase: 'yourMove', refutation: null, feedback: null });
+        get().play(main.uci);
+        return;
+      }
+      if (s.refuteMode && main && s.missesHere >= LESSON_MISSES_BEFORE_ANSWER) {
         // The third miss: show the move, then play it (it counts as missed).
         set({
           phase: 'answer',
@@ -556,6 +687,8 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       clearTimer();
       set({
         review: { queue, log: [] },
+        notes: [],
+        held: [],
         path: queue[0],
         phase: 'yourMove',
         missesHere: 0,
@@ -576,7 +709,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         hit && (hit === main || !(hit.nags ?? []).some((n) => BAD_MOVE_NAGS.has(n)));
 
       if (s.refuteMode && hit && acceptable && hit !== main) {
-        // Lesson mode: the creator's other good move. Show it, then back to the position.
+        // Lesson mode: the creator's other good move. Show it, then play the main one.
         set({
           phase: 'refute',
           shapes: [],
@@ -584,7 +717,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
           messageTs: hit.ts ?? null,
           messageFen: hit.fen,
           aside: null,
-          feedback: { kind: 'good', san: hit.san },
+          feedback: { kind: 'good', san: hit.san, main: main.san },
           refutation: {
             fromFen: drillFen(s),
             wrong: { san: hit.san, uci: hit.uci, fen: hit.fen },
@@ -673,10 +806,10 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
             if (cur.refutation !== refutation) return; // retried, or moved on
             const lost = winningChancesLost(b.cp, a.cp);
             if (offTree && lost <= LEARNER_ACCEPT_LOSS) {
-              // Good too: show it, then back to the position (the player resets it).
+              // Good too: show it, then the author's move (the player calls `retry`).
               set({
                 refutation: { ...refutation, pending: false, good: true },
-                feedback: { kind: 'good', san: wrong.san },
+                feedback: { kind: 'good', san: wrong.san, main: main?.san ?? wrong.san },
               });
               return;
             }
@@ -752,12 +885,14 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         refutation: null,
         messageTs: hit.ts ?? null,
         messageFen: hit.fen,
+        notes: [...s.held, ...noteOf(hit)],
+        held: [],
         momentsDone: s.momentsDone + 1,
         momentsTotal: s.momentsTotal + adjust,
       });
       // A note on the learner's move is read before the reply comes in (or
       // before the chapter's done screen, on the last move).
-      if (hit.comment) {
+      if (hit.comment && !s.refuteMode) {
         set({ phase: 'explain' });
         return;
       }

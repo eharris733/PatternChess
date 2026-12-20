@@ -1,0 +1,21 @@
+[Event "Queen and king together"]
+[ChapterName "Queen and king together"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/8/8/4k3/8/8/8/3QK3 w - - 0 1"]
+
+{ The queen can't give mate alone. She takes squares away, then your king walks up to help. }
+1. Qd7 { The queen cuts the board in half. }
+1... Ke4
+2. Ke2 { She stays, and the king comes. }
+2... Ke5
+3. Ke3 Kf6
+4. Kf4 { Every step forward takes more squares away. }
+4... Kg6
+5. Qe7 { A smaller box: Black has only the edge left. }
+5... Kh6 { Careful here. Give Black's king a square to move to. }
+6. Kf5 { One more step with the king. }
+( 6. Qf7 $4 { Stalemate. Black isn't in check and has no legal move. } )
+6... Kh5
+7. Qh7# { Checkmate. }
+*

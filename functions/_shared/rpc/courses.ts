@@ -1,5 +1,5 @@
 import { ALL_COURSES, FREE_COURSE_DAYS, courseBySlug, courseShown, isSupporterDay, type Course, type CourseSegment } from '../../../src/lib/courseCatalog';
-import { dayOpen, isLocalDate, type DayDone } from '../../../src/lib/coursePacing';
+import { dayOpen, isLocalDate, nextDay, type DayDone } from '../../../src/lib/coursePacing';
 import { all, first, run, nowIso, type AppEnv } from '../db';
 import { hasSupporterPerks } from '../supporterGrants';
 import { argNumber, argString, badRequest, forbidden, notFound, userRpc, type RpcRegistry, type UserRpcContext } from './core';
@@ -29,6 +29,22 @@ interface ProgressRow {
   day: number;
   local_date: string;
   completed_at: string;
+}
+
+interface PlaceRow {
+  course_slug: string;
+  day: number;
+  chapter: number;
+  moves: number;
+  found: number;
+  total: number;
+}
+
+/** A small whole number from the client (lessons have tens of moves, never thousands). */
+function argCount(args: Record<string, unknown>, name: string, min: number): number {
+  const n = argNumber(args, name);
+  if (!Number.isInteger(n) || n < min || n > 5000) throw badRequest(`${name} out of range`);
+  return n;
 }
 
 /** The course, if this environment shows it: interactive, and granted everywhere or pending where the preview flag is on. */
@@ -68,9 +84,9 @@ async function courseDone(ctx: UserRpcContext, slug: string): Promise<DayDone[]>
 }
 
 export const handlers: RpcRegistry = {
-  /** Every completed lesson (all courses) plus the active course. */
+  /** Every completed lesson (all courses), the active course, and the place in each half-done lesson. */
   'courses.progress': userRpc(async (ctx) => {
-    const [rows, focus] = await Promise.all([
+    const [rows, focus, places] = await Promise.all([
       all<ProgressRow>(
         ctx.db,
         'SELECT course_slug, day, local_date, completed_at FROM course_progress WHERE user_id = ? ORDER BY course_slug, day',
@@ -78,9 +94,41 @@ export const handlers: RpcRegistry = {
         'course_progress',
       ),
       first<{ course_slug: string }>(ctx.db, 'SELECT course_slug FROM course_focus WHERE user_id = ?', [ctx.user.id]),
+      all<PlaceRow>(ctx.db, 'SELECT course_slug, day, chapter, moves, found, total, video_at FROM course_place WHERE user_id = ?', [ctx.user.id]),
     ]);
-    return { focus: focus?.course_slug ?? null, days: rows };
+    return { focus: focus?.course_slug ?? null, days: rows, places };
   }),
+
+  /**
+   * Keeps the place inside the lesson the player is on, so leaving it halfway
+   * loses nothing. Only for the next unfinished lesson (a replay of a finished
+   * one has no place to keep), and never backwards within it.
+   */
+  'courses.savePlace': userRpc<{ slug: string; day: number; chapter: number; moves: number; found: number; total: number; videoAt?: number | null }>(
+    async (ctx, args) => {
+      const course = visibleCourse(ctx.env as CoursesEnv, argString(args, 'slug'));
+      const day = argDay(args, course);
+      const chapter = argCount(args, 'chapter', 0);
+      const moves = argCount(args, 'moves', 0);
+      const found = argCount(args, 'found', 0);
+      const total = argCount(args, 'total', 1);
+      const videoAt = args.videoAt == null ? null : argCount(args, 'videoAt', 0);
+      if (nextDay(course.days.length, await courseDone(ctx, course.slug))?.day !== day) return { saved: false };
+      await run(
+        ctx.db,
+        `INSERT INTO course_place (user_id, course_slug, day, chapter, moves, found, total, video_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, course_slug) DO UPDATE SET
+           day = excluded.day, chapter = excluded.chapter, moves = excluded.moves,
+           found = excluded.found, total = excluded.total,
+           video_at = CASE WHEN course_place.day = excluded.day THEN COALESCE(excluded.video_at, course_place.video_at) ELSE excluded.video_at END,
+           updated_at = excluded.updated_at
+         WHERE course_place.day <> excluded.day OR excluded.found >= course_place.found`,
+        [ctx.user.id, course.slug, day, chapter, moves, Math.min(found, total), total, videoAt, nowIso()],
+      );
+      return { saved: true };
+    },
+  ),
 
   /**
    * Marks one lesson finished on the player's local date. The day must be
@@ -101,6 +149,7 @@ export const handlers: RpcRegistry = {
        VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, course_slug, day) DO NOTHING`,
       [ctx.user.id, course.slug, day, localDate, nowIso()],
     );
+    await run(ctx.db, 'DELETE FROM course_place WHERE user_id = ? AND course_slug = ? AND day <= ?', [ctx.user.id, course.slug, day]);
     return all<ProgressRow>(
       ctx.db,
       'SELECT course_slug, day, local_date, completed_at FROM course_progress WHERE user_id = ? AND course_slug = ? ORDER BY day',

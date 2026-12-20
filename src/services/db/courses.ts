@@ -11,11 +11,24 @@ interface ProgressRow {
   completed_at: string;
 }
 
+/** The place inside a half-done lesson: the chapter, the moves found in it, and the whole lesson's count. */
+export interface LessonPlace {
+  day: number;
+  chapter: number;
+  moves: number;
+  found: number;
+  total: number;
+  /** Where the lesson's video stopped (seconds into the video). */
+  videoAt?: number | null;
+}
+
 export interface CourseProgress {
   /** The course the player follows (its lesson joins the daily plan), or null. */
   focus: string | null;
   /** Finished lessons per course slug. */
   byCourse: Map<string, DayDone[]>;
+  /** The half-done lesson per course slug. */
+  places: Map<string, LessonPlace>;
 }
 
 function group(rows: readonly ProgressRow[]): Map<string, DayDone[]> {
@@ -29,8 +42,19 @@ function group(rows: readonly ProgressRow[]): Map<string, DayDone[]> {
 }
 
 export async function getCourseProgress(): Promise<CourseProgress> {
-  const data = await rpc<{ focus: string | null; days: ProgressRow[] }>('courses.progress');
-  return { focus: data?.focus ?? null, byCourse: group(data?.days ?? []) };
+  const data = await rpc<{ focus: string | null; days: ProgressRow[]; places?: (LessonPlace & { course_slug: string; video_at?: number | null })[] }>(
+    'courses.progress',
+  );
+  const places = new Map<string, LessonPlace>();
+  for (const { course_slug, day, chapter, moves, found, total, video_at } of data?.places ?? []) {
+    places.set(course_slug, { day, chapter, moves, found, total, videoAt: video_at ?? null });
+  }
+  return { focus: data?.focus ?? null, byCourse: group(data?.days ?? []), places };
+}
+
+/** Keeps the place inside the lesson the player is on (`keepalive`: the page may be closing). */
+export async function saveLessonPlace(slug: string, place: LessonPlace): Promise<void> {
+  await rpc('courses.savePlace', { slug, ...place }, { keepalive: true });
 }
 
 /** Marks a lesson finished on the player's local date; returns that course's finished days. */

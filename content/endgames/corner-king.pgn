@@ -1,0 +1,13 @@
+[Event "Stay in the corner"]
+[ChapterName "Stay in the corner"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "1k6/8/1K6/P7/8/8/8/8 b - - 0 1"]
+
+{ A pawn on the edge of the board can't push a king out of the corner. Get there and you draw. }
+1... Ka8 { Into the corner. White can't chase you out. }
+2. a6 Kb8
+3. a7+ { White tries everything. }
+3... Ka8 { Back in the corner. If White protects the pawn with Ka6, it's stalemate. }
+( 3... Kc8 $2 { Leaving the corner loses: the pawn queens with check. } 4. a8=Q+ )
+*

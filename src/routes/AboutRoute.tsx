@@ -69,7 +69,7 @@ export function AboutRoute() {
               runs the Stockfish engine over every position to find the moves that cost you the
               game. Those moments become a personal training set, scheduled for repetition in the
               spirit of the <strong>Woodpecker Method</strong>: you re-solve the same positions on
-              days 1, 3, 7 and 21 until the right move is automatic.
+              days 1, 3, 5 and 7 until the right move is automatic.
             </p>
           </div>
 

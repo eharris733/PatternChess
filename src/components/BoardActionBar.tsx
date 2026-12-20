@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
 import { HintIcon } from './icons/HintIcon';
 import { ChevronIcon } from './icons/ChevronIcon';
 import { UndoIcon } from './icons/UndoIcon';
@@ -19,6 +20,8 @@ interface BoardActionBarProps {
   onHint: () => void;
   externalUrl?: string | null;
   externalLabel?: string;
+  /** The panel's menu has Analyze too: phones leave it out of this row. */
+  externalInMenu?: boolean;
   /** Mobile-only prev/next arrows stepping the active line (panel arrows sit below the fold). */
   onStepLine?: ((dir: 1 | -1) => void) | null;
   /** Rewind the last move pair (Endgames tab play-outs only). Hidden when absent. */
@@ -44,6 +47,7 @@ export function BoardActionBar({
   onHint,
   externalUrl,
   externalLabel,
+  externalInMenu = false,
   onStepLine,
   onTakeBack,
   takeBackDisabled = false,
@@ -79,7 +83,7 @@ export function BoardActionBar({
         : t('board.hintShown');
 
   return (
-    <div className="flex items-center gap-2 max-w-[min(640px,calc(100vh-5rem))] mx-auto w-full">
+    <div className="flex items-center gap-2 lg:max-w-[min(640px,calc(100dvh-var(--board-chrome,5rem)))] mx-auto w-full whitespace-nowrap">
       <span
         className="font-mono text-sm text-text-secondary tabular-nums px-2"
         aria-label={t('board.elapsed')}
@@ -149,7 +153,7 @@ export function BoardActionBar({
 
       {externalUrl && (
         <a
-          className="btn-ghost text-sm h-8 lg:h-10"
+          className={clsx('btn-ghost text-sm h-8 lg:h-10', externalInMenu && 'hidden lg:inline-flex')}
           href={externalUrl}
           target="_blank"
           rel="noopener noreferrer"

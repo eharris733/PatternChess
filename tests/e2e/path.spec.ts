@@ -75,35 +75,45 @@ async function stub(
 
 const ACTIVE = { status: 'active', current_period_end: null, cancel_at_period_end: false, first_supported_at: new Date().toISOString() };
 
-test('/path counts positions trained and marks reached, next and locked rungs', async ({ page }) => {
+test('the path on the dashboard counts positions trained and marks reached, next and locked rungs', async ({ page }) => {
   await stub(page, { solved: 30 });
   await page.goto('/path');
-  await expect(page.getByRole('heading', { name: '30 positions trained' })).toBeVisible();
-  await expect(page.getByText('Next unlock in')).toContainText('20');
+  await expect(page.getByTestId('path-trained').getByText('30 positions trained')).toBeVisible();
+  await expect(page.getByTestId('row-progress-toggle')).toContainText('20 positions to your next reward');
   const rungs = page.getByTestId('path-rung');
   await expect(rungs).toHaveCount(9);
   await expect(rungs.nth(0)).toHaveAttribute('data-state', 'reached');
   await expect(rungs.nth(1)).toHaveAttribute('data-state', 'reached');
   await expect(rungs.nth(2)).toHaveAttribute('data-state', 'next');
   await expect(rungs.nth(3)).toHaveAttribute('data-state', 'locked');
-  await expect(page.getByRole('link', { name: 'Open every rung' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open every step' })).toBeVisible();
 });
 
 // The plan's "Next unlock" row was removed on 2026-12-16 (review, item 4): a rung
 // crossed today shows on the plan-done summary's "New today" line instead.
 
-test('supporters are not pitched on /path', async ({ page }) => {
+test('supporters are not pitched on the path', async ({ page }) => {
   await stub(page, { solved: 30, supporter: ACTIVE });
   await page.goto('/path');
-  await expect(page.getByRole('heading', { name: '30 positions trained' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Become a supporter' })).toHaveCount(0);
+  await expect(page.getByTestId('path-trained').getByText('30 positions trained')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open every step' })).toHaveCount(0);
 });
 
-test('Path is released: regular players open it from the sidebar', async ({ page }) => {
+test('old /path links open the path on the dashboard; the row starts closed', async ({ page }) => {
   await stubApp(page, { user: E2E_USER });
   await page.goto('/path');
-  await expect(page).toHaveURL(/\/path$/);
-  await expect(page.getByRole('link', { name: 'Path' }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard#path$/);
+  await expect(page.getByTestId('path-card')).toBeInViewport();
+  await expect(page.getByTestId('path-rungs')).toBeVisible();
+  await page.goto('/dashboard');
+  await page.reload();
+  await expect(page.getByTestId('row-progress')).toBeVisible();
+  await expect(page.getByTestId('path-card')).toHaveCount(0);
+  await page.getByTestId('row-progress-toggle').click();
+  await expect(page.getByTestId('path-rungs')).toHaveCount(0);
+  await page.getByTestId('path-toggle').click();
+  await expect(page.getByTestId('path-rungs')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Path', exact: true })).toHaveCount(0);
 });
 
 test('each rung lists its rewards', async ({ page }) => {

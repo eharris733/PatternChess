@@ -9,7 +9,10 @@ import { SupporterPlanChoice } from './SupporterPlanChoice';
 import { HeartIcon } from '../icons/HeartIcon';
 import { LockIcon } from '../icons/LockIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { LANDING_STATS_SNAPSHOT, useLandingStats } from '../../hooks/useLandingStats';
+import { TESTIMONIALS } from '../../content/testimonials';
 import { useT } from '../../i18n/useT';
+import { OtherWaysToUnlock } from './OtherWaysToUnlock';
 import { KeepPlayingFree } from './KeepPlayingFree';
 import { track } from '../../lib/analytics';
 import type { MessageKey, TKey } from '../../i18n/i18n';
@@ -45,6 +48,22 @@ function DailyLimitHeader({ limit }: { limit: DailyLimitInfo }) {
         </span>
       </div>
     </>
+  );
+}
+
+/** A player's own words (verbatim, in English) and how much everyone has trained. */
+const PAYWALL_QUOTE = TESTIMONIALS.find((q) => q.name === 'Chess dad') ?? TESTIMONIALS[0];
+
+function SocialProof() {
+  const t = useT();
+  const stats = useLandingStats().data ?? LANDING_STATS_SNAPSHOT;
+  return (
+    <figure className="flex flex-col gap-1 border-l-4 border-gold-dark pl-3" data-testid="paywall-proof">
+      <blockquote className="text-sm text-text-primary">“{PAYWALL_QUOTE.quote}”</blockquote>
+      <figcaption className="text-xs text-text-primary">
+        {PAYWALL_QUOTE.name}, {PAYWALL_QUOTE.detail} · {t('paywall.trained', { count: stats.positionsReviewed })}
+      </figcaption>
+    </figure>
   );
 }
 
@@ -90,7 +109,7 @@ export function SupporterUnlockHost() {
       data-testid={limit ? 'daily-limit' : 'supporter-unlock'}
       onClick={close}
     >
-      <div className="card relative w-full max-w-sm flex flex-col gap-3" onClick={(e) => e.stopPropagation()}>
+      <div className="card relative flex max-h-full w-full max-w-sm flex-col gap-3 overflow-y-auto overscroll-contain [&>*]:shrink-0" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           aria-label={t('common.close')}
@@ -114,6 +133,7 @@ export function SupporterUnlockHost() {
           </>
         )}
         <p className="text-sm text-text-primary">{limit ? t('limit.perks') : t('supporterUnlock.perks')}</p>
+        <SocialProof />
         <SupporterPlanChoice value={plan} onChange={setPlan} className="mt-1" />
         <button
           type="button"
@@ -124,6 +144,7 @@ export function SupporterUnlockHost() {
         >
           {pending === 'checkout' ? t('supporterUnlock.opening') : limit ? t('limit.cta') : t('supporterUnlock.cta')}
         </button>
+        <OtherWaysToUnlock />
         {limit && (
           <button type="button" className="btn-outline" onClick={close} data-testid="daily-limit-dismiss">
             {t('limit.notNow')}

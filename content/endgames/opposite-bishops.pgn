@@ -1,0 +1,14 @@
+[Event "Guard the square in front"]
+[ChapterName "Guard the square in front"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "4k3/8/8/1b1KP3/3B4/8/8/8 b - - 0 1"]
+
+{ The bishops travel on different colors, so White's bishop can never challenge yours. Keep control of e6 and the pawn is stuck. }
+1... Bd7 { Your bishop guards e6. }
+( 1... Bc6+ $2 { White takes the bishop and wins. } 2. Kxc6 )
+2. Bc5 Bh3 { Any square on this diagonal is fine. Just keep looking at e6. }
+3. Kd6 Bg4 { Keep waiting. White can't push you off the diagonal. }
+( 3... Be6 $2 { The bishop blocks the pawn, and White simply takes it. } 4. Kxe6 )
+4. e6 Bxe6 { When the pawn finally moves, give up the bishop for it. White can't win with a bishop alone. }
+*

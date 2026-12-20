@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import clsx from 'clsx';
 
 /** The 11-character id from a YouTube watch / youtu.be URL, or null. */
@@ -36,6 +36,8 @@ export interface YouTubePlayer {
   seek: (seconds: number, opts?: { play?: boolean }) => void;
   play: () => void;
   pause: () => void;
+  /** True once it has really played since the frame opened (a frame that hasn't shows only black). */
+  started: () => boolean;
   /** The frame loaded: start listening for the player's events. */
   onLoad: () => void;
   /** The frame mounts or goes away: commands wait for the next handshake. */
@@ -74,7 +76,8 @@ export function useYouTubePlayer(videoId: string | null, opts: { start?: number;
     /** Commands for a player that isn't ready yet (a frame that just opened). */
     pending: Array<[string, unknown[]]>;
     handshake: ReturnType<typeof setInterval> | null;
-  }>({ info: INITIAL_INFO, listeners: new Set(), pending: [], handshake: null });
+    started: boolean;
+  }>({ info: INITIAL_INFO, listeners: new Set(), pending: [], handshake: null, started: false });
 
   const player = useMemo<YouTubePlayer>(() => {
     const b = box.current;
@@ -128,8 +131,10 @@ export function useYouTubePlayer(videoId: string | null, opts: { start?: number;
       detach: () => {
         // Commands already queued stay: they go out on the next handshake.
         stopHandshake();
+        b.started = false;
         emit({ ready: false, playing: false });
       },
+      started: () => b.started,
       getInfo: () => b.info,
       subscribe: (l) => {
         b.listeners.add(l);
@@ -170,7 +175,10 @@ export function useYouTubePlayer(videoId: string | null, opts: { start?: number;
         if (typeof info.duration === 'number' && info.duration > 0) patch.duration = info.duration;
         if (typeof info.playerState === 'number') patch.playing = info.playerState === YT_PLAYING;
       }
-      if (Object.keys(patch).length > 0) {
+      const state = typeof info === 'number' && data.event === 'onStateChange' ? info : info && typeof info === 'object' ? info.playerState : undefined;
+      const begins = !b.started && state === YT_PLAYING;
+      if (begins) b.started = true;
+      if (begins || Object.keys(patch).length > 0) {
         b.info = { ...b.info, ...patch };
         b.listeners.forEach((l) => l());
       }
@@ -203,11 +211,14 @@ export function YouTubeEmbed({
   title,
   className,
   testId,
+  children,
 }: {
   player: YouTubePlayer;
   title: string;
   className?: string;
   testId?: string;
+  /** Over the frame (clicks must pass through it). */
+  children?: ReactNode;
 }) {
   const { detach } = player;
   useEffect(() => {
@@ -227,6 +238,7 @@ export function YouTubeEmbed({
         onLoad={player.onLoad}
         {...{ credentialless: '' }}
       />
+      {children}
     </div>
   );
 }

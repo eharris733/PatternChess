@@ -61,9 +61,9 @@ const how: VariantPool = [
   v(
     'h1',
     () =>
-      'Resuelve un error grave al primer intento y vuelve a los 3 días, luego a los 7 y luego a los 21. Si fallas, lo vuelves a ver mañana. Con cuatro aciertos limpios, cuenta como dominado.',
+      'Resuelve un error grave al primer intento y vuelve a los 3 días, luego a los 5 y luego a los 7. Si fallas, lo vuelves a ver mañana. Con cuatro aciertos limpios, cuenta como dominado.',
   ),
-  v('h2', () => 'Cada error grave vuelve el día 1, 3, 7 y 21, cada vez más espaciado, hasta que la jugada correcta te sale sola.'),
+  v('h2', () => 'Cada error grave vuelve el día 1, 3, 5 y 7, cada vez más espaciado, hasta que la jugada correcta te sale sola.'),
   v('h3', () => 'La rutina que te sugiero: primero los errores graves, después juega. Tus partidas nuevas alimentan la cola de mañana.'),
   v('h4', (d) => {
     const p = d.plan;

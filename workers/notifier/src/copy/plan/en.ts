@@ -22,7 +22,6 @@ export const planEn = {
   done: 'Done',
   inQueue: (n: number) => `${n.toLocaleString('en-US')} in queue`,
   queueClear: 'Queue clear: practice ahead',
-  playLocked: 'Unlocks when your plan is done.',
   /** planLine with the full plan: "10 blunders, 3 opening reviews, 2 endgames and 1 game". */
   line: {
     positions: (n: number) => plural(n, 'blunder'),

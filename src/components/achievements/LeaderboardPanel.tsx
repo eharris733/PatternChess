@@ -10,6 +10,7 @@ import type {
 } from '../../services/db/leaderboard';
 import { Skeleton } from '../Skeleton';
 import { SupporterMark } from '../SupporterMark';
+import { ChessTitle } from '../ChessTitle';
 import { FlairBadge } from '../FlairBadge';
 import { FlairPickerModal } from '../FlairPicker';
 import { MyAvatar, PixelAvatar } from '../avatar/PixelAvatar';
@@ -198,6 +199,7 @@ function Row({
         ) : row.avatar ? (
           <PixelAvatar parts={row.avatar} className="h-7 w-7 shrink-0 border border-text-primary/40" />
         ) : null}
+        <ChessTitle title={row.title} />
         <span className="truncate">{row.label}</span>
         <SupporterMark badge={row.supporter} className="shrink-0 inline-flex" />
         <FlairBadge flair={flair} className="shrink-0 hidden sm:inline-flex" />

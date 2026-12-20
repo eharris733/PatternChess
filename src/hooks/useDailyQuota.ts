@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDailyPlan } from './useDailyPlan';
 import { useSupporter } from './useSupporter';
-import { fixedDailyLimit, GUEST_FREE_POSITIONS, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
+import { openingsPerDay } from '../lib/dailyGoal';
+import { FREE_DAILY_LIMIT, GUEST_FREE_POSITIONS, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { useGuestWallStore } from '../state/guestWallStore';
 import { useAuth } from '../auth/useAuth';
@@ -22,8 +23,8 @@ export interface QuotaState {
 }
 
 /**
- * Free players' daily limits (src/lib/dailyLimit.ts), from the same counts as
- * the daily plan: positions = the Train goal's first attempts, openings =
+ * Free players' daily limits (src/lib/dailyLimit.ts), counted like the daily
+ * plan: positions = first attempts on blunders and endgames, openings =
  * opening drills reviewed today, endgames = play-outs finished today.
  * Supporters (and anything still loading) are never locked; /training and
  * /endgames re-check at the start of a drill.
@@ -63,19 +64,28 @@ export function useDailyQuota() {
     known,
   });
 
+  const positions = state(
+    plan.drillsToday,
+    guest ? GUEST_FREE_POSITIONS : FREE_DAILY_LIMIT.positions,
+    plan.drillsPending,
+    plan.drillsLoaded,
+  );
+  const openings = state(plan.openingsReviewedToday, FREE_DAILY_LIMIT.openings, plan.openingsPending, plan.openingsLoaded);
+  const left = (goal: number, used: number, q: QuotaState) => Math.min(Math.max(0, goal - used), q.remaining ?? Infinity);
+
   return {
     unlimited,
     ready,
     resetsAt,
     guest,
-    positions: state(
-      plan.drillsToday,
-      guest ? GUEST_FREE_POSITIONS : plan.goals.positionsPerDay,
-      plan.drillsPending,
-      plan.drillsLoaded,
-    ),
-    openings: state(plan.openingsReviewedToday, fixedDailyLimit('openings', plan.goals.level), plan.openingsPending, plan.openingsLoaded),
-    endgames: state(plan.playoutsToday, fixedDailyLimit('endgames', plan.goals.level), plan.scenariosPending, !plan.scenariosPending),
+    positions,
+    openings,
+    endgames: state(plan.playoutsToday, FREE_DAILY_LIMIT.endgames, plan.scenariosPending, !plan.scenariosPending),
+    /** What today's plan still asks for (never more than the limit leaves). */
+    planLeft: {
+      positions: guest ? (positions.remaining ?? 0) : left(plan.goals.positionsPerDay, plan.drillsToday, positions),
+      openings: left(openingsPerDay(plan.goals), plan.openingsReviewedToday, openings),
+    },
   };
 }
 

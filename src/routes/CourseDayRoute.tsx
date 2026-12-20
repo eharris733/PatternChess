@@ -25,12 +25,15 @@ import {
   useCourseLesson,
   useCourseProgress,
   useCourseToday,
+  useSaveLessonPlace,
   useSetCourseFocus,
 } from '../hooks/useCourses';
 import { useSupporter } from '../hooks/useSupporter';
 import { ApiError } from '../lib/api';
 import { track } from '../lib/analytics';
 import { reloadForVideoFrames } from '../lib/videoFrames';
+import { courseAsked, markCourseAsked } from '../lib/coursePlanAsk';
+import { useAuth } from '../auth/useAuth';
 
 function DayList({
   course,
@@ -134,8 +137,14 @@ export function CourseDayRoute() {
   const supporter = useSupporter();
   const complete = useCompleteCourseDay();
   const setFocus = useSetCourseFocus();
+  const { user } = useAuth();
+  // "Add this course to your daily plan?": once per course, after a finished
+  // lesson, and only while no course is in the plan. Null = not answered here.
+  const [planAnswer, setPlanAnswer] = useState<'added' | 'declined' | null>(null);
   // Replaying a finished lesson's drill.
   const [replay, setReplay] = useState(false);
+  // The day whose "Lesson done" card is showing (the lesson itself counts at its last move).
+  const [finishedView, setFinishedView] = useState<number | null>(null);
 
   const total = course?.days.length ?? 0;
   const done = (course && progress.data?.byCourse.get(course.slug)) || [];
@@ -143,6 +152,7 @@ export function CourseDayRoute() {
   const day = Number(dayParam);
   const validDay = Number.isInteger(day) && day >= 1 && day <= total;
   const status: DayStatus = validDay ? statuses[day - 1] : 'locked';
+  const place = useSaveLessonPlace(course?.slug ?? '', validDay && status === 'open');
   const supporterDay = validDay && isSupporterDay(day);
   const gated = supporterDay && !supporter.isSupporter;
   const watchable = validDay && (status === 'open' || status === 'done') && !gated;
@@ -172,15 +182,26 @@ export function CourseDayRoute() {
       </div>
     );
   }
-  if (progress.isPending) return <Skeleton className="h-96 w-full max-w-5xl mx-auto" />;
+  // A lesson opens at the place saved on the account, so wait for that rather
+  // than a snapshot of it from last time.
+  if (progress.isPending || (progress.isFetching && !progress.isFetchedAfterMount)) return <Skeleton className="h-96 w-full max-w-5xl mx-auto" />;
   if (!validDay) {
     const next = nextDay(total, done);
     return <Navigate to={`/courses/${course.slug}/${next?.day ?? total}`} replace />;
   }
 
   const isFocus = progress.data?.focus === course.slug;
+  const askPlan = planAnswer === null && !progress.data?.focus && !courseAsked(user?.id, course.slug);
+  const answerPlan = (add: boolean) => {
+    const settle = () => {
+      markCourseAsked(user?.id, course.slug);
+      setPlanAnswer(add ? 'added' : 'declined');
+    };
+    if (add) setFocus.mutate(course.slug, { onSuccess: settle });
+    else settle();
+  };
   const lessonDone = status === 'done';
-  const justFinished = complete.isSuccess && complete.variables?.day === day;
+  const justFinished = lessonDone && finishedView === day;
   const finishedCourse = done.length >= total;
   const nextMeta = day < total ? course.days[day] : null;
   const dayTitle = `${course.title}, day ${day}: ${meta!.title}`;
@@ -189,23 +210,31 @@ export function CourseDayRoute() {
     requestAnimationFrame(() =>
       document.querySelector('[data-testid=course-next-lesson]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
     );
-  const markDone = () => {
-    setReplay(false);
-    if (lessonDone) {
-      showNext();
-      return;
-    }
+  // The lesson counts at its last move: leaving before the button loses nothing.
+  const saveDone = () => {
+    if (lessonDone || complete.isPending) return;
+    place.drop();
     complete.mutate(
       { slug: course.slug, day, localDate: today },
       {
-        onSuccess: () => {
-          track('course_day_completed', { course_slug: course.slug, course_day: day, is_supporter_day: supporterDay });
-          // Finishing a lesson means you're following the course: its next lesson joins the daily plan.
-          if (!progress.data?.focus) setFocus.mutate(course.slug);
-          showNext();
-        },
+        onSuccess: () =>
+          track('course_day_completed', { course_slug: course.slug, course_day: day, is_supporter_day: supporterDay }),
       },
     );
+  };
+  const finishLesson = () => {
+    setReplay(false);
+    setFinishedView(day);
+    saveDone();
+    showNext();
+  };
+  // Half done: go on from the last move found.
+  const savedPlace = progress.data?.places?.get(course.slug);
+  const resume = !lessonDone && savedPlace?.day === day ? savedPlace : undefined;
+  const subscribe = {
+    name: course.creator.name,
+    url: `${course.creator.channelUrl.replace(/\/$/, '')}?sub_confirmation=1`,
+    onClick: () => track('course_subscribe_clicked', { course_slug: course.slug, course_day: day }),
   };
 
   const completeError =
@@ -278,21 +307,25 @@ export function CourseDayRoute() {
     ) : (
       <Skeleton className="aspect-video w-full" />
     );
-  } else if (lessonData && (!lessonDone || replay || !justFinished)) {
+  } else if (lessonData && (replay || !justFinished)) {
     // A day with a lesson is always on the board, finished or not; only the
     // moment you finish it does the page step aside for "Lesson done".
     drilling = true;
     lessonStep = (
       <div className="flex flex-col gap-3" data-testid="course-lesson-drill">
         <LessonPlayer
-          key={replay ? 'replay' : 'first'}
+          key={`${course.slug}-${day}-${replay ? 'replay' : 'first'}`}
           study={lessonData}
           // The lesson's [%ts] moments point into its own source video: share
           // the day's clip only when it is that video.
           video={lessonVideoId === segment.youtubeId ? player : undefined}
           videoTitle={dayTitle}
-          finishLabel={lessonDone ? 'Done' : 'Finish the lesson'}
-          onFinish={markDone}
+          finishLabel="Finish the lesson"
+          onFinish={finishLesson}
+          initialPlace={resume && !replay ? { chapter: resume.chapter, moves: resume.moves, found: resume.found, videoAt: resume.videoAt } : undefined}
+          onPlace={replay ? undefined : (p) => place.save({ day, ...p })}
+          onLastMove={saveDone}
+          subscribe={subscribe}
           back={{ to: '/courses', label: 'Courses' }}
         />
         {completeError && <span className="text-sm text-incorrect">{completeError}</span>}
@@ -310,6 +343,37 @@ export function CourseDayRoute() {
               Lesson done.
             </p>
             {segment.takeaway && <Takeaway text={segment.takeaway} />}
+            {askPlan && nextMeta && (
+              <div className="flex flex-col gap-2 border-2 border-text-primary/20 p-4" data-testid="course-plan-ask">
+                <p className="font-semibold text-text-primary">Add this course to your daily plan? One lesson a day.</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    onClick={() => answerPlan(true)}
+                    disabled={setFocus.isPending}
+                    data-testid="course-plan-add"
+                  >
+                    Add it
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => answerPlan(false)}
+                    disabled={setFocus.isPending}
+                    data-testid="course-plan-skip"
+                  >
+                    Not now
+                  </button>
+                </div>
+                {setFocus.isError && <p className="text-sm text-incorrect">Couldn't save that. Try again in a moment.</p>}
+              </div>
+            )}
+            {planAnswer === 'added' && (
+              <p className="text-sm text-text-primary" role="status" data-testid="course-plan-added">
+                Added to your daily plan.
+              </p>
+            )}
             {nextStep}
             {lessonData && (
               <button type="button" className="btn-ghost self-start" onClick={() => setReplay(true)} data-testid="course-replay">
@@ -328,7 +392,7 @@ export function CourseDayRoute() {
               <button
                 type="button"
                 className="btn-primary"
-                onClick={markDone}
+                onClick={finishLesson}
                 disabled={complete.isPending}
                 data-testid="course-complete"
               >
@@ -361,10 +425,12 @@ export function CourseDayRoute() {
         <span className="label">Lessons</span>
         <DayList course={course} statuses={statuses} current={day} isSupporter={supporter.isSupporter} />
       </section>
+      {/* The question after the lesson already asks this. */}
+      {!(askPlan && nextMeta && lessonDone && justFinished) && (
       <section className="card flex flex-col gap-2 text-sm text-text-primary">
         {isFocus ? (
           <>
-            <p>You're following this course. Its next lesson is in today's plan on the dashboard.</p>
+            <p>This course is in your daily plan. One lesson a day.</p>
             <button
               type="button"
               className="btn-ghost self-start"
@@ -372,12 +438,12 @@ export function CourseDayRoute() {
               disabled={setFocus.isPending}
               data-testid="course-unfocus"
             >
-              Stop following
+              Remove the course from my plan
             </button>
           </>
         ) : (
           <>
-            <p>Follow this course to put its next lesson in today's plan.</p>
+            <p>Put one lesson a day in your daily plan.</p>
             <button
               type="button"
               className="btn-outline self-start"
@@ -385,52 +451,67 @@ export function CourseDayRoute() {
               disabled={setFocus.isPending}
               data-testid="course-focus-button"
             >
-              Follow this course
+              Add to my plan
             </button>
           </>
         )}
       </section>
+      )}
     </>
   );
 
+  const about = (
+    <header className="flex flex-col gap-2">
+      <span className="label">{courseTopicLabel(course)}</span>
+      <h1 className="heading-xl">{course.title}</h1>
+      <p className="text-text-primary" data-testid="course-credit">
+        Lessons by{' '}
+        <a href={course.creator.channelUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+          {course.creator.name}
+        </a>{' '}
+        on YouTube.{' '}
+        <a
+          href={subscribe.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={subscribe.onClick}
+          className="font-semibold underline"
+          data-testid="course-subscribe"
+        >
+          Subscribe to {course.creator.name}
+        </a>
+      </p>
+      {course.video && (
+        <p className="text-text-primary" data-testid="course-video-proof">
+          From the video <span className="font-semibold">{course.video.title}</span>
+          {viewsLabel && (
+            <>
+              {' '}
+              <span className="font-mono text-sm tabular-nums">({viewsLabel})</span>
+            </>
+          )}
+          .
+        </p>
+      )}
+    </header>
+  );
+
   return (
-    <div className={clsx('mx-auto flex flex-col gap-6', drilling ? 'max-w-6xl' : 'max-w-5xl')} data-testid="course-day">
+    <div className={clsx('mx-auto flex flex-col gap-6', drilling ? 'max-w-6xl !gap-5' : 'max-w-5xl')} data-testid="course-day">
       {/* While the lesson is on the board, its header row has the way back. */}
       {!drilling && <BackLink to="/courses" label="Courses" />}
 
-      <header className="flex flex-col gap-2">
-        <span className="label">{courseTopicLabel(course)}</span>
-        <h1 className="heading-xl">{course.title}</h1>
-        <p className="text-text-primary" data-testid="course-credit">
-          Lessons by{' '}
-          <a href={course.creator.channelUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
-            {course.creator.name}
-          </a>{' '}
-          on YouTube. Subscribe to their channel for the full videos.
-        </p>
-        {course.video && (
-          <p className="text-text-primary" data-testid="course-video-proof">
-            From the video <span className="font-semibold">{course.video.title}</span>
-            {viewsLabel && (
-              <>
-                {' '}
-                <span className="font-mono text-sm tabular-nums">({viewsLabel})</span>
-              </>
-            )}
-            .
-          </p>
-        )}
-      </header>
+      {!drilling && about}
 
       {drilling ? (
         <>
-          {/* The lesson takes the full width, the board beside its one panel;
-              the lesson list moves under it. */}
-          <div className="flex flex-col gap-4 min-w-0">
-            {dayHeading}
+          {/* The lesson fills the screen; the course and its lessons are under it. */}
+          <div className="flex min-w-0 flex-col gap-4">
             {lessonStep}
             {lessonDone && nextStep}
           </div>
+          {dayHeading}
+          {about}
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">{courseCards}</div>
         </>
       ) : (

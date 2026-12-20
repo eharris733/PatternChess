@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { returnPathFor, type TrainingFocus } from '../routes/training/trainingFocus';
 import clsx from 'clsx';
 import { useAuth } from '../auth/useAuth';
@@ -13,7 +13,6 @@ import { AnalyticsIcon } from './icons/AnalyticsIcon';
 import { TrophyIcon } from './icons/TrophyIcon';
 import { EndgameIcon } from './icons/EndgameIcon';
 import { OpeningIcon } from './icons/OpeningIcon';
-import { PathIcon } from './icons/PathIcon';
 import { BishopmanIcon } from './icons/BishopmanIcon';
 import { featureVisible, type Feature } from '../lib/features';
 import { CourseIcon } from './icons/CourseIcon';
@@ -23,18 +22,16 @@ import { MyAvatar } from './avatar/PixelAvatar';
 import { HeartIcon } from './icons/HeartIcon';
 import { useSupporter } from '../hooks/useSupporter';
 import { useT } from '../i18n/useT';
-import { DailyUsageMeter } from './supporter/DailyUsageMeter';
 import type { MessageKey } from '../i18n/i18n';
 
 const NAV_ITEMS = [
-  // Today, then the plan's steps (Blunders · Openings · Endgames · Play), then
+  // The dashboard, then the plan's steps (Blunders · Openings · Endgames · Play), then
   // the extras; Vault sits last (2026-12-16 review, item 5).
   { to: '/dashboard', labelKey: 'nav.dashboard' as MessageKey, Icon: DashboardIcon },
   { to: '/training', labelKey: 'nav.train' as MessageKey, Icon: TrainIcon },
   { to: '/openings', labelKey: 'nav.openings' as MessageKey, Icon: OpeningIcon },
   { to: '/endgames', labelKey: 'nav.endgames' as MessageKey, Icon: EndgameIcon },
   { to: '/play', labelKey: 'nav.play' as MessageKey, Icon: BishopmanIcon },
-  { to: '/path', labelKey: 'nav.path' as MessageKey, Icon: PathIcon, feature: 'path' as Feature },
   // Only once a course is live in this build (production: creator permission granted).
   ...(AVAILABLE_COURSES.length > 0 ? [{ to: '/courses', labelKey: 'nav.courses' as MessageKey, Icon: CourseIcon }] : []),
   { to: '/leaderboards', labelKey: 'nav.leaderboards' as MessageKey, Icon: TrophyIcon },
@@ -43,7 +40,7 @@ const NAV_ITEMS = [
 
 const ADMIN_NAV_ITEM = { to: '/analytics', labelKey: 'nav.analytics' as MessageKey, Icon: AnalyticsIcon };
 
-export function SidebarNav({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onLogoClick?: () => void }) {
   const { profile, user } = useAuth();
   const { isSupporter } = useSupporter();
   const t = useT();
@@ -71,20 +68,23 @@ export function SidebarNav({ collapsed, onToggle }: { collapsed: boolean; onTogg
 
   return (
     <div className="flex flex-col h-full py-3">
-      <button
-        onClick={onToggle}
+      {/* The logo opens Today; AppShell's round arrow folds the sidebar. */}
+      <Link
+        to="/dashboard"
+        onClick={onLogoClick}
         className={clsx(
           'mx-2 mb-2 flex items-center rounded-none hover:bg-text-primary/5 transition text-left',
           collapsed ? 'justify-center p-2' : 'px-3 py-2',
         )}
-        aria-label={collapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
+        aria-label="PatternChess"
+        data-testid="sidebar-logo"
       >
         {collapsed ? (
           <BrandMark className="h-8 w-8 shrink-0" />
         ) : (
           <BrandLockup size="md" />
         )}
-      </button>
+      </Link>
 
       <nav className="flex flex-col gap-0.5 mt-2">
         {navItems.map((item) => (
@@ -95,7 +95,7 @@ export function SidebarNav({ collapsed, onToggle }: { collapsed: boolean; onTogg
             className={({ isActive: routeActive }) => {
               const isActive = activeFor(item.to, routeActive);
               return clsx(
-                'mx-2 flex items-center gap-3 py-2.5 rounded-none font-mono uppercase tracking-tight text-xs transition-colors',
+                'mx-2 flex items-center gap-3 py-2.5 [@media(max-height:600px)]:py-1.5 rounded-none font-mono uppercase tracking-tight text-xs transition-colors',
                 collapsed ? 'justify-center px-0' : 'px-3',
                 isActive
                   ? 'bg-accent/15 text-text-primary shadow-[inset_3px_0_0_rgb(var(--accent))]'
@@ -120,14 +120,6 @@ export function SidebarNav({ collapsed, onToggle }: { collapsed: boolean; onTogg
       </nav>
 
       <div className="mt-auto" />
-
-      {/*
-        Free players: today's positions against their limit, which becomes the
-        countdown + "Go unlimited" once it's used up (the Supporter offer lives
-        here and at every lock, never as a standing button). Supporters see a
-        heart by their name instead; /profile#supporter manages it.
-      */}
-      <DailyUsageMeter collapsed={collapsed} />
 
       <SyncIndicator collapsed={collapsed} />
 

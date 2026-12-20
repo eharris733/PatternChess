@@ -72,9 +72,9 @@ const how: VariantPool = [
   v(
     'h1',
     () =>
-      'Get a blunder right on the first try and it comes back in 3 days, then 7, then 21. Miss it and you see it again tomorrow. Four clean solves and it counts as mastered.',
+      'Get a blunder right on the first try and it comes back in 3 days, then 5, then 7. Miss it and you see it again tomorrow. Four clean solves and it counts as mastered.',
   ),
-  v('h2', () => 'Each blunder comes back on day 1, 3, 7 and 21, at a wider gap each time, until the right move is automatic.'),
+  v('h2', () => 'Each blunder comes back on day 1, 3, 5 and 7, at a wider gap each time, until the right move is automatic.'),
   v('h3', () => 'The routine I suggest: fix your blunders, then play. Your new games feed tomorrow\'s queue.'),
   v('h4', (d) => {
     const p = d.plan;

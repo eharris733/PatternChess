@@ -205,8 +205,8 @@ describe('TABLES vs d1/migrations', () => {
     return cols;
   }
 
-  it('lists the 17 app tables ported from Supabase', () => {
-    expect(APP_TABLES).toHaveLength(17);
+  it('lists every app table', () => {
+    expect(APP_TABLES).toHaveLength(18);
     for (const t of APP_TABLES) expect(sql).toContain(`CREATE TABLE ${t} (`);
   });
 

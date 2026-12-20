@@ -7,23 +7,19 @@ import { CourseThumbnail } from './CourseThumbnail';
 /**
  * One course in a list: a YouTube-still cover with the title, creator and
  * lesson count on it (CourseThumbnail), then the summary and progress.
- * `reason` (from courseRecommend) says why it was picked; `onStart` follows
- * the course.
+ * `reason` (from courseRecommend) says why it was picked. `isFocus`: the
+ * course is in the player's daily plan.
  */
 export function CourseCard({
   course,
   doneDays,
   isFocus,
   reason,
-  onStart,
-  starting,
 }: {
   course: Course;
   doneDays: number;
   isFocus: boolean;
   reason?: string;
-  onStart?: () => void;
-  starting?: boolean;
 }) {
   const total = course.days.length;
   const finished = doneDays >= total;
@@ -42,7 +38,7 @@ export function CourseCard({
       </Link>
       {(isFocus || course.permission.status !== 'granted') && (
         <div className="flex flex-wrap items-center gap-2">
-          {isFocus && <span className="label text-gold-dark">Your course</span>}
+          {isFocus && <span className="label text-gold-dark">In your plan</span>}
           {course.permission.status !== 'granted' && (
             <span className="font-mono text-[11px] uppercase tracking-tight text-text-primary" title="Hidden in production until the creator agrees">
               Awaiting creator OK
@@ -57,15 +53,13 @@ export function CourseCard({
           {finished && <CheckIcon className="h-3.5 w-3.5 text-correct" />}
           {doneDays > 0 ? `${Math.min(doneDays, total)}/${total} done` : null}
         </span>
-        {onStart && !isFocus && !finished ? (
-          <button type="button" className="btn-primary h-9 px-4 text-xs" onClick={onStart} disabled={starting} data-testid="course-start">
-            {starting ? 'Starting…' : doneDays > 0 ? 'Follow' : 'Start'}
-          </button>
-        ) : (
-          <Link to={`/courses/${course.slug}`} className="btn-outline h-9 px-4 text-xs" data-testid="course-open">
-            {finished ? 'Rewatch' : isFocus || doneDays > 0 ? 'Continue' : 'Open'}
-          </Link>
-        )}
+        <Link
+          to={`/courses/${course.slug}`}
+          className={clsx(finished ? 'btn-outline' : 'btn-primary', 'h-9 px-4 text-xs')}
+          data-testid="course-open"
+        >
+          {finished ? 'Rewatch' : doneDays > 0 ? 'Continue' : 'Start'}
+        </Link>
       </div>
     </article>
   );

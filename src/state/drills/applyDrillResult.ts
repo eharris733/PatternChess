@@ -1,5 +1,6 @@
 import { Blunder, SPACED_REPETITION_DAYS, intervalDaysForCycle } from '../../models/blunder';
 import type { EndgameScenario } from '../../models/endgameScenario';
+import { updatePracticeSr } from '../../services/practiceEndgames';
 import { supabaseService } from '../../services/supabaseService';
 
 export interface DrillResultDeps {
@@ -120,5 +121,5 @@ export function applyScenarioResult(
   if (!practice) scenario.status = opts.success || scenario.status === 'passed' ? 'passed' : 'failed';
   scenario.attempts += 1;
   scenario.lastPlayedAt = scenario.lastDrilledAt;
-  return { outcome, write: supabaseService.updateEndgameScenarioSr(scenario) };
+  return { outcome, write: scenario.practice ? updatePracticeSr(scenario) : supabaseService.updateEndgameScenarioSr(scenario) };
 }

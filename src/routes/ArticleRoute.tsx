@@ -22,7 +22,7 @@ export function ArticleRoute() {
   if (!article) {
     return (
       <div className="max-w-2xl mx-auto flex flex-col gap-4">
-        <BackLink to="/path" label="Your path" />
+        <BackLink to="/dashboard#path" label="Your path" />
         <p className="text-text-primary">That article doesn't exist.</p>
       </div>
     );
@@ -32,7 +32,7 @@ export function ArticleRoute() {
 
   return (
     <article className="max-w-2xl mx-auto flex flex-col gap-6" data-testid="path-article">
-      <BackLink to="/path" label="Your path" />
+      <BackLink to="/dashboard#path" label="Your path" />
       <header className="flex flex-col gap-2">
         <span className="label">{article.unlockAt.toLocaleString()} positions</span>
         <h1 className="heading-xl">{article.title}</h1>

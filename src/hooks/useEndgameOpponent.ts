@@ -14,13 +14,14 @@ import {
 /**
  * The /endgames opponent for this player: the player's current strength
  * (`bots.progress`, the rating /play's challengers adapt to), the default
- * "you + 200" villain, and the saved pick. `choose(id)` saves a villain;
+ * "you + 200" villain, and the saved pick. `choose(id)` saves a rival;
  * choosing the default one clears the pick.
  */
 export function useEndgameOpponent(): {
   opponent: EndgameOpponent;
   defaultOpponent: EndgameOpponent;
   choose: (botId: string) => void;
+  rating: number;
 } {
   const { user } = useAuth();
   const progress = useBotProgress();
@@ -38,5 +39,5 @@ export function useEndgameOpponent(): {
     },
     [defaultOpponent.bot.id, user?.id],
   );
-  return { opponent, defaultOpponent, choose };
+  return { opponent, defaultOpponent, choose, rating };
 }

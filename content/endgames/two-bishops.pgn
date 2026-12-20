@@ -1,0 +1,17 @@
+[Event "Drive the king into the corner"]
+[ChapterName "Drive the king into the corner"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "5k2/8/5K2/4BB2/8/8/8/8 w - - 0 1"]
+
+{ Two bishops side by side make a wall no king can cross. With your king's help they force mate in the corner. }
+1. Bd7 { Take e8 away, so the king can only go toward the corner. }
+1... Kg8
+2. Kg6 { The king guards the squares around the corner. }
+2... Kf8
+3. Bd6+ { Check, and the king goes back. }
+3... Kg8
+4. Be6+ { Check again: only the corner is left. }
+4... Kh8
+5. Be5# { Checkmate. }
+*

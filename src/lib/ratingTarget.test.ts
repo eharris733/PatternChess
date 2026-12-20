@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTopPercent, normalCdf, normalQuantile, poolFromPercentile, poolHistogram, targetRange, topPercent } from './ratingTarget';
+import { CHESSCOM_POOL, formatTopPercent, normalCdf, normalQuantile, poolFromPercentile, poolHistogram, targetRange, topPercent } from './ratingTarget';
 
 describe('ratingTarget', () => {
   it('normalQuantile inverts normalCdf', () => {
@@ -12,6 +12,13 @@ describe('ratingTarget', () => {
     expect(topPercent(pool, 1765)).toBeCloseTo(21.2, 1);
     expect(topPercent(pool, 1950)).toBeLessThan(topPercent(pool, 1765));
     expect(topPercent(pool, 3400)).toBeGreaterThanOrEqual(0.1);
+  });
+
+  it('estimates Chess.com percentiles close to the ones its players report', () => {
+    expect(topPercent(CHESSCOM_POOL.rapid, 1000)).toBeCloseTo(20.7, 0);
+    expect(topPercent(CHESSCOM_POOL.rapid, 1200)).toBeGreaterThan(9);
+    expect(topPercent(CHESSCOM_POOL.rapid, 1200)).toBeLessThan(15);
+    expect(topPercent(CHESSCOM_POOL.rapid, 1800)).toBeLessThan(1);
   });
 
   it('formats small shares with a decimal', () => {

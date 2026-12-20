@@ -8,12 +8,14 @@ import { itemAvailable, rewardsFor, unlockHint, type RewardItem } from '../lib/r
 import { resolveAvatar, type AvatarParts } from '../lib/avatar';
 import type { BoardTheme } from '../lib/themeIds';
 import type { PieceSet } from '../lib/pieceSets';
+import type { BoardSkin } from '../lib/boardSkins';
+import { useBoardSkinStore } from '../state/boardSkinStore';
 import { updateCosmetics } from '../services/db/cosmetics';
 
 const achievementTitle = (id: string) => ACHIEVEMENTS.find((a) => a.id === id)?.title ?? null;
 
 /**
- * The one place cosmetics are picked: theme, piece set and avatar, each
+ * The one place cosmetics are picked: theme, piece set, board and avatar, each
  * applied at once (stores + document) and saved to the profile in the
  * background. `lockHint(item)` says what unlocks a reward item (null =
  * available); the current pick is never shown as locked.
@@ -25,6 +27,8 @@ export function useCosmetics() {
   const setStoreTheme = useThemeStore((s) => s.setTheme);
   const pieceSet = usePieceSetStore((s) => s.pieceSet);
   const setStorePieceSet = usePieceSetStore((s) => s.setPieceSet);
+  const boardSkin = useBoardSkinStore((s) => s.boardSkin);
+  const setStoreBoardSkin = useBoardSkinStore((s) => s.setBoardSkin);
   const [error, setError] = useState<string | null>(null);
   const avatar = resolveAvatar(profile?.avatar ?? null, profile?.id ?? 'player');
 
@@ -67,7 +71,15 @@ export function useCosmetics() {
     [profile, save, setStorePieceSet],
   );
 
+  const pickBoardSkin = useCallback(
+    (next: BoardSkin | null) => {
+      setStoreBoardSkin(next);
+      if (profile && profile.boardSkin !== next) void save({ boardSkin: next }, 'board');
+    },
+    [profile, save, setStoreBoardSkin],
+  );
+
   const saveAvatar = useCallback((next: AvatarParts | null) => save({ avatar: next }, 'avatar'), [save]);
 
-  return { theme, pieceSet, avatar, rewards, lockHint, pickTheme, pickPieceSet, saveAvatar, error };
+  return { theme, pieceSet, boardSkin, avatar, rewards, lockHint, pickTheme, pickPieceSet, pickBoardSkin, saveAvatar, error };
 }

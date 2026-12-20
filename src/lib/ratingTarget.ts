@@ -4,15 +4,26 @@ import type { TimeControlCategory } from '../services/chessApiService';
  * "Top N%" for the onboarding target-rating slider (item 1). Lichess's own
  * per-player percentile (`fetchLichessPercentile`) pins the curve at the
  * player's current rating; ratings around it follow a normal curve with the
- * typical spread of that pool. It is an estimate, so it's only shown for
- * Lichess players whose percentile Lichess reported, and the copy says
- * "about". Chess.com players get the slider without the label.
+ * typical spread of that pool. Chess.com publishes no distribution, so its
+ * players get `CHESSCOM_POOL`, and the copy calls it our estimate.
  */
 export const POOL_SPREAD: Record<TimeControlCategory, number> = {
   bullet: 340,
   blitz: 330,
   rapid: 300,
   classical: 290,
+};
+
+/**
+ * Our estimate of Chess.com's pools (December 2026): an average a little over
+ * 600, and the percentiles its players report for themselves (1000 rapid is
+ * about the 80th, 1200 the 85th to 90th, 1800 past the 99th).
+ */
+export const CHESSCOM_POOL: Record<TimeControlCategory, { mean: number; spread: number }> = {
+  bullet: { mean: 640, spread: 500 },
+  blitz: { mean: 640, spread: 470 },
+  rapid: { mean: 640, spread: 440 },
+  classical: { mean: 640, spread: 440 },
 };
 
 /** Standard normal CDF (Abramowitz–Stegun 7.1.26, error < 1.5e-7). */
@@ -56,7 +67,7 @@ export function topPercent(pool: RatingPool, rating: number): number {
 
 /** "0.4" under 1%, else a whole number: "Top 12%". */
 export function formatTopPercent(pct: number): string {
-  return pct < 1 ? pct.toFixed(1) : String(Math.round(pct));
+  return pct < 0.95 ? pct.toFixed(1) : String(Math.round(pct));
 }
 
 /** Bar heights (0–1) for the histogram behind the slider, `buckets` bars across `[from, to]`. */

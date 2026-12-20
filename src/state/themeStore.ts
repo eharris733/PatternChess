@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 import { BOARD_THEMES, BOARD_THEME_LABEL, isBoardTheme, type BoardTheme } from '../lib/themeIds';
 import { applyPieceSetToDom, usePieceSetStore } from './pieceSetStore';
+import { applyBoardSkinToDom, useBoardSkinStore } from './boardSkinStore';
 
 // Ids + labels live in the pure src/lib/themeIds.ts (the server validates with them).
 export { BOARD_THEMES, BOARD_THEME_LABEL, type BoardTheme };
@@ -71,9 +72,11 @@ export function useForceDefaultTheme() {
   useEffect(() => {
     applyToDom('default');
     applyPieceSetToDom('cburnett');
+    applyBoardSkinToDom(null);
     return () => {
       applyToDom(useThemeStore.getState().theme);
       applyPieceSetToDom(usePieceSetStore.getState().pieceSet);
+      applyBoardSkinToDom(useBoardSkinStore.getState().boardSkin);
     };
   }, []);
 }

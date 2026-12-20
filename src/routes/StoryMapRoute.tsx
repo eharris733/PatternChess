@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -13,7 +13,6 @@ import {
   storyBotById,
   storyIndex,
   storyLock,
-  type SceneId,
   type StoryBot,
   type StoryChapter,
 } from '../bots/pathways';
@@ -21,7 +20,7 @@ import { targetElo } from '../bots/strength';
 import { useAuth } from '../auth/useAuth';
 import { useSupporter } from '../hooks/useSupporter';
 import { useStoryState } from '../hooks/useStoryState';
-import { useStoryScene } from '../state/storySceneStore';
+import { STORY_PLACES, midSentence } from '../bots/worlds';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { acceptApollyonDeal } from '../services/db/bots';
 import { loginUrlWithNext } from '../lib/nextPath';
@@ -34,14 +33,10 @@ import { RewardPreview } from '../components/rewards/RewardPreview';
 import { BackLink } from '../components/BackLink';
 import { Skeleton } from '../components/Skeleton';
 import { LockIcon } from '../components/icons/LockIcon';
-import { CheckIcon } from '../components/icons/CheckIcon';
+import { SceneArt, SceneSvg } from '../components/story/StoryScene';
+import { BeatenTick, RouteLine, YouAreHere, useArrival, useJustWon, type StopState } from '../components/play/Pathway';
 
 const PATH = '/play/lord-of-the-board';
-
-/** A name mid-sentence: "The Graegan" reads "the Graegan". */
-function midSentence(name: string): string {
-  return name.startsWith('The ') ? `the ${name.slice(4)}` : name;
-}
 
 function offsetLabel(offset: number): string {
   if (offset === 0) return 'your level';
@@ -68,18 +63,19 @@ export function StoryMapRoute() {
   const pending = !story.ready || (!guest && supporter.isPending);
   const next = nextStoryBot(story.beaten);
   const finished = !next;
-  const [showPrologue, setShowPrologue] = useState(false);
+  const [showPrologue, setShowPrologue] = useState<boolean | null>(null);
   const [ratingOpen, setRatingOpen] = useState(false);
   const [savingRating, setSavingRating] = useState(false);
   const [dealBusy, setDealBusy] = useState(false);
   const [dealError, setDealError] = useState<string | null>(null);
   const record = new Map(story.record.map((r) => [r.bot_id, r]));
 
-  const scene: SceneId = finished ? 'home' : story.beaten.size === 0 ? 'portal' : next.scene;
-  useStoryScene(pending ? null : scene, 0.25);
-
   const needsRating = story.rating == null;
-  const prologueOpen = showPrologue || (!pending && story.beaten.size === 0);
+  const unstarted = story.beaten.size === 0;
+  const prologueOpen = showPrologue ?? (!pending && unstarted);
+  const won = useJustWon();
+  // A new story opens on its prologue (and the rating question), never past it.
+  const { here, beaten: wonRef, goHere } = useArrival(PATH, !pending && !unstarted && !needsRating, won);
 
   const open = (bot: StoryBot) => {
     const i = storyIndex(bot.id);
@@ -139,27 +135,44 @@ export function StoryMapRoute() {
   const showDeal = !guest && story.beaten.has(STORY.deal.offeredAfter) && (offered || accepted);
 
   return (
-    <div className="relative mx-auto flex max-w-3xl flex-col gap-5" data-testid="story-map">
-      <BackLink to="/play" label="Play" className="bg-surface !border-text-primary" />
-      <section className="card flex flex-col gap-4 p-5" data-testid="story-hero">
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-          <StoryPortrait id="james" expr={finished ? 'smug' : 'neutral'} className="h-28 w-28 shrink-0" title={STORY.hero.name} />
-          <div className="flex flex-col gap-2 text-center sm:text-left">
-            <h1 className="heading-xl">{STORY.title}</h1>
-            <span className="text-sm text-text-primary">{STORY.byline}</span>
-            <p className="text-text-primary">
-              You are {STORY.hero.name}. {STORY.hero.tagline}
-            </p>
-            <span className="font-mono text-sm" data-testid="story-progress">
-              {pending ? '…' : `${story.beaten.size} of ${STORY_BOTS.length} challengers beaten`}
-            </span>
+    <div className="mx-auto flex max-w-4xl flex-col gap-4" data-testid="story-map">
+      <div className="flex items-center justify-between gap-3">
+        <BackLink to="/play" label="Play" />
+        {!pending && !finished && !needsRating && (
+          <button type="button" className="btn-outline" onClick={goHere} data-testid="story-where">
+            Where am I?
+          </button>
+        )}
+      </div>
+
+      {/* One painting from the portal to home: no gaps between the scenes. */}
+      <div className="border-2 border-text-primary shadow-card">
+        <section className="relative overflow-hidden text-white" data-testid="story-hero">
+          <SceneArt id="portal" className="absolute inset-0" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/10" aria-hidden />
+          <div className="relative flex min-h-[21rem] flex-col items-start justify-end gap-3 p-5 sm:p-8">
+            <StoryPortrait id="james" expr={finished ? 'smug' : 'neutral'} className="h-24 w-24" title={STORY.hero.name} />
+            <h1 className="font-serif text-4xl leading-none sm:text-6xl">{STORY.title}</h1>
+            <p>{STORY.byline}</p>
+            <div className="flex max-w-2xl flex-col items-start gap-3" data-testid="story-prologue">
+              {prologueOpen && <StoryText text={STORY.prologue.text} className="leading-relaxed" />}
+              <button type="button" className="min-h-[2.5rem] underline underline-offset-4" onClick={() => setShowPrologue(!prologueOpen)} aria-expanded={prologueOpen}>
+                {prologueOpen ? 'Close the prologue' : 'Read the prologue'}
+              </button>
+            </div>
+            {guest && (
+              <Link to={loginUrlWithNext(PATH)} className="btn-primary" data-testid="story-guest-signup">
+                Sign up to follow the story
+              </Link>
+            )}
           </div>
-        </div>
+        </section>
+
         {!pending && (
-          <div className="flex flex-col gap-2 border-t-2 border-text-primary/15 pt-3" data-testid="story-rating">
+          <div className="flex flex-col gap-2 border-t-2 border-text-primary bg-surface px-5 py-3 sm:px-8" data-testid="story-rating">
             {needsRating || ratingOpen ? (
               <>
-                <span className="label">How strong are you?</span>
+                <span className="heading-md">How strong are you?</span>
                 <span className="text-sm">Every challenger plays relative to you, from far below your level to far above it.</span>
                 <SelfRatingPicker value={story.selfRating} onPick={(r) => void pickRating(r)} busy={savingRating} />
               </>
@@ -175,51 +188,68 @@ export function StoryMapRoute() {
             )}
           </div>
         )}
-        {guest && (
-          <Link to={loginUrlWithNext(PATH)} className="btn-primary self-center sm:self-start" data-testid="story-guest-signup">
-            Sign up to follow the story
-          </Link>
-        )}
-      </section>
 
-      <section className="card flex flex-col gap-3 p-5" data-testid="story-prologue">
-        <button type="button" className="flex items-center justify-between gap-2 text-left" onClick={() => setShowPrologue((v) => !v)} aria-expanded={prologueOpen}>
-          <span className="heading-md">{STORY.prologue.title}</span>
-          <span className="font-mono text-xs">{prologueOpen ? 'Hide' : 'Read'}</span>
-        </button>
-        {prologueOpen && <StoryText text={STORY.prologue.text} className="text-text-primary" />}
-      </section>
-
-      {pending ? (
-        <div className="flex flex-col gap-4">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-32 w-full" />
-          ))}
-        </div>
-      ) : (
-        STORY.chapters.map((chapter) => (
-          <ChapterBlock
-            key={chapter.id}
-            chapter={chapter}
-            guest={guest}
-            isSupporter={isSupporter}
-            beaten={story.beaten}
-            rating={story.rating}
-            nextId={next?.id ?? null}
-            record={record}
-            needsRating={needsRating}
-            onOpen={open}
-            after={
+        {pending ? (
+          <Skeleton className="h-96 w-full" />
+        ) : (
+          <ol className="flex flex-col">
+            {STORY.chapters.flatMap((chapter) => [
+              <ChapterCard key={chapter.id} chapter={chapter} isSupporter={isSupporter} />,
+              ...chapter.botIds.map((id) => {
+                const bot = storyBotById(id)!;
+                const i = storyIndex(id);
+                const lock = guest ? (i < GUEST_STORY_BOTS ? null : 'guest') : storyLock(id, story.beaten, isSupporter);
+                const state: StopState = story.beaten.has(id) ? 'beaten' : lock !== null ? 'ahead' : next?.id === id ? 'here' : 'open';
+                return (
+                  <Stop
+                    key={id}
+                    bot={bot}
+                    i={i}
+                    state={state}
+                    // The next place when Chapter 2 is locked is still where you stand.
+                    youAreHere={next?.id === id}
+                    lockText={
+                      lock === 'guest'
+                        ? 'Sign up to continue the story'
+                        : lock === 'supporter'
+                          ? 'Chapter 2 is for supporters'
+                          : lock === 'previous'
+                            ? `Beat ${midSentence(STORY_BOTS[i - 1].name)} to continue`
+                            : null
+                    }
+                    rating={story.rating}
+                    record={record.get(id)}
+                    canPlay={lock === null && !needsRating}
+                    waking={!!won && next?.id === id && lock === null}
+                    innerRef={won === id ? wonRef : next?.id === id ? here : undefined}
+                    onOpen={() => open(bot)}
+                  />
+                );
+              }),
               chapter.id === STORY.interlude.afterChapter ? (
-                <section className="card flex items-center justify-between gap-3 p-4 opacity-90" data-testid="story-interlude">
-                  <span className="heading-md">{STORY.interlude.title}</span>
-                  <span className="font-mono text-xs uppercase">{STORY.interlude.status}</span>
-                </section>
-              ) : null
-            }
-          />
-        ))
-      )}
+                <li key="interlude" className="relative min-h-[12rem] overflow-hidden text-white" data-testid="story-interlude">
+                  <div className={clsx('absolute inset-0', !story.beaten.has(chapter.botIds[chapter.botIds.length - 1]) && 'brightness-[.7] grayscale-[.2]')}>
+                    <SceneSvg id="sanctuary" className="absolute inset-0 h-full w-full" />
+                  </div>
+                  <div className="relative flex min-h-[12rem] flex-col items-center justify-center gap-1 bg-black/35 p-4 text-center">
+                    <h3 className="font-serif text-2xl">{STORY.interlude.title}</h3>
+                    <span>{STORY.interlude.status}</span>
+                  </div>
+                </li>
+              ) : null,
+            ])}
+            <li className="relative min-h-[16rem] overflow-hidden text-white" data-testid={finished ? 'story-epilogue' : 'story-home'}>
+              <div className={clsx('absolute inset-0', !finished && 'brightness-[.8] grayscale-[.2]')}>
+                <SceneSvg id="home" className="absolute inset-0 h-full w-full" />
+              </div>
+              <div className={clsx('relative flex min-h-[16rem] flex-col items-center justify-center gap-2 p-5 text-center', finished ? 'bg-black/60' : 'bg-black/35')}>
+                <h2 className="font-serif text-4xl">Home</h2>
+                {finished && <StoryText text={STORY.epilogue.home} className="max-w-lg" />}
+              </div>
+            </li>
+          </ol>
+        )}
+      </div>
 
       {showDeal && !story.beaten.has(STORY.deal.botId) && (
         <section className="card flex flex-col gap-3 border-incorrect p-5" data-testid="story-deal">
@@ -252,149 +282,129 @@ export function StoryMapRoute() {
         </section>
       )}
 
-      {finished && (
-        <section className="card flex flex-col gap-3 p-5" data-testid="story-epilogue">
-          <h2 className="heading-lg">Epilogue</h2>
-          <StoryText text={STORY.epilogue.home} className="text-text-primary" />
-        </section>
-      )}
-
-      <p className="self-center border border-text-primary/30 bg-surface px-3 py-2 text-center text-xs text-text-primary">
+      <p className="text-center text-xs text-text-primary">
         Every challenger adapts to your rating: Maia, a neural net trained on human games (CSSLab, GPL-3.0), with Stockfish checking its moves at the top end.
       </p>
     </div>
   );
 }
 
-function ChapterBlock({
-  chapter,
-  guest,
-  isSupporter,
-  beaten,
-  rating,
-  nextId,
-  record,
-  needsRating,
-  onOpen,
-  after,
-}: {
-  chapter: StoryChapter;
-  guest: boolean;
-  isSupporter: boolean;
-  beaten: ReadonlySet<string>;
-  rating: number | null;
-  nextId: string | null;
-  record: Map<string, { wins: number; losses: number; draws: number }>;
-  needsRating: boolean;
-  onOpen: (bot: StoryBot) => void;
-  after: React.ReactNode;
-}) {
-  const locked = chapter.requiresSupporter && !isSupporter;
+function ChapterCard({ chapter, isSupporter }: { chapter: StoryChapter; isSupporter: boolean }) {
   return (
-    <>
-      <section className="flex flex-col gap-3" data-testid={`story-chapter-${chapter.id}`}>
-        <header className="card flex flex-wrap items-baseline justify-between gap-2 p-4">
-          <div className="flex flex-col">
-            <span className="font-mono text-xs uppercase text-gold-dark">Chapter {chapter.number}</span>
-            <h2 className="heading-lg">{chapter.title}</h2>
-            <span className="text-sm">{chapter.place}</span>
-          </div>
-          {chapter.requiresSupporter && (
-            <span className={clsx('inline-flex items-center gap-1 border-2 border-text-primary px-2 py-0.5 font-mono text-xs', locked ? 'bg-surface' : 'bg-gold-light')}>
-              {locked && <LockIcon className="h-3 w-3" />}
-              Supporter chapter
+    <li
+      className="flex flex-col items-center gap-1 border-y-2 border-[#C49B2A] bg-[#1B1620] px-4 py-6 text-center text-[#F6ECD2]"
+      data-testid={`story-chapter-${chapter.id}`}
+    >
+      <span className="text-sm">Chapter {chapter.number}</span>
+      <h2 className="font-serif text-3xl sm:text-4xl">{chapter.title}</h2>
+      <span>{chapter.place}</span>
+      {chapter.requiresSupporter && (
+        <span className="mt-1 flex items-center gap-1.5 text-sm text-[#F2C94C]">
+          {!isSupporter && <LockIcon className="h-3.5 w-3.5" />}
+          Supporter chapter
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** One place on the road: its scene, and the challenger's card. */
+function Stop({
+  bot,
+  i,
+  state,
+  youAreHere,
+  lockText,
+  rating,
+  record: r,
+  canPlay,
+  waking,
+  innerRef,
+  onOpen,
+}: {
+  bot: StoryBot;
+  i: number;
+  state: StopState;
+  youAreHere: boolean;
+  lockText: string | null;
+  rating: number | null;
+  record: { wins: number; losses: number; draws: number } | undefined;
+  canPlay: boolean;
+  waking: boolean;
+  innerRef: Ref<HTMLLIElement> | undefined;
+  onOpen: () => void;
+}) {
+  const left = i % 2 === 1;
+  const ahead = state === 'ahead';
+  const beaten = state === 'beaten';
+  const rewards = storyRewardsFor(bot.id);
+  const blocked = !canPlay && !ahead;
+  return (
+    <li ref={innerRef} className={clsx('relative flex min-h-[28rem] flex-col overflow-hidden sm:min-h-[25rem]', waking && 'world-wake')}>
+      <div className={clsx('absolute inset-0', ahead && 'brightness-[.66] grayscale-[.25]')} aria-hidden>
+        {/* Moving particles only where you are: ten scenes of them is a lot of motion. */}
+        {youAreHere ? <SceneArt id={bot.scene} className="absolute inset-0" /> : <SceneSvg id={bot.scene} className="absolute inset-0 h-full w-full" />}
+      </div>
+      <RouteLine left={left} state={state} />
+      {ahead && <div className="world-fog absolute inset-0" aria-hidden />}
+      <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#1B1620] to-transparent" aria-hidden />
+      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1B1620] to-transparent" aria-hidden />
+      <div className={clsx('mt-auto flex w-full flex-col gap-3 p-4 pb-8 sm:my-auto sm:w-[54%] sm:p-7', left && 'sm:ml-auto')}>
+        <h3 className="relative self-start bg-[#1B1620] px-3 py-1 font-serif text-2xl text-[#F6ECD2] sm:text-3xl">{STORY_PLACES[bot.id]}</h3>
+        {/* The whole scene is the tap target (after:inset-0 fills it). */}
+        <button
+          type="button"
+          onClick={blocked ? undefined : onOpen}
+          aria-disabled={blocked}
+          data-testid={`story-bot-${bot.id}`}
+          data-state={beaten ? 'beaten' : ahead ? 'locked' : 'open'}
+          className="text-left after:absolute after:inset-0"
+        >
+          <span className="relative flex items-start gap-4 border-2 border-text-primary bg-surface p-3 text-text-primary">
+            <span className="relative shrink-0">
+              <StoryPortrait id={bot.id as StoryPortraitId} expr={beaten ? 'shocked' : 'smug'} className={clsx('h-20 w-20', ahead && 'brightness-[.3] grayscale-[.4]')} title={bot.name} />
+              {beaten && <BeatenTick />}
             </span>
-          )}
-        </header>
-        <ol className="flex flex-col gap-3">
-          {chapter.botIds.map((id) => {
-            const bot = storyBotById(id)!;
-            const i = storyIndex(id);
-            const lock = guest ? (i < GUEST_STORY_BOTS ? null : 'guest') : storyLock(id, beaten, isSupporter);
-            const isBeaten = beaten.has(id);
-            const isNext = nextId === id;
-            const r = record.get(id);
-            const prev = i > 0 ? STORY_BOTS[i - 1] : null;
-            const rewards = storyRewardsFor(id);
-            const plays = rating != null ? targetElo(rating, bot.offset) : null;
-            const canPlay = lock === null && !needsRating;
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  onClick={() => (needsRating && lock === null ? undefined : onOpen(bot))}
-                  aria-disabled={needsRating && lock === null}
-                  data-testid={`story-bot-${id}`}
-                  data-state={isBeaten ? 'beaten' : lock === null ? 'open' : 'locked'}
-                  className={clsx(
-                    'card flex w-full flex-col gap-3 p-3 text-left transition-transform sm:flex-row sm:items-center',
-                    canPlay && 'hover:-translate-y-0.5',
-                    lock !== null && 'opacity-80',
-                    isNext && lock === null && 'ring-4 ring-gold-light',
-                  )}
-                >
-                  <div className="relative h-20 w-20 shrink-0 self-center sm:self-auto">
-                    <StoryPortrait
-                      id={id as StoryPortraitId}
-                      expr={isBeaten ? 'shocked' : isNext ? 'smug' : 'neutral'}
-                      className={clsx('h-20 w-20', lock !== null && 'grayscale')}
-                      title={bot.name}
-                    />
-                    {isBeaten && (
-                      <span className="absolute -right-2 -top-2 inline-flex h-7 w-7 items-center justify-center border-2 border-text-primary bg-correct text-white">
-                        <CheckIcon className="h-4 w-4" />
-                      </span>
-                    )}
-                    {lock !== null && (
-                      <span className="absolute inset-0 flex items-center justify-center">
-                        <span className="inline-flex h-9 w-9 items-center justify-center border-2 border-text-primary bg-surface">
-                          <LockIcon className="h-4 w-4" />
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="heading-md">{bot.name}</span>
-                      {id === STORY.deal.botId && <span className="font-mono text-xs uppercase text-incorrect">Final duel</span>}
+            <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+              <span className="heading-md">{bot.name}</span>
+              <span className="text-sm">{bot.epithet}</span>
+              <span className="flex flex-wrap gap-x-3 font-mono text-xs">
+                <span data-testid={`story-bot-${bot.id}-elo`}>
+                  {rating != null ? `Plays like ${targetElo(rating, bot.offset)} (${offsetLabel(bot.offset)})` : offsetLabel(bot.offset)}
+                </span>
+                {r && (r.wins || r.losses || r.draws) ? (
+                  <span>
+                    {r.wins}W {r.losses}L {r.draws}D
+                  </span>
+                ) : null}
+              </span>
+              {rewards.length > 0 && (
+                <span className="mt-1 flex flex-wrap items-center gap-2" data-testid={`story-bot-${bot.id}-rewards`}>
+                  {rewards.map((rw) => (
+                    <span key={rw.id} className="flex items-center gap-1.5 border border-text-primary/30 px-1.5 py-1">
+                      <RewardPreview item={rw.item} size="sm" />
+                      <span className={clsx('text-xs leading-tight', rw.item.kind === 'flair' && 'hidden sm:inline')}>{rewardTitle(rw.item)}</span>
                     </span>
-                    <span className="text-sm">{bot.epithet}</span>
-                    <span className="flex flex-wrap gap-x-3 font-mono text-xs">
-                      <span data-testid={`story-bot-${id}-elo`}>
-                        {plays != null ? `Plays like ${plays} (${offsetLabel(bot.offset)})` : offsetLabel(bot.offset)}
-                      </span>
-                      {r && (r.wins || r.losses || r.draws) ? (
-                        <span>
-                          {r.wins}W {r.losses}L {r.draws}D
-                        </span>
-                      ) : null}
-                    </span>
-                    {lock === 'previous' && prev && <span className="text-xs">Beat {midSentence(prev.name)} to continue</span>}
-                    {lock === 'supporter' && <span className="text-xs">Chapter 2 is for supporters</span>}
-                    {lock === 'guest' && <span className="text-xs">Sign up to continue the story</span>}
-                    {rewards.length > 0 && (
-                      <span className="mt-1 flex flex-wrap items-center gap-2" data-testid={`story-bot-${id}-rewards`}>
-                        {rewards.map((rw) => (
-                          <span key={rw.id} className={clsx('flex items-center gap-1.5 border border-text-primary/30 bg-surface px-1.5 py-1', !isBeaten && 'opacity-80')}>
-                            <RewardPreview item={rw.item} size="sm" />
-                            <span className="text-[11px] leading-tight">{rewardTitle(rw.item)}</span>
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                  </div>
-                  {canPlay && (
-                    <span className={clsx('h-9 shrink-0 self-start px-4 text-xs sm:self-center', isNext ? 'btn-primary' : 'btn-outline')}>
-                      {isBeaten ? 'Rematch' : 'Duel'}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-      {after}
-    </>
+                  ))}
+                </span>
+              )}
+              {lockText ? (
+                <span className="mt-1 flex items-center gap-1.5 text-sm">
+                  <LockIcon className="h-3.5 w-3.5 shrink-0" />
+                  {lockText}
+                </span>
+              ) : (
+                canPlay && <span className={clsx('mt-1 h-9 px-4 text-xs', state === 'here' ? 'btn-primary' : 'btn-outline')}>{beaten ? 'Rematch' : 'Duel'}</span>
+              )}
+            </span>
+          </span>
+        </button>
+      </div>
+      {youAreHere && (
+        <YouAreHere left={left}>
+          <StoryPortrait id="james" expr="neutral" className="h-12 w-12" title="You are here" />
+        </YouAreHere>
+      )}
+    </li>
   );
 }
