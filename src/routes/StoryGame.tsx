@@ -221,7 +221,7 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
   // ---- Duel ----
   const over = stage === 'over';
   return (
-    <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4" data-testid="story-game">
+    <div className="relative grid grid-cols-1 gap-3 lg:[--board-chrome:calc(5rem+var(--shell-chrome,0px))] lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4" data-testid="story-game">
       <div className="card flex items-start gap-3 p-3 lg:col-start-2 lg:row-start-1 lg:self-start lg:p-4" data-testid="story-speech">
         <StoryPortrait id={bot.id as StoryPortraitId} expr={speech.expr} className="h-14 w-14 shrink-0 lg:h-20 lg:w-20" title={bot.name} />
         <div className="flex min-w-0 flex-col gap-1">

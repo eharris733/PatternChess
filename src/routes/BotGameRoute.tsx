@@ -210,7 +210,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
   const over = stage === 'over';
   return (
     <div
-      className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4"
+      className="grid grid-cols-1 gap-3 lg:[--board-chrome:calc(5rem+var(--shell-chrome,0px))] lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4"
       data-testid="bot-game"
     >
       <div className="card flex items-start gap-3 p-3 lg:col-start-2 lg:row-start-1 lg:self-start lg:p-4" data-testid="bot-speech">
