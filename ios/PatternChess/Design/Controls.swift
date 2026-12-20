@@ -177,6 +177,8 @@ extension View {
 struct CoachCard<Content: View>: View {
     enum Tone { case neutral, correct, wrong, good }
     var tone: Tone = .neutral
+    /// Room above and below the text (the drill tightens it on small phones).
+    var inset: CGFloat = 12
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -192,7 +194,7 @@ struct CoachCard<Content: View>: View {
             VStack(alignment: .leading, spacing: 6) { content() }
                 .foregroundStyle(PC.ink)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.vertical, inset)
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .background(BubbleShape(tailAtTop: true, tailOffset: 22).fill(PC.surface))
                 .overlay(alignment: .top) {

@@ -175,6 +175,7 @@ enum DebugLaunch {
         case "signin": router.askToSignIn()
         case "paywall": router.paywall = .general
         case "endgames": router.openEndgames()
+        case "openings": router.openOpenings(env["PC_DEBUG_OPENING"])
         case "courses":
             let parts = (env["PC_DEBUG_COURSE"] ?? "").split(separator: "/").map(String.init)
             router.openCourses(slug: parts.first, day: parts.count > 1 ? Int(parts[1]) : nil)

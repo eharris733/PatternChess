@@ -10,9 +10,10 @@ struct EndgamesView: View {
     private let planRun: Bool
     private let onClose: () -> Void
 
-    init(planRun: Bool = false, onClose: @escaping () -> Void = {}) {
+    init(planRun: Bool = false, theme: EndgameTheme? = nil, onClose: @escaping () -> Void = {}) {
         self.planRun = planRun
         self.onClose = onClose
+        _path = State(initialValue: theme.map { [.theme($0)] } ?? [])
     }
 
     private enum Route: Hashable { case theme(EndgameTheme), lesson(EndgameTheme) }

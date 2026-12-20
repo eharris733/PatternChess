@@ -68,12 +68,11 @@ struct Recommended: View {
         }
         if let o = f.openingToFix {
             out.append(Item(id: "opening", icon: .openings, title: o.family, why: "\(o.moves) to fix") {
-                InsightsRequest.shared.chapter = .openings
-                router.tab = .insights
+                router.openOpenings(OpeningKey.make(o.family, o.side))
             })
         }
-        if let e = f.endgameType {
-            out.append(Item(id: "endgame", icon: .endgames, title: e.type.label, why: "\(e.count) from your games") { router.openEndgames() })
+        if let e = f.ending {
+            out.append(Item(id: "endgame", icon: .endgames, title: e.theme.label, why: "\(e.count) from your games") { router.openEndgames(theme: e.theme) })
         }
         if let pick = CoursePick.current(app, match: model.courseMatch), !(pick.followed && app.plan.showLesson) {
             let why = pick.place.map { PlanCopy.lessonMoves(found: $0.found, total: $0.total) }

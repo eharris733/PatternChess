@@ -107,7 +107,7 @@ extension TodayModel {
                       .init(key: "Italian Game|w", games: 33, wins: 15, draws: 2, losses: 16)]
         f.openingToFix = .init(family: "Caro-Kann Defense", side: .black, moves: 4)
         f.endgames = .init(wins: 9, draws: 4, openWins: 6, openDraws: 3)
-        f.endgameType = (.rook, 7)
+        f.ending = (.rook, 7)
         f.states = [.missedWin: ids(23), .roughlyEqual: ids(58), .alreadyLosing: ids(32)]
         f.clocked = 113
         f.lowTime = ids(17)

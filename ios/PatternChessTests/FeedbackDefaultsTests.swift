@@ -7,8 +7,8 @@ import XCTest
 final class FeedbackDefaultsTests: XCTestCase {
     // MARK: feedbackDefaultsForRating
 
-    func testEveryHelpIsOnUnder1500() {
-        XCTAssertEqual(FeedbackDefaults.forRating(1499), .init(autoplayRefutation: true, showAnswerOnMiss: true, revealBeforeSolve: true))
+    func testPostMissHelpIsOnUnder1500AndTheGameMoveStaysHidden() {
+        XCTAssertEqual(FeedbackDefaults.forRating(1499), .init(autoplayRefutation: true, showAnswerOnMiss: true, revealBeforeSolve: false))
         XCTAssertTrue(FeedbackDefaults.forRating(800).helpOn)
     }
 

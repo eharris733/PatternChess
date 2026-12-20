@@ -17,14 +17,7 @@ final class LiveDrillRecorder: DrillRecorder {
     init(app: AppModel) { self.app = app }
 
     func record(_ item: BlunderRow, success: Bool, isFirstAttempt: Bool) async -> DrillRecordNote? {
-        var state = SrState(
-            cycleNumber: item.cycle,
-            timesCorrect: item.correctCount,
-            timesAttempted: item.attemptCount,
-            lastDrillFailed: item.failedLast,
-            lastDrilledAt: item.lastDrilledDate,
-            nextDrillAt: item.nextDrillDate
-        )
+        var state = SrState(of: item)
         let result = SpacedRepetition.applyDrillResult(&state, success: success, isFirstAttempt: isFirstAttempt)
         do {
             if result.outcome.practice {
@@ -75,5 +68,18 @@ final class LiveDrillRecorder: DrillRecorder {
         creatingSession = task
         sessionId = await task.value
         return sessionId
+    }
+}
+
+extension SrState {
+    init(of item: BlunderRow) {
+        self.init(
+            cycleNumber: item.cycle,
+            timesCorrect: item.correctCount,
+            timesAttempted: item.attemptCount,
+            lastDrillFailed: item.failedLast,
+            lastDrilledAt: item.lastDrilledDate,
+            nextDrillAt: item.nextDrillDate
+        )
     }
 }

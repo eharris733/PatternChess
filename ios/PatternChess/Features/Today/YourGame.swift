@@ -126,11 +126,11 @@ struct YourGame: View {
         bars {
             ForEach(f.openings.prefix(GameFacts.topOpenings), id: \.key) { r in
                 FactBar(label: "\(OpeningKey.family(r.key)), as \(OpeningKey.side(r.key) == .white ? "White" : "Black")",
-                        value: "\(won(r))% won", share: Double(won(r)) / 100, id: "opening-row") { showOpenings() }
+                        value: "\(won(r))% won", share: Double(won(r)) / 100, id: "opening-row") { router.openOpenings(r.key) }
             }
         }
         if !app.plan.openingsIdle { practise("Practice openings") { router.startDrill(.openings, app: app) } }
-        RowLink(text: "All \(plural(f.openings.count, "opening", "openings"))", id: "openings-all", action: showOpenings)
+        RowLink(text: "All \(plural(f.openings.count, "opening", "openings"))", id: "openings-all", action: { router.openOpenings() })
     }
 
     @ViewBuilder private func endgames(_ f: GameFacts) -> some View {
@@ -140,7 +140,7 @@ struct YourGame: View {
             if e.draws > 0 { FactBar(label: "Missed draws", value: "\(e.draws)", share: Double(e.draws) / total) }
             FactBar(label: "Rescued", value: PlanCopy.countOf(done: e.rescued, goal: e.total), share: Double(e.rescued) / total)
         }
-        practise("Practice endgames") { router.openEndgames() }
+        practise("Practice endgames") { router.openEndgames(theme: f.ending?.theme) }
         RowLink(text: "Endings to know", id: "endgames-all") { router.openEndgames() }
     }
 
@@ -225,9 +225,5 @@ struct YourGame: View {
     private func won(_ r: OpeningTable.Row) -> Int { OpeningTable.wonPct(games: r.games, wins: r.wins) ?? 0 }
     private func train(_ focus: DrillFocus) { router.startDrill(focus, app: app) }
     private func train(ids: [String]) { train(.positions(Array(ids.prefix(GameFacts.sessionSize)))) }
-    private func showOpenings() {
-        InsightsRequest.shared.chapter = .openings
-        router.tab = .insights
-    }
     private func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n.formatted()) \(n == 1 ? one : many)" }
 }

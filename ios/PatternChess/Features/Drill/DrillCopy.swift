@@ -11,18 +11,53 @@ enum DrillCopy {
 
     // MARK: Panel
 
-    /// "Blunders · 4 of 10" / "Openings · 2 of 3".
-    static func counter(opening: Bool, at: Int, total: Int) -> String {
-        "\(opening ? "Openings" : "Blunders") · \(max(1, at)) of \(max(1, total))"
+    /// The session's name (`train.bar.*`): "Today's blunders" while it's the plan's, "Missed ones" when a miss is back.
+    static func title(opening: Bool, today: Bool, returning: Bool) -> String {
+        if returning { return "Missed ones" }
+        if today { return opening ? "Today's openings" : "Today's blunders" }
+        return opening ? "Openings" : "Blunders"
     }
+
+    /// `train.bar.left`.
+    static func left(_ n: Int) -> String { "\(n) left" }
 
     /// "In your game you played Qe6. Find a better move."
     static func yourGame(san: String) -> String { "In your game you played \(san). Find a better move." }
 
-    /// Opening drills: "In 3 games you played 4…h6 here. Find the move strong players play."
+    /// "In 3 games you played 4…h6 here."
     static func openingYouPlayed(san: String, games: Int) -> String {
-        let played = games <= 1 ? "In your game you played \(san) here." : "In \(games) games you played \(san) here."
-        return played + " Find the move strong players play."
+        games <= 1 ? "In your game you played \(san) here." : "In \(games) games you played \(san) here."
+    }
+
+    static let findBook = "Find the book move."
+
+    /// `gameSourceLine`: "From your blitz game against magnus, Dec 3." Nil without an opponent's name.
+    static func source(opponent: String?, playedAt: Date?, timeControl: String?, now: Date = Date()) -> String? {
+        guard let name = opponent?.trimmingCharacters(in: .whitespaces), !name.isEmpty, name != "?" else { return nil }
+        let kind = TimeControlCategory.of(timeControl).map { $0.rawValue + " game" } ?? "game"
+        let when = playedAt.map { ", " + gameDate($0, now: now) } ?? ""
+        return "From your \(kind) against \(name)\(when)."
+    }
+
+    /// "Dec 3", with the year when it isn't this one.
+    static func gameDate(_ d: Date, now: Date = Date()) -> String {
+        Calendar.current.isDate(d, equalTo: now, toGranularity: .year)
+            ? d.formatted(.dateTime.month(.abbreviated).day())
+            : d.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+
+    // MARK: Mastery boxes (MasteryBoxes.tsx)
+
+    /// "2/4 mastery".
+    static func mastery(_ cycle: Int) -> String {
+        let total = SpacedRepetition.ladderLength
+        return "\(min(total, max(0, cycle)))/\(total) mastery"
+    }
+
+    /// `sr.comesBack`: "Comes back tomorrow" / "Comes back in 3 days".
+    static func comesBack(_ next: Date?, now: Date = Date()) -> String {
+        let days = next.map { max(1, Int(($0.timeIntervalSince(now) / 86_400).rounded())) } ?? 1
+        return days == 1 ? "Comes back tomorrow" : "Comes back in \(days) days"
     }
 
     static func sideToPlay(_ side: BoardSide) -> String { side == .white ? "White to play" : "Black to play" }
@@ -39,41 +74,12 @@ enum DrillCopy {
     static let lineGame = "Your game"
     static let calculating = "Calculating…"
 
-    /// "Your game: Qe6 · Blunder · like losing a rook".
-    static func yourGameLine(san: String, classification: MoveClassification, cost: String?) -> String {
-        ["Your game: \(san)", classification.label, cost].compactMap { $0 }.joined(separator: " · ")
-    }
+    /// "Your move: Nf3" beside the engine swing.
+    static func yourMove(san: String) -> String { "Your move: \(san)" }
 
     /// "Solved before it was due" (`sr.practiced`).
     static func practiced(_ due: Date) -> String {
         "Practice. Mastery moves when it's due on \(due.formatted(.dateTime.month(.abbreviated).day()))."
-    }
-
-    // MARK: What a move cost
-
-    /// `mateInPhrase`: "mate in 2" / "a forced mate".
-    static func mateIn(_ moves: Int?) -> String { moves.map { "mate in \($0)" } ?? "a forced mate" }
-
-    /// `costPhrase`: "missed mate in 1", "allows mate in 2", "like losing a
-    /// rook". Nil when the move cost less than a pawn.
-    static func costPhrase(evalBefore: Int, evalAfter: Int) -> String? {
-        switch WinningChances.moveCost(evalBefore: evalBefore, evalAfter: evalAfter) {
-        case .allowsMate(let n): return "allows \(mateIn(n))"
-        case .missedMate(let n): return "missed \(mateIn(n))"
-        case .cp(let cp):
-            if cp >= 800 { return "like losing a queen" }
-            if cp >= 450 { return "like losing a rook" }
-            if cp >= 250 { return "like losing a piece" }
-            if cp >= 80 { return "like losing a pawn" }
-            return nil
-        }
-    }
-
-    /// The game move's classification and cost, from the row's stored evals.
-    static func gameCost(_ item: BlunderRow) -> (classification: MoveClassification, cost: String?)? {
-        guard let before = item.evalBefore, let after = item.evalAfter else { return nil }
-        let lost = WinningChances.winningChancesLost(evalBefore: Double(before), evalAfter: Double(after))
-        return (WinningChances.classify(lost), costPhrase(evalBefore: before, evalAfter: after))
     }
 
     /// `numberedSan`: "4…h6" / "12.Nf3", a move with its number from the position it was played in.
@@ -84,12 +90,6 @@ enum DrillCopy {
     }
 
     // MARK: Session
-
-    /// `drillPosition`: the 1-based number of the position on the board, and
-    /// whether its first try is still to come (the gold segment).
-    static func position(logCount: Int, currentFresh: Bool) -> (at: Int, fresh: Bool) {
-        (logCount + (currentFresh ? 1 : 0), currentFresh)
-    }
 
     /// One segment per position: solved first try, missed, the one on the board, or still to come.
     enum Segment: Equatable { case solved, missed, current, pending }
@@ -104,18 +104,12 @@ enum DrillCopy {
 
     // MARK: Session end (TrainingCompleteScreen)
 
-    enum SessionKind: Equatable { case blunders, openings }
-
-    /// The headline: the daily limit when it stopped the session, else
-    /// "Blunders: 8 of 10 first try" / "Openings: 2 of 3 first try", or
-    /// "Session done" with nothing tried.
-    static func headline(kind: SessionKind, correct: Int, attempted: Int, capped: QuotaKind?) -> String {
-        if let capped { return limitTitle(capped) }
-        if attempted == 0 { return "Session done" }
-        switch kind {
-        case .blunders: return "Blunders: \(correct) of \(attempted) first try"
-        case .openings: return "Openings: \(correct) of \(attempted) first try"
-        }
+    /// "12 positions trained", "French Defense: 5 positions trained", or with
+    /// nothing tried the limit that stopped it or "Session done".
+    static func headline(opening: String?, attempted: Int, limited: QuotaKind?) -> String {
+        if attempted == 0 { return limited.map(limitTitle) ?? "Session done" }
+        let trained = attempted == 1 ? "1 position trained" : "\(attempted) positions trained"
+        return opening.map { "\($0): \(trained)" } ?? trained
     }
 
     /// `limit.title.*`.
@@ -127,50 +121,84 @@ enum DrillCopy {
         }
     }
 
-    /// "The 2 you missed come back tomorrow." (nil when nothing was missed).
-    static func missedBack(_ results: [Bool]) -> String? {
-        let missed = results.filter { !$0 }.count
-        if missed == 0 { return nil }
-        return missed == 1 ? "The one you missed comes back tomorrow." : "The \(missed) you missed come back tomorrow."
+    /// "8 right on the first try. 5 moved up a box. 2 come back tomorrow."
+    static func progress(correct: Int, missed: Int, boxesUp: Int) -> String? {
+        let parts = [
+            missed > 0 && correct > 0 ? "\(correct) right on the first try." : nil,
+            boxesUp > 0 ? "\(boxesUp) moved up a box." : nil,
+            missed > 0 ? (missed == 1 ? "1 comes back tomorrow." : "\(missed) come back tomorrow.") : nil,
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
-    /// The main button: "10 more blunders" / "More openings".
-    static func moreButton(kind: SessionKind, positionsPerDay: Int) -> String {
+    static func masteredToday(_ n: Int) -> String { "\(n) mastered today" }
+
+    /// `limit.body.*`.
+    static func limitBody(_ kind: QuotaKind, count: Int) -> String {
         switch kind {
-        case .openings: return "More openings"
-        case .blunders: return positionsPerDay == 1 ? "1 more blunder" : "\(positionsPerDay) more blunders"
+        case .positions: "You fixed your \(count == 1 ? "1 blunder" : "\(count) blunders") for today."
+        case .openings: "You reviewed your \(count == 1 ? "1 opening" : "\(count) openings") for today."
+        case .endgames: "You played your \(count == 1 ? "1 endgame" : "\(count) endgames") for today."
         }
     }
+
+    /// The main button of a blunders session: "8 more blunders", or "Keep going" with none due.
+    static func moreButton(left: Int) -> String {
+        left == 0 ? keepGoing : left == 1 ? "1 more blunder" : "\(left) more blunders"
+    }
+
+    static let keepGoing = "Keep going"
+    static let chooseOpening = "Choose another opening"
+    static let whichOpening = "Which opening?"
+    static let justPlayed = "Just played"
 
     /// "Day 4 in the books."
     static func streakDay(_ days: Int) -> String { "Day \(days) in the books." }
 
-    static let planDone = "Today's plan: done"
+    static let planDone = "Today's workout: done"
     static let backToToday = "Back to Today"
-    static let nextInPlan = "Next in today's plan"
 }
 
-/// The first drill after onboarding shows three tips (src/lib/drillWalkthrough.ts).
-/// Onboarding marks it pending; the walkthrough clears it once shown, so it
-/// appears once per device.
+/// The first drill after onboarding shows a few tips (DrillWalkthrough.tsx):
+/// whose game, what to find, the tries and the mastery boxes. Onboarding marks
+/// it pending; the walkthrough clears it once shown, so it appears once per device.
 enum DrillWalkthrough {
     static let key = "pc:drill-walkthrough"
-    static let steps = 3
+
+    /// `played` only for players who chose to see the game move while solving.
+    enum Tip: Equatable { case game, played, find, tries, mastery }
+
+    static func tips(reveal: Bool) -> [Tip] {
+        reveal ? [.game, .played, .find, .tries, .mastery] : [.game, .find, .tries, .mastery]
+    }
 
     static func markPending(_ defaults: UserDefaults = .standard) { defaults.set("pending", forKey: key) }
     static func pending(_ defaults: UserDefaults = .standard) -> Bool { defaults.string(forKey: key) == "pending" }
     static func finish(_ defaults: UserDefaults = .standard) { defaults.set("done", forKey: key) }
 
-    /// The tip for a 1-based step: whose game, the move played, what to find.
-    static func tip(_ step: Int, opponent: String?, playedSan: String, side: BoardSide) -> String {
-        switch step {
-        case 1:
+    static func text(_ tip: Tip, opponent: String?, playedSan: String, side: BoardSide) -> String {
+        switch tip {
+        case .game:
             if let opponent, !opponent.isEmpty { return "This position is from your game against \(opponent)." }
             return "This position is from one of your games."
-        case 2: return "You played \(playedSan) here. It was a blunder."
-        default: return side == .white ? "Find a better move for White." : "Find a better move for Black."
+        case .played: return "You played \(playedSan) here. It was a blunder."
+        case .find: return side == .white ? "Find a better move for White." : "Find a better move for Black."
+        case .tries:
+            return "You get three tries. After the third miss we show you the answer, and the position comes back before the session ends."
+        case .mastery:
+            return "These boxes track mastery. Solve a position on the first try and one fills. Miss it and they empty. Four filled boxes and it's mastered."
         }
     }
+}
+
+/// "Openings work like blunders, except any good book move counts." Once per
+/// device, on the first opening drill (OpeningDrillTip.tsx).
+enum OpeningDrillTip {
+    static let key = "pc:opening-drill-tip"
+    static let text = "Openings work like blunders, except any good book move counts."
+
+    static func pending(_ defaults: UserDefaults = .standard) -> Bool { defaults.string(forKey: key) != "done" }
+    static func finish(_ defaults: UserDefaults = .standard) { defaults.set("done", forKey: key) }
 }
 
 /// An answered opening drill: what the move is (OpeningVerdictPanel.tsx,

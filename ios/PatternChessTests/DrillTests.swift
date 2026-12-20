@@ -3,7 +3,7 @@ import XCTest
 
 /// The drill's pure rules (the web's trainingStore + DrillPanel +
 /// TrainingCompleteScreen): three tries, the revealed answer to play, the
-/// cost phrase, the counter and segments, and the session-end copy.
+/// missed positions coming back, the counter and segments, and the copy.
 @MainActor
 final class DrillTests: XCTestCase {
     /// White to move: Qxf7# is the answer; the game move was h3.
@@ -72,12 +72,141 @@ final class DrillTests: XCTestCase {
         XCTAssertFalse(s.acceptsMove)
         XCTAssertEqual(s.phase, .revealed)
 
-        // One miss on the log, no requeue: Next ends the one-position session.
+        // One miss on the log; Next brings the position back until it's solved.
         XCTAssertEqual(s.sessionLog, [false])
         XCTAssertEqual(s.totalAttempted, 1)
         XCTAssertEqual(s.totalCorrect, 0)
+        XCTAssertEqual(s.missesLeft, 1)
+        s.next()
+        XCTAssertEqual(s.phase, .solving)
+        XCTAssertTrue(s.isReturning)
+        XCTAssertEqual(s.triesUsed, 0)
+        s.play(UCIMove("h5f7")!)
+        XCTAssertEqual(s.phase, .correct)
+        XCTAssertEqual(s.sessionLog, [false], "the return never changes the score")
+        XCTAssertEqual(s.segmentResults, [true])
+        XCTAssertEqual([s.totalAttempted, s.totalCorrect], [1, 0])
         s.next()
         XCTAssertEqual(s.phase, .complete)
+    }
+
+    /// White to play: gxh5 wins the queen (trainingStore.tries.test.ts).
+    private func freeQueen(_ id: String = "b1", cycle: Int = 2, due: Date = Date().addingTimeInterval(-86_400)) -> BlunderRow {
+        try! row(#"""
+        {"id":"\#(id)","fen":"4k3/8/8/7q/6P1/8/8/4K3 w - - 0 1","move_number":1,"played_move":"e1d1","side_to_move":"white",
+         "correct_moves":[{"move":"g4h5","eval":900}],"eval_before":900,"eval_after":-800,"eval_swing":1700,
+         "cycle_number":\#(cycle),"times_correct":2,"times_attempted":2,"last_drill_failed":false,"kind":"tactic",
+         "next_drill_at":"\#(ISODate.format(due))"}
+        """#)
+    }
+
+    private func miss(_ s: DrillSession) {
+        s.play(UCIMove("e1e2")!)
+        XCTAssertEqual(s.phase, .incorrect)
+        s.retry()
+    }
+
+    private func solve(_ s: DrillSession) {
+        s.play(UCIMove("g4h5")!)
+        XCTAssertEqual(s.phase, .correct)
+    }
+
+    func testSolvedOnlyAfterAMissComesBackOnceMore() {
+        let s = session([freeQueen()])
+        miss(s)
+        solve(s)
+        XCTAssertEqual(s.missesLeft, 1)
+        XCTAssertEqual(s.left, 1)
+        s.next()
+        XCTAssertEqual(s.phase, .solving)
+        solve(s)
+        XCTAssertEqual(s.missesLeft, 0)
+        XCTAssertEqual(s.left, 0)
+        s.next()
+        XCTAssertEqual(s.phase, .complete)
+        XCTAssertFalse(s.cappedOut)
+    }
+
+    func testASolveOnTheThirdTryIsStillASolve() {
+        let s = session([freeQueen()])
+        miss(s)
+        miss(s)
+        solve(s)
+        XCTAssertEqual(s.sessionLog, [false])
+    }
+
+    func testMasteryBoxesCountCleanSolvesOnly() {
+        let s = session([freeQueen(cycle: 3)])
+        solve(s)
+        XCTAssertEqual([s.boxesUp, s.newlyMastered], [1, 1])
+        XCTAssertEqual(s.currentSr?.cycleNumber, 4)
+        XCTAssertTrue(s.earnedBox)
+
+        let m = session([freeQueen()])
+        miss(m)
+        XCTAssertEqual(m.currentSr?.cycleNumber, 0, "a miss empties the boxes")
+        solve(m)
+        XCTAssertEqual([m.boxesUp, m.newlyMastered], [0, 0])
+        XCTAssertFalse(m.earnedBox)
+        m.next()
+        solve(m)
+        XCTAssertEqual([m.boxesUp, m.newlyMastered], [0, 0], "nor does the return")
+    }
+
+    func testAPositionNotDueIsPracticeAndKeepsItsBoxes() {
+        let due = Date().addingTimeInterval(3 * 86_400)
+        let s = session([freeQueen(due: due)])
+        solve(s)
+        XCTAssertEqual(s.boxesUp, 0)
+        XCTAssertEqual(s.currentSr?.cycleNumber, 2)
+        XCTAssertNotNil(s.practiceNote?.practiceDueAt)
+        XCTAssertFalse(s.earnedBox)
+    }
+
+    func testAMissReturnsAtTheEndAndAfterTenInALongSession() {
+        let short = session([freeQueen("a"), freeQueen("b"), freeQueen("c")])
+        miss(short)
+        solve(short)
+        short.next()
+        XCTAssertEqual(short.items.map(\.id), ["a", "b", "c", "a"])
+        XCTAssertEqual(short.sessionTotal, 3, "a return isn't a new position")
+        XCTAssertEqual(short.left, 3)
+
+        let long = session((0..<30).map { freeQueen("p\($0)") })
+        miss(long)
+        solve(long)
+        long.next()
+        XCTAssertEqual(long.items[11].id, "p0")
+        XCTAssertEqual(long.items.count, 31)
+    }
+
+    func testTheDailyLimitNeverBlocksAReturn() {
+        let s = session([freeQueen("a"), freeQueen("b")])
+        s.shouldStopBeforeNext = { _ in true }
+        miss(s)
+        solve(s)
+        s.next()
+        XCTAssertEqual(s.current?.id, "a")
+        solve(s)
+        s.next()
+        XCTAssertEqual(s.phase, .complete)
+        XCTAssertTrue(s.cappedOut, "b was held back")
+    }
+
+    func testTheBestMoveNeverSwingsTheBar() throws {
+        let s = session([freeQueen()])
+        solve(s)
+        let swing = try XCTUnwrap(s.swing)
+        let m = SwingModel(swing, mover: .white)
+        XCTAssertNil(m.cost)
+        XCTAssertEqual(m.before, m.after, accuracy: 0.001)
+        XCTAssertEqual(m.chances, "White 96%")
+        let bad = SwingModel(.init(before: 100, after: 250), mover: .black)
+        XCTAssertEqual(bad.cost, "−350cp")
+        XCTAssertEqual(bad.chances, "Black 59% → 28%")
+        XCTAssertEqual(bad.evals, "-1.0 → +2.5")
+        XCTAssertNil(SwingModel(.init(before: 100, after: -300), mover: .white).cost, "deeper search never reads as a gain")
+        XCTAssertEqual(SwingModel(.init(before: 0, after: 9998), mover: .white).cost, "allows M2")
     }
 
     func testOnlyTheFirstAttemptCounts() throws {
@@ -111,20 +240,21 @@ final class DrillTests: XCTestCase {
 
     // MARK: Counter and segments
 
-    func testTheSessionTotalIsFixedAndTheCounterMoves() throws {
+    func testTheSessionTotalIsFixedAndLeftCountsDown() throws {
         let a = try row(Self.mateJSON, id: "a"), b = try row(Self.mateJSON, id: "b"), c = try row(Self.mateJSON, id: "c")
         let s = session([a, b, c])
-        XCTAssertEqual(s.counterText, "Blunders · 1 of 3")
-        XCTAssertEqual(DrillCopy.segments(results: s.sessionLog, total: s.sessionTotal, current: s.currentFresh),
-                       [.current, .pending, .pending])
+        XCTAssertEqual(DrillCopy.left(s.left), "3 left")
         s.play(UCIMove("h5f7")!)
-        XCTAssertEqual(s.counterText, "Blunders · 1 of 3", "the solved position keeps its number")
+        XCTAssertEqual(s.left, 2)
         s.next()
-        XCTAssertEqual(s.counterText, "Blunders · 2 of 3")
         s.play(UCIMove("h2h3")!)
+        XCTAssertEqual(s.left, 2, "a miss still has to be solved")
         XCTAssertEqual(DrillCopy.segments(results: s.sessionLog, total: s.sessionTotal, current: s.currentFresh),
                        [.solved, .missed, .pending])
         XCTAssertEqual(s.sessionTotal, 3)
+        XCTAssertEqual(DrillCopy.title(opening: false, today: true, returning: false), "Today's blunders")
+        XCTAssertEqual(DrillCopy.title(opening: true, today: false, returning: false), "Openings")
+        XCTAssertEqual(DrillCopy.title(opening: false, today: true, returning: true), "Missed ones")
     }
 
     func testTheSessionCapLimitsTheTotal() throws {
@@ -140,24 +270,40 @@ final class DrillTests: XCTestCase {
 
     // MARK: Copy
 
-    func testThePrompt() throws {
+    func testTheGameMoveStaysHiddenUnlessAskedFor() throws {
         let s = session([try row(Self.mateJSON)])
+        XCTAssertEqual(s.prompt, "")
+        s.revealGameMove = true
         XCTAssertEqual(s.prompt, "In your game you played h3. Find a better move.")
         let o = session([try row(Self.openingJSON)])
         o.openingExitGames = ["o1": 3]
-        XCTAssertEqual(o.prompt, "In 3 games you played 2…f6 here. Find the move strong players play.")
+        XCTAssertEqual(o.prompt, "Find the book move.")
+        XCTAssertEqual(o.openingPlayedLine, "In 3 games you played 2…f6 here.")
+        o.revealGameMove = true
+        XCTAssertEqual(o.prompt, "In 3 games you played 2…f6 here. Find the book move.")
     }
 
-    func testCostPhrase() {
-        // evalAfter is from the opponent's side (to move after the blunder).
-        XCTAssertEqual(DrillCopy.costPhrase(evalBefore: 100, evalAfter: 800), "like losing a queen")
-        XCTAssertEqual(DrillCopy.costPhrase(evalBefore: 0, evalAfter: 500), "like losing a rook")
-        XCTAssertEqual(DrillCopy.costPhrase(evalBefore: 0, evalAfter: 300), "like losing a piece")
-        XCTAssertEqual(DrillCopy.costPhrase(evalBefore: 0, evalAfter: 100), "like losing a pawn")
-        XCTAssertNil(DrillCopy.costPhrase(evalBefore: 0, evalAfter: 40))
-        XCTAssertEqual(DrillCopy.costPhrase(evalBefore: 0, evalAfter: 9999), "allows mate in 1")
-        XCTAssertEqual(DrillCopy.yourGameLine(san: "Qe6", classification: .blunder, cost: "like losing a rook"),
-                       "Your game: Qe6 · Blunder · like losing a rook")
+    /// DrillPanel.source.test.ts: whose game this position is from.
+    func testTheSourceLine() throws {
+        let cal = Calendar.current
+        let now = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 12, day: 20)))
+        let day = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 12, day: 3)))
+        let old = try XCTUnwrap(cal.date(from: DateComponents(year: 2025, month: 3, day: 9)))
+        XCTAssertEqual(DrillCopy.source(opponent: "magnus", playedAt: day, timeControl: "300+0", now: now),
+                       "From your blitz game against magnus, Dec 3.")
+        XCTAssertEqual(DrillCopy.source(opponent: "magnus", playedAt: old, timeControl: nil, now: now),
+                       "From your game against magnus, Mar 9, 2025.")
+        XCTAssertEqual(DrillCopy.source(opponent: "magnus", playedAt: nil, timeControl: "60+0", now: now),
+                       "From your bullet game against magnus.")
+        XCTAssertNil(DrillCopy.source(opponent: "?", playedAt: day, timeControl: nil, now: now))
+        XCTAssertNil(DrillCopy.source(opponent: nil, playedAt: day, timeControl: nil, now: now))
+    }
+
+    func testTheMasteryLine() {
+        let now = Date()
+        XCTAssertEqual(DrillCopy.mastery(2), "2/4 mastery")
+        XCTAssertEqual(DrillCopy.comesBack(now.addingTimeInterval(86_400), now: now), "Comes back tomorrow")
+        XCTAssertEqual(DrillCopy.comesBack(now.addingTimeInterval(3 * 86_400), now: now), "Comes back in 3 days")
     }
 
     func testNumberedSan() {
@@ -166,15 +312,18 @@ final class DrillTests: XCTestCase {
         XCTAssertEqual(DrillCopy.numberedSan(fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", uci: "e2e4"), "1.e4")
     }
 
-    func testSessionEndHeadline() {
-        XCTAssertEqual(DrillCopy.headline(kind: .blunders, correct: 8, attempted: 10, capped: nil), "Blunders: 8 of 10 first try")
-        XCTAssertEqual(DrillCopy.headline(kind: .openings, correct: 2, attempted: 3, capped: nil), "Openings: 2 of 3 first try")
-        XCTAssertEqual(DrillCopy.headline(kind: .blunders, correct: 0, attempted: 0, capped: nil), "Session done")
-        XCTAssertEqual(DrillCopy.headline(kind: .blunders, correct: 4, attempted: 5, capped: .positions), "Today's blunders: done")
-        XCTAssertEqual(DrillCopy.missedBack([true, false, false]), "The 2 you missed come back tomorrow.")
-        XCTAssertEqual(DrillCopy.missedBack([false]), "The one you missed comes back tomorrow.")
-        XCTAssertNil(DrillCopy.missedBack([true]))
-        XCTAssertEqual(DrillCopy.moreButton(kind: .blunders, positionsPerDay: 10), "10 more blunders")
+    func testSessionEndCopy() {
+        XCTAssertEqual(DrillCopy.headline(opening: nil, attempted: 12, limited: .positions), "12 positions trained")
+        XCTAssertEqual(DrillCopy.headline(opening: "French Defense", attempted: 1, limited: nil), "French Defense: 1 position trained")
+        XCTAssertEqual(DrillCopy.headline(opening: nil, attempted: 0, limited: nil), "Session done")
+        XCTAssertEqual(DrillCopy.headline(opening: nil, attempted: 0, limited: .positions), "Today's blunders: done")
+        XCTAssertEqual(DrillCopy.progress(correct: 8, missed: 2, boxesUp: 5),
+                       "8 right on the first try. 5 moved up a box. 2 come back tomorrow.")
+        XCTAssertEqual(DrillCopy.progress(correct: 0, missed: 1, boxesUp: 0), "1 comes back tomorrow.")
+        XCTAssertNil(DrillCopy.progress(correct: 3, missed: 0, boxesUp: 0))
+        XCTAssertEqual(DrillCopy.moreButton(left: 8), "8 more blunders")
+        XCTAssertEqual(DrillCopy.moreButton(left: 1), "1 more blunder")
+        XCTAssertEqual(DrillCopy.moreButton(left: 0), "Keep going")
     }
 
     // MARK: Openings
@@ -188,7 +337,7 @@ final class DrillTests: XCTestCase {
         XCTAssertEqual(s.phase, .correct)
         XCTAssertEqual(s.openingVerdict?.kind, .book)
         XCTAssertEqual(s.openingVerdict?.label, "Book move")
-        XCTAssertEqual(s.counterText, "Openings · 1 of 1")
+        XCTAssertEqual(s.boxesUp, 0, "openings never fill boxes")
     }
 
     // MARK: Walkthrough
@@ -202,11 +351,13 @@ final class DrillTests: XCTestCase {
         DrillWalkthrough.finish(defaults)
         XCTAssertFalse(DrillWalkthrough.pending(defaults))
         XCTAssertEqual(defaults.string(forKey: DrillWalkthrough.key), "done")
-        XCTAssertEqual(DrillWalkthrough.tip(1, opponent: "magnus", playedSan: "Qe6", side: .white),
+        XCTAssertEqual(DrillWalkthrough.tips(reveal: false), [.game, .find, .tries, .mastery])
+        XCTAssertEqual(DrillWalkthrough.tips(reveal: true).count, 5)
+        XCTAssertEqual(DrillWalkthrough.text(.game, opponent: "magnus", playedSan: "Qe6", side: .white),
                        "This position is from your game against magnus.")
-        XCTAssertEqual(DrillWalkthrough.tip(2, opponent: nil, playedSan: "Qe6", side: .white),
+        XCTAssertEqual(DrillWalkthrough.text(.played, opponent: nil, playedSan: "Qe6", side: .white),
                        "You played Qe6 here. It was a blunder.")
-        XCTAssertEqual(DrillWalkthrough.tip(3, opponent: nil, playedSan: "Qe6", side: .black),
+        XCTAssertEqual(DrillWalkthrough.text(.find, opponent: nil, playedSan: "Qe6", side: .black),
                        "Find a better move for Black.")
     }
 }

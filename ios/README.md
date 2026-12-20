@@ -38,10 +38,10 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_RESET_SESSION=1` forgets the saved session (start signed out),
 `PC_DEBUG_THEME=<theme id>` shows a theme without writing the profile,
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
-`PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
+`PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|openings|gallery` opens a screen (`DebugLaunch` in
 `App/PatternChessApp.swift`; Release builds ignore them). `PC_DEBUG_SHEET=drillfixture` opens the
 drill on seeded positions with no account, and `PC_DEBUG_DRILL=miss|reveal|answer|solved|opening|openingmiss|walk|end`
-plays the moves to that state for screenshots (`PC_DEBUG_WALK_STEP=1…3` with `walk`; `Features/Drill/DrillFixture.swift`).
+plays the moves to that state for screenshots (`PC_DEBUG_WALK_STEP=1…4` with `walk`; `PC_DEBUG_SIZE=375x581` for an iPhone SE's room; `Features/Drill/DrillFixture.swift`).
 `PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards` shows Today
 (plan in progress, done, Change my plan open), the plan hand-off, or the reward
 popup on made-up numbers with no backend (`Features/Today/TodayFixtures.swift`).
@@ -86,6 +86,24 @@ the practice positions, your own games, your record (`Core/EndgameRecord.swift`,
 `src/generated` (project.yml). A practice position is an `EndgameScenarioRow` with
 `practice` set and climbs the same ladder. Level endings play by
 `Adjudication.practiceHoldRules`. `EndgameOpponent` offers Stockfish and every Play bot.
+
+## Drills and openings
+
+`DrillSession` mirrors trainingStore: three tries, the answer to play, and a position
+missed on its first try comes back until it's solved (`withReturn`; after ten others in
+a long session). Returns never touch the score, the counts or the ladder, and a daily
+limit never blocks them. `DrillLine` stops once the position is won. The panel
+(`DrillPanel`) never scrolls: it picks the roomiest of three densities that fits under
+the board. The game move stays hidden unless `reveal_before_solve` is on; the panel says
+whose game it is instead. Mastery boxes are per position, so openings have none.
+A tap on a finished board is Next.
+
+`router.openOpenings(key?)` opens "Your openings" (`Features/Openings/`, rules in
+`Core/OpeningReport|Table|Picks|Focus`), also from Choose a focus. It reads
+`openings.list`; the scan that fills it runs on the web. "Leave out of my plan" writes
+`profiles.opening_focus`. `DrillFocus.opening` drills one opening; after a session
+"Keep going" stays on it and "Choose another opening" lists the rest.
+Debug: `PC_DEBUG_SHEET=openings` with `PC_DEBUG_OPENING="French Defense|b"`.
 
 ## Onboarding
 

@@ -37,6 +37,8 @@ final class AppRouter {
     var showEndgames = false
     /// The endgames screen opened as a plan-run step.
     var endgamesPlanRun = false
+    /// Endgames opens on this ending instead of the list.
+    var endgamesTheme: EndgameTheme?
 
     struct CoursesRequest: Identifiable {
         let id = UUID()
@@ -47,6 +49,15 @@ final class AppRouter {
 
     /// The Courses screens (list → course → day), full screen.
     var courses: CoursesRequest?
+
+    struct OpeningsRequest: Identifiable {
+        let id = UUID()
+        /// Open on this opening ("<family>|w"), else the list.
+        var key: String?
+    }
+
+    /// The Openings screens (list → opening), full screen.
+    var openings: OpeningsRequest?
 
     /// Signed out: the bot tab shell instead of the username screen ("Just play a bot").
     var browseBots = false
@@ -73,7 +84,7 @@ final class AppRouter {
     func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false, lead: String? = nil) {
         let q = app.quota
         if !q.unlimited {
-            let kind: QuotaKind = focus == .openings ? .openings : .positions
+            let kind: QuotaKind = focus.quotaKind
             let state = kind == .openings ? q.openings : q.positions
             if state.locked {
                 paywall = .dailyLimit(kind)
@@ -90,19 +101,21 @@ final class AppRouter {
         showSignIn = true
     }
 
-    func openEndgames(planRun: Bool = false) {
+    func openEndgames(planRun: Bool = false, theme: EndgameTheme? = nil) {
         endgamesPlanRun = planRun
+        endgamesTheme = theme
         showEndgames = true
     }
 
     /// Opens Courses, on a course or one of its days. Anything full screen
     /// closes first: one cover at a time.
     func openCourses(slug: String? = nil, day: Int? = nil) {
-        let covered = drill != nil || showEndgames || botGame != nil || showAccount
+        let covered = drill != nil || showEndgames || botGame != nil || showAccount || openings != nil
         drill = nil
         showEndgames = false
         botGame = nil
         showAccount = false
+        openings = nil
         let request = CoursesRequest(slug: slug, day: day)
         guard covered else {
             courses = request
@@ -111,6 +124,26 @@ final class AppRouter {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
             courses = request
+        }
+    }
+
+    /// Opens "Your openings", on one opening ("<family>|w" / "<family>|b") if
+    /// given. Anything full screen closes first: one cover at a time.
+    func openOpenings(_ key: String? = nil) {
+        let covered = drill != nil || showEndgames || botGame != nil || showAccount || courses != nil
+        drill = nil
+        showEndgames = false
+        botGame = nil
+        showAccount = false
+        courses = nil
+        let request = OpeningsRequest(key: key)
+        guard covered else {
+            openings = request
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            openings = request
         }
     }
 
@@ -144,6 +177,7 @@ final class AppRouter {
             // In the app: the Play tab (both pathways, the next opponent on each).
             drill = nil
             showEndgames = false
+            openings = nil
             tab = .play
             return true
         case .lesson:
@@ -157,6 +191,7 @@ final class AppRouter {
     /// Leave the drill screen for the endgames step: one full-screen cover at a time.
     func handOffToEndgames() {
         drill = nil
+        openings = nil
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
             openEndgames(planRun: true)
@@ -246,7 +281,7 @@ struct SignedInRoot: View {
         }
         // Inside the environment below: the sheet reads `app` and `store`.
         .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount
-                       && router.courses == nil)
+                       && router.courses == nil && router.openings == nil)
         .environment(app)
         .environment(router)
         .environment(store)
@@ -300,8 +335,17 @@ struct SignedInRoot: View {
                 .environment(sync)
                 .onDisappear { Task { await app.refreshCounts() } }
         }
+        .fullScreenCover(item: $router.openings) { request in
+            OpeningsRoot(request: request)
+                .environment(app)
+                .environment(router)
+                .environment(store)
+                .environment(auth)
+                .environment(sync)
+                .onDisappear { Task { await app.refreshCounts() } }
+        }
         .fullScreenCover(isPresented: $router.showEndgames) {
-            EndgamesView(planRun: router.endgamesPlanRun) { router.showEndgames = false }
+            EndgamesView(planRun: router.endgamesPlanRun, theme: router.endgamesTheme) { router.showEndgames = false }
             .paywallSheet()
             .environment(app)
             .environment(router)

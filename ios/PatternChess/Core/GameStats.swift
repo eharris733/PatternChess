@@ -217,8 +217,8 @@ struct GameFacts: Equatable, Sendable {
     var openings: [OpeningTable.Row] = []
     var openingToFix: GameStats.OpeningToFix?
     var endgames = Endgames()
-    /// The kind of ending most of the player's own endgames are.
-    var endgameType: (type: EndgameType, count: Int)?
+    /// The ending to work on: one with a lesson behind it if the player's games hold one.
+    var ending: (theme: EndgameTheme, count: Int)?
     // Winning positions
     var states: [GameStats.State: [String]] = [:]
     // Time trouble
@@ -281,9 +281,8 @@ struct GameFacts: Equatable, Sendable {
                 if open { f.endgames.openWins += 1 }
             }
         }
-        let types = Dictionary(grouping: scenarios) { EndgameType.classify(fen: $0.startFen) }
-        f.endgameType = EndgameType.allCases.compactMap { t in types[t].map { (type: t, count: $0.count) } }
-            .max { $0.count < $1.count }
+        let endings = EndgameThemeEntry.group(own: scenarios, practice: []).filter { !$0.own.isEmpty }
+        f.ending = (endings.first { $0.theme.isNamed } ?? endings.first).map { ($0.theme, $0.own.count) }
 
         let gameById = Dictionary(games.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for b in tactics {

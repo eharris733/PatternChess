@@ -24,7 +24,9 @@ struct DrillRecordNote: Equatable {
 /// opponent's reply too), then slides back to the position by itself; only the
 /// first attempt counts for SR; after `DrillCopy.tries` misses the answer is
 /// drawn and the board takes only that move; Next comes after a solve or once
-/// the answer is played. No requeue.
+/// the answer is played. A position missed on its first try comes back until
+/// it's solved cleanly (`withReturn`), so the session ends with none missed;
+/// the returns never change the score, the counts or the ladder.
 @MainActor
 @Observable
 final class DrillSession {
@@ -61,6 +63,14 @@ final class DrillSession {
     /// A wrong move on the revealed board (the view shakes the board).
     private(set) var rejectedAnswers = 0
 
+    /// The engine's view of the solving move, for the swing bar: `before` from
+    /// the player's side, `after` from the opponent's.
+    struct Swing: Equatable {
+        var before: Double
+        var after: Double
+    }
+    private(set) var swing: Swing?
+
     /// After a solve: the first move played and whether it was the best one.
     private(set) var solvedSan: String?
     private(set) var solvedBest = true
@@ -75,12 +85,23 @@ final class DrillSession {
 
     /// First-try result per position, in the order played (`sessionLog`).
     private(set) var sessionLog: [Bool] = []
+    /// Position ids, parallel to `sessionLog`.
+    private(set) var sessionOrder: [String] = []
+    /// Missed on the first try, then solved cleanly on a later showing.
+    private(set) var fixedIds = Set<String>()
     private(set) var attemptedIds = Set<String>()
+    /// Mastery boxes filled this session, and positions that filled the fourth.
+    private(set) var boxesUp = 0
+    private(set) var newlyMastered = 0
+    /// Where each position played so far stands on the ladder now.
+    private var srStates: [String: SrState] = [:]
     private(set) var totalAttempted = 0
     private(set) var totalCorrect = 0
     private(set) var goalAttempted = 0
     private(set) var goalCorrect = 0
 
+    /// `profiles.reveal_before_solve`: say what was played in the game while solving.
+    var revealGameMove = false
     /// `profiles.autoplay_refutation` (default on): after a miss the
     /// opponent's reply plays on the board before it slides back.
     var autoplayRefutation = true
@@ -110,6 +131,8 @@ final class DrillSession {
     static let slideBackNudgeMs: UInt64 = 1800
     /// Lines shown after a solve are at most this many plies.
     static let maxLinePlies = 10
+    /// In a long session a miss returns after this many others, not at the very end.
+    static let returnAfter = 10
 
     private weak var recorder: DrillRecorder?
     private var sequenceToken = 0
@@ -126,13 +149,13 @@ final class DrillSession {
 
     var current: BlunderRow? { items.indices.contains(index) ? items[index] : nil }
     var playerSide: BoardSide { current?.sideToMove == "black" ? .black : .white }
-    var isLast: Bool { index >= items.count - 1 }
+    var isLast: Bool { index >= items.count - 1 && !(current.map { stillMissed($0.id) } ?? false) }
     var isOpening: Bool { current?.drillKind == .opening }
 
     /// Positions this session hands out, fixed when it starts (`sessionTotalOf`):
     /// every one tried plus the untried ones still to come, within the cap.
     var sessionTotal: Int {
-        let untried = items.filter { !attemptedIds.contains($0.id) }.count
+        let untried = Set(items.map(\.id)).subtracting(attemptedIds).count
         var total = attemptedIds.count + untried
         if let sessionCap { total = min(total, max(sessionCap, attemptedIds.count)) }
         return max(total, attemptedIds.count)
@@ -144,12 +167,35 @@ final class DrillSession {
         return !attemptedIds.contains(current.id)
     }
 
-    /// 1-based number of the position on the board.
-    var positionNumber: Int {
-        min(sessionTotal, DrillCopy.position(logCount: sessionLog.count, currentFresh: currentFresh).at)
+    /// Missed on the first try and not solved cleanly since.
+    func stillMissed(_ id: String) -> Bool {
+        guard let i = sessionOrder.firstIndex(of: id) else { return false }
+        return !sessionLog[i] && !fixedIds.contains(id)
     }
 
-    var counterText: String { DrillCopy.counter(opening: isOpening, at: positionNumber, total: sessionTotal) }
+    /// Missed positions still to be solved before the session ends.
+    var missesLeft: Int { sessionOrder.filter(stillMissed).count }
+
+    /// Positions left: the untried ones and the misses still to solve. It only goes down.
+    var left: Int { max(0, sessionTotal - sessionLog.count) + missesLeft }
+
+    /// A position missed earlier in the session, back for another try.
+    var isReturning: Bool {
+        guard let current else { return false }
+        return items.prefix(index).contains { $0.id == current.id }
+    }
+
+    /// First-try results with the misses solved since counted as solved (the end card's segments).
+    var segmentResults: [Bool] { zip(sessionOrder, sessionLog).map { $1 || fixedIds.contains($0) } }
+
+    /// The position's place on the ladder, this session's result included.
+    var currentSr: SrState? { current.map { srStates[$0.id] ?? SrState(of: $0) } }
+
+    /// This solve filled a mastery box (it pops).
+    var earnedBox: Bool {
+        guard phase == .correct, practiceNote == nil, let item = current, !isReturning, let sr = currentSr else { return false }
+        return sessionOrder.last == item.id && sessionLog.last == true && sr.cycleNumber > 0
+    }
 
     /// Tries used on this position (the three dots).
     var triesUsed: Int { phase == .revealed ? DrillCopy.tries : min(DrillCopy.tries, missStreak) }
@@ -167,10 +213,16 @@ final class DrillSession {
     var prompt: String {
         guard let item = current else { return "" }
         if item.drillKind == .opening {
-            let san = DrillCopy.numberedSan(fen: item.fen, uci: item.playedMove) ?? item.playedMove
-            return DrillCopy.openingYouPlayed(san: san, games: openingExitGames[item.id] ?? 1)
+            return [revealGameMove ? openingPlayedLine : nil, DrillCopy.findBook].compactMap { $0 }.joined(separator: " ")
         }
-        return DrillCopy.yourGame(san: playedSan ?? item.playedMove)
+        return revealGameMove ? DrillCopy.yourGame(san: playedSan ?? item.playedMove) : ""
+    }
+
+    /// "In 3 games you played 4…h6 here.": hidden until the answer, unless `revealGameMove`.
+    var openingPlayedLine: String? {
+        guard let item = current, item.drillKind == .opening else { return nil }
+        let san = DrillCopy.numberedSan(fen: item.fen, uci: item.playedMove) ?? item.playedMove
+        return DrillCopy.openingYouPlayed(san: san, games: openingExitGames[item.id] ?? 1)
     }
 
     /// Moves the player has to find in this line (`userMovesRequired`).
@@ -182,6 +234,7 @@ final class DrillSession {
         index = i
         sequenceToken += 1
         missStreak = 0
+        usedFullHint = []
         guard let item = current else {
             phase = .complete
             return
@@ -216,6 +269,7 @@ final class DrillSession {
         answerPlayed = false
         solvedSan = nil
         solvedBest = true
+        swing = nil
         openingVerdict = nil
         bestLine = nil
         gameLine = nil
@@ -263,10 +317,12 @@ final class DrillSession {
 
     func next() {
         guard canAdvance else { return }
-        let nextIndex = index + 1
-        if nextIndex >= items.count || shouldStopBeforeNext(items[nextIndex]) {
-            if nextIndex < items.count { cappedOut = true }
-            index = nextIndex
+        items = withReturn()
+        // A daily limit holds back new positions, never a missed one coming back.
+        let blocked = { (b: BlunderRow) in !self.attemptedIds.contains(b.id) && self.shouldStopBeforeNext(b) }
+        guard let nextIndex = items.indices.dropFirst(index + 1).first(where: { !blocked(items[$0]) }) else {
+            cappedOut = items.contains(where: blocked)
+            index = items.count
             sequenceToken += 1
             phase = .complete
             return
@@ -274,10 +330,20 @@ final class DrillSession {
         load(nextIndex)
     }
 
+    /// The queue with the position on the board added again while it's still missed.
+    private func withReturn() -> [BlunderRow] {
+        guard let item = current, stillMissed(item.id) else { return items }
+        let newLeft = sessionTotal - attemptedIds.count
+        var out = items
+        out.insert(item, at: newLeft > Self.returnAfter * 2 ? min(out.count, index + 1 + Self.returnAfter) : out.count)
+        return out
+    }
+
     /// The position was deleted from the ⋯ menu: drop it and show the next.
     func removeCurrent() {
-        guard items.indices.contains(index) else { return }
-        items.remove(at: index)
+        guard let id = current?.id else { return }
+        fixedIds.insert(id)
+        items = items.enumerated().filter { $0.offset < index || $0.element.id != id }.map(\.element)
         if index >= items.count {
             sequenceToken += 1
             phase = .complete
@@ -442,7 +508,7 @@ final class DrillSession {
                 }
                 let lost = WinningChances.winPercent(bestEval) - WinningChances.winPercent(Double(-ev.scoreCp))
                 if abs(lost) <= WinningChances.acceptThresholdPercent {
-                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: true, accepted: true, chancesLost: lost, stepFen: stepFen)
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: true, accepted: true, chancesLost: lost, stepFen: stepFen, evalAfter: Double(ev.scoreCp))
                 } else if lost < WinningChances.inaccuracyThresholdPercent {
                     self.nudge(isStep0: isStep0, stepFen: stepFen)
                 } else {
@@ -473,7 +539,7 @@ final class DrillSession {
     /// Finishes a move once it's judged: next step, solved, or missed.
     private func resolve(item: BlunderRow, move: UCIMove, applied: ChessLogic.Applied, isStep0: Bool,
                          isCorrect: Bool, accepted: Bool, chancesLost: Double?, stepFen: String,
-                         playedPv: [String]? = nil) {
+                         playedPv: [String]? = nil, evalAfter: Double? = nil) {
         let uci = move.uci
         let isLastStep = accepted || ply >= plies.count - 1
         if isCorrect && !isLastStep {
@@ -516,6 +582,15 @@ final class DrillSession {
             let isBest = [item.correctMoves?.first?.move, plies.first].compactMap { $0 }.contains { DrillLine.sameUci($0, firstUci) }
             solvedBest = isBest || (item.correctMoves?.first?.move == nil && plies.isEmpty)
             arrows = [BoardArrow(from: move.from, to: move.to)]
+            if item.drillKind != .opening, let before = item.correctMoves?.first?.eval ?? item.evalBefore.map(Double.init) {
+                // The best move never swings the bar: the evals only differ by search depth.
+                let stored = item.correctMoves?.first { DrillLine.sameUci($0.move, firstUci) }?.eval
+                if solvedBest {
+                    swing = Swing(before: before, after: -before)
+                } else if let after = stored.map({ -$0 }) ?? (isStep0 ? evalAfter : nil) {
+                    swing = Swing(before: before, after: after)
+                }
+            }
             if item.drillKind == .opening {
                 openingVerdict = OpeningVerdict.make(for: item, uci: firstUci, san: firstSan)
                 Haptics.great()
@@ -524,7 +599,8 @@ final class DrillSession {
                 buildLines(item: item, played: played, finalFen: applied.fen)
             }
             Sounds.play(.correct)
-            if isFirstAttempt { sessionLog.append(credited) }
+            // Back again and solved without a miss or the answer: it's fixed.
+            if !isFirstAttempt, missStreak == 0, credited { fixedIds.insert(item.id) }
         } else {
             phase = .incorrect
             missStreak += 1
@@ -548,7 +624,6 @@ final class DrillSession {
             miss = Miss(label: label, tone: .danger, nudge: false)
             marks = [BoardMark(square: move.to, color: PC.incorrect.opacity(0.45))]
             Haptics.error(); Sounds.play(.incorrect)
-            if isFirstAttempt { sessionLog.append(false) }
             // The opponent's reply: the engine's line after the move, or the
             // game move's stored refutation.
             let pv = playedPv ?? (repeated ? item.solutionLine?.playedPv : nil)
@@ -571,6 +646,9 @@ final class DrillSession {
         }
 
         if isFirstAttempt {
+            sessionLog.append(credited)
+            sessionOrder.append(item.id)
+            applySr(item, success: credited)
             totalAttempted += 1
             if credited { totalCorrect += 1 }
             if item.drillKind != .opening {
@@ -582,12 +660,28 @@ final class DrillSession {
         if isFirstAttempt, let recorder {
             let success = credited
             Task { @MainActor in
-                let note = await recorder.record(item, success: success, isFirstAttempt: true)
-                if self.current?.id == item.id { self.practiceNote = note }
+                _ = await recorder.record(item, success: success, isFirstAttempt: true)
                 await recorder.progress(attempted: self.totalAttempted, correct: self.totalCorrect,
                                         goalAttempted: self.goalAttempted, goalCorrect: self.goalCorrect)
             }
         }
+    }
+
+    /// Moves the ladder on screen at once with the rule the recorder writes by.
+    private func applySr(_ item: BlunderRow, success: Bool) {
+        var sr = SrState(of: item)
+        let before = sr.cycleNumber
+        let due = sr.nextDrillAt
+        let result = SpacedRepetition.applyDrillResult(&sr, success: success, isFirstAttempt: true)
+        if result.outcome.practice {
+            sr.nextDrillAt = due
+            practiceNote = DrillRecordNote(practiceDueAt: due)
+        }
+        srStates[item.id] = sr
+        // Mastery is per position: an opening isn't mastered, its moves are.
+        guard item.drillKind != .opening, sr.cycleNumber > before else { return }
+        boxesUp += 1
+        if sr.cycleNumber >= SpacedRepetition.ladderLength { newlyMastered += 1 }
     }
 
     private func scheduleSlideBack(after ms: UInt64) {

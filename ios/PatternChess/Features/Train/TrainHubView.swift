@@ -32,7 +32,7 @@ struct TrainHubView: View {
         }
     }
 
-    /// A focus from the picker runs here in the tab; Endgames has its own screen.
+    /// A focus from the picker runs here in the tab; Openings and Endgames have their own screens.
     private func pick(_ choice: FocusPickerView.Choice) {
         picking = false
         Task { @MainActor in
@@ -41,8 +41,9 @@ struct TrainHubView: View {
             switch choice {
             case .endgames:
                 if app.quota.endgames.locked { router.paywall = .dailyLimit(.endgames) } else { router.openEndgames() }
+            case .openings: router.openOpenings()
             case .drill(let next):
-                let kind: QuotaKind = next == .openings ? .openings : .positions
+                let kind = next.quotaKind
                 if !app.quota.unlimited, app.quota[kind].locked {
                     router.paywall = .dailyLimit(kind)
                     return
@@ -57,7 +58,7 @@ struct TrainHubView: View {
 /// "Choose a focus": PatternChess's activities (the due queue, openings,
 /// endgames, practice ahead) and the positions by theme.
 struct FocusPickerView: View {
-    enum Choice { case drill(DrillFocus), endgames }
+    enum Choice { case drill(DrillFocus), openings, endgames }
 
     var onPick: (Choice) -> Void
     @Environment(AppModel.self) private var app
@@ -100,8 +101,8 @@ struct FocusPickerView: View {
             .accessibilityIdentifier("tool-due")
             ToolCard(icon: .openings, title: "Openings", subtitle: "Where you left theory",
                      status: openingsStatus, statusDone: app.counts.map { $0.dueOpenings == 0 && $0.openingReviewsToday > 0 } ?? false,
-                     locked: app.quota.openings.locked) {
-                onPick(.drill(.openings))
+                     locked: false) {
+                onPick(.openings)
             }
             .accessibilityIdentifier("tool-openings")
             ToolCard(icon: .endgames, title: "Endgames", subtitle: "Hold the points you dropped",

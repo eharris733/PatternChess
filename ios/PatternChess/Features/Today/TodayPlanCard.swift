@@ -98,9 +98,7 @@ struct TodayPlanCard: View {
         }
         switch row.id {
         case .train: router.tab = .train
-        case .openings:
-            InsightsRequest.shared.chapter = .openings
-            router.tab = .insights
+        case .openings: router.openOpenings()
         case .endgames: router.openEndgames()
         case .play, .lesson: router.openPlanStep(row.id, app: app)
         }

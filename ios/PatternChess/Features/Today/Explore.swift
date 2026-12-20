@@ -47,7 +47,7 @@ struct Explore: View {
                     }
                     RowDivider()
                 }
-                LinkRow(id: "endings", icon: .endgames, title: "Endings to know", fact: "Start with the Lucena position") { router.openEndgames() }
+                LinkRow(id: "endings", icon: .endgames, title: "Endings to know", fact: "Start with the Lucena position") { router.openEndgames(theme: .lucena) }
                 RowDivider()
                 LinkRow(id: "leaderboards", icon: .leaderboard, title: "Leaderboards") {
                     InsightsRequest.shared.chapter = .leaderboard

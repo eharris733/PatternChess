@@ -1,17 +1,15 @@
 import Charts
 import SwiftUI
 
-/// Insights: rating and results, where you leave opening theory, and the
-/// leaderboards. Tactics, endgames, winning positions and the clock are rows of
+/// Insights: rating and results, and the leaderboards. Openings have their own screen. Tactics, endgames, winning positions and the clock are rows of
 /// "Your game" on Today. Every number is a share of the player's own data.
 struct InsightsView: View {
     enum Chapter: String, CaseIterable, Identifiable {
-        case overview = "Overview", openings = "Openings", leaderboard = "Leaderboard"
+        case overview = "Overview", leaderboard = "Leaderboard"
         var id: String { rawValue }
         var icon: PCIcon {
             switch self {
             case .overview: .insights
-            case .openings: .openings
             case .leaderboard: .leaderboard
             }
         }
@@ -34,7 +32,6 @@ struct InsightsView: View {
                     // Lifetime numbers moved here from Today ("Your stats").
                     StatsStrip()
                     OverviewChapter(data: data)
-                case .openings: OpeningsChapter(data: data)
                 case .leaderboard: LeaderboardChapter()
                 }
             }
@@ -297,66 +294,4 @@ private struct OverviewChapter: View {
     }
 }
 
-// MARK: Openings
 
-private struct OpeningsChapter: View {
-    let data: InsightsData
-    @Environment(AppModel.self) private var app
-    @Environment(AppRouter.self) private var router
-
-    struct Leak: Identifiable {
-        let id: String
-        let family: String
-        let color: String
-        let exits: Int
-        let games: Int
-        let drillIds: [String]
-    }
-
-    private var leaks: [Leak] {
-        let byOpening = Dictionary(grouping: data.deviations.filter { $0.openingFamily != nil }) {
-            "\($0.openingFamily ?? "")|\($0.userColor ?? "")"
-        }
-        return byOpening.map { key, rows in
-            let exits = rows.filter { $0.status == "user_left" }
-            return Leak(id: key, family: rows[0].openingFamily ?? "", color: rows[0].userColor ?? "",
-                        exits: exits.count, games: rows.count, drillIds: Array(Set(exits.compactMap(\.blunderId))))
-        }
-        .filter { $0.games >= 2 }
-        .sorted { ($0.exits, $0.games) > ($1.exits, $1.games) }
-    }
-
-    var body: some View {
-        if !data.loaded {
-            LoadingOrError(data: data)
-        } else if leaks.isEmpty {
-            EmptyChapter(title: "No opening report yet", text: "It comes from checking your games against opening theory on patternchess.com.", icon: .openings)
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Where you leave theory").font(PCFont.headingMD).foregroundStyle(PC.ink)
-                ForEach(leaks.prefix(10)) { leak in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Rectangle().fill(leak.color == "black" ? Color.black : Color.white)
-                                .frame(width: 18, height: 18)
-                                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
-                            Text(leak.family).font(PCFont.headingMD)
-                        }
-                        Text(leak.exits == 0
-                            ? "\(counted(leak.games, "game")) as \(leak.color.capitalized). You never left theory first."
-                            : "\(counted(leak.games, "game")) as \(leak.color.capitalized). You left theory first in \(leak.exits).")
-                            .font(PCFont.small)
-                        if !leak.drillIds.isEmpty {
-                            Button("Drill \(counted(leak.drillIds.count, "position"))") {
-                                router.startDrill(.positions(leak.drillIds), app: app)
-                            }
-                            .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-                        }
-                    }
-                    .foregroundStyle(PC.ink)
-                    .pcCard(padding: 14)
-                }
-            }
-        }
-    }
-}

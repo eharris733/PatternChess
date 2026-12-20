@@ -3,9 +3,10 @@ import Foundation
 /// Drill feedback defaults by rating, set once at onboarding. Ports
 /// src/lib/feedbackDefaults.ts — change both together.
 ///
-/// Under 1500 every post-miss help is on (refutation autoplay, the answer
-/// after a miss, the extra info while solving = `reveal_before_solve`); 1500
-/// and up all three are off. The rating is the connected account's (the
+/// Under 1500 the post-miss help is on (refutation autoplay, the answer after
+/// a miss); 1500 and up both are off. The move you played in the game stays
+/// hidden until you solve it for everyone; showing it (`reveal_before_solve`)
+/// is a setting. The rating is the connected account's (the
 /// lookup's most-played category), else the imported games' median
 /// `user_rating` in the most-played time control.
 enum FeedbackDefaults {
@@ -16,8 +17,8 @@ enum FeedbackDefaults {
         var showAnswerOnMiss: Bool
         var revealBeforeSolve: Bool
 
-        /// All three on (the onboarding switch).
-        var helpOn: Bool { autoplayRefutation && showAnswerOnMiss && revealBeforeSolve }
+        /// Both helps on (the onboarding switch).
+        var helpOn: Bool { autoplayRefutation && showAnswerOnMiss }
 
         /// The `profile.update` patch for these prefs.
         var patch: [ProfileField: RPCValue?] {
@@ -29,10 +30,10 @@ enum FeedbackDefaults {
         }
     }
 
-    /// `feedbackDefaultsForRating`: under 1500 all on, 1500+ all off.
+    /// `feedbackDefaultsForRating`: the post-miss help is on under 1500.
     static func forRating(_ rating: Int) -> Prefs {
         let help = rating < helpRatingThreshold
-        return Prefs(autoplayRefutation: help, showAnswerOnMiss: help, revealBeforeSolve: help)
+        return Prefs(autoplayRefutation: help, showAnswerOnMiss: help, revealBeforeSolve: false)
     }
 
     /// `feedbackDefaultsForRating` for the switch: on = the under-1500 set.
