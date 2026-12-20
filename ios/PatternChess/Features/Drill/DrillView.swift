@@ -4,13 +4,24 @@ import SwiftUI
 enum DrillFocus: Hashable {
     case due                 // the main queue (no openings, like the Train step)
     case openings            // opening drills that are due
+    case opening(OpeningPicks.Session) // one opening, picked or kept going
     case practiceAhead       // not-yet-due positions, soonest first
     case positions([String]) // specific ids (Vault, a game's mistakes)
     case motif(String)       // live tactic positions with this motif
 
+    /// Runs on opening drills: the openings limit and end card apply.
+    var isOpenings: Bool {
+        switch self {
+        case .openings, .opening: true
+        default: false
+        }
+    }
+
+    var quotaKind: QuotaKind { isOpenings ? .openings : .positions }
+
     var icon: PCIcon {
         switch self {
-        case .openings: .openings
+        case .openings, .opening: .openings
         case .practiceAhead: .ahead
         default: .train
         }
@@ -19,7 +30,7 @@ enum DrillFocus: Hashable {
     var title: String {
         switch self {
         case .due: "Blunders"
-        case .openings: "Openings"
+        case .openings, .opening: "Openings"
         case .practiceAhead: "Practice ahead"
         case .positions: "Your positions"
         case .motif(let m): (Labels.motif[m] ?? m)
@@ -29,13 +40,15 @@ enum DrillFocus: Hashable {
 
 /// What the drill panel reads besides the session: the player's opening
 /// exits and games (opening drills: "In 3 games you played…", "Your games")
-/// and opponents' names (the first drill's walkthrough).
+/// and each position's game (whose it is: "From your blitz game against…").
 @MainActor
 @Observable
 final class DrillContext {
     private(set) var deviations: [OpeningDeviationRow]?
     private(set) var games: [String: GameRow]?
-    private(set) var opponents: [String: String] = [:]
+    /// Single games by id, looked up for the source line.
+    private(set) var sources: [String: GameRow] = [:]
+    private var asked = Set<String>()
     private var loadingDeviations = false
     private var loadingGames = false
 
@@ -59,13 +72,24 @@ final class DrillContext {
         loadingGames = false
     }
 
-    /// The opponent of a position's game (walkthrough tip 1).
-    func opponent(gameId: String?) async -> String? {
-        guard let gameId else { return nil }
-        if let known = opponents[gameId] { return known }
-        let name = (try? await API.game(id: gameId))?.opponent
-        if let name { opponents[gameId] = name }
-        return name
+    /// The position's game, once known.
+    func game(for item: BlunderRow) -> GameRow? {
+        item.gameId.flatMap { sources[$0] ?? games?[$0] }
+    }
+
+    /// Looks up a position's game (once); false when there is none.
+    func loadGame(for item: BlunderRow) async {
+        guard let id = item.gameId, sources[id] == nil, games?[id] == nil, asked.insert(id).inserted else { return }
+        if let row = try? await API.game(id: id) { sources[id] = row } else { asked.remove(id) }
+    }
+
+    /// "From your blitz game against magnus, Dec 3."
+    func source(for item: BlunderRow) -> String? {
+        game(for: item).flatMap { DrillCopy.source(opponent: $0.opponent, playedAt: $0.playedDate, timeControl: $0.timeControl) }
+    }
+
+    func opponent(for item: BlunderRow) -> String? {
+        game(for: item)?.opponent.flatMap { $0.isEmpty || $0 == "?" ? nil : $0 }
     }
 
     /// Opening drill id → the games that left theory with its move.
@@ -90,7 +114,7 @@ final class DrillContext {
     }
 }
 
-/// The drill screen: "Blunders · 4 of 10" with one segment per position, whose
+/// The drill screen: "Today's blunders" with "6 left" and a thin bar, whose
 /// move it is and three tries, a full-width board, the panel under it, and
 /// the action bar. In the Blunders tab (`embedded`) it has "Choose a focus"
 /// in place of the close button.
@@ -136,6 +160,10 @@ struct DrillView: View {
     /// Positions drilled since this screen opened, so "Keep training" moves on.
     @State private var seen = Set<String>()
     @State private var walkthrough = WalkthroughState()
+    /// This session is what today's plan still asks for ("Today's blunders").
+    @State private var today = false
+    /// The opening tip is on screen (the first opening drill on this device).
+    @State private var openingTip = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -154,7 +182,9 @@ struct DrillView: View {
                         onPlanStep: goToPlanStep
                     )
                 } else {
-                    DrillBody(session: session, context: context, extraArrows: walkthrough.arrows(session))
+                    DrillBody(session: session, context: context, extraArrows: walkthrough.arrows(session),
+                              tip: walkthrough.current(session), showEvals: app.profile?.showEngineEvals ?? false,
+                              openingTip: openingTip, onCloseOpeningTip: { openingTip = false })
                 }
             } else if let loadError {
                 PCErrorState(title: "Couldn't load your positions", error: loadError) {
@@ -173,6 +203,14 @@ struct DrillView: View {
         .onChange(of: session.map { "\($0.phase)|\($0.index)" }) {
             guard let session else { return }
             walkthrough.observe(session, context: context)
+            updateOpeningTip(session)
+        }
+        .task(id: session?.current?.id) {
+            // This position's game and the next one's, so its line is there at once.
+            guard let session, !DrillView.seeded else { return }
+            for item in session.items.dropFirst(session.index).prefix(2) where item.drillKind != .opening {
+                await context.loadGame(for: item)
+            }
         }
         .onChange(of: walkthrough.visible(session)) { _, visible in router.tutorialShowing = visible }
         .onDisappear { router.tutorialShowing = false }
@@ -191,6 +229,26 @@ struct DrillView: View {
             // session reloads, so it never offers what was just drilled.
             guard embedded, closed, let session, session.attemptedIds.isEmpty else { return }
             restart(focus, planRun: false)
+        }
+    }
+
+    /// DEBUG fixture positions: their game ids don't exist anywhere.
+    private static var seeded: Bool {
+        #if DEBUG
+        DrillFixture.items != nil
+        #else
+        false
+        #endif
+    }
+
+    /// Shown from the first opening drill until it's answered or "Got it".
+    private func updateOpeningTip(_ session: DrillSession) {
+        let active = session.isOpening && [.introducing, .solving, .checking, .incorrect].contains(session.phase)
+        if active, OpeningDrillTip.pending() {
+            OpeningDrillTip.finish()
+            openingTip = true
+        } else if !active {
+            openingTip = false
         }
     }
 
@@ -223,6 +281,7 @@ struct DrillView: View {
         DrillHeader(
             session: session,
             title: focus.title,
+            today: today,
             embedded: embedded,
             onClose: close,
             onChooseFocus: onChooseFocus,
@@ -234,7 +293,7 @@ struct DrillView: View {
         Task { await recorder?.finish() }
         if embedded {
             router.tab = .today
-            restart(focus == .due || focus == .practiceAhead ? .due : focus, planRun: false)
+            restart(.due, planRun: false)
         } else {
             dismiss()
         }
@@ -302,9 +361,11 @@ struct DrillView: View {
             let s = DrillSession(items: items, recorder: live)
             // Drill feedback prefs, same default as the web (useDrillFeedbackPrefs).
             s.autoplayRefutation = app.profile?.autoplayRefutation ?? true
+            s.revealGameMove = app.profile?.revealBeforeSolve ?? false
             // Free daily limits (src/lib/dailyLimit.ts): stop before a position
             // of a kind that's used up today.
             let quota = app.quota
+            today = guest == nil && planSized
             let startPositions = app.counts?.positionsToday ?? 0
             let startOpenings = app.counts?.openingReviewsToday ?? 0
             guestUsedBefore = startPositions
@@ -320,6 +381,7 @@ struct DrillView: View {
             self.recorder = recorder
             self.session = s
             walkthrough.observe(s, context: context)
+            updateOpeningTip(s)
             #if DEBUG
             if DrillFixture.items != nil {
                 await DrillFixture.script(s, walkthrough: walkthrough)
@@ -344,6 +406,10 @@ struct DrillView: View {
         return Array((fresh.isEmpty ? rows : fresh).prefix(10))
     }
 
+    /// Blunders opens on what today's plan still asks for; once that's done,
+    /// on everything due. Every plan-run step is sized by the plan.
+    private var planSized: Bool { planRun || (focus == .due && !app.plan.trainDone) }
+
     private func loadItems() async throws -> [BlunderRow] {
         #if DEBUG
         if let fixture = DrillFixture.items { return fixture }
@@ -361,17 +427,11 @@ struct DrillView: View {
                 items = Showcase.order(items)
             }
             if let lead, seen.isEmpty { items = Showcase.leadWith(items, ids: [lead]) }
-            // A fixed session: with no daily cap (supporters) and no plan run,
-            // one day's goal at a time (`sessionTotalOf`).
-            if quota.unlimited, !planRun, guest == nil {
-                items = Array(items.prefix(max(1, app.plan.goals.positionsPerDay)))
-            }
         case .openings:
-            items = try await API.drillsOfKind(.opening).filter { $0.isDue() }
-            if items.isEmpty {
-                // Nothing due: practice the soonest ones (never a dead end).
-                items = try await upcoming(kind: .opening)
-            }
+            items = try await openingItems()
+        case .opening(let one):
+            let rows = try await API.blundersByIds(one.ids).filter { $0.drillKind == .opening }
+            items = one.ids.compactMap { id in rows.first { $0.id == id } }
         case .practiceAhead:
             items = try await upcoming(excludeKind: .opening).filter { $0.drillKind == .tactic }
         case .positions(let ids):
@@ -382,10 +442,10 @@ struct DrillView: View {
             items = Array(items.prefix(20))
         }
         // Free limits, and in a plan run what the step still needs today.
-        let plan = PlanRun.caps(openings: focus == .openings, plan: app.plan)
+        let plan = PlanRun.caps(openings: focus.isOpenings, plan: app.plan)
         let freePositions = quota.unlimited ? nil : max(0, quota.positions.limit - quota.positions.used)
         let freeOpenings = quota.unlimited ? nil : max(0, quota.openings.limit - quota.openings.used)
-        let positionsCap = PlanRun.minCap(freePositions, planRun ? plan.positions : nil)
+        let positionsCap = PlanRun.minCap(freePositions, planSized && guest == nil ? plan.positions : nil)
         let openingsCap = PlanRun.minCap(freeOpenings, planRun ? plan.openings : nil)
         if positionsCap != nil || openingsCap != nil {
             let left = positionsCap ?? .max
@@ -402,11 +462,27 @@ struct DrillView: View {
         }
         return items
     }
+
+    /// Opening drills due, or the soonest ones when none are (never a dead
+    /// end). The plan's step leaves out the openings the player left out, puts
+    /// the most-played first and never spends a review on one done today.
+    private func openingItems() async throws -> [BlunderRow] {
+        if !planRun {
+            let due = try await API.drillsOfKind(.opening).filter { $0.isDue() }
+            return due.isEmpty ? try await upcoming(kind: .opening) : due
+        }
+        let day = app.plan.today
+        let tz = app.tz
+        let fresh = { (d: BlunderRow) in d.lastDrilledDate.map { LocalDate.localDate(tz: tz, date: $0) != day } ?? true }
+        var rows = try await API.drillsOfKind(.opening).filter { $0.isDue() && fresh($0) }
+        if rows.isEmpty { rows = try await upcoming(kind: .opening).filter(fresh) }
+        let table = await OpeningTable.load(profile: app.profile)
+        return OpeningKey.planDrills(rows, focus: app.profile?.openingFocus, games: table.gamesByKey)
+    }
 }
 
 /// The first drill after onboarding as a tutorial over the screen
-/// (src/components/training/DrillWalkthrough.tsx): three tips, the played
-/// move drawn as a red arrow on tip 2. Shown once (`DrillWalkthrough.key`).
+/// (src/components/training/DrillWalkthrough.tsx). Shown once (`DrillWalkthrough.key`).
 @MainActor
 @Observable
 final class WalkthroughState {
@@ -426,8 +502,8 @@ final class WalkthroughState {
         itemId = item.id
         step = 1
         Task { @MainActor in
-            let name = await context.opponent(gameId: item.gameId)
-            self.opponent = name
+            await context.loadGame(for: item)
+            self.opponent = context.opponent(for: item)
         }
     }
 
@@ -436,33 +512,43 @@ final class WalkthroughState {
         return session?.phase == .solving
     }
 
+    func current(_ session: DrillSession) -> DrillWalkthrough.Tip? {
+        let tips = DrillWalkthrough.tips(reveal: session.revealGameMove)
+        return visible(session) && step <= tips.count ? tips[step - 1] : nil
+    }
+
     func tip(for session: DrillSession) -> TutorialTip? {
-        guard visible(session) else { return nil }
+        guard let current = current(session) else { return nil }
+        steps = DrillWalkthrough.tips(reveal: session.revealGameMove).count
         return TutorialTip(
             step: step,
-            steps: DrillWalkthrough.steps,
-            text: DrillWalkthrough.tip(step, opponent: opponent, playedSan: session.playedSan ?? "", side: session.playerSide),
+            steps: steps,
+            text: DrillWalkthrough.text(current, opponent: opponent, playedSan: session.playedSan ?? "", side: session.playerSide),
             id: "drill-walkthrough"
         )
     }
 
-    /// Tip 2 shows the move that was played, in red.
+    /// The move that was played, in red, while its tip shows.
     func arrows(_ session: DrillSession) -> [BoardArrow] {
-        guard visible(session), step == 2, let item = session.current, let m = UCIMove(DrillLine.normalize(item.playedMove)) else { return [] }
+        guard current(session) == .played, let item = session.current,
+              let m = UCIMove(DrillLine.normalize(item.playedMove)) else { return [] }
         return [BoardArrow(from: m.from, to: m.to, color: PC.incorrect.opacity(0.85))]
     }
 
+    @ObservationIgnored private var steps = 4
+
     func next() {
-        if step < DrillWalkthrough.steps { step += 1 } else { closed = true }
+        if step < steps { step += 1 } else { closed = true }
     }
 
     func close() { closed = true }
 }
 
-/// "Blunders · 4 of 10", the ⋯ menu, and one segment per position.
+/// "Today's blunders", "6 left", the ⋯ menu and a thin bar (SessionCounter).
 private struct DrillHeader: View {
     let session: DrillSession?
     let title: String
+    let today: Bool
     let embedded: Bool
     let onClose: () -> Void
     let onChooseFocus: () -> Void
@@ -470,6 +556,11 @@ private struct DrillHeader: View {
     @State private var confirmDelete = false
 
     private var running: Bool { session.map { $0.phase != .complete } ?? false }
+
+    private var heading: String {
+        guard running, let session else { return title }
+        return DrillCopy.title(opening: session.isOpening, today: today, returning: session.isReturning)
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -485,14 +576,21 @@ private struct DrillHeader: View {
                     .accessibilityLabel("Close")
                     .accessibilityIdentifier("drill-close")
                 }
-                Text(running ? (session?.counterText ?? title) : title)
-                    .font(PCFont.mono(15, .bold))
-                    .monospacedDigit()
+                Text(heading)
+                    .font(PCFont.headingMD)
                     .foregroundStyle(PC.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .padding(.leading, embedded ? 10 : 0)
-                    .accessibilityIdentifier("drill-counter")
+                    .accessibilityIdentifier("drill-title")
+                if running, let session {
+                    Text(DrillCopy.left(session.left))
+                        .font(PCFont.mono(14, .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(PC.ink)
+                        .fixedSize()
+                        .accessibilityIdentifier("drill-counter")
+                }
                 Spacer(minLength: 4)
                 if embedded {
                     Button("Choose a focus", action: onChooseFocus)
@@ -509,7 +607,9 @@ private struct DrillHeader: View {
             .padding(.leading, embedded ? 6 : 6)
             .padding(.trailing, 14)
             if running, let session {
-                SessionSegments(results: session.sessionLog, total: session.sessionTotal, current: session.currentFresh)
+                PCProgressBar(value: session.sessionTotal > 0 ? Double(session.sessionTotal - session.left) / Double(session.sessionTotal) : 0,
+                              tint: PC.correct, height: 8)
+                    .accessibilityIdentifier("session-progress")
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }

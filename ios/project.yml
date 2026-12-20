@@ -38,6 +38,9 @@ targets:
       # The web's opening book (EPD → "eco|name"), shared rather than copied.
       - path: ../src/generated/openingBook.json
         buildPhase: resources
+      # Family → the opening's board, for the openings screen's cards.
+      - path: ../src/generated/openingBoards.json
+        buildPhase: resources
       # The bot ladder (villains, styles, quotes), shared with the web and server.
       - path: ../src/bots/roster.json
         buildPhase: resources

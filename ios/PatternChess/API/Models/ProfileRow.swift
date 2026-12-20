@@ -84,6 +84,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     // training prefs
     var showEngineEvals: Bool?
     var revealBeforeSolve: Bool?
+    /// Openings left out of the plan (0026; nil on older servers = none).
+    @Lenient var openingFocus: OpeningFocus?
     var autoplayRefutation: Bool?
     var showAnswerOnMiss: Bool?
     var soundsEnabled: Bool?
@@ -159,6 +161,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case dailyPlan = "daily_plan"
         case showEngineEvals = "show_engine_evals"
         case revealBeforeSolve = "reveal_before_solve"
+        case openingFocus = "opening_focus"
         case autoplayRefutation = "autoplay_refutation"
         case showAnswerOnMiss = "show_answer_on_miss"
         case soundsEnabled = "sounds_enabled"
@@ -227,6 +230,8 @@ enum ProfileField: String, CaseIterable, Sendable {
     case avatar
     case showEngineEvals = "show_engine_evals"
     case revealBeforeSolve = "reveal_before_solve"
+    /// `OpeningFocus` object.
+    case openingFocus = "opening_focus"
     case autoplayRefutation = "autoplay_refutation"
     case showAnswerOnMiss = "show_answer_on_miss"
     case soundsEnabled = "sounds_enabled"
@@ -286,6 +291,7 @@ extension ProfileRow {
             case .dailyGamesGoal: row.dailyGamesGoal = int
             case .showEngineEvals: row.showEngineEvals = bool
             case .revealBeforeSolve: row.revealBeforeSolve = bool
+            case .openingFocus: row.openingFocus = OpeningFocus(rpc: value)
             case .autoplayRefutation: row.autoplayRefutation = bool
             case .showAnswerOnMiss: row.showAnswerOnMiss = bool
             case .soundsEnabled: row.soundsEnabled = bool

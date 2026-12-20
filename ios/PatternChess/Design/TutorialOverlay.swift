@@ -20,8 +20,8 @@ struct TutorialTargetKey: PreferenceKey {
 
 extension View {
     /// Marks this view as the one a tutorial tip talks about.
-    func tutorialTarget() -> some View {
-        anchorPreference(key: TutorialTargetKey.self, value: .bounds) { $0 }
+    func tutorialTarget(when active: Bool = true) -> some View {
+        anchorPreference(key: TutorialTargetKey.self, value: .bounds) { active ? $0 : nil }
     }
 
     /// A first-visit tutorial over this screen: everything dims except the

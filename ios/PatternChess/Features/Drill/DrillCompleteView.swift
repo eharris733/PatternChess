@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// End of a run (the web's TrainingCompleteScreen, 2026-12-16 review item 10):
-/// "Blunders: 8 of 10 first try", the segments, "The 2 you missed come back
-/// tomorrow.", one main button ("10 more blunders", or the plan's next step)
-/// and "Back to Today". A plan run hands off to the next step on a tap; the
-/// session that finishes the whole plan says "Today's plan: done".
+/// End of a run (the web's TrainingCompleteScreen): "12 positions trained",
+/// the segments, what moved up a box, one main button (the plan's next step,
+/// "Keep going", "8 more blunders") and one way back. The session that
+/// finishes the whole plan says "Today's workout: done".
 struct DrillCompleteView: View {
     let session: DrillSession
     let focus: DrillFocus
@@ -21,6 +20,10 @@ struct DrillCompleteView: View {
     /// Today's counts have caught up with this run (judging the plan needs them).
     @State private var settled = false
     @State private var planDone = false
+    /// Every opening drill and the player's record, for "Keep going" and the picker.
+    @State private var openingDrills: [BlunderRow] = []
+    @State private var openingTable = OpeningTable.Table()
+    @State private var picking = false
 
     /// The first session that finishes the whole plan says so, once a day.
     static let planDoneKey = "pc:plan-done-shown"
@@ -31,8 +34,13 @@ struct DrillCompleteView: View {
         return true
     }
 
-    private var kind: DrillCopy.SessionKind { focus == .openings ? .openings : .blunders }
-    private var runStep: PlanStepId { focus == .openings ? .openings : .train }
+    /// Opening drills only, whichever way the session started.
+    private var openings: Bool { focus.isOpenings || (!session.items.isEmpty && session.items.allSatisfy { $0.drillKind == .opening }) }
+    private var runStep: PlanStepId { openings ? .openings : .train }
+    private var quotaKind: QuotaKind { openings ? .openings : .positions }
+    /// The one opening this session drilled.
+    private var sessionOpening: String? { openings ? OpeningPicks.sessionKey(session.items) : nil }
+    private var picks: [OpeningPicks.Pick] { OpeningPicks.picks(openingDrills, rows: openingTable.rows) }
 
     var body: some View {
         let plan = app.plan
@@ -43,14 +51,20 @@ struct DrillCompleteView: View {
                 PCLoadingFill()
             } else if planDone || (planRun && plan.allDone) {
                 planDoneScreen(plan)
-            } else if planRun, stepFinished(plan), let next = nudge(plan) {
-                handoff(plan, next: next)
+            } else if picking {
+                OpeningPickerView(picks: picks, justPlayed: sessionOpening, onPick: { drill($0.key) }, onBack: { picking = false })
             } else {
                 summary(plan)
             }
         }
         .task {
-            await app.refreshCounts()
+            async let opening: Void = loadOpenings()
+            // The plan's counts decide which button this is: wait for them, 4 s at most.
+            let refresh = Task { await app.refreshCounts() }
+            let cap = Task { try? await Task.sleep(for: .seconds(4)); settled = true }
+            await refresh.value
+            cap.cancel()
+            await opening
             settled = true
             let plan = app.plan
             if plan.allDone, session.totalAttempted > 0, Self.claimPlanDone(today: plan.today) { planDone = true }
@@ -86,74 +100,104 @@ struct DrillCompleteView: View {
             : plan.nextStep
         guard let next else { return nil }
         if planRun { return next }
-        if next == .train && (focus == .due || capped != nil) { return nil }
+        if next == .train && (focus == .due || limited) { return nil }
         if let kind = PlanRun.quotaKind(next), app.quota[kind].locked { return nil }
         return next
     }
 
-    /// The daily limit that stopped this session (free players outside a plan run).
-    private var capped: QuotaKind? {
-        guard session.cappedOut, !app.quota.unlimited, !planRun else { return nil }
-        return kind == .openings ? .openings : .positions
+    /// A free player's daily limit stopped this session, or is used up now.
+    private var limited: Bool {
+        !app.quota.unlimited && !planRun && (session.cappedOut || app.quota[quotaKind].locked)
+    }
+
+    // MARK: Openings
+
+    private func loadOpenings() async {
+        guard openings else { return }
+        async let drills = try? API.drillsOfKind(.opening)
+        async let table = OpeningTable.load(profile: app.profile)
+        openingDrills = await drills ?? []
+        openingTable = await table
+    }
+
+    private func drill(_ key: String) {
+        guard let next = OpeningPicks.session(openingDrills, key: key, justPlayed: session.attemptedIds) else { return }
+        onRestart(.opening(next))
+    }
+
+    /// "Keep going" stays on the opening just played while it has positions.
+    private func keepGoing() {
+        if let key = sessionOpening, picks.contains(where: { $0.key == key }) { drill(key) } else { onRestart(keepFocus) }
     }
 
     // MARK: Screens
 
-    private var scoreLine: String {
-        DrillCopy.headline(kind: kind, correct: session.totalCorrect, attempted: session.totalAttempted, capped: nil)
-    }
-
     private func summary(_ plan: DailyPlan) -> some View {
         let next = nudge(plan)
+        let goOn = planRun || !openings || limited ? next : nil
+        let missed = session.sessionLog.filter { !$0 }.count
         return screen {
             if plan.allDone && !planRun {
                 Pill(text: "Extra", fill: PC.action, fg: PC.onAction).accessibilityIdentifier("complete-extra")
             }
-            Text(DrillCopy.headline(kind: kind, correct: session.totalCorrect, attempted: session.totalAttempted, capped: capped))
+            Text(DrillCopy.headline(opening: sessionOpening.map(OpeningKey.family), attempted: session.totalAttempted,
+                                    limited: limited ? quotaKind : nil))
                 .font(PCFont.headingXL)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("complete-title")
-            if capped != nil, session.totalAttempted > 0 {
-                Text(scoreLine).font(PCFont.bodyStrong)
+            segments
+            if session.newlyMastered > 0 {
+                HStack(spacing: 12) {
+                    MasteryDots(filled: SpacedRepetition.ladderLength).popIn(id: true)
+                    Text(DrillCopy.masteredToday(session.newlyMastered)).font(PCFont.bodyStrong)
+                }
+                .accessibilityIdentifier("complete-mastered")
             }
-            if !session.sessionLog.isEmpty {
-                SessionSegments(results: session.sessionLog, total: session.sessionLog.count)
+            if let progress = DrillCopy.progress(correct: session.totalCorrect, missed: missed, boxesUp: session.boxesUp) {
+                Text(progress).font(PCFont.body).accessibilityIdentifier("complete-progress")
             }
-            if let missed = DrillCopy.missedBack(session.sessionLog) {
-                Text(missed).font(PCFont.body).accessibilityIdentifier("complete-missed")
+            if limited, goOn == nil || session.totalAttempted == 0 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(DrillCopy.limitBody(quotaKind, count: app.quota[quotaKind].limit)).font(PCFont.body)
+                    if let resets = app.counts?.resetsAt { CountdownText(until: resets).font(PCFont.mono(14)) }
+                }
+                .accessibilityIdentifier("training-capped")
             }
-            if capped != nil, let resets = app.counts?.resetsAt {
-                CountdownText(until: resets).font(PCFont.mono(14))
-            }
-            streakLine(plan)
-            if let next { nextCard(plan, next: next, primary: true) }
         } actions: {
-            if let capped {
-                Button("Train unlimited") { router.paywall = .dailyLimit(capped) }
-                    .buttonStyle(next == nil ? .pcPrimary : .pcSecondary)
+            if let goOn {
+                Button(PlanCopy.go(goOn)) { onPlanStep(goOn) }
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("plan-run-go")
+            } else if limited {
+                Button("Train unlimited") { router.paywall = .dailyLimit(quotaKind) }
+                    .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("training-capped-upsell")
+            } else if openings {
+                Button(DrillCopy.keepGoing, action: keepGoing)
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("complete-keep")
+                if picks.count > 1 {
+                    Button(DrillCopy.chooseOpening) { picking = true }
+                        .buttonStyle(.pcSecondary)
+                        .accessibilityIdentifier("choose-opening")
+                }
             } else {
-                Button(DrillCopy.moreButton(kind: kind, positionsPerDay: plan.goals.positionsPerDay)) { onRestart(keepFocus) }
-                    .buttonStyle(next == nil ? .pcPrimary : .pcSecondary)
+                Button(DrillCopy.moreButton(left: moreLeft)) { onRestart(keepFocus) }
+                    .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("complete-keep")
             }
             backButton(primary: false)
         }
     }
 
-    private func handoff(_ plan: DailyPlan, next: PlanStepId) -> some View {
-        screen {
-            Text(DrillCopy.limitTitle(runStep == .openings ? .openings : .positions))
-                .font(PCFont.headingXL)
-                .accessibilityIdentifier("complete-title")
-            Text(scoreLine).font(PCFont.bodyStrong)
-            if !session.sessionLog.isEmpty {
-                SessionSegments(results: session.sessionLog, total: session.sessionLog.count)
-            }
-            streakLine(plan)
-            nextCard(plan, next: next, primary: true)
-        } actions: {
-            backButton(primary: false)
+    /// What the next session would hold: everything due, up to today's limit.
+    private var moreLeft: Int {
+        min(app.counts?.dueTrain ?? 0, app.quota.unlimited ? .max : app.quota.positions.remaining ?? .max)
+    }
+
+    @ViewBuilder private var segments: some View {
+        if !session.sessionLog.isEmpty {
+            SessionSegments(results: session.segmentResults, total: session.sessionLog.count)
         }
     }
 
@@ -163,12 +207,14 @@ struct DrillCompleteView: View {
                 Icon(.medal, size: 60)
                 Text(DrillCopy.planDone).font(PCFont.headingXL).accessibilityIdentifier("complete-title")
             }
-            Text(scoreLine).font(PCFont.bodyStrong)
-            if !session.sessionLog.isEmpty {
-                SessionSegments(results: session.sessionLog, total: session.sessionLog.count)
+            Text(DrillCopy.headline(opening: nil, attempted: session.totalAttempted, limited: nil)).font(PCFont.bodyStrong)
+            segments
+            if let streak = app.profile?.currentStreakDays, streak > 0, app.profile?.lastDrillLocalDate == plan.today {
+                HStack(spacing: 10) {
+                    Icon(.streak, size: 32)
+                    Text(DrillCopy.streakDay(streak)).font(PCFont.bodyStrong)
+                }
             }
-            if let missed = DrillCopy.missedBack(session.sessionLog) { Text(missed).font(PCFont.body) }
-            streakLine(plan)
         } actions: {
             backButton(primary: true)
         }
@@ -176,7 +222,7 @@ struct DrillCompleteView: View {
 
     /// Nothing to drill: the empty state, always with somewhere to go.
     private var empty: some View {
-        let ahead = focus != .practiceAhead && focus != .openings
+        let ahead = focus != .practiceAhead && !openings
         return screen {
             VStack(spacing: 12) {
                 Icon(.clean, size: 88)
@@ -215,42 +261,13 @@ struct DrillCompleteView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { PCBottomBar { bar } }
-        .accessibilityIdentifier("training-complete")
-    }
-
-    @ViewBuilder private func streakLine(_ plan: DailyPlan) -> some View {
-        if let streak = app.profile?.currentStreakDays, streak > 0, app.profile?.lastDrillLocalDate == plan.today {
-            HStack(spacing: 10) {
-                Icon(.streak, size: 32)
-                Text(DrillCopy.streakDay(streak)).font(PCFont.bodyStrong)
-            }
-        }
-    }
-
-    /// "Next in today's plan" with the step and its button.
-    private func nextCard(_ plan: DailyPlan, next: PlanStepId, primary: Bool) -> some View {
-        let copy = PlanRun.copy(next, plan: plan)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Icon(next.icon, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(DrillCopy.nextInPlan).font(PCFont.label)
-                    Text(copy.title).font(PCFont.headingMD)
-                }
-                Spacer(minLength: 0)
-            }
-            Button(copy.action) { onPlanStep(next) }
-                .buttonStyle(primary ? .pcPrimary : .pcSecondary)
-                .accessibilityIdentifier("plan-run-go")
-        }
-        .pcCard(padding: 12)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("complete-next-step")
+        .accessibilityIdentifier("training-complete")
     }
 
     private func backButton(primary: Bool) -> some View {
         Button(DrillCopy.backToToday, action: onClose)
-            .buttonStyle(primary ? .pcPrimary : .pcSecondary)
+            .buttonStyle(primary ? .pcPrimary : .pc(.plain))
             .accessibilityIdentifier("complete-done")
     }
 
@@ -259,6 +276,7 @@ struct DrillCompleteView: View {
     private var keepFocus: DrillFocus {
         switch focus {
         case .due, .positions: (app.counts?.dueTrain ?? 0) > 0 ? .due : .practiceAhead
+        case .opening: .openings
         default: focus
         }
     }

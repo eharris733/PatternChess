@@ -4,7 +4,7 @@ import SwiftUI
 /// Debug builds only: the drill screen on seeded positions, no account or
 /// backend (`PC_DEBUG_SHEET=drillfixture`). `PC_DEBUG_DRILL=<state>` plays the
 /// moves that lead to a state for screenshots: `miss`, `reveal`, `answer`,
-/// `solved`, `opening`, `openingmiss`, `walk` (with `PC_DEBUG_WALK_STEP=1…3`),
+/// `solved`, `opening`, `openingmiss`, `walk` (with `PC_DEBUG_WALK_STEP=1…4`),
 /// `end`. Nothing is written anywhere.
 enum DrillFixture {
     /// Set while the fixture screen is up: DrillView drills these instead of the queue.
@@ -94,6 +94,9 @@ enum DrillFixture {
             play("h2h3"); await pause(400); s.retry(); await pause(300)
             play("h5f7"); await pause(400); s.next()
             play("b8c6"); await pause(400); s.next()
+            // The missed one is back: solve it clean.
+            await pause(400)
+            play("h5f7"); await pause(400); s.next()
         default:
             break
         }
@@ -106,6 +109,12 @@ struct DrillFixtureView: View {
     @State private var router = AppRouter()
     @State private var sync = SyncCoordinator()
 
+    /// `PC_DEBUG_SIZE=375x581`: the room a smaller phone has (an iPhone SE, with the tab bar).
+    private static let size: CGSize? = {
+        let n = (DebugLaunch.env["PC_DEBUG_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        return n.count == 2 ? CGSize(width: n[0], height: n[1]) : nil
+    }()
+
     init() {
         DrillFixture.items = DrillFixture.seed
         if DrillFixture.state == "walk" { DrillWalkthrough.markPending() }
@@ -114,6 +123,7 @@ struct DrillFixtureView: View {
     var body: some View {
         NavigationStack {
             DrillView(focus: .due)
+                .frame(width: Self.size?.width, height: Self.size?.height)
         }
         .environment(app)
         .environment(router)

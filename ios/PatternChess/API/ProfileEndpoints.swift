@@ -115,6 +115,11 @@ extension API {
         let _: Int? = try await client.call("profile.incrementShares")
     }
 
+    /// `recordOpeningReview`: opening training started from the openings screen (achievements).
+    static func incrementOpeningReviews() async throws {
+        let _: Int? = try await client.call("profile.incrementOpeningReviews")
+    }
+
     /// `resendContactConfirm`: mails the confirm link again (429 at most once a minute, five a day).
     static func resendConfirm() async throws -> ResendConfirmResult {
         try await client.call("profile.resendConfirm", as: ResendConfirmResult.self)
