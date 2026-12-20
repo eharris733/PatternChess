@@ -8,6 +8,8 @@ import Foundation
 enum RewardItem: Hashable, Sendable {
     case theme(String)
     case pieceSet(String)
+    /// A `PCBoardSkin`.
+    case board(String)
     case avatar(AvatarPart, String)
     case flair(String)
     case streakFreeze
@@ -70,23 +72,28 @@ enum Rewards {
         r("ach-master-50-rhosgfx", .pieceSet("rhosgfx"), .achievement("master-50")),
         r("ach-endgame-rescue-5-mohawk", .avatar(.hair, "mohawk"), .achievement("endgame-rescue-5")),
         r("ach-invite-1-pink", .avatar(.hairColor, "pink"), .achievement("invite-1")),
-        // The Lord of the Board (Kaleth's rewards, in story order).
+        // The Lord of the Board (Kaleth's rewards, in story order; every piece set comes with its board).
         r("story-radomir-rough-wooden", .pieceSet("rough-wooden"), .story("radomir", by: "Radomir")),
+        r("story-radomir-board", .board("rough-wooden"), .story("radomir", by: "Radomir")),
         r("story-loche-adept", .flair("adept"), .story("loche", by: "Loche")),
         r("story-ida-class-clown", .flair("class-clown"), .story("ida-valaris", by: "Ida Valaris")),
         r("story-graegan-hunter", .flair("hunter"), .story("graegan", by: "the Graegan")),
         r("story-graegan-cloak", .avatar(.outfit, "hunter-cloak"), .story("graegan", by: "the Graegan")),
         r("story-aeryn-rebel", .flair("rebel"), .story("aeryn", by: "Aeryn")),
         r("story-aeryn-chivalric", .pieceSet("chivalric"), .story("aeryn", by: "Aeryn")),
+        r("story-aeryn-board", .board("chivalric"), .story("aeryn", by: "Aeryn")),
         r("story-brun-liberator", .flair("liberator"), .story("lord-brun", by: "Lord Brun")),
         r("story-brun-dallenhorn", .pieceSet("dallenhorn"), .story("lord-brun", by: "Lord Brun")),
+        r("story-brun-board", .board("dallenhorn"), .story("lord-brun", by: "Lord Brun")),
         r("story-malluk-ascendant", .flair("ascendant"), .story("malluk", by: "Malluk of Khy")),
         r("story-malluk-robe", .avatar(.outfit, "angelic-robe"), .story("malluk", by: "Malluk of Khy")),
         r("story-malluk-wings", .avatar(.back, "angel-wings"), .story("malluk", by: "Malluk of Khy")),
         r("story-imogen-ascendant-set", .pieceSet("ascendant"), .story("imogen", by: "Imogen")),
+        r("story-imogen-board", .board("ascendant"), .story("imogen", by: "Imogen")),
         r("story-imatra-avenger", .flair("avenger"), .story("lady-imatra", by: "Lady Imatra")),
         r("story-imatra-oathkeeper", .avatar(.outfit, "oathkeeper-armor"), .story("lady-imatra", by: "Lady Imatra")),
         r("story-imatra-chaos", .pieceSet("chaos"), .story("lady-imatra", by: "Lady Imatra")),
+        r("story-imatra-board", .board("chaos"), .story("lady-imatra", by: "Lady Imatra")),
         r("story-apollyon-lord", .flair("lord-of-the-board"), .story("apollyon", by: "Apollyon")),
         r("story-apollyon-crown", .avatar(.accessory, "dispossessed-crown"), .story("apollyon", by: "Apollyon")),
         r("story-apollyon-robe", .avatar(.outfit, "fallen-robe"), .story("apollyon", by: "Apollyon")),
@@ -324,11 +331,13 @@ enum RewardReveal {
         switch item {
         case .theme(let id): return "\(PCTheme(rawValue: id)?.label ?? id) theme"
         case .pieceSet(let id): return "\(PCPieceSet(rawValue: id)?.label ?? id) pieces"
+        case .board(let id): return "\(PCBoardSkin(rawValue: id)?.label ?? id) board"
         case .avatar(let part, let id):
             let label = Avatar.options(part).first { $0.id == id }?.label ?? id
             switch part {
             case .hairColor: return "\(label) hair for your avatar"
             case .hair: return "\(label) hairstyle for your avatar"
+            case .outfit: return "\(label) skin for your avatar"
             default: return "\(label) for your avatar"
             }
         case .flair(let id): return "The \(Flair.byId(id)?.title ?? id) title"

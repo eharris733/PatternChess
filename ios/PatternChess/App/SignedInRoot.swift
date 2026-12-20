@@ -27,6 +27,8 @@ final class AppRouter {
     var tab: AppTab = .today
     var drill: DrillRequest?
     var botGame: BotGameRequest?
+    /// A first win on its way back to its map, which shows it once (`WonState`).
+    var justWon: String?
     var paywall: PaywallReason?
     var showAccount = false
     /// Guest mode: the sign-in sheet, with the line that asked for it.
@@ -233,8 +235,8 @@ struct SignedInRoot: View {
                 .id(LookModel.shared.key)
             }
         }
-        .onChange(of: "\(app.profile?.theme ?? "")|\(app.profile?.pieceSet ?? "")", initial: true) {
-            LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet)
+        .onChange(of: "\(app.profile?.theme ?? "")|\(app.profile?.pieceSet ?? "")|\(app.profile?.boardSkin ?? "")", initial: true) {
+            LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet, boardSkin: app.profile?.boardSkin)
         }
         .onChange(of: app.profile?.soundsEnabled ?? true, initial: true) { _, on in Sounds.enabled = on }
         // Back from the background (say, after a game on Lichess): pick up new
