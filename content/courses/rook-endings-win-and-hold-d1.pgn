@@ -1,0 +1,67 @@
+[Event "Checkmate with rooks"]
+[ChapterName "The ladder checkmate"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "2k5/8/8/8/8/R7/1R6/1K6 w - - 0 1"]
+
+{ [%ts 0:08] You can checkmate with two rooks without even having to move your king at all. It's called the ladder checkmate. }
+1. Rc3+ { [%ts 0:16] You see that the rook on b2 is blocking the b-file, so the king has to go to the right. }
+1... Kd7
+2. Rd2+ { [%ts 0:25] The c-rook is guarding the c-file, so they have to go right again. }
+2... Ke6
+3. Re3+ { [%ts 0:32] Again, it's the same story: the rook is blocking the d-file, and the king has to go right once more. }
+3... Kf5
+4. Rf2+ { [%ts 0:41] See the pattern? }
+4... Kg6 { [%ts 0:45] If they go this way, it's really bad. }
+( 4... Kg4 { [%ts 0:55] They go Kg4 to stop this Rg3 nonsense. But you know what to do? There are many ways. } 5. Rf8 { [%ts 1:02] This waiting move is all. } 5... Kg5 6. Rg3+ { [%ts 1:08] They're forced to go to the h-file. } 6... Kh4 { [%ts 1:14] No matter where they go, up or down, there's checkmate on h8. } 7. Rg1 Kh3 ( 7... Kh5 { [%ts 1:21] If they go up there, checkmate. } 8. Rh8# ) 8. Rh8# { [%ts 1:24] If they go down there, checkmate. It's the same thing. } )
+5. Rg3+ { [%ts 0:48] We just do the check back there. }
+5... Kh5
+6. Rh2# { [%ts 0:50] And checkmate. }
+*
+
+[Event "Checkmate with rooks"]
+[ChapterName "Checkmate in two"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "2k5/8/8/8/8/R7/1R6/1K6 w - - 0 1"]
+
+{ [%ts 1:28] If you're a really good chess player, you know this position is checkmate in two moves. So what do you think is the checkmate in two? }
+1. Ra7 $1 { [%ts 1:43] The king has only one move. They can't go to the b8-square, because this is already blocked. }
+1... Kd8
+2. Rb8# { [%ts 1:54] The ladder checkmate is already in the zone, and White wins the game. }
+*
+
+[Event "Checkmate with rooks"]
+[ChapterName "One rook: build the box"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/8/3k4/8/8/8/3KR3/8 w - - 0 1"]
+
+{ [%ts 2:00] How do we checkmate with one rook and a king? Basically, we want to find a box around the enemy king, and make it smaller, to victory and checkmate. }
+1. Kd3 { [%ts 2:12] The first thing we want to do is move our king up to be closer to the enemy king. }
+1... Kd5 { [%ts 2:17] So now we have to move the rook. }
+2. Re4 { [%ts 2:24] With the rook on e4, the enemy king has only limited space. }
+2... Kd6 { [%ts 2:29] They can go sideways or back. }
+3. Kc4
+( 3. Kd4 { [%ts 2:34] You have Kd4 as well, but I advise you to go Kc4. } )
+3... Kc6 { [%ts 2:40] If they oppose our king again, we have this really nifty check. }
+4. Re6+ $1 { [%ts 2:44] The king has to go back further, to the seventh rank. No choice. }
+4... Kd7
+5. Kd5 { [%ts 2:50] They have to go sideways, or back to the eighth rank. They don't want that, so Kc7. }
+5... Kc7
+6. Kc5
+6... Kd7 { [%ts 3:02] We just wait anywhere on the e-file, or we go e5. }
+7. Re5
+7... Kc7 { [%ts 3:07] So they can go this way, and we have the check. }
+8. Re7+
+8... Kc8
+9. Kd6 { [%ts 3:11] Now we have a smaller box. }
+9... Kb8
+10. Rc7 { [%ts 3:17] There are only two squares left for the king. }
+10... Ka8
+11. Kc6
+11... Kb8
+12. Kb6
+12... Ka8
+13. Rc8# { [%ts 3:23] There, and checkmate. }
+*
