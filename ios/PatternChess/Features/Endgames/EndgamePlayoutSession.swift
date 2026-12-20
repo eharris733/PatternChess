@@ -180,17 +180,17 @@ final class EndgamePlayoutSession {
         self.fen = startFen
     }
 
-    /// The Endgames screen's play-out of a scenario row: FINISH_RULES, take
-    /// back allowed, a Play bot across the board (`opponent`).
+    /// The Endgames screen's play-out of a scenario row: played to the end,
+    /// take back allowed, a Play bot across the board (`opponent`).
     convenience init(scenario: EndgameScenarioRow, budgets: EndgameBudgets = .phone,
                      engine: any PlayoutEngine = StockfishEngine.shared, opponent: OpponentMover? = nil) {
         self.init(
             startFen: scenario.startFen,
-            userColor: scenario.userColor == "black" ? .black : .white,
-            target: scenario.deservedResult == "draw" ? .draw : .win,
-            rules: Adjudication.finishRules,
+            userColor: scenario.side,
+            target: scenario.target,
+            rules: scenario.rules,
             allowTakeBack: true,
-            sourceGameId: scenario.gameId,
+            sourceGameId: scenario.gameId.isEmpty ? nil : scenario.gameId,
             budgets: budgets,
             engine: engine,
             opponent: opponent
@@ -358,8 +358,9 @@ final class EndgamePlayoutSession {
             } else if Adjudication.resignationAllowed(rules: rules, target: target),
                       Adjudication.engineResigns(scoreCp: post.scoreCp, depth: post.depth) {
                 adjudicated = .resigned
-            } else if rules == .finish, target == .draw,
-                      Adjudication.engineAcceptsDraw(fen: afterFen, scoreCp: post.scoreCp, depth: post.depth) {
+            } else if rules.toTheEnd, target == .draw,
+                      Adjudication.engineAcceptsDraw(
+                        fen: afterFen, scoreCp: post.scoreCp, depth: post.depth, acceptCp: rules.drawAcceptCp) {
                 adjudicated = .drawAccepted
             } else {
                 adjudicated = nil
@@ -711,12 +712,19 @@ enum EndgameResultRecorder {
         let (outcome, patch) = SpacedRepetition.applyScenarioResult(
             &state, success: success, isFirstAttempt: isFirstAttempt, tookBack: tookBack, now: now
         )
-        let updated = applying(patch, to: row)
+        var updated = applying(patch, to: row)
+        // A practice position played with a take back was never scheduled: it stays new.
+        let scheduled = row.practice == nil || state.sr.nextDrillAt != nil || patch.timesAttempted > 0
+        if !scheduled { updated.nextDrillAt = nil }
         #if DEBUG
         if EndgamesFixture.active { return (updated, outcome) }
         #endif
         do {
-            try await API.updateEndgameScenarioSr(id: row.id, patch: patch)
+            if let practice = row.practice {
+                try await API.updateEndgamePracticeSr(positionId: practice.positionId, patch: patch, scheduled: scheduled)
+            } else {
+                try await API.updateEndgameScenarioSr(id: row.id, patch: patch)
+            }
         } catch {
             #if DEBUG
             print("[endgames] failed to save result", error)

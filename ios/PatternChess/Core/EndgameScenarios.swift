@@ -19,11 +19,14 @@ struct ScenarioGameRow: Decodable, Sendable {
 /// src/models/endgameScenario.ts, so a player who only uses the app gets the
 /// same endgames the website would find.
 enum EndgameScenarios {
-    /// `TRAINABLE_MIN_START_CP`: a play-out starts only from a position the
-    /// player was over +1.00 in (the fail rule is a negative score).
+    /// `TRAINABLE_MIN_START_CP`: a play-out to win starts only from a position
+    /// the player was over +1.00 in; one to hold may start level.
     static let trainableMinStartCp = 100
     /// `DESERVED_WIN_CP`: from here the position deserved the win.
     static let deservedWinCp = 300
+    /// `LEVEL_VERIFIED_MIN_CP`: a level ending still counts as holdable when
+    /// the deep re-check says at least this.
+    static let levelVerifiedMinCp = -50
 
     struct Candidate: Equatable, Sendable {
         var gameId: String
@@ -46,9 +49,15 @@ enum EndgameScenarios {
         return nil
     }
 
-    /// `deriveScenarioCandidates`: the first endgame blunder per drawn or lost
-    /// game that started over +1.00 (win target from +3.00, draw target
-    /// between +1.00 and +3.00 in a lost game).
+    /// `deservedOf`: win from +3.00; a draw between +1.00 and +3.00 in a lost game.
+    private static func deserved(_ evalBefore: Int, outcome: String) -> String? {
+        if evalBefore >= deservedWinCp { return "win" }
+        return evalBefore > trainableMinStartCp && outcome == "loss" ? "draw" : nil
+    }
+
+    /// `deriveScenarioCandidates`: one per drawn or lost game, the first
+    /// endgame blunder in move order that had something to drop (`deserved`),
+    /// else the first one within a pawn of level in a lost game (hold the draw).
     static func derive(games: [ScenarioGameRow], blunders: [BlunderRow]) -> [Candidate] {
         var byGame: [String: [BlunderRow]] = [:]
         for b in blunders { if let g = b.gameId { byGame[g, default: []].append(b) } }
@@ -57,30 +66,28 @@ enum EndgameScenarios {
             guard let color = game.userColor, color == "white" || color == "black" else { continue }
             guard let outcome = outcome(result: game.result, userColor: color), outcome == "loss" || outcome == "draw" else { continue }
             guard let list = byGame[game.id] else { continue }
-            for b in list.sorted(by: { $0.moveNumber < $1.moveNumber }) {
-                let ev = b.evalBefore ?? 0
-                var deserved: String?
-                if ev >= deservedWinCp { deserved = "win" }
-                else if ev > trainableMinStartCp && outcome == "loss" { deserved = "draw" }
-                guard let deserved else { continue }
-                out.append(Candidate(gameId: game.id, blunderId: b.id, startFen: b.fen, userColor: color,
-                                     deservedResult: deserved, actualResult: outcome))
-                break
-            }
+            let inOrder = list.sorted { $0.moveNumber < $1.moveNumber }
+            let better = inOrder.first { deserved($0.evalBefore ?? 0, outcome: outcome) != nil }
+            let level = inOrder.first { b in outcome == "loss" && b.evalBefore.map { abs($0) <= trainableMinStartCp } ?? false }
+            guard let b = better ?? level else { continue }
+            out.append(Candidate(gameId: game.id, blunderId: b.id, startFen: b.fen, userColor: color,
+                                 deservedResult: deserved(b.evalBefore ?? 0, outcome: outcome) ?? "draw",
+                                 actualResult: outcome))
         }
         return out
     }
 
-    /// `verdictFor`: keep a start the deep search still rates over +1.00 (+3.00 for a win).
+    /// `verdictFor`: keep a win the deep search still rates +3.00, and an ending to hold while it really holds.
     static func keep(deserved: String, userCp: Int) -> Bool {
-        deserved == "win" ? userCp >= deservedWinCp : userCp > trainableMinStartCp
+        userCp >= (deserved == "win" ? deservedWinCp : levelVerifiedMinCp)
     }
 
     /// `isTrainableScenario`: the deep re-check's eval when there is one, else
     /// the sync eval of the source blunder; a row with neither stays.
     static func isTrainable(_ s: EndgameScenarioRow, startEvalCp: Int?) -> Bool {
-        if s.verifiedAt != nil, let cp = s.verifyEvalCp { return cp > trainableMinStartCp }
-        if let startEvalCp { return startEvalCp > trainableMinStartCp }
+        let hold = s.target == .draw
+        if s.verifiedAt != nil, let cp = s.verifyEvalCp { return hold ? cp >= levelVerifiedMinCp : cp > trainableMinStartCp }
+        if let startEvalCp { return hold ? startEvalCp >= -trainableMinStartCp : startEvalCp > trainableMinStartCp }
         return true
     }
 
@@ -133,9 +140,13 @@ final class EndgameScenarioStore {
         return try await API.endgameScenarios()
     }
 
-    /// The rows offered for training.
+    /// The rows offered for training, with the source blunder's eval attached.
     func trainable(_ rows: [EndgameScenarioRow]) -> [EndgameScenarioRow] {
-        rows.filter { EndgameScenarios.isTrainable($0, startEvalCp: $0.blunderId.flatMap { startEvals[$0] }) }
+        rows.compactMap { row in
+            var r = row
+            r.startEvalCp = row.blunderId.flatMap { startEvals[$0] }
+            return EndgameScenarios.isTrainable(r, startEvalCp: r.startEvalCp) ? r : nil
+        }
     }
 
     /// Re-check up to `limit` unverified starts with a short search each and

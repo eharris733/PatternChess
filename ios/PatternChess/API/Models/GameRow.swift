@@ -91,9 +91,11 @@ struct GameInsert: Encodable, Sendable {
     var totalPlies: Int?
     var parsedMetadataAt: String?
     var analyzedAt: String?
+    /// "rook:level" or "none" (`EndgameOfGame`).
+    var endgame: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, platform, username, opponent, pgn
+        case id, platform, username, opponent, pgn, endgame
         case externalGameId = "external_game_id"
         case timeControl = "time_control"
         case rated, result

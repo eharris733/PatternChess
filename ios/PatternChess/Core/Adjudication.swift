@@ -26,10 +26,20 @@ enum Adjudication {
     ///   only on checkmate (the opponent never resigns, `resignationAllowed`);
     ///   a draw target on checkmate, a draw by rule, the engine resigning or
     ///   the engine accepting the draw (`engineAcceptsDraw`).
-    /// The fail rules are the same in both modes.
+    /// - `practiceHold`: `finish` for a hold that starts level (Philidor, the
+    ///   opposition). The side holding reads slightly worse all the way, so it
+    ///   fails only once the position is really going (about -1.7).
     enum Rules: Equatable, Sendable {
         case hold(holdMoves: Int)
         case finish
+        case practiceHold
+
+        /// A non-terminal move fails below this win %.
+        var failBelowPct: Double { self == .practiceHold ? 35 : Adjudication.failBelowPct }
+        /// How level counts as level when the engine accepts a draw.
+        var drawAcceptCp: Int { self == .practiceHold ? 60 : Adjudication.drawAcceptCp }
+        /// Played to the end (both `finish` kinds).
+        var toTheEnd: Bool { if case .hold = self { false } else { true } }
     }
 
     enum Verdict: String, Equatable, Sendable {
@@ -47,6 +57,8 @@ enum Adjudication {
     static let holdMoves = 10
     static let holdRules = Rules.hold(holdMoves: holdMoves)
     static let finishRules = Rules.finish
+    /// `PRACTICE_HOLD_RULES`.
+    static let practiceHoldRules = Rules.practiceHold
 
     /// `FAIL_BELOW_PCT`: every play-out starts over +1 for the user, so the one
     /// fail rule is a negative score after their move (win % 50 = an eval of 0).
@@ -146,9 +158,10 @@ enum Adjudication {
         target: Target, userWinPctBefore: Double? = nil, userWinPctAfter: Double,
         recommended: Bool = false, heldStreak: Int, rules: Rules
     ) -> MoveResult {
-        let alreadyBelow = (userWinPctBefore ?? 100) < failBelowPct
+        let failBelow = rules.failBelowPct
+        let alreadyBelow = (userWinPctBefore ?? 100) < failBelow
         let madeWorse = !alreadyBelow || (userWinPctBefore ?? 0) - userWinPctAfter >= alreadyBelowDropPct
-        if !recommended && userWinPctAfter < failBelowPct && madeWorse {
+        if !recommended && userWinPctAfter < failBelow && madeWorse {
             return MoveResult(verdict: .fail, heldStreak: 0)
         }
         let holdPct = target == .win ? winHoldPct : drawHoldPct
@@ -163,8 +176,7 @@ enum Adjudication {
     /// Hold mode (the training queue) and draw targets keep it; a win on the
     /// Endgames screen is played to checkmate (web 2026-12-16).
     static func resignationAllowed(rules: Rules, target: Target) -> Bool {
-        if case .hold = rules { return true }
-        return target == .draw
+        !rules.toTheEnd || target == .draw
     }
 
     /// `engineResigns`: after the user's move the engine sees itself at least
@@ -201,10 +213,10 @@ enum Adjudication {
     /// pawn move or capture happened for `drawAcceptQuietPlies` plies, or when
     /// the material is a textbook draw. `fen` = the position after the user's
     /// move; `scoreCp` = the raw side-to-move score (only its size matters).
-    static func engineAcceptsDraw(fen: String, scoreCp: Int, depth: Int?) -> Bool {
+    static func engineAcceptsDraw(fen: String, scoreCp: Int, depth: Int?, acceptCp: Int = drawAcceptCp) -> Bool {
         if trivialDrawMaterial(fen) { return true }
         let quiet = FenMaterial.halfmoveClock(fen) >= drawAcceptQuietPlies
-        let level = abs(scoreCp) <= drawAcceptCp
+        let level = abs(scoreCp) <= acceptCp
         let deep = (depth ?? 0) >= drawAcceptMinDepth
         return quiet && level && deep
     }

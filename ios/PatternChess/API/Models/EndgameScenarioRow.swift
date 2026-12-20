@@ -29,6 +29,17 @@ struct EndgameScenarioRow: Codable, Hashable, Identifiable, Sendable {
     var lastDrillFailed: Bool?
     var lastDrilledAt: String?
     var nextDrillAt: String?
+    // Not columns: set on the phone.
+    /// A built-in practice position (Core/PracticeEndgames.swift): from no game (`gameId` is "").
+    var practice: Practice?
+    /// Eval before the source blunder (cp, the player's side), when it is known.
+    var startEvalCp: Int?
+
+    struct Practice: Codable, Hashable, Sendable {
+        var positionId: String
+        /// The named theme it stands for.
+        var name: String?
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -57,6 +68,17 @@ struct EndgameScenarioRow: Codable, Hashable, Identifiable, Sendable {
     var nextDrillDate: Date? { nextDrillAt.flatMap(ISODate.parse) }
     var lastDrilledDate: Date? { lastDrilledAt.flatMap(ISODate.parse) }
     var cycle: Int { cycleNumber ?? 0 }
+    var side: BoardSide { userColor == "black" ? .black : .white }
+    var target: Adjudication.Target { deservedResult == "draw" ? .draw : .win }
+    /// `startCp`: the start's eval from the player's side: the re-check's, else the sync one.
+    var startCp: Int? { verifyEvalCp ?? startEvalCp }
+    /// `isLevelHold`: a level ending the player went on to lose. The goal is
+    /// the draw, and the side holding may read slightly worse on the way.
+    var isLevelHold: Bool { target == .draw && startCp.map { $0 <= EndgameScenarios.trainableMinStartCp } ?? false }
+    /// Holds that play by `Adjudication.practiceHoldRules`.
+    var rules: Adjudication.Rules {
+        (practice != nil && target == .draw) || isLevelHold ? Adjudication.practiceHoldRules : Adjudication.finishRules
+    }
     /// `isScenarioDue` (src/models/endgameScenario.ts): never scheduled, or next_drill_at <= now.
     func isDue(now: Date = Date()) -> Bool { nextDrillDate.map { $0 <= now } ?? true }
 }

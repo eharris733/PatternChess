@@ -267,6 +267,17 @@ final class EndgameRulesTests: XCTestCase {
         XCTAssertEqual(patch.status, .passed, "a pass is sticky")
     }
 
+    func testAnEarlyPlayoutIsPracticeBothWays() {
+        for success in [true, false] {
+            var st = state(cycle: 2, status: .passed, due: false)
+            let before = st.sr.nextDrillAt
+            let (outcome, patch) = SpacedRepetition.applyScenarioResult(&st, success: success, isFirstAttempt: true)
+            XCTAssertTrue(outcome.practice)
+            XCTAssertEqual(patch.cycleNumber, 2)
+            XCTAssertEqual(st.sr.nextDrillAt, before)
+        }
+    }
+
     func testAPassWithoutATakeBackClimbs() {
         var st = state(cycle: 1, status: .failed, due: true)
         let (outcome, patch) = SpacedRepetition.applyScenarioResult(&st, success: true, isFirstAttempt: true)
@@ -283,7 +294,7 @@ final class EndgameRulesTests: XCTestCase {
         XCTAssertEqual(def.elo, 1700)
         XCTAssertTrue(def.isDefault)
         let nearest = bots.map { abs($0.elo - 1700) }.min()
-        XCTAssertEqual(abs(def.bot.elo - 1700), nearest)
+        XCTAssertEqual(BotRoster.shared.bot(def.bot.id).map { abs($0.elo - 1700) }, nearest)
     }
 
     func testNearestRosterBotTieGoesToTheStrongerOne() throws {
@@ -307,7 +318,7 @@ final class EndgameRulesTests: XCTestCase {
         XCTAssertEqual(EndgameOpponent.resolve(rating: 1500, pick: def.bot.id, bots: bots), def)
     }
 
-    func testIntroOnceAndFewestPieces() throws {
+    func testOnlyTheFirstPlayoutHasTheIntro() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "endgame-rules-tests"))
         defaults.removePersistentDomain(forName: "endgame-rules-tests")
         XCTAssertTrue(EndgamesIntro.pending(userId: "u1", defaults: defaults))
@@ -317,9 +328,6 @@ final class EndgameRulesTests: XCTestCase {
         XCTAssertFalse(EndgamesIntro.pending(userId: nil, defaults: defaults))
 
         XCTAssertEqual(EndgamesIntro.pieceCount("7k/8/5K2/8/8/8/8/1Q6 w - - 0 1"), 3)
-        let fens = ["8/5k2/8/4p3/8/4K3/r7/4R3 w - - 0 1", "7k/8/5K2/8/8/8/8/1Q6 w - - 0 1", "7k/8/5K2/8/8/8/8/1R6 w - - 0 1"]
-        XCTAssertEqual(EndgamesIntro.fewestPieces(fens, fen: { $0 }), fens[1], "the first on a tie")
-        XCTAssertNil(EndgamesIntro.fewestPieces([String](), fen: { $0 }))
     }
 
     // MARK: - Helpers

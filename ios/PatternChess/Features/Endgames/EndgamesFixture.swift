@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Debug-only: the Endgames screen on seeded scenarios with no backend
 /// (`PC_ENDGAMES_FIXTURE=1`; add `PC_RESET_ENDGAMES_INTRO=1` to see the
-/// first-visit bubble again). Nothing is written anywhere: results stay on
+/// first play-out's bubble again). Nothing is written anywhere: results stay on
 /// the phone for this launch. The bot and the judge are the real ones.
 enum EndgamesFixture {
     static var active: Bool { DebugLaunch.env["PC_ENDGAMES_FIXTURE"] == "1" }
@@ -12,6 +12,10 @@ enum EndgamesFixture {
 
     /// game id → opponent.
     static let opponents: [String: String] = ["g1": "temp17", "g2": "knightowl", "g3": "pawnstorm88", "g4": "Rookie_92"]
+
+    static let facts = EndgameFact.facts(
+        Array(repeating: ("rook:level", "loss"), count: 8) + Array(repeating: ("rook:level", "draw"), count: 7))
+    static let learned: Set<String> = ["philidor"]
 
     static var rows: [EndgameScenarioRow] {
         let tomorrow = ISODate.format(Date().addingTimeInterval(86_400 * 2))
@@ -43,11 +47,7 @@ struct EndgamesFixtureRoot: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PCTopBar(title: "Endgames", icon: .endgames, leading: .close)
-            EndgamesView()
-        }
-        .pcScreen()
+        EndgamesView()
         .environment(app)
         .environment(router)
         .environment(sync)

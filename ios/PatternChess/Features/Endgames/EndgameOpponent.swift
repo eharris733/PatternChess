@@ -1,23 +1,64 @@
 import Foundation
 
+/// Someone to play an ending against (`Rival`, src/services/endgameBot.ts).
+struct EndgameRival: Identifiable, Equatable {
+    enum Source { case stockfish, city, story }
+    var id: String
+    var name: String
+    /// One line about them.
+    var about: String
+    var from: Source
+    var style: BotStyle
+
+    static let stockfishId = "stockfish"
+
+    static let stockfish = EndgameRival(
+        id: stockfishId, name: "Stockfish", about: "The strongest engine. It never slips.", from: .stockfish,
+        style: BotStyle(sharpness: 0) // unused: the play-out's engine replies
+    )
+
+    init(id: String, name: String, about: String, from: Source, style: BotStyle) {
+        self.id = id
+        self.name = name
+        self.about = about
+        self.from = from
+        self.style = style
+    }
+
+    init(_ b: Bot) { self.init(id: b.id, name: b.name, about: b.tagline, from: .city, style: b.style) }
+    init(_ b: StoryBot) { self.init(id: b.id, name: b.name, about: b.epithet, from: .story, style: b.style) }
+}
+
 /// The Endgames screen's opponent (src/services/endgameBot.ts +
 /// src/hooks/useEndgameOpponent.ts): a Play bot about 200 above the player,
 /// the rule the story challengers use (`StoryStrength.targetElo`), played
 /// through the story engine (Maia nets with the villain's style, vetted by
 /// Stockfish above 2100). The screen names the roster villain nearest that
-/// rating; the player may pick any villain instead (the ladder locks don't
-/// apply here), remembered per account on the phone.
+/// rating; the player may pick Stockfish at full strength or any character of
+/// the two Play stories instead (the ladder locks don't apply here),
+/// remembered per account on the phone.
 struct EndgameOpponent: Equatable {
-    var bot: Bot
-    /// The rating it plays at: the target for the default, the villain's own otherwise.
-    var elo: Int
+    var bot: EndgameRival
+    /// The rating it plays at: the target for the default, their own otherwise; nil = full strength.
+    var elo: Int?
     /// The default "you + 200" pick.
     var isDefault: Bool
+
+    /// `opponentStrength`: "1200", or "full strength" for Stockfish.
+    var strength: String { Self.strength(elo) }
+    static func strength(_ elo: Int?) -> String { elo.map(String.init) ?? "full strength" }
 
     /// `ENDGAME_BOT_OFFSET`.
     static let offset = 200
     /// `ENDGAME_FALLBACK_RATING`: assumed when there's no rating yet.
     static let fallbackRating = 1500
+
+    /// `rivals`: everyone you can pick, with the rating each plays at for a player rated `rating`.
+    static func rivals(rating: Int, bots: [Bot] = BotRoster.shared.bots) -> [(rival: EndgameRival, elo: Int?)] {
+        [(.stockfish, nil)]
+            + bots.map { (EndgameRival($0), $0.elo) }
+            + Story.shared.bots.map { (EndgameRival($0), StoryStrength.targetElo(rating: rating, offset: $0.offset)) }
+    }
 
     /// `nearestRosterBot`: the villain nearest `elo`; a tie goes to the stronger one.
     static func nearestRosterBot(_ elo: Int, bots: [Bot] = BotRoster.shared.bots) -> Bot? {
@@ -33,24 +74,26 @@ struct EndgameOpponent: Equatable {
     /// `defaultEndgameOpponent`: the nearest villain, playing at rating + 200.
     static func defaultFor(rating: Int, bots: [Bot] = BotRoster.shared.bots) -> EndgameOpponent? {
         let elo = StoryStrength.targetElo(rating: rating, offset: offset)
-        return nearestRosterBot(elo, bots: bots).map { EndgameOpponent(bot: $0, elo: elo, isDefault: true) }
+        return nearestRosterBot(elo, bots: bots).map { EndgameOpponent(bot: EndgameRival($0), elo: elo, isDefault: true) }
     }
 
-    /// `endgameOpponent`: the saved pick when it names a villain, else the default.
+    /// `endgameOpponent`: the saved pick when it names someone, else the default.
     static func resolve(rating: Int, pick: String?, bots: [Bot] = BotRoster.shared.bots) -> EndgameOpponent? {
         guard let def = defaultFor(rating: rating, bots: bots) else { return nil }
-        guard let pick, let bot = bots.first(where: { $0.id == pick }), bot.id != def.bot.id else { return def }
-        return EndgameOpponent(bot: bot, elo: bot.elo, isDefault: false)
+        guard let pick, pick != def.bot.id,
+              let r = rivals(rating: rating, bots: bots).first(where: { $0.rival.id == pick }) else { return def }
+        return EndgameOpponent(bot: r.rival, elo: r.elo, isDefault: false)
     }
 
     // MARK: - The saved pick
 
     private static func key(_ userId: String) -> String { "pc:endgame-bot:\(userId)" }
 
-    /// The saved villain id (nil = the default).
+    /// The saved rival id (nil = the default).
     static func savedPick(userId: String?, defaults: UserDefaults = .standard) -> String? {
         guard let userId, let id = defaults.string(forKey: key(userId)),
-              BotRoster.shared.bot(id) != nil else { return nil }
+              id == EndgameRival.stockfishId || BotRoster.shared.bot(id) != nil || Story.shared.bot(id) != nil
+        else { return nil }
         return id
     }
 
@@ -62,21 +105,22 @@ struct EndgameOpponent: Equatable {
 
     // MARK: - Moves
 
-    /// The play-out's reply function: the story engine with this villain's
-    /// style at `elo` (no opening lines in an endgame).
-    func mover() -> EndgamePlayoutSession.OpponentMover {
+    /// The play-out's reply function: the story engine with this rival's
+    /// style at `elo` (no opening lines in an endgame). nil for Stockfish: the
+    /// play-out's own engine replies.
+    func mover() -> EndgamePlayoutSession.OpponentMover? {
+        guard let elo else { return nil }
         let story = StoryBot(
-            id: bot.id, name: bot.name, epithet: "", offset: 0, color: bot.color, scene: "", silent: nil,
+            id: bot.id, name: bot.name, epithet: "", offset: 0, color: "", scene: "", silent: nil,
             style: bot.style, openings: [], intro: "", rewardText: "", defeat: "", quotes: [:]
         )
-        let elo = elo
         return { fens in
             try await StoryEngine.chooseMove(bot: story, elo: elo, history: fens, sans: [])
         }
     }
 
     /// Warm what this opponent needs while the player looks at the board.
-    func preload() { StoryEngine.preload(elo: elo) }
+    func preload() { if let elo { StoryEngine.preload(elo: elo) } }
 }
 
 /// Who the player is for the opponent rule: their rated strength (`bots.progress`),
@@ -89,9 +133,8 @@ enum EndgameOpponentRating {
     }
 }
 
-/// The first visit to Endgames (src/lib/endgamesIntro.ts) starts the easiest
-/// play-out, the one with the fewest pieces, under a one-time bubble.
-/// Remembered per account on the phone.
+/// The first play-out ever shows a one-time bubble (src/lib/endgamesIntro.ts);
+/// the screen itself always opens on the list. Remembered per account on the phone.
 enum EndgamesIntro {
     private static func key(_ userId: String) -> String { "pc:endgames-intro:\(userId)" }
 
@@ -113,16 +156,5 @@ enum EndgamesIntro {
     /// `pieceCount`: pieces on the board, kings and pawns included.
     static func pieceCount(_ fen: String) -> Int {
         (fen.split(separator: " ").first ?? "").filter(\.isLetter).count
-    }
-
-    /// `fewestPieces`: the item with the fewest pieces (the first on a tie), or nil.
-    static func fewestPieces<T>(_ items: [T], fen: (T) -> String) -> T? {
-        var best: T?
-        var bestN = Int.max
-        for item in items {
-            let n = pieceCount(fen(item))
-            if n < bestN { best = item; bestN = n }
-        }
-        return best
     }
 }

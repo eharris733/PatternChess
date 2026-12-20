@@ -202,6 +202,7 @@ struct GameImporter {
                 row.openingFamily = open?.family
                 row.openingClassifiedAt = stamp
             }
+            row.endgame = EndgameOfGame.of(pgn: g.pgn, userColor: g.userColor)
             return row
         }
     }

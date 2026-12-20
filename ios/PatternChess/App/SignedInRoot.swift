@@ -301,11 +301,7 @@ struct SignedInRoot: View {
                 .onDisappear { Task { await app.refreshCounts() } }
         }
         .fullScreenCover(isPresented: $router.showEndgames) {
-            VStack(spacing: 0) {
-                PCTopBar(title: "Endgames", icon: .endgames, leading: .close) { router.showEndgames = false }
-                EndgamesView(planRun: router.endgamesPlanRun)
-            }
-            .pcScreen()
+            EndgamesView(planRun: router.endgamesPlanRun) { router.showEndgames = false }
             .paywallSheet()
             .environment(app)
             .environment(router)

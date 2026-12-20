@@ -1,9 +1,10 @@
 import XCTest
 
-/// Endgames on the Debug fixture (no backend): the first visit starts the
-/// easiest play-out under the intro bubble, a stalemate gives up the win
-/// (the one-sentence fail panel), Retry from the mistake, a move the bot
-/// answers, Take back, and the list. Screenshots go to `PC_SHOT_DIR`.
+/// Endgames on the Debug fixture (no backend): the screen opens on the list,
+/// an ending shows its lesson and games, the first play-out has the intro
+/// bubble, a stalemate gives up the win (the one-sentence fail panel), Retry
+/// from the mistake, a move the bot answers, Take back, the opponent picker
+/// and a lesson that ends in practice. Screenshots go to `PC_SHOT_DIR`.
 ///
 ///   TEST_RUNNER_PC_SHOT_DIR=/tmp/shots xcodebuild test -scheme PatternChess \
 ///     -only-testing:PatternChessUITests/EndgamesFixtureUITests …
@@ -50,14 +51,30 @@ final class EndgamesFixtureUITests: XCTestCase {
         waitForExpectations(timeout: timeout)
     }
 
-    func testIntroFailRetryBotReplyTakeBackAndList() throws {
-        // First visit: K+Q v K (the fewest pieces) under the bubble.
-        let intro = el("endgames-intro")
-        waitFor(intro)
-        XCTAssertTrue(el("endgame-opponent").exists, "the bot is a menu before the first move")
-        shot("01-intro")
+    /// Scrolls until it can be tapped.
+    private func reach(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<12 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(e.exists && e.isHittable, "can't reach \(e)", file: file, line: line)
+    }
+
+    func testListThemeFailRetryBotReplyAndTakeBack() throws {
+        waitFor(el("endgames-title"))
+        XCTAssertFalse(el("endgame-board").exists, "never straight into a game")
+        XCTAssertTrue(el("endgames-own").exists)
+        shot("01-list")
+
+        // K+Q v K, from a game.
+        let theme = el("endgame-theme-queenMate")
+        reach(theme)
+        theme.tap()
+        waitFor(el("theme-lesson"))
+        shot("02-theme")
+        el("endgame-card").tap()
+        waitFor(el("endgames-intro"))
+        XCTAssertTrue(el("endgame-opponent").exists, "the bot can change before the first move")
+        shot("03-intro")
         el("endgames-intro-go").tap()
-        XCTAssertFalse(intro.exists)
+        shot("04-playout-start")
 
         let board = el("endgame-board")
         // Let the reference eval land so the slip can name the winning move.
@@ -67,15 +84,18 @@ final class EndgamesFixtureUITests: XCTestCase {
         tapSquare("g6", on: board)
         waitFor(el("slip-sentence"))
         XCTAssertEqual(el("playout-verdict").label, "Draw")
-        shot("02-fail-panel")
+        let frame = board.frame
+        sleep(1)
+        shot("05-fail-panel")
         if el("slip-best").exists {
             el("slip-best").tap()
-            shot("03-fail-best-move")
+            shot("06-fail-best-move")
         }
 
         // Retry from the mistake, then a sound move the bot answers.
         el("endgame-retry").tap()
         waitFor(el("playout-status"))
+        XCTAssertEqual(board.frame, frame, "the board never moves")
         tapSquare("b1", on: board)
         tapSquare("b7", on: board)
         // The bot is choosing (or has chosen) its reply.
@@ -84,17 +104,42 @@ final class EndgamesFixtureUITests: XCTestCase {
             return fen.split(separator: " ").dropFirst().first == "w" && !fen.hasPrefix("7k/8/5K2")
         }
         XCTAssertFalse(el("endgame-opponent").exists, "the bot can't change after the first move")
-        shot("04-playout-vs-bot")
+        shot("07-playout-vs-bot")
 
-        // Take back: back to the start, opponent menu again.
+        // Take back: back to the start, opponent picker again.
         XCTAssertTrue(el("endgame-takeback").isEnabled)
         el("endgame-takeback").tap()
         waitUntil(10) { ((board.value as? String) ?? "").hasPrefix("7k/8/5K2/8/8/8/8/1Q6 w") }
-        shot("05-after-take-back")
+        shot("08-after-take-back")
 
-        // Back to the list.
+        // Back to the ending, then the list.
         el("endgame-close").tap()
+        waitFor(el("theme-lesson"))
+        el("top-back").tap()
         waitFor(el("endgames-title"))
-        shot("06-list")
+    }
+
+    func testOpponentPicker() throws {
+        waitFor(el("endgame-opponent"))
+        el("endgame-opponent").tap()
+        waitFor(el("opponent-close"))
+        shot("10-opponents")
+        for _ in 0..<15 where !(el("opponent-stockfish").exists && el("opponent-stockfish").isHittable) { app.swipeDown() }
+        shot("11-opponents-top")
+        el("opponent-stockfish").tap()
+        waitUntil(10) { self.el("endgame-opponent").label.contains("Stockfish, full strength") }
+        shot("12-stockfish")
+    }
+
+    func testLessonEndsInPractice() throws {
+        waitFor(el("endgames-title"))
+        let theme = el("endgame-theme-philidor")
+        reach(theme)
+        theme.tap()
+        waitFor(el("theme-lesson"))
+        el("theme-lesson").tap()
+        waitFor(el("endgame-lesson"))
+        sleep(2)
+        shot("20-lesson")
     }
 }

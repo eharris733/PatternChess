@@ -238,8 +238,11 @@ enum SpacedRepetition {
         now: Date = Date(), calendar: Calendar = .current
     ) -> (outcome: SrOutcome, patch: EndgameScenarioSrPatch) {
         let practice = tookBack && success
+        // Early play-outs are practice both ways: a miss before it's due never
+        // resets the ladder either (the server drops such a write).
+        let early = isFirstAttempt && !isDue(nextDrillAt: scenario.sr.nextDrillAt, now: now)
         let outcome = advanceSr(
-            &scenario.sr, success: success, isFirstAttempt: isFirstAttempt, practice: practice, now: now, calendar: calendar
+            &scenario.sr, success: success, isFirstAttempt: isFirstAttempt, practice: practice || early, now: now, calendar: calendar
         )
         if !practice { scenario.status = success || scenario.status == .passed ? .passed : .failed }
         scenario.attempts += 1
