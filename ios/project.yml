@@ -44,6 +44,9 @@ targets:
       # The Lord of the Board (Kaleth's story: challengers, text, openings), shared with the web and server.
       - path: ../src/bots/lord-of-the-board.json
         buildPhase: resources
+      # How often players in each rating band blunder per phase ("Your game").
+      - path: ../public/benchmarks/v1.json
+        buildPhase: resources
       # The GPL text, shown under Account → Open-source licences.
       - path: ../public/LICENSE.txt
         buildPhase: resources

@@ -85,15 +85,27 @@ final class PlanRunTests: XCTestCase {
         XCTAssertEqual(p.rows.map(\.label), ["Blunders", "Openings", "Endgames", "Play"])
     }
 
-    func testEndgamesFirstWhenPickedFirst() {
-        XCTAssertEqual(DailyPlanner.middleStepOrder(nil), [.openings, .endgames])
-        XCTAssertEqual(DailyPlanner.middleStepOrder(["tactics", "openings", "endgames"]), [.openings, .endgames])
-        XCTAssertEqual(DailyPlanner.middleStepOrder(["endgames", "openings"]), [.endgames, .openings])
-        XCTAssertEqual(DailyPlanner.middleStepOrder(["endgames"]), [.endgames, .openings])
-        let p = plan { $0.focus = ["endgames", "openings"]; $0.drillsToday = 10 }
-        XCTAssertEqual(p.rows.map(\.id), [.train, .endgames, .openings, .play])
+    func testTheFocusComesFirst() {
+        let p = plan { $0.focus = ["endgames", "openings"] }
+        XCTAssertEqual(p.rows.map(\.id), [.endgames, .openings, .train, .play])
         XCTAssertEqual(p.nextStep, .endgames)
-        XCTAssertEqual(PlanRun.nextStep(after: .train, plan: p), .endgames)
+        XCTAssertEqual(PlanRun.nextStep(after: .endgames, plan: p), .openings)
+    }
+
+    func testThePlayersOwnOrderAndGoalsWin() {
+        let p = plan {
+            $0.focus = ["openings"]
+            $0.prefs = PlanPrefs(order: [.play, .endgames])
+        }
+        XCTAssertEqual(p.shown, [.play, .endgames])
+        XCTAssertEqual(p.nextStep, .play, "Play is never locked")
+        XCTAssertEqual(p.stepsTotal, 2)
+        XCTAssertTrue(plan {
+            $0.prefs = PlanPrefs(order: [.play, .endgames])
+            $0.playoutsToday = 2
+            $0.gamesToday = 1
+        }.allDone)
+        XCTAssertFalse(plan { $0.prefs = PlanPrefs(order: [.train]) }.showPlay)
     }
 
     func testStepAfterRepeatsAnUnfinishedStepThenMovesOn() {
@@ -137,22 +149,63 @@ final class PlanRunTests: XCTestCase {
         XCTAssertFalse(PlanDoneLatch.isLatched(uid: nil, today: "2026-12-17", defaults: d))
     }
 
-    func testChecklistDetailAndStartCopy() {
-        let p = plan()
-        XCTAssertEqual(p.checklistDetail(.train, nextVillain: nil, syncing: false), "12 in queue")
-        XCTAssertEqual(p.checklistDetail(.openings, nextVillain: nil, syncing: false), "2 in queue")
-        XCTAssertNil(p.checklistDetail(.endgames, nextVillain: nil, syncing: false))
-        XCTAssertEqual(p.checklistDetail(.play, nextVillain: "Pawnguin", syncing: false), "Unlocks when your plan is done.")
-        let idle = plan { $0.openingDrillCount = 0; $0.dueCount = 0 }
-        XCTAssertEqual(idle.checklistDetail(.openings, nextVillain: nil, syncing: false), "None yet")
-        let open = plan { $0.drillsToday = 10; $0.openingsToday = 3; $0.playoutsToday = 2 }
-        XCTAssertEqual(open.checklistDetail(.play, nextVillain: "Pawnguin", syncing: true), "Next: Pawnguin. Checking for new games…")
-        XCTAssertEqual(PlanCopy.go(.train), "Start blunders")
+    func testStepAfterSkipsTheStepJustFinished() {
+        let p = plan { $0.drillsToday = 10 }
+        XCTAssertEqual(DailyPlanner.stepAfter(p, current: .openings, currentDone: true), .endgames)
+        XCTAssertEqual(DailyPlanner.stepAfter(p, current: .openings), .openings)
+        let last = plan { $0.drillsToday = 10; $0.playoutsToday = 2; $0.gamesToday = 1 }
+        XCTAssertNil(DailyPlanner.stepAfter(last, current: .openings, currentDone: true))
+    }
+
+    func testStartCopy() {
+        XCTAssertEqual(plan().startLabel(.train), "Start blunders")
+        XCTAssertEqual(plan { $0.drillsToday = 4 }.startLabel(.train), "Continue: blunders")
         XCTAssertEqual(PlanCopy.go(.openings), "Start openings")
         XCTAssertEqual(PlanCopy.go(.play), "Play a game")
-        XCTAssertEqual(PlanCopy.nextTitle(.endgames), "Next: Endgames")
-        XCTAssertEqual(PlanCopy.titleLevel(.regular), "Today's plan · Improver")
         XCTAssertEqual(PlanCopy.streakDays(1), "1 day")
         XCTAssertEqual(PlanCopy.streakDays(3), "3 days")
+    }
+
+    func testCapsNeverPassTheFreeLimit() {
+        // A lapsed supporter's 40-blunder plan still stops at 20.
+        let p = plan { $0.storedGoals = DailyGoals(level: .custom, positionsPerDay: 40, gamesPerDay: 1, openings: 12); $0.drillsToday = 18; $0.openingDrillCount = 30 }
+        XCTAssertEqual(PlanRun.caps(openings: false, plan: p).positions, 2)
+        XCTAssertEqual(PlanRun.caps(openings: true, plan: p).openings, 5)
+    }
+
+    // MARK: The end of a session (TrainingCompleteScreen)
+
+    func testHandoffInsideARun() {
+        let run = PlanHandoff.Session(planRun: true, runStep: .train)
+        var h = PlanHandoff.after(run, plan: plan { $0.drillsToday = 10 })
+        XCTAssertEqual(h.button, .step(.openings))
+        XCTAssertEqual(h.label, "Start openings")
+        XCTAssertFalse(h.planDone)
+        h = PlanHandoff.after(run, plan: plan { $0.drillsToday = 4 })
+        XCTAssertEqual(h.button, .step(.train))
+        h = PlanHandoff.after(run, plan: plan { $0.drillsToday = 10; $0.openingsToday = 3; $0.playoutsToday = 2; $0.gamesToday = 1 })
+        XCTAssertTrue(h.planDone)
+        XCTAssertFalse(h.extra)
+        XCTAssertEqual(h.button, .keepGoing(more: 10), "12 due, 10 left of the free 20")
+        XCTAssertEqual(h.label, "10 more blunders")
+    }
+
+    func testHandoffAtTheLimit() {
+        let capped = PlanHandoff.Session(cappedOut: true, cappedKind: .positions)
+        let finished = { (i: inout DailyPlanInput) in i.drillsToday = 20; i.openingsToday = 3; i.playoutsToday = 2; i.gamesToday = 1 }
+        let h = PlanHandoff.after(capped, plan: plan(finished))
+        XCTAssertTrue(h.limited)
+        XCTAssertTrue(h.extra)
+        XCTAssertEqual(h.button, .limit(.positions))
+        XCTAssertEqual(h.label, "Train unlimited")
+        let s = PlanHandoff.after(capped, plan: plan { finished(&$0); $0.isSupporter = true; $0.openingDrillCount = 3 })
+        XCTAssertFalse(s.limited)
+        XCTAssertEqual(s.button, .keepGoing(more: 12))
+    }
+
+    func testHandoffOfAnOpeningsSessionStartedByHand() {
+        let h = PlanHandoff.after(.init(openings: true, focused: true), plan: plan { $0.openingsToday = 2 })
+        XCTAssertEqual(h.button, .keepGoing(more: 0))
+        XCTAssertEqual(h.label, "Keep going")
     }
 }

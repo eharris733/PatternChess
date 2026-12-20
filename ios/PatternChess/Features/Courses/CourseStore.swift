@@ -33,7 +33,9 @@ final class CourseStore {
     var planLesson: PlanLessonInput? {
         guard let course = focus else { return nil }
         return PlanLessonInput(courseSlug: course.slug, courseTitle: course.title,
-                               dayTitles: course.days.map(\.title), done: done(course.slug))
+                               dayTitles: course.days.map(\.title), done: done(course.slug),
+                               place: progress?.places?.first { $0.courseSlug == course.slug }
+                                   .map { PlanLessonPlace(day: $0.day, found: $0.found, total: $0.total) })
     }
 
     /// Catalog once (again after a failure), progress every time.

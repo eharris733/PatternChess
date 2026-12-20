@@ -688,7 +688,7 @@ struct EndgamePlayoutView: View {
 
     private func begin(at i: Int) {
         guard i < scenarios.count else { close(); return }
-        // Free players: playoutsPerDay(level) a day (retrying the current one is free).
+        // Free players: two a day (retrying the current one is free).
         if app.quota.endgames.locked {
             blocked = session == nil
             showPaywall = true

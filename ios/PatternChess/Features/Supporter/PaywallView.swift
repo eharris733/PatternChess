@@ -5,6 +5,8 @@ enum PaywallReason: Equatable {
     case general
     case dailyLimit(QuotaKind)
     case item(String)
+    /// Change my plan, past what a free plan holds.
+    case biggerPlan
     case villain(String)
 
     var title: String {
@@ -14,8 +16,15 @@ enum PaywallReason: Equatable {
         case .dailyLimit(.openings): "Today's opening reviews: done"
         case .dailyLimit(.endgames): "Today's endgames: done"
         case .item(let name): "\(name) is a supporter perk"
+        case .biggerPlan: "A bigger plan"
         case .villain(let name): "Play \(name) now"
         }
+    }
+
+    /// A line under the title (`changePlan.freeMax`).
+    var detail: String? {
+        guard self == .biggerPlan else { return nil }
+        return "Free plans go up to \(DailyGoal.freeMaxPositions) blunders, \(DailyGoal.freeMaxOpenings) openings and \(DailyGoal.freeMaxEndgames) endgames a day."
     }
 }
 
@@ -32,7 +41,7 @@ struct PaywallView: View {
 
     private static let perks: [(PCIcon, String, String)] = [
         (.train, "Unlimited training", "No daily limit on blunders, opening reviews or endgames."),
-        (.today, "Bigger daily plans", "The Obsessed plan: 30 blunders a day."),
+        (.today, "Bigger daily plans", "More than \(DailyGoal.freeMaxPositions) blunders, \(DailyGoal.freeMaxOpenings) openings or \(DailyGoal.freeMaxEndgames) endgames a day."),
         (.play, "Every villain", "Play any of them now, in any order."),
         (.lesson, "Every course lesson", "Every day of every course, past the free ones."),
         (.theme, "Every look", "All board themes and piece sets."),
@@ -95,6 +104,9 @@ struct PaywallView: View {
                 Text(reason.title)
                     .font(PCFont.headingXL)
                     .fixedSize(horizontal: false, vertical: true)
+                if let detail = reason.detail {
+                    Text(detail).font(PCFont.body).fixedSize(horizontal: false, vertical: true)
+                }
                 if case .dailyLimit = reason, let resets = app.counts?.resetsAt {
                     CountdownText(until: resets, prefix: "More in ").font(PCFont.mono(14, .semibold))
                 }

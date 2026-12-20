@@ -106,10 +106,25 @@ struct CourseProgressRow: Codable, Hashable, Sendable {
     var done: CourseDayDone { CourseDayDone(day: day, localDate: localDate) }
 }
 
+/// Where the player stopped inside a lesson (`course_place` row).
+struct CoursePlaceRow: Codable, Hashable, Sendable {
+    var courseSlug: String
+    var day: Int
+    var found: Int
+    var total: Int
+
+    enum CodingKeys: String, CodingKey {
+        case courseSlug = "course_slug"
+        case day, found, total
+    }
+}
+
 /// `courses.progress`: every finished lesson plus the followed course.
 struct CourseProgress: Codable, Hashable, Sendable {
     var focus: String?
     var days: [CourseProgressRow]
+    /// The place kept inside a half-done lesson, one per course (older servers send none).
+    @Lenient var places: [CoursePlaceRow]? = nil
 
     func done(_ slug: String) -> [CourseDayDone] { days.filter { $0.courseSlug == slug }.map(\.done) }
 }

@@ -265,6 +265,8 @@ struct CommitmentPicker: View {
                             .commitmentLevel: .string(level.rawValue),
                             .dailyPositionsGoal: .int(goals.positionsPerDay),
                             .dailyGamesGoal: .int(goals.gamesPerDay),
+                            // A preset is the suggested plan again.
+                            .dailyPlan: nil,
                         ])
                         await app.refreshCounts()
                     }
