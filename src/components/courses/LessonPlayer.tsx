@@ -628,17 +628,11 @@ export function LessonPlayer({
       </button>
     );
   } else if (chapterOver) {
+    // On its own full-width row (`stacked` below): it has to fit beside nothing.
     buttons = (
-      <>
-        {missed > 0 && (
-          <button type="button" className="btn-ghost" onClick={() => drill.replayMissed()} data-testid="lesson-replay-missed">
-            {t('lesson.replayMissed', { count: missed })}
-          </button>
-        )}
-        <button type="button" className="btn-primary" onClick={nextChapter} data-testid="course-next">
-          {isLast ? (finishLabel ?? t('lesson.finish')) : t('lesson.nextChapter')} <SpaceHint />
-        </button>
-      </>
+      <button type="button" className="btn-primary w-full" onClick={nextChapter} data-testid="course-next">
+        {isLast ? (finishLabel ?? t('lesson.finish')) : t('lesson.nextChapter')} <SpaceHint />
+      </button>
     );
   } else if (drill.phase !== 'answer') {
     buttons = (
@@ -712,6 +706,7 @@ export function LessonPlayer({
   const videoCredit = creator ?? t('lesson.theVideo');
   const videoId = source ? youtubeIdFromUrl(source.url) : null;
   const openLesson = videoOpen && !!video.src;
+  const stacked = chapterOver && !previewing && !(openLesson && !isDesktop);
   // On a phone the clip takes the board's place, so the last row leads back to it.
   if (openLesson && !isDesktop) {
     standing = null;
@@ -940,15 +935,31 @@ export function LessonPlayer({
             )}
           </div>
 
-          {/* Always the panel's last row: whose move it is, and the one button. */}
+          {/* Always the panel's last row: whose move it is, and the one button.
+              A finished chapter stacks: what's done and the replay, then the button. */}
           <div
-            className="flex items-center justify-between gap-3 [&_.btn-primary]:mb-[3px] [&_.btn-primary]:mr-[3px]"
+            className={clsx(
+              'flex shrink-0 gap-3 [&_.btn-primary]:mb-[3px]',
+              stacked ? 'flex-col gap-2' : 'items-center justify-between [&_.btn-primary]:mr-[3px]',
+            )}
             data-testid="lesson-actions"
           >
-            <div className="min-w-0" role="status">
-              {standing}
+            <div className={clsx('min-w-0', stacked && 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1')}>
+              <div className="min-w-0" role="status">
+                {standing}
+              </div>
+              {stacked && missed > 0 && (
+                <button
+                  type="button"
+                  className="text-sm font-semibold text-text-primary underline underline-offset-2 hover:text-accent"
+                  onClick={() => drill.replayMissed()}
+                  data-testid="lesson-replay-missed"
+                >
+                  {t('lesson.replayMissed', { count: missed })}
+                </button>
+              )}
             </div>
-            <div className="flex shrink-0 flex-wrap justify-end gap-2">{buttons}</div>
+            <div className={clsx('flex gap-2', stacked ? 'pr-[3px]' : 'shrink-0 flex-wrap justify-end')}>{buttons}</div>
           </div>
           {isDesktop && (
             <div className="flex shrink-0 items-center justify-between gap-3 text-sm text-text-primary">

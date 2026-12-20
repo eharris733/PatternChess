@@ -250,31 +250,40 @@ export function CourseDayRoute() {
         ? "This lesson isn't loading right now. Try again in a moment."
         : null;
 
-  // After a finished lesson: the next one, right away.
-  const nextStep = (
-    <div className="flex flex-wrap items-center gap-3" data-testid="course-next-lesson">
-      {nextMeta ? (
-        <>
+  // After a finished lesson: the next one, right away (and, on the "Lesson
+  // done" card, the way to play it again beside it).
+  const nextStep = (again?: React.ReactNode) => (
+    <div className="flex flex-col gap-3" data-testid="course-next-lesson">
+      <p className="font-semibold text-text-primary" data-testid={nextMeta ? undefined : 'course-finished'}>
+        {nextMeta
+          ? `Next, day ${day + 1}: ${nextMeta.title}`
+          : finishedCourse
+            ? 'Course finished. Well played.'
+            : 'That was the last lesson.'}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        {nextMeta ? (
           <Link to={`/courses/${course.slug}/${day + 1}`} className="btn-primary" onClick={() => setReplay(false)}>
             Next lesson
           </Link>
-          <span className="text-sm text-text-primary">
-            Day {day + 1}: {nextMeta.title}
-          </span>
-        </>
-      ) : (
-        <>
-          <span className="flex items-center gap-2 text-sm font-semibold text-text-primary" data-testid="course-finished">
-            {finishedCourse ? 'Course finished. Well played.' : 'That was the last lesson.'}
-          </span>
-          <Link to="/courses" className="btn-outline">
+        ) : (
+          <Link to="/courses" className="btn-primary">
             All courses
           </Link>
-        </>
-      )}
+        )}
+        {again}
+      </div>
     </div>
   );
 
+  const dayTitleHeading = (
+    <h2 className="heading-md" data-testid="course-day-title">
+      {meta!.title}
+    </h2>
+  );
+
+  // The finished lesson's card carries the day and its title itself.
+  let cardHasHeading = false;
   let lessonStep: React.ReactNode;
   // The interactive lesson is on screen (laid out full width, below).
   let drilling = false;
@@ -333,15 +342,19 @@ export function CourseDayRoute() {
     );
   } else {
     // A watch-only day, or the lesson just finished (it steps aside for what's next).
+    cardHasHeading = lessonDone && !!lessonData;
     lessonStep = (
       <>
         {!lessonData && <LessonVideo player={player} segment={segment} title={dayTitle} />}
         {lessonDone ? (
-          <section className="card flex flex-col gap-4 border-gold-dark" data-testid="course-day-done">
-            <p className="flex items-center gap-2 font-semibold text-text-primary">
-              <CheckIcon className="h-5 w-5 text-correct" />
-              Lesson done.
-            </p>
+          <section className="card flex flex-col gap-5" data-testid="course-day-done">
+            <div className="flex flex-col gap-2">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
+                <CheckIcon className="h-4 w-4 text-correct" />
+                Day {day} of {total} done
+              </p>
+              {dayTitleHeading}
+            </div>
             {segment.takeaway && <Takeaway text={segment.takeaway} />}
             {askPlan && nextMeta && (
               <div className="flex flex-col gap-2 border-2 border-text-primary/20 p-4" data-testid="course-plan-ask">
@@ -374,11 +387,12 @@ export function CourseDayRoute() {
                 Added to your daily plan.
               </p>
             )}
-            {nextStep}
-            {lessonData && (
-              <button type="button" className="btn-ghost self-start" onClick={() => setReplay(true)} data-testid="course-replay">
-                Replay the lesson
-              </button>
+            {nextStep(
+              lessonData && (
+                <button type="button" className="btn-outline" onClick={() => setReplay(true)} data-testid="course-replay">
+                  Replay the lesson
+                </button>
+              ),
             )}
           </section>
         ) : (
@@ -411,9 +425,7 @@ export function CourseDayRoute() {
       <span className="text-xs font-semibold text-text-primary">
         Day {day} of {total}
       </span>
-      <h2 className="heading-md" data-testid="course-day-title">
-        {meta!.title}
-      </h2>
+      {dayTitleHeading}
     </div>
   );
 
@@ -508,7 +520,7 @@ export function CourseDayRoute() {
           {/* The lesson fills the screen; the course and its lessons are under it. */}
           <div className="flex min-w-0 flex-col gap-4">
             {lessonStep}
-            {lessonDone && nextStep}
+            {lessonDone && nextStep()}
           </div>
           {dayHeading}
           {about}
@@ -517,7 +529,7 @@ export function CourseDayRoute() {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="flex flex-col gap-4 min-w-0">
-            {dayHeading}
+            {!cardHasHeading && dayHeading}
             {lessonStep}
           </div>
           <aside className="flex flex-col gap-4">{courseCards}</aside>

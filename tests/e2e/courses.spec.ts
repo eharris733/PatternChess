@@ -404,7 +404,7 @@ test.describe('courses', () => {
     await expect.poll(() => state.rec.callsTo('courses.completeDay').length).toBe(1);
     await expect(page.getByTestId('course-day-done')).toHaveCount(0);
     await page.getByTestId('course-next').click();
-    await expect(page.getByTestId('course-day-done')).toContainText('Lesson done.');
+    await expect(page.getByTestId('course-day-done')).toContainText('Day 1 of');
     expect(state.rec.callsTo('courses.completeDay')).toHaveLength(1);
     const done = state.rec.callsTo('courses.completeDay')[0];
     expect(done?.args).toEqual({ slug: 'avoid-knight-forks', day: 1, localDate: today });
@@ -418,7 +418,7 @@ test.describe('courses', () => {
 
     // No waiting for tomorrow: day 2 is open right away.
     await expect(page.getByTestId('course-day-link').nth(1)).toHaveAttribute('data-status', 'open');
-    await expect(page.getByTestId('course-next-lesson')).toContainText('Day 2: Tip 4 and a very common fork');
+    await expect(page.getByTestId('course-next-lesson')).toContainText('Next, day 2: Tip 4 and a very common fork');
     expect(state.rec.callsTo('blunders.byIds')).toHaveLength(0);
 
     await page.getByRole('link', { name: 'Next lesson' }).click();
@@ -435,7 +435,7 @@ test.describe('courses', () => {
     await expect(page.getByTestId('course-lesson-drill')).toBeVisible();
     await expect(page.locator('cg-board')).toBeVisible();
     await expect(page.getByTestId('course-day-done')).toHaveCount(0);
-    await expect(page.getByTestId('course-next-lesson')).toContainText('Day 2: Tip 4 and a very common fork');
+    await expect(page.getByTestId('course-next-lesson')).toContainText('Next, day 2: Tip 4 and a very common fork');
     await page.getByRole('link', { name: 'Next lesson' }).click();
     await expect(page).toHaveURL(/\/courses\/avoid-knight-forks\/2$/);
   });
@@ -510,6 +510,43 @@ test.describe('courses', () => {
     await expect(page.getByTestId('lesson-replay-missed')).toHaveText('Replay the 1 you missed');
   });
 
+  for (const [width, height, locale] of [
+    [1280, 800, 'en'],
+    [1280, 495, 'en'],
+    [1440, 900, 'es'],
+    [390, 664, 'en'],
+    [390, 664, 'pt'],
+  ] as const) {
+    test(`a finished chapter with a miss fits its panel, then the done card (${width}x${height}, ${locale})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((l) => localStorage.setItem('pc:locale', l), locale);
+      await withLessonDay(page, 'caro-kann-foundations');
+      await stub(page, { games: true });
+      await page.goto('/courses/caro-kann-foundations/1');
+      // Two hints show the move and count it as missed.
+      await page.getByTestId('lesson-hint').click();
+      await page.getByTestId('lesson-hint').click();
+      await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
+      await expect(page.getByTestId('lesson-replay-missed')).toBeVisible();
+      // On phones the panel's rows sit straight on the page (no box of its own).
+      const panel = (await page.getByTestId('lesson-panel').boundingBox()) ?? { x: 0, width };
+      for (const id of ['course-next', 'lesson-replay-missed', 'course-status']) {
+        const box = (await page.getByTestId(id).boundingBox())!;
+        expect(box.x, id).toBeGreaterThanOrEqual(panel.x);
+        expect(box.x + box.width, id).toBeLessThanOrEqual(panel.x + panel.width);
+        expect(box.y + box.height, id).toBeLessThanOrEqual(height);
+      }
+      // "Chapter 1 done" stays on one line.
+      expect((await page.getByTestId('course-status').boundingBox())!.height).toBeLessThan(36);
+      await page.getByTestId('course-next').click();
+      const done = page.getByTestId('course-day-done');
+      await expect(done.getByTestId('course-day-title')).toBeVisible();
+      await expect(page.getByTestId('course-day-title')).toHaveCount(1);
+      await expect(done.getByTestId('course-replay')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+
   test('a day with a lesson PGN: play the lesson drill, then the takeaway and the next lesson', async ({ page }) => {
     await withLessonDay(page, 'caro-kann-foundations');
     const state = await stub(page, { games: true });
@@ -532,7 +569,7 @@ test.describe('courses', () => {
       day: 1,
       localDate: today,
     });
-    await expect(page.getByTestId('course-day-done')).toContainText('Lesson done.');
+    await expect(page.getByTestId('course-day-done')).toContainText('Day 1 of');
     await expect(page.getByTestId('course-takeaway')).toBeVisible();
     await expect(page.getByTestId('course-drill')).toHaveCount(0);
     await page.getByRole('link', { name: 'Next lesson' }).click();
