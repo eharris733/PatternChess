@@ -692,6 +692,57 @@
           "title": "The King's Indian Attack"
         }
       ]
+    },
+    {
+      "slug": "rook-endings-win-and-hold",
+      "title": "Rook Endings: Win and Hold",
+      "summary": "Checkmate with a rook, beat passed pawns, hold the draw a pawn down, and put your rook where it wins. Six short lessons.",
+      "topic": {
+        "type": "phase",
+        "keys": [
+          "endgame"
+        ],
+        "endgameType": "rook"
+      },
+      "creator": {
+        "name": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
+      },
+      "permission": {
+        "status": "pending",
+        "date": null,
+        "note": ""
+      },
+      "days": [
+        {
+          "title": "Checkmate with rooks",
+          "youtubeId": "FKzeWiCrnCM",
+          "start": 8,
+          "end": 207,
+          "takeaway": "Two rooks mate on their own with the ladder. One rook needs the king: build a box around the enemy king and keep making it smaller.",
+          "lesson": "rook-endings-win-and-hold-d1"
+        },
+        {
+          "title": "Rook against a pawn: cut the king off",
+          "youtubeId": "hyn0e_2Jh2I",
+          "start": 24,
+          "end": 341,
+          "takeaway": "Put your rook between the enemy king and the pawn, or get behind the pawn with a check. Then bring your own king.",
+          "lesson": "rook-endings-win-and-hold-d2"
+        },
+        {
+          "title": "Rook against pawns: bring your king"
+        },
+        {
+          "title": "Short side, long side"
+        },
+        {
+          "title": "When the short side is too short"
+        },
+        {
+          "title": "The rook belongs behind the pawn"
+        }
+      ]
     }
   ]
 }

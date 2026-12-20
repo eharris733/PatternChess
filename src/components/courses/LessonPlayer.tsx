@@ -885,15 +885,16 @@ export function LessonPlayer({
               ) : (
                 <button
                   type="button"
-                  className="grid w-full shrink-0 grid-cols-[104px_minmax(0,1fr)] items-center gap-3.5 border-2 border-text-primary bg-accent/10 p-2 text-left text-text-primary hover:border-gold-dark"
+                  className="grid w-full shrink-0 grid-cols-[104px_minmax(0,1fr)] items-center gap-3.5 border-2 border-text-primary bg-accent/10 p-2 text-left text-text-primary hover:border-gold-dark [@media(max-height:560px)]:grid-cols-[56px_minmax(0,1fr)] [@media(max-height:560px)]:p-1"
                   onClick={() => openVideo()}
                   aria-expanded={false}
                   data-testid="lesson-video-toggle"
                 >
-                  <VideoStill videoId={videoId} className="w-[104px]" />
+                  <VideoStill videoId={videoId} className="w-full" />
                   <span className="min-w-0">
                     <span className="block text-[17px] font-semibold leading-snug">{t('lesson.watchVideo')}</span>
-                    <span className="block text-sm">
+                    {/* Short screens: the notes need the room, and each one names its moment. */}
+                    <span className="block text-sm [@media(max-height:560px)]:hidden">
                       {videoLabel ? t('lesson.videoFrom', { time: videoLabel, name: videoCredit }) : videoCredit}
                     </span>
                   </span>

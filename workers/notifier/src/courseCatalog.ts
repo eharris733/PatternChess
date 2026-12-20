@@ -669,6 +669,56 @@ export const COURSE_CATALOG: WorkerCatalog = {
           "takeaway": null
         }
       ]
+    },
+    {
+      "slug": "rook-endings-win-and-hold",
+      "title": "Rook Endings: Win and Hold",
+      "creator": {
+        "name": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
+      },
+      "permission": "pending",
+      "interactive": true,
+      "topic": {
+        "type": "phase",
+        "keys": [
+          "endgame"
+        ],
+        "color": null,
+        "endgameType": "rook"
+      },
+      "days": [
+        {
+          "day": 1,
+          "title": "Checkmate with rooks",
+          "takeaway": "Two rooks mate on their own with the ladder. One rook needs the king: build a box around the enemy king and keep making it smaller."
+        },
+        {
+          "day": 2,
+          "title": "Rook against a pawn: cut the king off",
+          "takeaway": "Put your rook between the enemy king and the pawn, or get behind the pawn with a check. Then bring your own king."
+        },
+        {
+          "day": 3,
+          "title": "Rook against pawns: bring your king",
+          "takeaway": null
+        },
+        {
+          "day": 4,
+          "title": "Short side, long side",
+          "takeaway": null
+        },
+        {
+          "day": 5,
+          "title": "When the short side is too short",
+          "takeaway": null
+        },
+        {
+          "day": 6,
+          "title": "The rook belongs behind the pawn",
+          "takeaway": null
+        }
+      ]
     }
   ]
 };

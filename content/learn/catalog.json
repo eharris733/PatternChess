@@ -1518,6 +1518,160 @@
       },
       "unlisted": true,
       "enabled": true
+    },
+    {
+      "slug": "rook-endings-win-and-hold-d1",
+      "studyId": "yt-FKzeWiCrnCM-rook-endings-win-and-hold-d1",
+      "title": "Checkmate with rooks",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "Metal Eagle Chess",
+      "description": "The ladder checkmate with two rooks, a checkmate in two, and the box method with one rook.",
+      "pgnFile": "content/courses/rook-endings-win-and-hold-d1.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endings: Win and Hold course; the course permission (pending) governs it.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=FKzeWiCrnCM",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "How To Checkmate With 1 Rook",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endings-win-and-hold-d2",
+      "studyId": "yt-hyn0e_2Jh2I-rook-endings-win-and-hold-d2",
+      "title": "Rook against a pawn: cut the king off",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "Rook against a lone passed pawn: cut the king off from the pawn, or check your way behind it.",
+      "pgnFile": "content/courses/rook-endings-win-and-hold-d2.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endings: Win and Hold course; the course permission (pending) governs it.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=hyn0e_2Jh2I",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "How to win with Rook vs Passed Pawn",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endings-win-and-hold-d3",
+      "studyId": "yt-hyn0e_2Jh2I-rook-endings-win-and-hold-d3",
+      "title": "Rook against pawns: bring your king",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "A win a FIDE Master missed, then one rook against two pawns and against three.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endings-win-and-hold-d3.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endings: Win and Hold course; the course permission (pending) governs it.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=hyn0e_2Jh2I",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "How to win with Rook vs Passed Pawn",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endings-win-and-hold-d4",
+      "studyId": "yt-3A_diaL0H30-rook-endings-win-and-hold-d4",
+      "title": "Short side, long side",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "Hold the draw a pawn down with the king on the short side and the rook on the long side, then punish the wrong choice.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endings-win-and-hold-d4.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endings: Win and Hold course; the course permission (pending) governs it.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=3A_diaL0H30",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Mastering the Short and Long Side: Pro Tips for Dominating Every Chess Game",
+        "speaker": "Metal Eagle Chess"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endings-win-and-hold-d5",
+      "studyId": "yt-3A_diaL0H30-rook-endings-win-and-hold-d5",
+      "title": "When the short side is too short",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "The f-pawn still draws. Against a d-pawn with the rook too close, and against a knight pawn, the attacker wins.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endings-win-and-hold-d5.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endings: Win and Hold course; the course permission (pending) governs it.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=3A_diaL0H30",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "Mastering the Short and Long Side: Pro Tips for Dominating Every Chess Game",
+        "speaker": "Metal Eagle Chess"
+      },
+      "enabled": true
+    },
+    {
+      "slug": "rook-endings-win-and-hold-d6",
+      "studyId": "yt-n9CyfdWATFI-rook-endings-win-and-hold-d6",
+      "title": "The rook belongs behind the pawn",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "Metal Eagle Chess",
+      "description": "A Botvinnik ending, which pawn to take, and how to shield your own pawn on its last step.",
+      "pgnFile": "content/supporter/courses/lessons/rook-endings-win-and-hold-d6.pgn",
+      "permission": {
+        "kind": "course",
+        "note": "Lesson for a day of the Rook Endings: Win and Hold course; the course permission (pending) governs it.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "supporterOnly": true,
+      "source": {
+        "kind": "youtube",
+        "url": "https://www.youtube.com/watch?v=n9CyfdWATFI",
+        "channel": "Metal Eagle Chess",
+        "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter",
+        "title": "How To DOMINATE In Rook Endgames Like A Chess Master",
+        "speaker": "Metal Eagle"
+      },
+      "enabled": true
     }
   ]
 }

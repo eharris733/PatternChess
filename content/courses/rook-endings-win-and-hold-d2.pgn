@@ -1,0 +1,45 @@
+[Event "Rook against a pawn"]
+[ChapterName "Cut the king off"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "6RK/8/3k4/8/2p5/8/8/8 w - - 0 1"]
+
+{ [%ts 0:26] A lot of scholastic players will say, "Oh, I learned to have the rook behind the passed pawn." It's not the right move here. There's only one move to win. }
+1. Rg5 $1 { [%ts 1:31] You have the rook cutting off the king from the pawn. }
+( 1. Rc8 $2 { [%ts 0:38] Maybe Rc8 is the best move here? It's not the right move. It'll be a draw. } 1... Kd5 2. Kg7 Kd4 3. Kf6 c3 { [%ts 0:52] It looks like we're making progress. } 4. Kf5 Kd3 5. Kf4 c2 { [%ts 1:05] You see, this king is blocking out the white king a little bit. } 6. Kf3 Kd2 { [%ts 1:14] Next is the promotion, and there's no way to stop that without sacking the rook. } )
+1... c3
+( 1... Kc6 { [%ts 2:25] "All right, I'm just going to be shuffling my king until the rook goes off there." So for us, this is a case of just using our king. } 2. Kh7 { [%ts 2:46] This is where the cooperation of the king and rook comes into play. } 2... Kd6 3. Kh6 Kc6 4. Kh5 { [%ts 2:58] It's just moving around the rook, and going this way. } 4... Kd6 ( 4... c3 { [%ts 3:03] Again, if they go c3, we're just going to attack the pawn and take it really easily. } 5. Rg3 c2 6. Rc3+ ) 5. Kg4 { [%ts 3:11] There's no way to stop this plan. } 5... c3 { [%ts 3:19] There are no worries about c3 running away. } 6. Kf3 6... c2 7. Rg1 { [%ts 3:26] Then Rc1 and Rxc2 is a win for White. } 7... Kd5 8. Rc1 Kd4 9. Rxc2 )
+2. Rg3 $1 { [%ts 2:04] There's Rg3, attacking the pawn. }
+2... c2
+3. Rc3 { [%ts 2:12] Rc3 is the simplest, and we take the pawn. This is when we use the principle of having the rook behind the passed pawn. }
+3... Kd5
+4. Rxc2
+*
+
+[Event "Rook against a pawn"]
+[ChapterName "Get behind the pawn"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "4R3/8/8/8/1p3K2/8/2k5/8 w - - 0 1"]
+
+{ [%ts 3:33] Now the second example. We want to have the principle of having the rook behind the passed pawn. }
+1. Rc8+ $1 { [%ts 3:52] To get back behind the passed pawn, and to thwart their king's plans. }
+( 1. Re2+ $2 { [%ts 3:40] Moves like Re2 will be a draw for White. } 1... Kd3 { [%ts 3:43] There's no way to win after Kd3. You have to move the rook again. } 2. Re3+ Kc2 { [%ts 3:49] Black goes Kc2, and there's no way to make progress. } )
+1... Kd3
+( 1... Kb2 { [%ts 5:03] Let's say they go to the b-file. } 2. Ke3 { [%ts 5:09] The same thing again. } 2... b3 3. Kd2 3... Ka2 { [%ts 5:21] If they go Ka2, we're going to have this really lovely king move. } 4. Kc3 $1 { [%ts 5:25] Allowing us to penetrate with the king. } 4... b2 5. Ra8+ Kb1 6. Rb8 { [%ts 5:33] Rb8 will be winning the pawn. } )
+2. Rb8 $1 { [%ts 4:09] They have to move the king back to the c-file. }
+2... Kc3
+3. Ke3 { [%ts 4:18] Now that allows us to move the king to e3. }
+3... b3
+4. Rc8+ $1
+4... Kb2
+5. Kd2 { [%ts 4:34] Just to coordinate the king and the rook to win the game. }
+5... Kb1
+6. Rb8
+6... b2
+7. Rb7 { [%ts 4:51] Now we can just make a waiting move, maybe Rb7. It doesn't matter. }
+7... Ka2
+8. Kc2 { [%ts 4:56] There's no way to promote the pawn, and there's no stalemate. }
+8... Ka1
+9. Ra7#
+*
