@@ -103,7 +103,7 @@ export async function fetchWithRetry(
     try {
       res = await fetch(url, init);
     } catch (e) {
-      if (attempt === maxRetries) throw e;
+      if (attempt === maxRetries || init?.signal?.aborted) throw e;
       await sleep(Math.min(baseDelayMs * 2 ** attempt, maxDelayMs));
       continue;
     }

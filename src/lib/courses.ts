@@ -65,3 +65,8 @@ export const COURSE_TYPE_HEADING: Record<Course['topic']['type'], string> = {
   motif: 'Tactics',
   phase: 'Game phases',
 };
+
+/** A visible course on this kind of endgame, for "Learn more" on /endgames. */
+export function courseForEndgame(type: string): Course | null {
+  return AVAILABLE_COURSES.find((c) => c.topic.type === 'phase' && c.topic.endgameType === type) ?? null;
+}

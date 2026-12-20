@@ -1,0 +1,16 @@
+[Event "Attack the pawn from the side"]
+[ChapterName "Attack the pawn from the side"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "R7/6k1/P4r2/8/4K3/8/8/8 b - - 0 1"]
+
+{ White has a rook pawn with the rook stuck in front of it. Attack the pawn from the side, so the rook can never leave. }
+1... Rb6 { Stay on the sixth rank, with the pawn in your sights. }
+2. Kd5 { White's king comes closer. }
+( 2. a7 { If the pawn runs, get behind it. } 2... Ra6 { Behind the pawn, where the rook holds it forever. } )
+2... Rf6 { Go back to the far side. You need room to give checks. }
+3. Kc5 { Now White is ready to protect the pawn with the king and free the rook. }
+3... Rf5+ { The moment the king comes near, check from the side. }
+4. Kb6 Rf6+
+5. Kb7 Rf7+ { White's king can't hide and protect the pawn at the same time. Draw. }
+*

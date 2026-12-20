@@ -24,12 +24,25 @@ describe('computeDrillLine', () => {
     expect(result.userMoveCount).toBe(1);
   });
 
-  it('extends through a forcing capture/check sequence', () => {
-    // Nxd5 (wins the queen), ...e6, Nxc7+ (capture + fork check).
+  it('stops once the user is clearly winning: nobody plays on after taking the queen', () => {
+    // Nxd5 wins the queen; ...e6, Nxc7+ is forcing but proves nothing more.
     const fen = 'rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 0 1';
     const result = computeDrillLine(fen, line(['c3d5', 'e7e6', 'd5c7']), 350);
-    expect(result.plies).toEqual(['c3d5', 'e7e6', 'd5c7']);
+    expect(result.plies).toEqual(['c3d5']);
+    expect(result.userMoveCount).toBe(1);
+  });
+
+  it('plays on when the material comes straight back: the point of the line is still ahead', () => {
+    // Bxf7+ Kxf7, Ng5+: a pawn for a bishop, so the idea isn't shown yet.
+    const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1';
+    const result = computeDrillLine(fen, line(['c4f7', 'e8f7', 'f3g5']), 350);
+    expect(result.plies).toEqual(['c4f7', 'e8f7', 'f3g5']);
     expect(result.userMoveCount).toBe(2);
+  });
+
+  it('a forced mate keeps its line even after winning material', () => {
+    const fen = 'rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 0 1';
+    expect(computeDrillLine(fen, line(['c3d5', 'e7e6', 'd5c7']), 9996).userMoveCount).toBe(2);
   });
 
   it('keeps a quiet continuation when the eval is a forced mate for the user', () => {

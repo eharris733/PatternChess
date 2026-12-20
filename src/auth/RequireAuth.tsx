@@ -6,6 +6,7 @@ import { OnboardingEmail } from '../components/OnboardingEmail';
 import { useEmailGate } from '../hooks/useEmailGate';
 import { useAutoModalTurn } from '../state/autoModalStore';
 import { RouteSkeleton } from '../components/RouteSkeleton';
+import { AccountLoadError } from '../components/AccountLoadError';
 
 // Routes that bypass the onboarding gate even when it would otherwise fire.
 // /profile is essential so the user can fix a typo in their username; the
@@ -20,7 +21,7 @@ const EMAIL_GATE_BYPASS = new Set(['/__sandbox', '/__engine-test']);
 const GUEST_ALLOWED = /^\/(training|play)(\/|$)/;
 
 export function RequireAuth() {
-  const { session, loading } = useAuth();
+  const { session, profile, loading, accountLoad } = useAuth();
   const location = useLocation();
   const guest = !!session?.user.isGuest;
   const gate = useOnboardingGate();
@@ -32,6 +33,13 @@ export function RequireAuth() {
   // A gate is this visit's one auto surface: a reward reveal waits for the
   // next page instead of landing right after it (src/state/autoModalStore.ts).
   useAutoModalTurn('onboarding', showsEmailGate || showsOnboarding);
+
+  // The account won't load: never an endless skeleton, never an empty plan
+  // that looks like a new account (2026-12-19 feedback).
+  const devRoute = EMAIL_GATE_BYPASS.has(location.pathname);
+  if (!devRoute && accountLoad !== 'ok' && !(session && profile)) {
+    return accountLoad === 'failed' ? <AccountLoadError /> : <RouteSkeleton retrying />;
+  }
 
   if (loading || (session && !guest && emailGated && emailGate === 'loading')) {
     // The page's skeleton inside the shell, not a full-page "Loading…".

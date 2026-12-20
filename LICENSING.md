@@ -23,6 +23,7 @@ These keep their own terms:
 | [Maia](https://github.com/CSSLab/maia-chess) chess nets | `public/maia/` and the iOS app ([details](public/maia/LICENSES.md)) | GPL-3.0 |
 | [chessground](https://github.com/lichess-org/chessground) | The website's board (npm) | GPL-3.0-or-later |
 | Piece sets | `public/pieces/` ([details](public/pieces/LICENSES.md)) | Varies by set |
+| Story music | `public/audio/story/` | Original music by Ari for PatternChess; not covered by the licences above |
 | Opening names | `src/generated/openingBook.json`, from lichess-org/chess-openings | CC0 |
 | Course and study text | `content/courses/`, `content/learn/` and what's built from them | Belongs to each creator |
 | Other packages | `package.json`, `ios/project.yml` | See each package |

@@ -1,0 +1,15 @@
+[Event "Wait on the back rank"]
+[ChapterName "Wait on the back rank"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "1k4r1/7R/1K6/1P6/8/8/8/8 b - - 0 1"]
+
+{ Passive defense usually loses rook endings. Against a knight pawn it holds: your rook stays on the eighth rank and waits. }
+1... Rf8 { Stay on the back rank. If the rook leaves, White mates on h8. }
+( 1... Rg1 $4 { The rook leaves and White mates at once. } 2. Rh8+ Rg8 3. Rxg8# )
+2. Ka6 Rg8 { Keep waiting. White has no second way in. }
+3. b6 { White sets a trap: Rb7 check comes next. }
+3... Rf8
+4. Rb7+ Ka8 { Into the corner. White can't make progress. }
+( 4... Kc8 $2 { The wrong way. The king leaves the corner and White gets through. } 5. Ka7 )
+*

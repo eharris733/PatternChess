@@ -173,7 +173,7 @@ export function BoardPanel({
   }, [fen, orientation, turn, inCheck, lastMoveKey, movableFor, onMove, shapes, dests, viewOnly, coordinates, promoCancels, premovable, premovesOn, onPremove]);
 
   return (
-    <div className={clsx('relative aspect-square w-full max-w-[min(640px,calc(100vh-5rem))] mx-auto', className)}>
+    <div className={clsx('relative aspect-square w-full max-w-[min(640px,calc(100dvh-var(--board-chrome,5rem)))] mx-auto', className)}>
       <ChessgroundReact
         config={config}
         className="w-full h-full"

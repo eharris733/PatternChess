@@ -9,8 +9,10 @@ import { chooseStoryMove, preloadStoryEngine } from '../bots/storyEngine';
 import { useBotGame } from '../hooks/useBotGame';
 import { useAuth } from '../auth/useAuth';
 import { BoardPanel } from '../components/BoardPanel';
+import { ColorPicker, useStartAtTop, type ColorPick, type WonState } from '../components/play/Pathway';
 import { BackLink } from '../components/BackLink';
 import { StoryPortrait, type StoryExpression, type StoryPortraitId } from '../components/story/StoryPortrait';
+import { MusicToggle } from '../components/story/MusicToggle';
 import { StoryText } from '../components/story/StoryText';
 import { SCENE_TIMBRE } from '../components/story/sceneTimbre';
 import { RewardPreview } from '../components/rewards/RewardPreview';
@@ -29,7 +31,6 @@ import { trackCtaClick } from '../services/funnelService';
 import '../components/story/story.css';
 
 const MAP = '/play/lord-of-the-board';
-type ColorPick = 'white' | 'black' | 'random';
 
 interface Speech {
   text: string;
@@ -163,58 +164,55 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
   const nextOpen = !!recorded?.unlocked;
   const earned = recorded?.firstWin ? storyRewardsFor(bot.id) : [];
 
+  // After a first win the map shows the road ahead opening.
+  const backToMap = () => navigate(MAP, recorded?.firstWin ? { state: { won: bot.id } satisfies WonState } : undefined);
+  useStartAtTop(stage === 'intro');
+
   // ---- Intro ----
   if (stage === 'intro') {
     return (
-      <div className="relative mx-auto flex max-w-3xl flex-col gap-5" data-testid="story-intro">
-        <BackLink to={MAP} label={STORY.title} className="bg-surface !border-text-primary" />
-        <section className="card flex flex-col gap-5 p-5 sm:flex-row sm:items-start">
-          <StoryPortrait id={bot.id as StoryPortraitId} expr="smug" className="h-40 w-40 shrink-0 self-center story-fade-in" title={bot.name} />
-          <div className="flex flex-col gap-3">
-            <span className="font-mono text-xs uppercase text-gold-dark">
-              {chapter ? `Chapter ${chapter.number} · ` : ''}Challenger {idx + 1} of {STORY_BOTS.length}
-            </span>
-            <h1 className="heading-xl">{bot.name}</h1>
-            <span className="text-sm font-semibold">{bot.epithet}</span>
-            <div className="flex flex-col gap-2 text-text-primary" data-testid="story-intro-text">
+      <div className="relative mx-auto flex max-w-5xl flex-col gap-4" data-testid="story-intro">
+        <div className="flex items-center justify-between gap-3">
+          <BackLink to={MAP} label={STORY.title} className="bg-surface !border-text-primary" />
+          <MusicToggle scene={bot.scene} className="h-10 w-10 border-2 border-text-primary bg-surface" />
+        </div>
+        {/* The scene fills the page behind this; keep its right side open. */}
+        <section className="before-game max-w-2xl">
+          <div>
+            <div className="flex flex-col gap-1 text-white [text-shadow:0_2px_8px_#000]">
+              <h1 className="font-serif text-4xl leading-none sm:text-5xl">{bot.name}</h1>
+              <span>{bot.epithet}</span>
+            </div>
+            <div className="before-game-text flex flex-col gap-2 border-2 border-[#1B1620] bg-[#F6ECD2] p-3 text-[#14141A]" data-testid="story-intro-text">
               <StoryText text={bot.intro} />
             </div>
-            <span className="font-mono text-sm" data-testid="story-intro-elo">
-              Plays like {elo} ({bot.offset === 0 ? 'your level' : `you ${bot.offset > 0 ? '+' : '−'}${Math.abs(bot.offset)}`})
-            </span>
           </div>
-        </section>
-        <section className="card flex flex-col gap-2 p-4" data-testid="story-intro-rewards">
-          <span className="label">{bot.rewardText}</span>
-          <span className="flex flex-wrap gap-2">
-            {storyRewardsFor(bot.id).map((rw) => (
-              <span key={rw.id} className="flex items-center gap-2 border border-text-primary/30 bg-surface p-1.5">
-                <RewardPreview item={rw.item} size="sm" />
-                <span className="text-xs">{rewardTitle(rw.item)}</span>
+          <div>
+            <div className="before-game-says flex items-center gap-4">
+              <StoryPortrait id={bot.id as StoryPortraitId} expr="smug" className="story-fade-in h-24 w-24 shrink-0" title={bot.name} />
+              <p className={clsx('speech speech-in flex-1 p-3 text-text-primary', bot.silent && 'italic')}>{speech.text}</p>
+            </div>
+            <div className="flex flex-col gap-3 border-2 border-text-primary bg-surface p-3 text-text-primary shadow-card">
+              <span className="flex flex-wrap gap-2" data-testid="story-intro-rewards">
+                {storyRewardsFor(bot.id).map((rw) => (
+                  <span key={rw.id} className="flex items-center gap-2 border border-text-primary/30 p-1.5">
+                    <RewardPreview item={rw.item} size="sm" />
+                    {/* Phones: the badge already says the title, and a long list would push Start away. */}
+                    <span className={clsx('text-xs', (rw.item.kind === 'flair' || storyRewardsFor(bot.id).length > 2) && 'hidden sm:inline')}>{rewardTitle(rw.item)}</span>
+                  </span>
+                ))}
               </span>
-            ))}
-          </span>
-        </section>
-        <section className="card flex flex-col gap-4">
-          <span className="label">Play as</span>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup">
-            {(['white', 'black', 'random'] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={pick === c}
-                onClick={() => setPick(c)}
-                className={clsx('h-10 border-2 border-text-primary font-mono text-xs uppercase', pick === c ? 'bg-text-primary text-bg' : 'bg-surface')}
-                data-testid={`pick-${c}`}
-              >
-                {c}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-sm" data-testid="story-intro-elo">
+                  Plays like {elo} ({bot.offset === 0 ? 'your level' : `you ${bot.offset > 0 ? '+' : '−'}${Math.abs(bot.offset)}`})
+                </span>
+                <ColorPicker value={pick} onPick={setPick} />
+              </div>
+              <button type="button" className="btn-primary w-full" onClick={start} data-testid="story-start">
+                {beatenBefore ? 'Rematch' : 'Start the duel'}
               </button>
-            ))}
+            </div>
           </div>
-          <button type="button" className="btn-primary" onClick={start} data-testid="story-start">
-            {beatenBefore ? 'Rematch' : `Duel ${bot.name}`}
-          </button>
         </section>
       </div>
     );
@@ -223,7 +221,7 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
   // ---- Duel ----
   const over = stage === 'over';
   return (
-    <div className="relative grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4" data-testid="story-game">
+    <div className="relative grid grid-cols-1 gap-3 lg:[--board-chrome:calc(5rem+var(--shell-chrome,0px))] lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4" data-testid="story-game">
       <div className="card flex items-start gap-3 p-3 lg:col-start-2 lg:row-start-1 lg:self-start lg:p-4" data-testid="story-speech">
         <StoryPortrait id={bot.id as StoryPortraitId} expr={speech.expr} className="h-14 w-14 shrink-0 lg:h-20 lg:w-20" title={bot.name} />
         <div className="flex min-w-0 flex-col gap-1">
@@ -265,6 +263,7 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
             ) : (
               <span />
             )}
+            <MusicToggle scene={bot.scene} className="-mr-2 h-8 w-10" />
           </div>
         </div>
       </div>
@@ -291,7 +290,7 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
             <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={start}>
               Rematch
             </button>
-            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => navigate(MAP)}>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={backToMap}>
               The map
             </button>
           </div>
@@ -401,7 +400,7 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
               <button type="button" className="btn-outline px-2" onClick={() => setShowResult(false)} data-testid="story-see-board">
                 See the board
               </button>
-              <button type="button" className="btn-outline px-2" onClick={() => navigate(MAP)}>
+              <button type="button" className="btn-outline px-2" onClick={backToMap}>
                 The map
               </button>
             </div>

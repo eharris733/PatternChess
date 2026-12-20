@@ -1280,6 +1280,244 @@
         "speaker": "Metal Eagle"
       },
       "enabled": true
+    },
+    {
+      "slug": "endgame-lucena",
+      "studyId": "pc-endgame-lucena",
+      "title": "Lucena position",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/lucena.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-philidor",
+      "studyId": "pc-endgame-philidor",
+      "title": "Philidor position",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/philidor.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-vancura",
+      "studyId": "pc-endgame-vancura",
+      "title": "Vancura position",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/vancura.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-back-rank",
+      "studyId": "pc-endgame-back-rank",
+      "title": "Rook on the back rank",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/back-rank.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-king-in-front",
+      "studyId": "pc-endgame-king-in-front",
+      "title": "Take the opposition",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/king-in-front.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-king-leads",
+      "studyId": "pc-endgame-king-leads",
+      "title": "King in front of the pawn",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/king-leads.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-outside-pawn",
+      "studyId": "pc-endgame-outside-pawn",
+      "title": "Outside passed pawn",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/outside-pawn.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-corner-king",
+      "studyId": "pc-endgame-corner-king",
+      "title": "King in the corner",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/corner-king.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-queen-vs-pawn",
+      "studyId": "pc-endgame-queen-vs-pawn",
+      "title": "Queen against a pawn",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/queen-vs-pawn.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-opposite-bishops",
+      "studyId": "pc-endgame-opposite-bishops",
+      "title": "Opposite-colored bishops",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/opposite-bishops.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-rook-vs-bishop",
+      "studyId": "pc-endgame-rook-vs-bishop",
+      "title": "Bishop against a rook",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/rook-vs-bishop.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-queen-mate",
+      "studyId": "pc-endgame-queen-mate",
+      "title": "Queen checkmate",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/queen-mate.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-rook-mate",
+      "studyId": "pc-endgame-rook-mate",
+      "title": "Rook checkmate",
+      "category": "endgames",
+      "level": "beginner",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/rook-mate.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
+    },
+    {
+      "slug": "endgame-two-bishops",
+      "studyId": "pc-endgame-two-bishops",
+      "title": "Two-bishop checkmate",
+      "category": "endgames",
+      "level": "intermediate",
+      "author": "PatternChess",
+      "description": "",
+      "pgnFile": "content/endgames/two-bishops.pgn",
+      "permission": {
+        "kind": "patternchess",
+        "note": "Written by PatternChess.",
+        "grantedAt": "2026-12-19"
+      },
+      "unlisted": true,
+      "enabled": true
     }
   ]
 }

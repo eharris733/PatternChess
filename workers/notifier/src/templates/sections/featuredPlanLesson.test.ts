@@ -72,16 +72,16 @@ describe('full plan', () => {
   it("lists the steps in the app's order with today's progress and links", () => {
     const rows = planRows(SAMPLE_FULL, untracked);
     expect(rows.map((r) => [r.label, r.value, r.detail])).toEqual([
-      ["Today's lesson", '0/1 today', 'Caro-Kann Foundations · Day 3: What the Caro-Kann is really about'],
       ['Fix 10 blunders', '0/10 today', '23 in queue'],
       ['Review 3 openings', '1/3 today', '5 in queue'],
       ['Play 2 endgames', '0/2 today', '1 in queue'],
-      ['Play 1 game', '', 'Unlocks when your plan is done.'],
+      ["Today's lesson", '0/1 today', 'Caro-Kann Foundations · Day 3: What the Caro-Kann is really about'],
+      ['Play 1 game', '', undefined],
     ]);
-    expect(rows[0].href).toContain('/courses/caro-kann-foundations/3');
-    expect(rows[1].href).toContain('/training');
-    expect(rows[2].href).toContain('/openings');
-    expect(rows[3].href).toContain('/endgames');
+    expect(rows[0].href).toContain('/training');
+    expect(rows[1].href).toContain('/openings');
+    expect(rows[2].href).toContain('/endgames');
+    expect(rows[3].href).toContain('/courses/caro-kann-foundations/3');
     expect(rows[4].href).toBeUndefined();
   });
 
@@ -97,8 +97,8 @@ describe('full plan', () => {
       },
     };
     expect(planRows(d, untracked).map((r) => [r.label, r.value, r.detail, !!r.done])).toEqual([
-      ["Today's lesson", 'Done', 'Stop Hanging Pieces: done for today', true],
       ['Fix 10 blunders', 'Done', 'Queue clear: practice ahead', true],
+      ["Today's lesson", 'Done', 'Stop Hanging Pieces: done for today', true],
     ]);
   });
 
@@ -108,7 +108,7 @@ describe('full plan', () => {
     const [b] = planSection(SAMPLE_FULL, untracked, fallback);
     expect(blockHtml(b, SAMPLE_FULL)).toContain('Review 3 openings');
     expect(blockText(b, SAMPLE_FULL)).toContain('- Fix 10 blunders: 0/10 today (23 in queue)');
-    expect(blockText(b, SAMPLE_FULL)).toContain('- Play 1 game (Unlocks when your plan is done.)');
+    expect(blockText(b, SAMPLE_FULL)).toContain('- Play 1 game');
   });
 
   it('planLine: unchanged without d.plan, every step with it', () => {

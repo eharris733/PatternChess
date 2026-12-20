@@ -5,19 +5,25 @@ import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
 import { stepAfter, usePlanStepStart } from '../../hooks/usePlanStepStart';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { refreshPlanCounts } from '../../state/trainingStore';
-import { PlanHandoff, PlanRunNext } from '../insights/PlanRunNext';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
-import { fixedDailyLimit } from '../../lib/dailyLimit';
+import { FREE_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
-import { KeepPlayingFree } from '../supporter/KeepPlayingFree';
+import { MasteryDots } from '../MasteryDots';
+import { Skeleton } from '../Skeleton';
+import { SPACED_REPETITION_DAYS } from '../../models/blunder';
 import { detectTimezone, localDate } from '../../services/streakService';
 import { track } from '../../lib/analytics';
 import { inShowcase } from '../../lib/showcase';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { PlanDoneSummary } from '../today/PlanDoneSummary';
-import { ExploreTiles } from '../today/ExploreTiles';
+import { Recommended } from '../today/Recommended';
 import { SessionSegments } from './SessionSegments';
+import { OpeningPicker, openingFamilyName } from './OpeningPicker';
+import { openingPicks, openingSession } from '../../lib/openingPicks';
+import { useDrillsOfKind } from '../../hooks/useDrillsOfKind';
+import { useOpeningTable } from '../../hooks/useOpeningTable';
+import { useQuotaGuard } from '../../hooks/useDailyQuota';
 
 // The first session that finishes the whole plan says so; later ones say "Session done".
 const PLAN_DONE_KEY = 'pc:plan-done-shown';
@@ -32,21 +38,27 @@ function claimPlanDone(today: string): boolean {
   }
 }
 
+const NONE_PLAYED: ReadonlySet<string> = new Set();
+
+/** The main button never waits longer than this for the plan's counts. */
+const SETTLE_MS = 4_000;
+
 /**
- * The summary shown when a training session finishes. "Keep training"
- * continues in the same focus (an openings session stays in openings); a
- * focus that came from /openings or /endgames also offers the way back.
- * The headline reads "Today's plan: done" only when every plan step is done
- * (the same `useDailyPlan` verdict as the dashboard checklist); otherwise it
- * says "Session done" and points at the next unfinished step.
+ * The card after a training session (one way forward, 2026-12-19): the
+ * result, the mastery boxes it filled, one main button and one link back. The
+ * button is the plan's next goal, or more of the same once the plan is done.
+ * An openings session started by hand keeps "Keep going" on its opening plus
+ * "Choose another opening" (OpeningPicker). Nothing moves on by itself, so
+ * achievements and rewards that pop up stay on screen.
  *
- * A plan run (`planRun`, started from the plan card) headlines the finished
- * step and offers the next unfinished one (`PlanHandoff`); it never moves on
- * by itself, so achievements and rewards that pop up stay on screen.
+ * The session that finishes the whole plan shows "Today's plan: done" instead
+ * (the same `useDailyPlan` verdict as the dashboard checklist).
  */
 export function TrainingCompleteScreen({
   totalCorrect,
   totalAttempted,
+  boxesUp = 0,
+  mastered = 0,
   returnLabel = null,
   onReturn = null,
   onKeepTraining,
@@ -60,13 +72,23 @@ export function TrainingCompleteScreen({
   runStep = null,
   unlimited = false,
   results = [],
+  missed = 0,
   sessionKind = 'blunders',
+  sessionOpening = null,
+  playedIds = NONE_PLAYED,
 }: {
   totalCorrect: number;
   totalAttempted: number;
   /** What the session drilled, for the headline ("Blunders: 8 of 10 first try"). */
   sessionKind?: 'blunders' | 'openings';
-  /** "Back to Openings" / "Back to Endgames" when the focus has a home page. */
+  /** The one opening the session drilled (`openingKey`), or null when it mixed several. */
+  sessionOpening?: string | null;
+  /** Positions this session showed: the next one of the same opening puts them last. */
+  playedIds?: ReadonlySet<string>;
+  /** Positions that moved up a mastery box, and those that reached mastered. */
+  boxesUp?: number;
+  mastered?: number;
+  /** "Back to the lesson" when the session came from a course: the one link back. */
   returnLabel?: string | null;
   onReturn?: (() => void) | null;
   onKeepTraining: () => void;
@@ -90,8 +112,10 @@ export function TrainingCompleteScreen({
   runStep?: Extract<PlanStepId, 'train' | 'openings'> | null;
   /** A supporter: a capped plan-run step is just the plan, never a limit. */
   unlimited?: boolean;
-  /** First-attempt result per position, in the order played (trainingStore.sessionLog). */
+  /** The session's segments (`segmentResults`). */
   results?: boolean[];
+  /** Positions missed on the first try: solved since, and due again tomorrow. */
+  missed?: number;
 }) {
   const { profile } = useAuth();
   const t = useT();
@@ -136,6 +160,11 @@ export function TrainingCompleteScreen({
   const fetchingTraining = useIsFetching({ queryKey: ['training'] });
   const fetchingBlunders = useIsFetching({ queryKey: ['blunders'] });
   const settled = refreshed && !plan.pending && fetchingTraining === 0 && fetchingBlunders === 0;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setWaited(true), SETTLE_MS);
+    return () => window.clearTimeout(id);
+  }, []);
   const [planDone, setPlanDone] = useState(false);
   useEffect(() => {
     if (settled && plan.allDone && claimPlanDone(today)) setPlanDone(true);
@@ -152,35 +181,25 @@ export function TrainingCompleteScreen({
     nextStep && (planRun || !(nextStep === 'train' && (!sessionFocused || cappedOut))) ? nextStep : null;
   const startStep = usePlanStepStart(plan, onStartFocus);
 
-  const streak = profile?.currentStreakDays ?? 0;
-  const streakToday = streak > 0 && profile?.lastDrillLocalDate === today;
+  const openings = runStep === 'openings' || sessionKind === 'openings';
+  const [picking, setPicking] = useState(false);
+  const { quota, guard } = useQuotaGuard();
+  const drillsQuery = useDrillsOfKind('opening');
+  const { table } = useOpeningTable({ enabled: openings });
+  const openingDrills = openings ? [...(drillsQuery.data?.values() ?? [])] : [];
+  const picks = openingPicks(openingDrills, table?.rows ?? []);
+  const openingName = sessionOpening ? openingFamilyName(sessionOpening.slice(0, -2)) : null;
+  const drillOpening = (key: string, name: string) => {
+    const focus = openingSession(openingDrills, key, name, playedIds);
+    if (focus && guard('openings')) onStartFocus(focus);
+  };
+  const keepGoing = () => {
+    if (sessionOpening && openingName && picks.some((p) => p.key === sessionOpening)) drillOpening(sessionOpening, openingName);
+    else onKeepTraining();
+  };
 
   const limitKind = cappedKind ?? 'positions';
-  const limitCount = limitKind === 'positions' ? plan.goals.positionsPerDay : fixedDailyLimit('openings', plan.goals.level);
-
-
-  // A plan-run step is done and another waits: the hand-off screen, nothing else.
-  if (planRun && stepFinished && nudge && !planDone) {
-    return (
-      <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-complete" data-handoff="true">
-        <h1 className="heading-lg text-center">
-          {t(runStep === 'openings' ? 'limit.title.openings' : 'limit.title.positions')}
-        </h1>
-        {totalAttempted > 0 && (
-          <p className="text-center text-text-primary">
-            {runStep === 'openings'
-              ? t('train.complete.openingsLine', { count: totalAttempted, correct: totalCorrect })
-              : t('train.complete.blundersLine', { correct: totalCorrect, total: totalAttempted })}
-          </p>
-        )}
-        {results.length > 0 && <SessionSegments results={results} />}
-        <PlanHandoff plan={plan} step={nudge} onGo={startStep} />
-        <button className="btn-outline" onClick={onBackToDashboard}>
-          {t('train.complete.backToDashboard')}
-        </button>
-      </div>
-    );
-  }
+  const limitCount = FREE_DAILY_LIMIT[limitKind];
 
   // The whole plan is done (the session that finished it, or any run of it):
   // one screen with the summary and what to explore (2026-12-16 review, item 10).
@@ -189,18 +208,39 @@ export function TrainingCompleteScreen({
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
         <PlanDoneSummary plan={plan} showGoal />
-        <ExploreTiles plan={plan} />
-        <button className="btn-outline self-start" onClick={onBackToDashboard}>
+        <Recommended plan={plan} />
+        <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
           {t('train.complete.backToDashboard')}
         </button>
       </div>
     );
   }
 
-  const openings = runStep === 'openings' || sessionKind === 'openings';
-  const missed = results.filter((r) => !r).length;
+  if (picking) {
+    return (
+      <OpeningPicker
+        picks={picks}
+        justPlayed={sessionOpening}
+        onPick={(p) => drillOpening(p.key, openingFamilyName(p.family))}
+        onBack={() => setPicking(false)}
+      />
+    );
+  }
+
+  // What the next session would hold: everything due, up to today's limit.
+  const moreLeft = Math.min(plan.dueCount ?? 0, quota.positions.remaining ?? Infinity);
   // An extra session: the plan was already done when it ended.
   const extra = settled && plan.allDone && !planRun;
+  const limited = cappedOut && !planRun && !unlimited;
+  // An openings session started by hand offers openings, until today's are used up.
+  const goOn = nudge && (planRun || !openings || limited) ? nudge : null;
+  const back = onReturn && returnLabel ? { label: returnLabel, go: onReturn } : null;
+  const progress = [
+    missed > 0 && totalCorrect > 0 ? t('train.complete.firstTry', { count: totalCorrect }) : null,
+    boxesUp > 0 ? t('train.complete.movedUp', { count: boxesUp }) : null,
+    missed > 0 ? t('train.complete.backTomorrow', { count: missed }) : null,
+  ].filter(Boolean);
+
   return (
     <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-complete">
       {extra && (
@@ -209,22 +249,27 @@ export function TrainingCompleteScreen({
         </span>
       )}
       <h1 className="heading-lg" data-testid="complete-headline">
-        {cappedOut && !planRun && !unlimited
-          ? t(limitKind === 'openings' ? 'limit.title.openings' : 'limit.title.positions')
-          : totalAttempted === 0
-            ? t('train.complete.sessionDone')
-            : openings
-              ? t('train.complete.openingsLine', { count: totalAttempted, correct: totalCorrect })
-              : t('train.complete.blundersLine', { correct: totalCorrect, total: totalAttempted })}
+        {totalAttempted === 0
+          ? limited
+            ? t(limitKind === 'openings' ? 'limit.title.openings' : 'limit.title.positions')
+            : t('train.complete.sessionDone')
+          : openings && openingName
+            ? t('train.complete.openingTrained', { opening: openingName, count: totalAttempted })
+            : t('train.complete.trained', { count: totalAttempted })}
       </h1>
       {results.length > 0 && <SessionSegments results={results} />}
-      {missed > 0 && (
-        <p className="text-text-primary" data-testid="complete-missed">
-          {t('train.complete.missedBack', { count: missed })}
+      {mastered > 0 && (
+        <p className="flex items-center gap-3 text-text-primary" data-testid="complete-mastered">
+          <MasteryDots cycleNumber={SPACED_REPETITION_DAYS.length} pop />
+          {t('train.complete.mastered', { count: mastered })}
         </p>
       )}
-      {firstDay && <p className="text-text-primary">{t('train.complete.tomorrow', { count: totalAttempted })}</p>}
-      {cappedOut && !planRun && !unlimited && (
+      {progress.length > 0 && (
+        <p className="text-text-primary" data-testid="complete-progress">
+          {progress.join(' ')}
+        </p>
+      )}
+      {limited && (!goOn || totalAttempted === 0) && (
         <div className="flex flex-col gap-2" data-testid="training-capped">
           <p className="text-text-primary">
             {t(limitKind === 'positions' ? 'limit.body.positions' : 'limit.body.openings', { count: limitCount })}
@@ -232,14 +277,17 @@ export function TrainingCompleteScreen({
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
-      {streakToday && <p className="text-text-primary">{t('train.complete.day', { count: streak })}</p>}
-      {nudge && (
-        <PlanRunNext plan={plan} step={nudge} onGo={startStep} primary={planRun || !cappedOut || unlimited} />
-      )}
-      {cappedOut && !planRun && !unlimited && <KeepPlayingFree source="complete" />}
-      {cappedOut && !unlimited ? (
+      {!settled && !waited ? (
+        // The plan's counts decide which button this is: never swap it under a finger.
+        <Skeleton className="h-11 w-full" />
+      ) : goOn ? (
+        <button type="button" className="btn-primary" onClick={() => startStep(goOn)} data-testid="plan-run-go" data-step={goOn}>
+          {t(`planRun.go.${goOn}`)}
+        </button>
+      ) : cappedOut && !unlimited ? (
         <button
-          className={planRun && nudge ? 'btn-outline' : 'btn-primary'}
+          type="button"
+          className="btn-primary"
           data-testid="training-capped-upsell"
           onClick={() =>
             openDailyLimit({ kind: limitKind, limit: limitCount, resetsAt: limitResetsAt ?? Date.now() })
@@ -247,20 +295,29 @@ export function TrainingCompleteScreen({
         >
           {t('limit.cta')}
         </button>
+      ) : openings ? (
+        <>
+          <button type="button" className="btn-primary" onClick={keepGoing} data-testid="keep-training">
+            {t('train.complete.keepGoing')}
+          </button>
+          {picks.length > 1 && (
+            <button type="button" className="btn-outline" onClick={() => setPicking(true)} data-testid="choose-opening">
+              {t('train.complete.chooseOpening')}
+            </button>
+          )}
+        </>
       ) : (
-        <button className={nudge ? 'btn-outline' : 'btn-primary'} onClick={onKeepTraining} data-testid="keep-training">
-          {openings
-            ? t('train.complete.moreOpenings')
-            : t('train.complete.moreBlunders', { count: plan.goals.positionsPerDay })}
+        <button type="button" className="btn-primary" onClick={onKeepTraining} data-testid="keep-training">
+          {moreLeft > 0 ? t('train.complete.moreBlunders', { count: moreLeft }) : t('train.complete.keepGoing')}
         </button>
       )}
-      {onReturn && returnLabel && (
-        <button className="btn-outline" onClick={onReturn}>
-          {returnLabel}
-        </button>
-      )}
-      <button className="btn-outline" onClick={onBackToDashboard}>
-        {t('train.complete.backToDashboard')}
+      <button
+        type="button"
+        className="self-center text-sm text-text-primary underline underline-offset-2"
+        onClick={back ? back.go : onBackToDashboard}
+        data-testid="complete-back"
+      >
+        {back ? back.label : t('train.complete.backToDashboard')}
       </button>
     </div>
   );

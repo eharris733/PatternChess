@@ -1,16 +1,28 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { CourseCard } from '../components/courses/CourseCard';
 import { CourseThumbnailSmall } from '../components/courses/CourseThumbnail';
 import { StudyCard } from '../components/courses/StudyCard';
 import { Skeleton } from '../components/Skeleton';
 import { AVAILABLE_COURSES, COURSE_TYPE_HEADING, availableCourse } from '../lib/courses';
 import { FREE_COURSE_DAYS, type Course } from '../lib/courseCatalog';
-import { nextDay } from '../lib/coursePacing';
-import { useCourseProgress, useCourseRecommendations, useSetCourseFocus } from '../hooks/useCourses';
+import { nextDay, type DayDone } from '../lib/coursePacing';
+import { useCourseProgress, useCourseRecommendations } from '../hooks/useCourses';
 import { useSupporter } from '../hooks/useSupporter';
 import { useFeature } from '../hooks/useFeature';
 import { useT } from '../i18n/useT';
 import { LEARN_STUDIES } from '../learn/catalog';
+
+/** The unfinished course with the latest finished lesson. */
+function lastPlayedCourse(byCourse: ReadonlyMap<string, readonly DayDone[]> | undefined): Course | null {
+  let best: { course: Course; at: string } | null = null;
+  for (const course of AVAILABLE_COURSES) {
+    const days = byCourse?.get(course.slug) ?? [];
+    if (days.length === 0 || days.length >= course.days.length) continue;
+    const at = days.reduce((m, d) => (d.localDate > m ? d.localDate : m), '');
+    if (!best || at > best.at) best = { course, at };
+  }
+  return best?.course ?? null;
+}
 
 const TYPES: Course['topic']['type'][] = ['opening', 'motif', 'phase'];
 
@@ -21,19 +33,16 @@ const TYPES: Course['topic']['type'][] = ['opening', 'motif', 'phase'];
  * Lichess studies (src/learn/catalog.ts), played at /courses/study/:slug.
  */
 export function CoursesRoute() {
-  const navigate = useNavigate();
   const progress = useCourseProgress();
   const { recommendations, isPending: recPending } = useCourseRecommendations();
-  const setFocus = useSetCourseFocus();
   const supporter = useSupporter();
   const t = useT();
   const studies = useFeature('studies') ? LEARN_STUDIES : [];
 
-  const focus = availableCourse(progress.data?.focus);
   const done = (slug: string) => progress.data?.byCourse.get(slug) ?? [];
-
-  const start = (slug: string) =>
-    setFocus.mutate(slug, { onSuccess: () => navigate(`/courses/${slug}`) });
+  const focus = availableCourse(progress.data?.focus);
+  // "Your course": the one in the plan, else the unfinished one played last.
+  const current = focus ?? lastPlayedCourse(progress.data?.byCourse);
 
   if (AVAILABLE_COURSES.length === 0 && studies.length === 0) {
     return (
@@ -44,7 +53,7 @@ export function CoursesRoute() {
     );
   }
 
-  const focusNext = focus ? nextDay(focus.days.length, done(focus.slug)) : null;
+  const currentNext = current ? nextDay(current.days.length, done(current.slug)) : null;
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-8" data-testid="courses-page">
@@ -66,37 +75,31 @@ export function CoursesRoute() {
         )}
       </header>
 
-      {focus && (
+      {current && (
         <section className="card flex flex-col gap-4 border-gold-dark sm:flex-row sm:items-center" data-testid="course-focus">
-          <Link to={`/courses/${focus.slug}`} className="sm:w-56 shrink-0" tabIndex={-1} aria-hidden>
-            <CourseThumbnailSmall course={focus} className="w-full" />
+          <Link to={`/courses/${current.slug}`} className="sm:w-56 shrink-0" tabIndex={-1} aria-hidden>
+            <CourseThumbnailSmall course={current} className="w-full" />
           </Link>
           <div className="flex flex-1 flex-col gap-3 min-w-0">
             <span className="label">Your course</span>
             <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2 className="heading-md">{focus.title}</h2>
+              <h2 className="heading-md">{current.title}</h2>
               <span className="font-mono text-xs tabular-nums text-text-primary">
-                {Math.min(done(focus.slug).length, focus.days.length)}/{focus.days.length} lessons
+                {Math.min(done(current.slug).length, current.days.length)}/{current.days.length} lessons
               </span>
             </div>
             <p className="text-sm text-text-primary">
-              {focusNext == null
+              {currentNext == null
                 ? 'You finished this course. Pick your next one below.'
-                : `Next: day ${focusNext.day}, ${focus.days[focusNext.day - 1].title}.`}
+                : `Next: day ${currentNext.day}, ${current.days[currentNext.day - 1].title}.`}
             </p>
             <div>
-              <Link to={`/courses/${focus.slug}`} className="btn-primary">
-                {focusNext ? 'Continue' : 'Open course'}
+              <Link to={`/courses/${current.slug}`} className="btn-primary">
+                {currentNext ? 'Continue' : 'Open course'}
               </Link>
             </div>
           </div>
         </section>
-      )}
-
-      {setFocus.isError && (
-        <p role="alert" className="text-incorrect text-sm">
-          Couldn't start that course. Try again in a moment.
-        </p>
       )}
 
       <section className="flex flex-col gap-3" data-testid="course-recommendations">
@@ -121,8 +124,6 @@ export function CoursesRoute() {
                 doneDays={done(r.course.slug).length}
                 isFocus={focus?.slug === r.course.slug}
                 reason={r.reason}
-                onStart={() => start(r.course.slug)}
-                starting={setFocus.isPending && setFocus.variables === r.course.slug}
               />
             ))}
           </div>
@@ -142,8 +143,6 @@ export function CoursesRoute() {
                   course={c}
                   doneDays={done(c.slug).length}
                   isFocus={focus?.slug === c.slug}
-                  onStart={() => start(c.slug)}
-                  starting={setFocus.isPending && setFocus.variables === c.slug}
                 />
               ))}
             </div>

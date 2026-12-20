@@ -36,7 +36,8 @@ test('a premove queued while the bot replies is shown, then played', async ({ pa
     games: [GAME],
   });
   await page.goto('/endgames');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByTestId('endgames-own').getByTestId('endgame-theme').click();
+  await page.getByTestId('theme-own').getByTestId('endgame-card').click();
   await expect(page.getByTestId('endgame-goal')).toContainText('Goal: hold the draw');
   const board = page.locator('.cg-wrap cg-board').last();
   await board.scrollIntoViewIfNeeded();

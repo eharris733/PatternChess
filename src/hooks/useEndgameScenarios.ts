@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
+import { getPracticeEndgames } from '../services/practiceEndgames';
 import { scanForScenarios } from '../services/endgameScenarioService';
 import { isTrainableScenario, type EndgameScenarioWithSeverity } from '../models/endgameScenario';
 
@@ -33,5 +34,16 @@ export function useTrainableEndgameScenarios() {
     enabled: !!user,
     staleTime: 5 * 60_000,
     select: trainableOnly,
+  });
+}
+
+/** The built-in practice endgames with the player's progress (src/services/practiceEndgames.ts). */
+export function usePracticeEndgames() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['endgamePractice', user?.id],
+    queryFn: getPracticeEndgames,
+    enabled: !!user,
+    staleTime: 5 * 60_000,
   });
 }

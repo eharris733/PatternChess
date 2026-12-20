@@ -18,16 +18,17 @@ const WAITING_FOR: [RegExp, MessageKey][] = [
  * What an app page shows while its chunk or the session loads: a page-shaped
  * skeleton inside the shell, never a centred "Loading…" that the page then
  * replaces wholesale. A /training deep link (a focus in `location.state`)
- * gets the drill's board layout.
+ * gets the drill's board layout. `retrying`: the account read failed once and
+ * is being tried again.
  */
-export function RouteSkeleton() {
+export function RouteSkeleton({ retrying = false }: { retrying?: boolean }) {
   const t = useT();
   const location = useLocation() as { pathname: string; state?: unknown };
-  if (location.pathname === '/training' && location.state) {
+  if (!retrying && location.pathname === '/training' && location.state) {
     return <TrainingSkeleton label={t('common.loading')} />;
   }
   const key = WAITING_FOR.find(([re]) => re.test(location.pathname))?.[1];
-  const label = key ? t(key) : t('common.loading');
+  const label = retrying ? t('account.retrying') : key ? t(key) : t('common.loading');
   return (
     <div className="max-w-3xl mx-auto flex flex-col gap-6" aria-busy="true" aria-label={label}>
       <SkeletonLabel>{label}</SkeletonLabel>

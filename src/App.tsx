@@ -54,7 +54,6 @@ const ProfileRoute = lazy(() =>
 const AchievementsRoute = lazy(() =>
   import('./routes/AchievementsRoute').then((m) => ({ default: m.AchievementsRoute })),
 );
-const PathRoute = lazy(() => import('./routes/PathRoute').then((m) => ({ default: m.PathRoute })));
 const ArticleRoute = lazy(() => import('./routes/ArticleRoute').then((m) => ({ default: m.ArticleRoute })));
 const CoursesRoute = lazy(() => import('./routes/CoursesRoute').then((m) => ({ default: m.CoursesRoute })));
 const CourseDayRoute = lazy(() =>
@@ -73,6 +72,9 @@ const EndgamesRoute = lazy(() =>
 );
 const OpeningsRoute = lazy(() =>
   import('./routes/OpeningsRoute').then((m) => ({ default: m.OpeningsRoute })),
+);
+const EndgameLessonRoute = lazy(() =>
+  import('./routes/EndgameLessonRoute').then((m) => ({ default: m.EndgameLessonRoute })),
 );
 const StudyCourseRoute = lazy(() =>
   import('./routes/StudyCourseRoute').then((m) => ({ default: m.StudyCourseRoute })),
@@ -124,14 +126,19 @@ function AppLayout() {
   // A real account has nothing left of the guest onboarding.
   const realUser = !!session && !session.user.isGuest;
   useEffect(() => {
-    if (realUser && useGuestOnboardingStore.getState().username) useGuestOnboardingStore.getState().clear();
-  }, [realUser]);
+    if (!realUser) return;
+    const s = useGuestOnboardingStore.getState();
+    // Its own questions, still open, stay (a direct sign-up, 2026-12-19).
+    if (s.userId === session?.user.id && !s.finished) return;
+    if (s.username || s.userId) s.clear();
+  }, [realUser, session?.user.id]);
   if (!loading && !session && GUEST_PATHS.test(pathname)) return <GuestShell fallback={<RouteFallback />} />;
   // A landing guest (anonymous account) trains in a slim frame of its own.
   // While the session loads, a tab that started a guest (and isn't coming
   // back from signing up) keeps that frame, so a reload never flashes the
   // full sidebar (2026-12-16).
-  const likelyGuest = loading && useGuestOnboardingStore.getState().started && !peekPlanResume();
+  const onboarding = useGuestOnboardingStore.getState();
+  const likelyGuest = loading && onboarding.started && !onboarding.userId && !peekPlanResume();
   if (session?.user.isGuest || likelyGuest) {
     return (
       <GuestAppShell>
@@ -196,6 +203,7 @@ export default function App() {
         <Route path="/training" element={<TrainingRoute />} />
         <Route path="/vault" element={<VaultRoute />} />
         <Route path="/endgames" element={<EndgamesRoute />} />
+        <Route path="/endgames/lesson/:theme" element={<EndgameLessonRoute />} />
         <Route path="/play" element={<PlayHubRoute />} />
         <Route path="/play/checkham-city" element={<PlayRoute />} />
         <Route path="/play/lord-of-the-board" element={<StoryMapRoute />} />
@@ -209,7 +217,8 @@ export default function App() {
         <Route path="/learn/:slug/:chapter?" element={<LearnStudyRedirect />} />
         <Route path="/profile" element={<ProfileRoute />} />
         <Route path="/leaderboards" element={<LeaderboardsRoute />} />
-        <Route path="/path" element={<Gated feature="path"><PathRoute /></Gated>} />
+        {/* The path lives on the dashboard since 2026-12-19; emails still link here. */}
+        <Route path="/path" element={<Navigate to="/dashboard#path" replace />} />
         <Route path="/path/:slug" element={<Gated feature="path"><ArticleRoute /></Gated>} />
         <Route path="/courses" element={<CoursesRoute />} />
         <Route path="/courses/study/:slug/:chapter?" element={<Gated feature="studies"><StudyCourseRoute /></Gated>} />

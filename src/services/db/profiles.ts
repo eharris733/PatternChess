@@ -3,6 +3,7 @@ import type { TablesUpdate } from '../../lib/database.types';
 import { currentUserId } from './currentUser';
 import type { DailyGoals } from '../../lib/dailyGoal';
 import type { OnboardingAnswers } from '../../lib/onboardingQuestions';
+import type { PlanPrefs } from '../../lib/planPrefs';
 import type { OpeningFocus } from '../../lib/openingFocus';
 
 /**
@@ -45,14 +46,21 @@ export async function updateProfileStreak(args: {
   await rpc('profile.updateStreak', args);
 }
 
-/** Commitment level + daily plan goals (presets in src/lib/dailyGoal.ts). */
-export async function updateDailyGoals(goals: DailyGoals): Promise<void> {
+/**
+ * Commitment level + daily plan goals (presets in src/lib/dailyGoal.ts). `plan`
+ * is the player's own order and counts (src/lib/planPrefs.ts): null goes back
+ * to the default plan, undefined leaves it alone.
+ */
+export async function updateDailyGoals(goals: DailyGoals, plan?: PlanPrefs | null): Promise<void> {
   const userId = await currentUserId();
   if (!userId) return;
-  await updateOwnProfile({
-    commitment_level: goals.level,
-    daily_positions_goal: goals.positionsPerDay,
-    daily_games_goal: goals.gamesPerDay,
+  await rpc('profile.update', {
+    patch: {
+      commitment_level: goals.level,
+      daily_positions_goal: goals.positionsPerDay,
+      daily_games_goal: goals.gamesPerDay,
+      ...(plan !== undefined ? { daily_plan: plan } : {}),
+    },
   });
 }
 

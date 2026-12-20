@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { toUserPov, verdictFor } from './endgameScenarioVerifier';
 
 describe('verdictFor', () => {
-  it('keeps a dropped draw only when the start is over +1.00', () => {
+  it('keeps an ending to hold while it really holds', () => {
     expect(verdictFor('draw', 120)).toBe('keep');
     expect(verdictFor('draw', 400)).toBe('keep');
-    expect(verdictFor('draw', 100)).toBe('retire');
-    expect(verdictFor('draw', 0)).toBe('retire');
+    expect(verdictFor('draw', 0)).toBe('keep');
+    expect(verdictFor('draw', -50)).toBe('keep');
+    expect(verdictFor('draw', -51)).toBe('retire');
     expect(verdictFor('draw', -160)).toBe('retire');
   });
 

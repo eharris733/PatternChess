@@ -1,3 +1,4 @@
+import { ChessTitle } from '../components/ChessTitle';
 import { useEffect, useState } from 'react';
 import { SignInMethods } from '../components/settings/SignInMethods';
 import { useLocation } from 'react-router-dom';
@@ -19,6 +20,7 @@ import { flairById } from '../lib/flair';
 import clsx from 'clsx';
 import { GameTypePreferences } from '../components/GameTypePreferences';
 import { ThemePicker } from '../components/ThemePicker';
+import { BoardSkinPicker } from '../components/BoardSkinPicker';
 import { PieceSetPicker } from '../components/PieceSetPicker';
 import { AvatarBuilder } from '../components/avatar/AvatarBuilder';
 import { MyAvatar } from '../components/avatar/PixelAvatar';
@@ -214,6 +216,7 @@ export function ProfileRoute() {
         </a>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center gap-3">
+            <ChessTitle title={profile?.chessTitle} />
             <h1 className="heading-lg min-w-0 truncate">{profile?.displayName ?? t('profile.yourProfile')}</h1>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <AchievementsTrophyLink />
@@ -393,6 +396,15 @@ export function ProfileRoute() {
             value={cosmetics.pieceSet}
             onChange={cosmetics.pickPieceSet}
             locked={(set) => (set === cosmetics.pieceSet ? null : cosmetics.lockHint({ kind: 'pieceSet', id: set }))}
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <h3 className="label">{t('profile.look.board')}</h3>
+          <BoardSkinPicker
+            value={cosmetics.boardSkin}
+            onChange={cosmetics.pickBoardSkin}
+            locked={(skin) => (skin === cosmetics.boardSkin ? null : cosmetics.lockHint({ kind: 'board', id: skin }))}
           />
         </div>
         {cosmetics.error && <p className="text-incorrect text-sm">{cosmetics.error}</p>}

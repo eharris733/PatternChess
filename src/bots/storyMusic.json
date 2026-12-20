@@ -1,4 +1,7 @@
 {
-  "_comment": "Scene music for The Lord of the Board (src/lib/sceneMusic.ts): scene id -> same-origin file under public/audio/story/, e.g. \"forest\": \"/audio/story/forest-v1.mp3\". Original music by Ari; empty until delivered.",
-  "tracks": {}
+  "_comment": "Scene music for The Lord of the Board (src/lib/sceneMusic.ts): scene id -> same-origin file under public/audio/story/ (bump -vN to replace one) and its volume, set so every track sounds equally loud. Original music by Ari, commissioned for PatternChess. village = \"Bully them for real\" (Radomir), forest = \"LOCHE Final\" (Loche).",
+  "tracks": {
+    "village": { "src": "/audio/story/village-v1.mp3", "volume": 0.45 },
+    "forest": { "src": "/audio/story/forest-v1.mp3", "volume": 0.7 }
+  }
 }

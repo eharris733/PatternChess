@@ -19,7 +19,6 @@ export const planPt: PlanCopy = {
   done: 'Feito',
   inQueue: (n) => `${n.toLocaleString('pt-BR')} na fila`,
   queueClear: 'Fila vazia: pratique adiantado',
-  playLocked: 'Desbloqueia quando seu plano estiver concluído.',
   line: {
     positions: (n) => plural(n, 'erro grave', 'erros graves'),
     openings: (n) => plural(n, 'revisão de abertura', 'revisões de abertura'),

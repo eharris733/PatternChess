@@ -605,7 +605,12 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
               ? 'resigned'
               : rules.mode === 'finish' &&
                   target === 'draw' &&
-                  engineAcceptsDraw({ fen: afterFen, scoreCp: postEval.scoreCp, depth: postEval.depth })
+                  engineAcceptsDraw({
+                    fen: afterFen,
+                    scoreCp: postEval.scoreCp,
+                    depth: postEval.depth,
+                    acceptCp: rules.drawAcceptCp,
+                  })
                 ? 'drawAccepted'
                 : null;
         if (adjudication) {

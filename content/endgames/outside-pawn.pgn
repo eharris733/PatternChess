@@ -1,0 +1,18 @@
+[Event "Use the far pawn as bait"]
+[ChapterName "Use the far pawn as bait"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "8/5pp1/4k2p/8/P7/4K2P/5PP1/8 w - - 0 1"]
+
+{ The other pawns are equal, and you have one far away from them. Black's king has to go and stop it. Yours goes the other way. }
+1. Kd4 { King to the middle first. }
+1... Kd6
+2. a5 { Run. Black's king must follow. }
+2... Kc6
+3. Ke5 { While Black chases the pawn, your king heads for the kingside. }
+3... Kb5
+4. Kd6 Kxa5
+5. Ke7 { Black won one pawn. You are about to win two or three, far from Black's king. }
+5... f5
+6. Kf7 { Every pawn there is yours. }
+*

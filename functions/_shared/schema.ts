@@ -43,7 +43,7 @@ export const TABLES: Record<string, TableSpec> = {
       'show_answer_on_miss',
       'email_opt_in',
     ],
-    json: ['preferred_time_controls', 'learn_chapters_done', 'avatar', 'path_rewards_claimed', 'onboarding_answers', 'opening_focus'],
+    json: ['preferred_time_controls', 'learn_chapters_done', 'avatar', 'path_rewards_claimed', 'onboarding_answers', 'opening_focus', 'daily_plan'],
     ts: [
       'created_at',
       'last_synced_lichess_at',
@@ -53,7 +53,12 @@ export const TABLES: Record<string, TableSpec> = {
       'course_prompted_at',
       'supporter_prompted_at',
       'email_unsubscribed_at',
+      'chess_title_checked_at',
     ],
+  }),
+  endgame_practice: spec({
+    bool: ['last_drill_failed'],
+    ts: ['last_played_at', 'last_drilled_at', 'next_drill_at', 'created_at'],
   }),
   games: spec({
     bool: ['rated'],
@@ -102,6 +107,10 @@ export const TABLES: Record<string, TableSpec> = {
   // D1-native (0006_courses.sql): finished course days and the followed course.
   course_progress: spec({ ts: ['completed_at'] }),
   course_focus: spec({ ts: ['updated_at'] }),
+  // D1-native (0029_course_place.sql): the place inside the current lesson.
+  course_place: spec({ ts: ['updated_at'] }),
+  // D1-native (0030_lesson_video_learned.sql): endgame lessons finished.
+  endgame_lessons_done: spec({ ts: ['done_at'] }),
   // D1-native (0007_feedback_round.sql): achievement unlocks + rarity cache,
   // alerting state and per-hour RPC failure counts.
   user_achievements: spec({ ts: ['earned_at'] }),
@@ -144,6 +153,8 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'supporter_grants',
       'course_progress',
       'course_focus',
+      'course_place',
+      'endgame_lessons_done',
       'user_achievements',
       'achievement_rarity_cache',
       'alert_state',

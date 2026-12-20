@@ -14,7 +14,7 @@ export function GuestShell({ fallback }: { fallback: ReactNode }) {
     <div className="relative isolate flex min-h-dvh flex-col bg-bg text-text-primary" data-testid="guest-shell">
       <SceneBackdropSlot className="fixed inset-0" />
       <LandingTopBar />
-      <main id="main" className="min-w-0 flex-1">
+      <main id="main" className="min-w-0 flex-1 [--shell-chrome:4.5rem]">
         <div className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-10">
           <ErrorBoundary>
             <Suspense fallback={fallback}>

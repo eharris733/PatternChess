@@ -5,12 +5,13 @@ import { useAuth } from '../../auth/useAuth';
 import { resolveAvatar, type AvatarParts } from '../../lib/avatar';
 import { MiniSwatch, THEME_SWATCHES } from '../ThemePicker';
 import { PieceSetStrip } from '../PieceSetPicker';
+import { BoardSkinStrip } from '../BoardSkinPicker';
 import { PixelAvatar } from '../avatar/PixelAvatar';
 import { SnowflakeIcon } from '../icons/SnowflakeIcon';
 import { FlairBadge } from '../FlairBadge';
 
 /**
- * A picture of one reward: the theme swatch, the pieces, your avatar wearing
+ * A picture of one reward: the theme swatch, the pieces, the board, your avatar wearing
  * it, or a streak freeze. `sm` is the inline size used on /path rungs.
  */
 export function RewardPreview({ item, size = 'md' }: { item: RewardItem; size?: 'sm' | 'md' }) {
@@ -41,6 +42,8 @@ export function RewardPreview({ item, size = 'md' }: { item: RewardItem; size?: 
     }
     case 'pieceSet':
       return <PieceSetStrip set={item.id} className={clsx('shrink-0', sm ? 'w-16' : 'w-28')} />;
+    case 'board':
+      return <BoardSkinStrip skin={item.id} className={clsx('shrink-0', sm ? 'w-12' : 'w-28')} />;
     case 'avatar':
       return avatar ? (
         <PixelAvatar parts={avatar} className={clsx('shrink-0 border border-text-primary/40', sm ? 'h-7 w-7' : 'h-12 w-12')} />

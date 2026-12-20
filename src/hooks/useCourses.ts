@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
-import { supabaseService, type CourseProgress } from '../services/supabaseService';
+import { supabaseService, type CourseProgress, type LessonPlace } from '../services/supabaseService';
 import { detectTimezone, localDate } from '../services/streakService';
 import { costlyExitGames } from '../chess/openingDeviation';
 import { classifyEndgameType, type EndgameType } from '../chess/endgameType';
@@ -29,14 +29,74 @@ export function useCompleteCourseDay() {
   return useMutation({
     mutationFn: (v: { slug: string; day: number; localDate: string }) =>
       supabaseService.completeCourseDay(v.slug, v.day, v.localDate),
-    onSuccess: (days: DayDone[], v) => {
-      qc.setQueryData<CourseProgress>([...COURSE_PROGRESS_KEY, user?.id], (old) => {
+    onSuccess: async (days: DayDone[], v) => {
+      const key = [...COURSE_PROGRESS_KEY, user?.id];
+      // A read that started before the save would put the old list back.
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<CourseProgress>(key, (old) => {
         const byCourse = new Map(old?.byCourse ?? []);
         byCourse.set(v.slug, days);
-        return { focus: old?.focus ?? null, byCourse };
+        const places = new Map(old?.places ?? []);
+        places.delete(v.slug);
+        return { focus: old?.focus ?? null, byCourse, places };
       });
+      void qc.invalidateQueries({ queryKey: key });
     },
   });
+}
+
+const PLACE_SAVE_MS = 1200;
+
+/**
+ * Saves the place inside a lesson as it's played: at once in the cached
+ * progress (the plan shows it), to the account shortly after, and right away
+ * when the page is left. Off for a finished lesson.
+ */
+export function useSaveLessonPlace(slug: string, enabled: boolean) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const waiting = useRef<{ slug: string; place: LessonPlace } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userId = user?.id;
+
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const w = waiting.current;
+    waiting.current = null;
+    // The next move saves again, so a failed write costs at most a few moves.
+    if (w) void supabaseService.saveLessonPlace(w.slug, w.place).catch(() => {});
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [flush]);
+
+  const save = useCallback(
+    (place: LessonPlace) => {
+      if (!enabled || !userId) return;
+      const key = [...COURSE_PROGRESS_KEY, userId];
+      const now = qc.getQueryData<CourseProgress>(key)?.places?.get(slug);
+      if (now && now.day === place.day && now.found > place.found) return; // an earlier chapter, played again
+      const kept = { ...place, videoAt: place.videoAt ?? (now?.day === place.day ? now.videoAt : null) ?? null };
+      qc.setQueryData<CourseProgress>(key, (old) =>
+        old ? { ...old, places: new Map(old.places ?? []).set(slug, kept) } : old,
+      );
+      waiting.current = { slug, place: kept };
+      if (!timer.current) timer.current = setTimeout(flush, PLACE_SAVE_MS);
+    },
+    [enabled, flush, qc, slug, userId],
+  );
+  /** The lesson is done: nothing left to save. */
+  const drop = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    waiting.current = null;
+  }, []);
+  return { save, drop };
 }
 
 /** Follow a course (or `null` to stop); the plan and the dashboard ask read it from the progress query. */
@@ -49,6 +109,7 @@ export function useSetCourseFocus() {
       qc.setQueryData<CourseProgress>([...COURSE_PROGRESS_KEY, user?.id], (old) => ({
         focus,
         byCourse: old?.byCourse ?? new Map(),
+        places: old?.places ?? new Map(),
       }));
     },
   });

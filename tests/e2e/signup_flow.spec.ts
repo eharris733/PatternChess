@@ -21,18 +21,7 @@ test.describe('platform logos', () => {
     await expect(page.getByRole('button', { name: /^Chess\.com$/ }).getByTestId('logo-chesscom')).toBeVisible();
   });
 
-  test('a new Google account connects with logos beside each field, rated games only by default', async ({ page }) => {
-    // A brand-new profile: no usernames, the server's new-account default (rated only).
-    const { preferred_rated_only: _omit, ...row } = DEFAULT_PROFILE_ROW;
-    await stubApp(page, { profile: { ...row, lichess_username: null, chesscom_username: null, preferred_rated_only: true }, gameCount: 0 });
-    await page.goto('/dashboard');
-    await expect(page.getByText('Lichess username')).toBeVisible();
-    await expect(page.locator('label[for="onboarding-lichess"]').getByTestId('logo-lichess')).toBeVisible();
-    await expect(page.locator('label[for="onboarding-chesscom"]').getByTestId('logo-chesscom')).toBeVisible();
-    await expect(page.getByLabel('Rated games only')).toBeChecked();
-  });
-
-  test('a new account sees the connect step first, never the training explainer before it', async ({ page }) => {
+  test('a new account sees the username screen first, never the training explainer before it', async ({ page }) => {
     const { preferred_rated_only: _omit, ...row } = DEFAULT_PROFILE_ROW;
     await stubApp(page, {
       profile: { ...row, lichess_username: null, chesscom_username: null },
@@ -46,7 +35,7 @@ test.describe('platform logos', () => {
       expect(await page.getByText('How training works').count()).toBe(0);
       await page.waitForTimeout(100);
     }
-    await expect(page.getByText('Lichess username')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Where do you play?' })).toBeVisible();
     await expect(page.getByText('How training works')).toHaveCount(0);
   });
 });
@@ -60,7 +49,7 @@ test('a new Lichess sign-in trains on its first day without the email step', asy
     gameCount: 0,
   });
   await page.goto('/dashboard');
-  await expect(page).toHaveURL(/\/training/);
+  await expect(page).toHaveURL(/\/start$/);
   await expect(page.getByTestId('onboarding-email')).toHaveCount(0);
 });
 

@@ -16,6 +16,7 @@ const PROFILE = {
   last_synced_lichess_at: null,
   last_synced_chesscom_at: null,
   created_at: new Date().toISOString(),
+  onboarding_answers: { v: 1, focus: ['blunders'] },
 };
 
 // A real 30-ply game, so the board has positions past the opening to flash.

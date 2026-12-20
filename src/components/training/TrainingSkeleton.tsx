@@ -8,13 +8,13 @@ import { SPACED_REPETITION_DAYS } from '../../models/blunder';
  */
 export function TrainingSkeleton({ label, banner = false }: { label: string; banner?: boolean }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6" aria-busy="true" aria-label={label}>
-      <div className="flex flex-col gap-2 lg:gap-3">
-        {banner && <Skeleton className="h-9 w-full" />}
-        <Skeleton className="aspect-square w-full max-w-[min(640px,calc(100vh-5rem))] mx-auto" />
+    <div className="drill-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6" aria-busy="true" aria-label={label}>
+      <div className="drill-col flex flex-col gap-3">
+        {banner && <div data-drill-banner><Skeleton className="h-9 w-full" /></div>}
+        <Skeleton className="aspect-square w-full max-w-[min(640px,calc(100dvh-var(--board-chrome,5rem)))] mx-auto" />
         <Skeleton className="h-12 w-full" />
       </div>
-      <aside className="card flex flex-col gap-4 self-start">
+      <aside className="card hidden flex-col gap-4 self-start lg:flex">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-3 w-24" />
         <div className="flex gap-1.5">

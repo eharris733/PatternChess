@@ -1,17 +1,15 @@
 import { useEffect } from 'react';
-import { middleStepOrder } from '../lib/planBuild';
+import { planOrder, stepRemoved, type PlanStepId } from '../lib/planPrefs';
 import { useAuth } from '../auth/useAuth';
 import { useDrillsToday } from './useTrainingActivity';
 import { useDueCount } from './useDueCount';
-import { useTrainableEndgameScenarios } from './useEndgameScenarios';
+import { usePracticeEndgames, useTrainableEndgameScenarios } from './useEndgameScenarios';
 import { useDrillsOfKind } from './useDrillsOfKind';
 import { useUpcomingBlunders } from './useUpcomingBlunders';
 import { useGamesPlayedToday } from './useGamesPlayedToday';
 import { useCourseProgress } from './useCourseProgress';
 import { useSupporter } from './useSupporter';
 import { useOpeningFocus } from './useOpeningFocus';
-import { useOpeningTable } from './useOpeningTable';
-import { defaultFocusForTable } from '../lib/openingTable';
 import { planOpeningDrills } from '../lib/openingFocus';
 import { isScenarioDue } from '../models/endgameScenario';
 import { DEFAULT_DAILY_GOALS, effectiveGoals, openingsPerDay, playoutsPerDay } from '../lib/dailyGoal';
@@ -21,8 +19,7 @@ import { completedOn, nextDay } from '../lib/coursePacing';
 import { detectTimezone, localDate } from '../services/streakService';
 import type { PlatformId } from '../components/icons/PlatformLogos';
 
-/** The plan's steps, in the order they show (and the order "Next" walks). */
-export type PlanStepId = 'lesson' | 'train' | 'openings' | 'endgames' | 'play';
+export type { PlanStepId };
 
 export interface PlayTarget {
   platform: PlatformId;
@@ -41,9 +38,9 @@ export function playTargets(lichess: string | null, chesscom: string | null): Pl
 }
 
 /**
- * Once today's plan is done it stays done for the day, so "Change my plan"
- * (offered only then) starts tomorrow and never un-ticks today
- * (2026-12-16 review, item 4). Per browser, keyed by user and local date.
+ * Once today's plan is done it stays done for the day (a finished goal never
+ * un-ticks because a drill was retired). Saving "Change my plan" clears it:
+ * changes count from today. Per browser, keyed by user and local date.
  */
 const DONE_LATCH = 'pc:plan-done-on:';
 
@@ -53,6 +50,14 @@ function readDoneLatch(uid: string | undefined): string | null {
     return window.localStorage.getItem(DONE_LATCH + uid);
   } catch {
     return null;
+  }
+}
+
+export function clearPlanDone(uid: string): void {
+  try {
+    window.localStorage.removeItem(DONE_LATCH + uid);
+  } catch {
+    /* private mode */
   }
 }
 
@@ -71,7 +76,9 @@ function writeDoneLatch(uid: string, today: string): void {
  * always agrees with the checklist.
  *
  * A step with no material at all (no positions yet, no opening drills, no
- * endgame scenarios) is idle: it never blocks Play or the plan.
+ * endgame scenarios) is idle: it never blocks the plan. The steps, their order
+ * and their size are the player's own (src/lib/planPrefs.ts), and every one,
+ * Play included, can be done at any time (2026-12-19).
  */
 export function useDailyPlan() {
   const { profile } = useAuth();
@@ -85,13 +92,9 @@ export function useDailyPlan() {
     { enabled: dueQuery.isSuccess && dueCount === 0 },
   );
   const scenariosQuery = useTrainableEndgameScenarios();
+  const practiceQuery = usePracticeEndgames();
   const openingDrillsQuery = useDrillsOfKind('opening');
-  const focusApi = useOpeningFocus();
-  // Never chosen: plan with the same default pick /openings saves on its first
-  // visit (the lowest-scoring of the top four), so day one already has a focus.
-  const needsDefault = focusApi.ready && focusApi.focus === null;
-  const { table: openingTableForDefault } = useOpeningTable({ enabled: needsDefault });
-  const openingFocus = focusApi.focus ?? (needsDefault ? defaultFocusForTable(openingTableForDefault) : null);
+  const openingFocus = useOpeningFocus().focus;
   const gamesTodayQuery = useGamesPlayedToday();
   // Never fetched in builds without courses (production until creators agree).
   const courseProgressQuery = useCourseProgress();
@@ -103,7 +106,9 @@ export function useDailyPlan() {
   const play = playTargets(profile?.lichessUsername ?? null, profile?.chesscomUsername ?? null);
   // Play happens in the app too (the bot ladder, /play), so the step shows
   // for everyone with a games goal; bot games count like synced ones.
-  const showPlay = goals.gamesPerDay > 0;
+  const prefs = profile?.planPrefs ?? null;
+  const order = planOrder(prefs, profile?.onboardingAnswers?.focus);
+  const showPlay = goals.gamesPerDay > 0 && !stepRemoved(prefs, 'play');
 
   const tz = profile?.timezone ?? detectTimezone();
   const today = localDate(tz);
@@ -139,20 +144,23 @@ export function useDailyPlan() {
   // Same rule as the due queue: next_drill_at <= now (retired rows are
   // already excluded by useDrillsOfKind).
   const openingsDue = openingDrills.filter((b) => b.nextDrillAt && b.nextDrillAt.getTime() <= now).length;
-  const openingsGoal = Math.min(openingsPerDay(goals.level), openingDrills.length);
+  const openingsGoal = Math.min(openingsPerDay(goals), openingDrills.length);
   const openingsIdle = !openingsPending && openingDrills.length === 0;
   const openingsDone = openingsToday >= openingsGoal;
 
   // --- Endgames ------------------------------------------------------------
-  const scenariosPending = scenariosQuery.isPending;
-  const scenarios = scenariosQuery.data ?? [];
+  // Practice endgames count like the player's own, so this goal is doable from
+  // the first day; only the ones already started can be due.
+  const scenariosPending = scenariosQuery.isPending || practiceQuery.isPending;
+  const practice = practiceQuery.data ?? [];
+  const scenarios = [...(scenariosQuery.data ?? []), ...practice];
   const playoutsToday = scenarios.filter((s) => s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today).length;
-  const playoutsDue = scenarios.filter((s) => isScenarioDue(s)).length;
-  const endgamesGoal = Math.min(playoutsPerDay(goals.level), scenarios.length);
+  const playoutsDue = scenarios.filter((s) => (!s.practice || s.nextDrillAt) && isScenarioDue(s)).length;
+  const endgamesGoal = Math.min(playoutsPerDay(goals), scenarios.length);
   const endgamesIdle = !scenariosPending && scenarios.length === 0;
   const endgamesDone = playoutsToday >= endgamesGoal;
 
-  // --- Today's lesson (the followed course; first) --------------------------
+  // --- Today's lesson (a course the player added; before Play) -----------
   const lessonPending = courseProgressQuery.isLoading;
   const lessonCourse = availableCourse(courseProgressQuery.data?.focus);
   const lessonDays = (lessonCourse && courseProgressQuery.data?.byCourse.get(lessonCourse.slug)) || [];
@@ -162,43 +170,36 @@ export function useDailyPlan() {
   const lessonNextOpen =
     lessonNext?.status === 'open' && !(isSupporterDay(lessonNext.day) && !supporter.isSupporter);
   const showLesson = !!lessonCourse && (lessonDoneToday || lessonNextOpen);
+  // Left halfway: the row says how far you are.
+  const savedPlace = lessonCourse ? courseProgressQuery.data?.places?.get(lessonCourse.slug) : undefined;
+  const lessonPlace = savedPlace && savedPlace.day === lessonNext?.day && savedPlace.found > 0 ? savedPlace : null;
   const lastDoneDay = lessonDays.reduce((m, d) => Math.max(m, d.day), 0);
   const lessonTarget = lessonCourse
     ? `/courses/${lessonCourse.slug}/${lessonNextOpen && lessonNext ? lessonNext.day : Math.max(1, lastDoneDay)}`
     : null;
 
-  // --- Play (last; opens once the rest is done) ----------------------------
+  // --- Play ----------------------------------------------------------------
   const gamesToday = gamesTodayQuery.data ?? 0;
   const gamesPending = showPlay && gamesTodayQuery.isPending;
   const playDone = gamesToday >= goals.gamesPerDay;
   const restPending = trainPending || openingsPending || scenariosPending || lessonPending;
-  const restDone =
-    !restPending &&
-    (lessonDoneToday || !showLesson) &&
-    (trainDone || trainIdle) &&
-    (openingsDone || openingsIdle) &&
-    (endgamesDone || endgamesIdle);
-  const playLocked = !restDone;
 
-  // Counted steps, in plan order (idle ones don't count).
-  const counted: { id: PlanStepId; done: boolean }[] = [
-    ...(showLesson ? [{ id: 'lesson' as const, done: lessonDoneToday }] : []),
-    ...(trainIdle && !trainDone ? [] : [{ id: 'train' as const, done: trainDone }]),
-    // Openings and Endgames follow the onboarding focus picks (planBuild.ts).
-    ...middleStepOrder(profile?.onboardingAnswers?.focus).flatMap((id): { id: PlanStepId; done: boolean }[] =>
-      id === 'openings'
-        ? openingsIdle
-          ? []
-          : [{ id: 'openings' as const, done: openingsDone }]
-        : endgamesIdle
-          ? []
-          : [{ id: 'endgames' as const, done: endgamesDone }],
-    ),
-    ...(showPlay ? [{ id: 'play' as const, done: playDone }] : []),
-  ];
+  // The plan's goals as the player ordered them, and the counted ones (a goal
+  // with no material yet is idle: shown, never counted).
+  const shown = order.filter((id) => (id === 'lesson' ? showLesson : id === 'play' ? showPlay : true));
+  const stepState: Record<PlanStepId, { done: boolean; idle: boolean }> = {
+    train: { done: trainDone, idle: trainIdle && !trainDone },
+    openings: { done: openingsDone, idle: openingsIdle },
+    endgames: { done: endgamesDone, idle: endgamesIdle },
+    lesson: { done: lessonDoneToday, idle: false },
+    play: { done: playDone, idle: false },
+  };
+  const counted: { id: PlanStepId; done: boolean }[] = shown
+    .filter((id) => !stepState[id].idle)
+    .map((id) => ({ id, done: stepState[id].done }));
   /** Anything the verdict depends on is still loading. */
   const pending = drillsPending || restPending || gamesPending;
-  const computedDone = !pending && counted.every((s) => s.done);
+  const computedDone = !pending && counted.length > 0 && counted.every((s) => s.done);
   const latched = !pending && readDoneLatch(profile?.id) === today;
   if (latched) for (const s of counted) s.done = true;
   useEffect(() => {
@@ -250,13 +251,15 @@ export function useDailyPlan() {
     lessonDoneToday,
     lessonNext,
     lessonNextOpen,
+    lessonPlace,
     showLesson,
     lessonTarget,
     // Play
     gamesToday,
     gamesTodayPending: gamesTodayQuery.isPending,
-    playLocked,
     // Summary
+    /** Every goal on the card, in the player's order (idle ones included). */
+    shown,
     restPending,
     stepsDone,
     stepsTotal,
@@ -269,7 +272,7 @@ export function useDailyPlan() {
     /** Showing saved counts while a fresh read runs (the plan's "Updating…" line). */
     refreshing:
       !pending &&
-      [drillsQuery, dueQuery, scenariosQuery, openingDrillsQuery, gamesTodayQuery].some((q) => q.isFetching),
+      [drillsQuery, dueQuery, scenariosQuery, practiceQuery, openingDrillsQuery, gamesTodayQuery].some((q) => q.isFetching),
   };
 }
 

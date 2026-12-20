@@ -1,6 +1,7 @@
 import type { TimeControlCategory } from './chessApiService';
 import { DEFAULT_TIME_CONTROLS } from '../lib/importDefaults';
 import { authClient } from '../lib/authClient';
+import { authService } from './authService';
 import { updateOwnProfile } from './db/profiles';
 import type { DemoPlatform } from './landingDemoService';
 
@@ -49,6 +50,24 @@ export async function startGuestSession(
   } catch {
     // storage blocked: the timing event just goes without a duration
   }
+}
+
+/**
+ * A direct sign-up picked where it plays and its time controls (2026-12-19):
+ * save them, which starts the import. The other site's username stays as is.
+ */
+export async function startAccountImport(
+  platform: DemoPlatform,
+  username: string,
+  timeControls: TimeControlCategory[],
+): Promise<void> {
+  await updateOwnProfile({
+    ...(platform === 'lichess' ? { lichess_username: username } : { chesscom_username: username }),
+    preferred_rated_only: true,
+    preferred_time_controls: timeControls,
+  });
+  // Games analyzed before this account existed: best effort, never in the way.
+  void authService.claimAnonymousData(username).catch((e) => console.warn('[onboarding] claimAnonymousData failed', e));
 }
 
 /** Milliseconds since this tab started the guest, null when unknown. */

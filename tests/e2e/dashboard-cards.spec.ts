@@ -74,36 +74,42 @@ async function stubRichAuth(
   });
 }
 
-test('Today is the plan; the insight cards live on Vault → Stats', async ({ page }) => {
+const MOTIFS = {
+  'stats.motifCounts': () => ({ counts: { defensiveMistake: 60, missedFork: 12, allowedPin: 4 }, tagged: 80, untagged: 0, total: 80 }),
+};
+
+test('the dashboard is the workout, then your game in rows, then Explore', async ({ page }) => {
   await stubRichAuth(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/dashboard');
   await expect(page.getByTestId('daily-plan')).toBeVisible();
-  // One button starts the plan; no extra rows under it (2026-12-16 review, item 4).
   await expect(page.getByTestId('plan-start')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Keep training/i })).toHaveCount(0);
-  await expect(page.getByText('Next achievement')).toHaveCount(0);
-  await expect(page.getByText('Training timeline')).toHaveCount(0);
-  await expect(page.getByText('How training works')).toHaveCount(0);
-  await page.getByTestId('your-stats').click();
-  await expect(page).toHaveURL(/\/vault\?tab=stats$/);
-  await expect(page.getByText('Training timeline')).toBeVisible();
-  // Stat strip leads for returning users; the explainer is gone once they've drilled.
-  await expect(page.getByText('Positions solved')).toBeVisible();
-  await expect(page.getByText('Elo gained')).toBeVisible();
-  await expect(page.getByText('Due today')).toHaveCount(0);
-  await expect(page.getByText('Points rescued')).toHaveCount(0);
-  // The streak appears in the sidebar badge only, never in the strip or plan.
-  await expect(page.getByText('Day streak')).toHaveCount(0);
-  // Timeline now combines the per-stage graph with the total blunder count.
-  await expect(page.getByText(/blunders in vault/i)).toBeVisible();
-  // The mastery tile carries the piece-rank ladder: Pawn with the count needed for Knight.
-  const mastery = page.getByRole('button', { name: /^Mastered/ });
-  await expect(mastery).toBeVisible();
-  await expect(mastery.getByText('Pawn', { exact: true })).toBeVisible();
-  await expect(mastery.getByText('10 to Knight')).toBeVisible();
-  await expect(mastery.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
-  // No "reviews" wording remains on the dashboard badge.
-  await expect(page.getByText(/\breviews\b/i)).toHaveCount(0);
+  const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+  await expect(page.getByTestId('row-progress')).toBeVisible();
+  expect(await top('daily-plan')).toBeLessThan(await top('your-game'));
+  expect(await top('your-game')).toBeLessThan(await top('explore'));
+  // Everything starts closed: no charts until a row is opened.
+  await expect(page.locator('[data-testid^="row-"][data-testid$="-detail"]')).toHaveCount(0);
+
+  await page.getByTestId('row-progress-toggle').click();
+  const progress = page.getByTestId('row-progress-detail');
+  await expect(progress.getByTestId('path-trained')).toBeVisible();
+  // The mastery ladder uses the shared labels, with the piece rank under it.
+  await expect(progress.getByTestId('ladder-bars')).toContainText('New');
+  await expect(progress.getByTestId('ladder-bars')).toContainText('Mastered');
+  await expect(progress.getByTestId('rank-line')).toHaveText('Pawn · 10 to Knight');
+  await page.getByTestId('row-progress-toggle').click();
+  await expect(progress).toHaveCount(0);
+});
+
+test('one row is open at a time', async ({ page }) => {
+  await stubRichAuth(page, { rpc: MOTIFS });
+  await page.goto('/dashboard');
+  await page.getByTestId('row-tactics-toggle').click();
+  await expect(page.getByTestId('row-tactics-detail')).toBeVisible();
+  await page.getByTestId('row-progress-toggle').click();
+  await expect(page.getByTestId('row-progress-detail')).toBeVisible();
+  await expect(page.getByTestId('row-tactics-detail')).toHaveCount(0);
 });
 
 test('default board uses the soft tan, not the garish gold', async ({ page }) => {
@@ -130,34 +136,20 @@ test('picking a theme persists across a reload', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('green');
 });
 
-test('a new player sees the plan on Today, with no explainer card', async ({ page }) => {
+test('a new player sees the plan on the dashboard, with no explainer card', async ({ page }) => {
   await stubRichAuth(page, { blunders: UNDRILLED_BLUNDERS });
   await page.goto('/dashboard');
   await expect(page.getByTestId('daily-plan')).toBeVisible();
   await expect(page.getByText('How training works')).toHaveCount(0);
 });
 
-test('a new player gets no zero stat row; insight cards pack into the grid without gaps', async ({ page }) => {
+test('rows without enough games yet stay away', async ({ page }) => {
   await stubRichAuth(page, { blunders: UNDRILLED_BLUNDERS });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/vault?tab=stats');
-  await expect(page.getByText('Training timeline')).toBeVisible();
-  // Nothing solved, mastered or gained yet: the stat strip waits.
-  await expect(page.getByTestId('stat-strip')).toHaveCount(0);
-  // Every child of the insight grid is a rendered card (cards with no data
-  // render nothing, so there is no empty slot), and the grid uses two
-  // columns on a wide screen.
-  const grid = page.getByTestId('dashboard-insights');
-  await expect(grid).toBeVisible();
-  const { columns, emptyChildren } = await grid.evaluate((el) => ({
-    columns: getComputedStyle(el).columnCount,
-    emptyChildren: Array.from(el.children).filter((c) => (c as HTMLElement).offsetHeight === 0).length,
-  }));
-  expect(columns).toBe('2');
-  expect(emptyChildren).toBe(0);
-  // Headings and card labels use Inter, not uppercase JetBrains Mono.
-  const heading = page.getByRole('heading', { level: 1 });
-  const font = await heading.evaluate((el) => getComputedStyle(el));
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('row-progress')).toBeVisible();
+  for (const id of ['tactics', 'winning', 'time']) await expect(page.getByTestId(`row-${id}`)).toHaveCount(0);
+  // Headings use Inter, not uppercase JetBrains Mono.
+  const font = await page.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el));
   expect(font.fontFamily).toContain('Inter');
   expect(font.textTransform).toBe('none');
 });
@@ -168,10 +160,9 @@ test('the train step checks off after the daily goal is met, button stays', asyn
   // 12/10 drills today — the step is complete (capped at the goal), and the
   // Train button must remain available.
   await expect(page.getByTestId('plan-step-train')).toHaveAttribute('data-state', 'done');
-  // The linked account adds the Play step (0/1 games today), so the plan
-  // isn't finished by drills alone; the one button moves on to it.
-  await expect(page.getByTestId('plan-progress')).toHaveText('1/2');
-  await expect(page.getByTestId('plan-start')).toHaveText('Play a game');
+  // Endgames and Play are still open, so the one button moves on.
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('Done');
+  await expect(page.getByTestId('plan-start')).toHaveText('Continue: endgames');
   await expect(page.getByTestId('plan-step-train-open')).toBeEnabled();
 });
 
@@ -217,4 +208,16 @@ test('a reload paints the dashboard from the IndexedDB cache while the network c
   // Restored rows keep real Dates: the vault formats them without crashing.
   await expect(page.getByText('rival1')).toBeVisible();
   await expect(page.getByText('Something went wrong')).toHaveCount(0);
+});
+
+test('the Tactics row names what your games show, and practises it', async ({ page }) => {
+  await stubRichAuth(page, { rpc: MOTIFS });
+  await page.goto('/dashboard');
+  const row = page.getByTestId('row-tactics');
+  // "Defensive mistake" is the catch-all, so the named tactic leads.
+  await expect(row).toContainText('Missed fork: 12 times');
+  await page.getByTestId('row-tactics-toggle').click();
+  await expect(row.getByTestId('motif-defensiveMistake')).toContainText('60');
+  await row.getByTestId('row-practice').click();
+  await expect(page).toHaveURL(/\/training/);
 });

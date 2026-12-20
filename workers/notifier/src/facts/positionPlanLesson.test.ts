@@ -215,12 +215,22 @@ describe('planLoader', () => {
     insert('training_sessions', { id: 's3', user_id: u, local_date: '2026-11-30', blunders_attempted: 9 });
     const out = await planLoader.load(db, [row(u, 'daily_plan', { due_now: 23 })], NOW);
     expect(out.get(u)).toEqual({
+      order: ['train', 'openings', 'endgames', 'lesson', 'play'],
       positions: { goal: 10, due: 23, today: 7 },
       openings: { goal: 3, due: 2, today: 1 },
-      endgames: { goal: 1, due: 1, today: 1 },
+      // Practice endgames fill the goal when the player's own run out.
+      endgames: { goal: 2, due: 1, today: 1 },
       lesson: null,
       games: { goal: 1 },
     });
+    // Their own plan (0028): order, counts, and a removed goal.
+    const own = await planLoader.load(
+      db,
+      [row(u, 'daily_plan', { daily_plan: JSON.stringify({ order: ['endgames', 'train'], endgames: 1, openings: 9 }) })],
+      NOW,
+    );
+    expect(own.get(u)?.order).toEqual(['endgames', 'train', 'lesson']);
+    expect(own.get(u)?.endgames.goal).toBe(1);
     // Consistent (casual) plans 1 opening review a day, Prodigy (obsessed) 5.
     const casual = await planLoader.load(db, [row(u, 'daily_plan', { due_now: 23, commitment_level: 'casual' })], NOW);
     expect(casual.get(u)?.openings).toEqual({ goal: 1, due: 2, today: 1 });

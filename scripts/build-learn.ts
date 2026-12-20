@@ -49,6 +49,7 @@ const snapshotDir = join(root, 'content/learn/snapshots');
 const outDir = join(root, 'src/generated/learn');
 const coursesDir = join(root, 'src/generated/courses');
 const courseLessonsDir = join(root, 'src/generated/course-lessons');
+const endgameLessonsDir = join(root, 'src/generated/endgame-lessons');
 const supporterBuiltDir = join(root, 'content/supporter/courses/built');
 const indexPath = join(root, 'src/generated/learnCatalog.json');
 const bookPath = join(root, 'src/generated/openingBook.json');
@@ -184,12 +185,14 @@ function keepChapter(e: CatalogEntry, id: string, name: string): boolean {
   return !e.chapterFilter || e.chapterFilter.includes(id) || e.chapterFilter.includes(name);
 }
 
-type BuildKind = 'listed' | 'unlisted' | 'course' | 'supporter';
+type BuildKind = 'listed' | 'unlisted' | 'course' | 'supporter' | 'endgame';
 
 /** Where a study is built: supporter lessons, free course lessons, demos, or the /courses study list. */
 function kindOf(e: CatalogEntry): BuildKind {
   if (e.supporterOnly) return 'supporter';
   if (e.permission?.kind === 'course') return 'course';
+  // Our own short lessons for the named endings on /endgames (src/lib/endgameThemes.ts).
+  if (e.pgnFile?.startsWith('content/endgames/')) return 'endgame';
   return e.unlisted ? 'unlisted' : 'listed';
 }
 
@@ -198,6 +201,8 @@ function dirFor(kind: BuildKind): string {
     ? supporterBuiltDir
     : kind === 'course'
       ? courseLessonsDir
+      : kind === 'endgame'
+        ? endgameLessonsDir
       : kind === 'unlisted'
         ? coursesDir
         : outDir;
@@ -210,6 +215,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   mkdirSync(coursesDir, { recursive: true });
   mkdirSync(courseLessonsDir, { recursive: true });
+  mkdirSync(endgameLessonsDir, { recursive: true });
   mkdirSync(snapshotDir, { recursive: true });
   mkdirSync(supporterBuiltDir, { recursive: true });
 
@@ -303,7 +309,7 @@ async function main() {
   // or removed from the catalog so they stop being bundled.
   // A failed fetch keeps its last good build (it just isn't in this index).
   const kinds = new Map(catalog.studies.map((e) => [e.slug, kindOf(e)]));
-  for (const want of ['listed', 'unlisted', 'course', 'supporter'] as const) {
+  for (const want of ['listed', 'unlisted', 'course', 'supporter', 'endgame'] as const) {
     const d = dirFor(want);
     const keep = new Set([...slugs].filter((s) => kinds.get(s) === want).map((s) => `${s}.json`));
     for (const f of readdirSync(d)) {

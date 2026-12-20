@@ -16,16 +16,21 @@ import {
   planSummaryParts,
   type CommitmentLevel,
   type DailyGoals,
+  type PlanUnit,
 } from '../lib/dailyGoal';
+import type { PlanStepId } from '../lib/planPrefs';
 import { useLabel, useT, type Translator } from '../i18n/useT';
 import { useSupporter } from '../hooks/useSupporter';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { LockIcon } from './icons/LockIcon';
 import { track } from '../lib/analytics';
 
+const UNIT_STEP: Record<PlanUnit, PlanStepId> = { positions: 'train', openings: 'openings', endgames: 'endgames', games: 'play' };
+
 /** The whole day in the player's language: "10 blunders, 3 opening reviews, 2 endgames, 1 game". */
-export function planSummaryText(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel }, t: Translator): string {
+export function planSummaryText(goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay' | 'openings' | 'endgames'> & { level?: CommitmentLevel }, t: Translator, steps?: readonly PlanStepId[]): string {
   return planSummaryParts(goals)
+    .filter((p) => !steps || steps.includes(UNIT_STEP[p.unit]))
     .map((p) => t(`commitment.unit.${p.unit}`, { count: p.count }))
     .join(', ');
 }
@@ -57,13 +62,16 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored.level, stored.positionsPerDay, stored.gamesPerDay]);
 
-  const save = (next: DailyGoals) => {
+  // A preset is the whole suggested plan; custom numbers keep the player's own goals and order.
+  const save = (next: DailyGoals, keepPlan = false) => {
     const prev = goals;
     setGoals(next);
     setError(null);
     // The new plan reaches the whole app at once (the plan card, /training's
     // caps), so "Start today's plan" right after a pick runs the picked plan.
-    void updateProfileOptimistic({ dailyGoals: next }, () => supabaseService.updateDailyGoals(next))
+    void updateProfileOptimistic(keepPlan ? { dailyGoals: next } : { dailyGoals: next, planPrefs: null }, () =>
+      supabaseService.updateDailyGoals(next, keepPlan || !profile?.planPrefs ? undefined : null),
+    )
       .then(() =>
         track('daily_goal_updated', {
           commitment_level: next.level,
@@ -91,7 +99,9 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
     });
     if (locked(wanted)) askToUnlock('custom');
     const next = { ...wanted, positionsPerDay: Math.min(wanted.positionsPerDay, maxPositions) };
-    if (next.positionsPerDay !== goals.positionsPerDay || next.gamesPerDay !== goals.gamesPerDay) save(next);
+    if (next.positionsPerDay !== goals.positionsPerDay || next.gamesPerDay !== goals.gamesPerDay) {
+      save({ ...next, openings: goals.openings, endgames: goals.endgames }, true);
+    }
     else setDraft({ positions: String(goals.positionsPerDay), games: String(goals.gamesPerDay) });
   };
   const onDraftKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -100,7 +110,14 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
 
   const pick = (level: CommitmentLevel) => {
     if (level === 'custom') {
-      save(goalsFor('custom', { ...goals, positionsPerDay: Math.min(goals.positionsPerDay, maxPositions) }));
+      save(
+        {
+          ...goalsFor('custom', { ...goals, positionsPerDay: Math.min(goals.positionsPerDay, maxPositions) }),
+          openings: goals.openings,
+          endgames: goals.endgames,
+        },
+        true,
+      );
       return;
     }
     const next = goalsFor(level);

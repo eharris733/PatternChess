@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { getGameStatRows } from '../services/db/statRows';
@@ -30,6 +31,8 @@ export function useOpeningTable(opts: { enabled?: boolean } = {}): { table: Open
     enabled: !!user && !user.isGuest && (opts.enabled ?? true),
     staleTime: 2 * 60_000,
   });
-  const table = rows.data ? openingTable(rows.data, profile?.preferredTimeControls ?? []) : null;
+  const preferred = profile?.preferredTimeControls;
+  // One object until the data changes: callers put it in effect and memo deps.
+  const table = useMemo(() => (rows.data ? openingTable(rows.data, preferred ?? []) : null), [rows.data, preferred]);
   return { table, isPending: rows.isPending };
 }

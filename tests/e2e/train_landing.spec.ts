@@ -120,17 +120,18 @@ async function playWrongMove(page: Page) {
   await dragMove(page, { file: 4, rank: 1 }, { file: 4, rank: 2 });
 }
 
-test('the Blunders tab opens on today\'s blunders; Choose a focus opens the picker', async ({ page }) => {
+test('the Blunders tab opens on today\'s blunders; Filter blunder type (the menu) opens the picker', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await page.goto('/training');
 
   // Straight into the queue (2026-12-16 review, item 5), with a fixed total.
   await expect(page.getByText('White to play')).toBeVisible();
-  await expect(page.getByTestId('drill-counter')).toHaveText('Blunders · 1 of 1');
-  await expect(page.getByTestId('drill-your-game')).toContainText('In your game you played');
+  await expect(page.getByTestId('drill-counter')).toHaveText('1 left');
+  await expect(page.getByText(/you played/i)).toHaveCount(0);
 
-  await page.getByTestId('choose-focus').click();
-  await expect(page.getByRole('heading', { name: 'Choose a focus' })).toBeVisible();
+  await page.getByTestId('drill-menu').click();
+  await page.getByRole('menuitem', { name: 'Filter blunder type' }).click();
+  await expect(page.getByRole('heading', { name: 'Filter blunder type' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Review \d+ blunders?/ })).toBeVisible();
   await expect(page.getByText('By opening')).toBeVisible();
   await expect(page.getByText('By phase')).toBeVisible();
@@ -145,9 +146,10 @@ test('the Blunders tab opens on today\'s blunders; Choose a focus opens the pick
   await expect(page.getByText(/Opening · \d+ position/)).toBeVisible();
   await expect(page.getByText('White to play')).toBeVisible();
 
-  // "Change focus" returns to the picker.
-  await page.getByRole('button', { name: 'Change focus' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose a focus' })).toBeVisible();
+  // The same menu item returns to the picker.
+  await page.getByTestId('drill-menu').click();
+  await page.getByRole('menuitem', { name: 'Filter blunder type' }).click();
+  await expect(page.getByRole('heading', { name: 'Filter blunder type' })).toBeVisible();
 });
 
 test('an empty due queue skips the picker entirely', async ({ page }) => {
@@ -158,10 +160,10 @@ test('an empty due queue skips the picker entirely', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [] });
   await page.goto('/training');
   await expect(page.getByText(/You're caught up/i)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Choose a focus' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Filter blunder type' })).toHaveCount(0);
 });
 
-test('a solve shows the verdict, what the game move cost, and the session summary', async ({ page }) => {
+test('a solve shows the verdict and the session summary', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await page.goto('/training');
 
@@ -171,11 +173,14 @@ test('a solve shows the verdict, what the game move cost, and the session summar
   const solved = page.getByTestId('drill-solved');
   await expect(solved.getByTestId('drill-verdict')).toContainText('gxh5');
   await expect(solved.getByTestId('drill-verdict')).toContainText('Best move');
-  await expect(solved.getByTestId('drill-game-cost')).toContainText('Your game:');
-  await solved.getByTestId('drill-next').click();
+  // The bar never claims the best move changed anything, and no line about the game move.
+  await expect(page.getByTestId('drill-game-cost')).toHaveCount(0);
+  await expect(solved.getByText('→')).toHaveCount(0);
+  await expect(page.getByTestId('mastery-count')).toHaveText(/\d\/4 mastery/);
+  await page.getByTestId('drill-next').click();
 
   const done = page.getByTestId('training-complete');
-  await expect(done.getByTestId('complete-headline')).toContainText(/Blunders: 1 of 1 first try|Today's plan/);
+  await expect(done.getByTestId('complete-headline')).toContainText(/1 position trained|Today's workout/);
   await expect(done.getByTestId('session-segments').locator('[data-state="ok"]')).toHaveCount(1);
   await done.getByTestId('keep-training').click();
   await expect(page.getByTestId('training-complete')).toHaveCount(0);
@@ -230,13 +235,22 @@ test('a miss slides back with no button; misses 1 and 2 show no answer, the thir
   await expect(revealed.getByTestId('drill-answer')).toHaveText(/gxh5 · The answer/);
   await expect(revealed.getByTestId('drill-tries')).toHaveAttribute('data-used', '3');
   await expect.poll(() => greenArrows(page)).toBe(1);
-  // Only the first try counts: the segment is a miss.
-  await expect(page.getByTestId('session-segments').locator('[data-state="miss"]')).toHaveCount(1);
+  // A miss stays on the count until it's solved.
+  await expect(page.getByTestId('drill-counter')).toHaveText('1 left');
+  await expect(page.getByTestId('session-bar')).toHaveAttribute('data-done', '0');
   // The answer is played out on the board before Next shows.
   await expect(revealed.getByTestId('drill-play-answer')).toBeVisible();
   await expect(revealed.getByTestId('drill-next')).toHaveCount(0);
   await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 });
-  await revealed.getByTestId('drill-next').click();
+  await page.getByTestId('drill-next').click();
+  // It comes back before the session ends, and solving it finishes the session.
+  await expect(page.getByTestId('drill-title')).toHaveText('Missed ones');
+  await expect(page.getByTestId('drill-counter')).toHaveText('1 left');
+  await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', '0');
+  await dragMove(page, { file: 6, rank: 4 }, { file: 7, rank: 5 });
+  await expect(page.getByTestId('drill-counter')).toHaveText('0 left');
+  await expect(page.getByTestId('session-bar')).toHaveAttribute('data-done', '1');
+  await page.getByTestId('drill-next').click();
   await expect(page.getByTestId('training-complete')).toBeVisible();
 });
 

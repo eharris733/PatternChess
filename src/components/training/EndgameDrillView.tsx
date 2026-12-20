@@ -5,9 +5,7 @@ import { BoardActionBar } from '../BoardActionBar';
 import { BoardStage } from '../BoardStage';
 import { SideToPlay } from '../SideToPlay';
 import { useActionOverlay } from '../BoardActionOverlay';
-import { MobileResultBar } from './MobileResultBar';
 import { FeedbackBadge } from '../FeedbackBadge';
-import { ProgressBar } from '../ProgressBar';
 import {
   HeldMeter,
   SlipReport,
@@ -15,9 +13,12 @@ import {
   usePlayoutHint,
   useSlipLineViewer,
 } from '../endgame/PlayoutPanel';
-import { PositionSrState } from './PositionSrState';
+import { MasteryBoxes } from './MasteryBoxes';
+import { sessionLeft, solvedFirst } from './DrillPanel';
+import { LeftBar } from './LeftBar';
+import { useBoardTap } from '../../hooks/useBoardTap';
 import { SnoozeMenu } from './SnoozeMenu';
-import { trackTrainingWrite, useTrainingStore } from '../../state/trainingStore';
+import { sessionTotalOf, trackTrainingWrite, useTrainingStore } from '../../state/trainingStore';
 import { HOLD_MOVES, HOLD_RULES } from '../../chess/adjudication';
 import {
   canPlayOrPremove,
@@ -148,10 +149,13 @@ export function EndgameDrillView({
       ? externalAnalysisUrl(externalPlatform, playout.fen, { orientation: userColor })
       : null;
 
+  const boardTap = useBoardTap(training.phase === 'correct' && !paused && !slipViewer.autoplayActive, () => training.advance());
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
-      <div className="flex flex-col gap-3">
-        {showFilterBanner}
+    <div className="drill-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
+      <div className="drill-col flex flex-col gap-3">
+        {showFilterBanner && <div data-drill-top data-drill-banner>{showFilterBanner}</div>}
+        <div {...boardTap}>
         <BoardStage
           paused={paused}
           overlay={
@@ -181,6 +185,7 @@ export function EndgameDrillView({
             onMove={(m) => void playout.processMove(m)}
           />
         </BoardStage>
+        </div>
 
         <BoardActionBar
           resetKey={training.currentIndex}
@@ -199,7 +204,7 @@ export function EndgameDrillView({
         />
       </div>
 
-      <aside className="card flex flex-col gap-4 sticky top-6 self-start max-h-[calc(100vh-3rem)] overflow-y-auto">
+      <aside className="card drill-panel flex flex-col gap-4 [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]" data-testid="drill-panel">
         <header className="flex items-center justify-between">
           <span className="label">
             {training.game
@@ -208,11 +213,13 @@ export function EndgameDrillView({
                 )
               : t('train.panel.training')}
           </span>
-          <span className="font-mono text-xs tabular-nums text-gold-dark">
-            {`${training.currentIndex + 1}/${training.blunders.length}`}
+          <span className="shrink-0 font-mono text-sm font-bold leading-none tabular-nums" data-testid="drill-counter">
+            {t('train.bar.left', { count: sessionLeft(training) })}
           </span>
         </header>
+        <LeftBar left={sessionLeft(training)} total={sessionTotalOf(training)} />
 
+        <div className="drill-panel-body flex flex-col gap-4">
         {training.pendingTryAgain && (
           <div className="flex items-center gap-2 rounded-none border-2 border-mistake/50 bg-mistake/15 px-3 py-2">
             <span className="px-2 py-0.5 rounded-none font-mono text-[10px] uppercase tracking-tight bg-mistake/30 text-mistake border-2 border-mistake/60">
@@ -222,11 +229,11 @@ export function EndgameDrillView({
           </div>
         )}
 
-        <PositionSrState
-          blunder={blunder}
-          showTryAgainLabel={training.pendingTryAgain}
-          showNextReview={playing && !revealed}
-          practiceDueAt={training.phase === 'correct' || training.phase === 'incorrect' ? training.practiceDueAt : null}
+        <MasteryBoxes
+          item={blunder}
+          finished={training.phase === 'correct' || training.phase === 'incorrect'}
+          earned={training.phase === 'correct' && !training.practiceDueAt && solvedFirst(training, blunder.id) && blunder.cycleNumber > 0}
+          practiceDueAt={training.practiceDueAt}
         />
 
         {playing && <SideToPlay color={userColor} />}
@@ -281,9 +288,6 @@ export function EndgameDrillView({
             <p className="text-text-primary text-sm">
               {drillData.deservedResult === 'win' ? t('egDrill.keptWin') : t('egDrill.keptDraw')}
             </p>
-            <button className="btn-primary mt-auto" onClick={() => training.advance()}>
-              {t('common.next')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-            </button>
           </>
         )}
 
@@ -304,50 +308,29 @@ export function EndgameDrillView({
                 viewer={slipViewer}
               />
             )}
-            <div className="mt-auto flex gap-2">
-              <button type="button" className="btn-outline flex-1" onClick={() => training.retry()} data-testid="drill-try-again">
-                {t('common.tryAgain')}
-              </button>
-              <button type="button" className="btn-primary flex-1" onClick={() => training.requeueAndAdvance()} data-testid="drill-next">
-                {t('common.next')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-              </button>
-            </div>
-            <p className="text-text-primary text-xs text-center -mt-1">
-              {t('train.panel.comesBack')}
-            </p>
           </>
         )}
 
-        <div className="mt-auto pt-2 flex flex-col gap-3">
-          <ProgressBar
-            current={Math.round(
-              training.totalAttempted > 0
-                ? (training.totalCorrect / training.totalAttempted) * 100
-                : 0,
-            )}
-            total={100}
-            label={t('train.panel.recallRate')}
-          />
-          <SnoozeMenu onSnooze={(days) => training.snoozeCurrent(days)} disabled={training.evaluating} />
         </div>
-      </aside>
 
-      {overlay.enabled && (training.phase === 'correct' || training.phase === 'incorrect') && (
-        <MobileResultBar
-          message={
-            training.phase === 'correct'
-              ? passedMessage
-              : training.incorrectFeedback?.message ?? t('egDrill.failed')
-          }
-          toneClass={training.phase === 'correct' ? 'text-correct' : 'text-incorrect'}
-          actionLabel={t('common.next')}
-          onAction={() =>
-            training.phase === 'correct' ? training.advance() : training.requeueAndAdvance()
-          }
-          secondaryLabel={training.phase === 'incorrect' ? t('common.tryAgain') : undefined}
-          onSecondary={() => training.retry()}
-        />
-      )}
+        {/* Always the panel's last row, so it never moves with what's above it. */}
+        {training.phase === 'correct' ? (
+          <button className="btn-primary shrink-0" onClick={() => training.advance()} data-testid="drill-next">
+            {t('common.next')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+          </button>
+        ) : training.phase === 'incorrect' ? (
+          <div className="flex shrink-0 gap-2">
+            <button type="button" className="btn-outline flex-1" onClick={() => training.retry()} data-testid="drill-try-again">
+              {t('common.tryAgain')}
+            </button>
+            <button type="button" className="btn-primary flex-1" onClick={() => training.requeueAndAdvance()} data-testid="drill-next">
+              {t('common.next')}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+            </button>
+          </div>
+        ) : (
+          <SnoozeMenu onSnooze={(days) => training.snoozeCurrent(days)} disabled={training.evaluating} />
+        )}
+      </aside>
     </div>
   );
 }

@@ -17,6 +17,8 @@ export interface LeaderboardRow {
   supporter: SupporterBadge | null;
   /** Pixel avatar (theirs or the id-seeded default); null from an older server. */
   avatar: AvatarParts | null;
+  /** Chess title (NM, FM…) the server read from Lichess or Chess.com. */
+  title: string | null;
 }
 
 export interface Leaderboard {
@@ -38,6 +40,7 @@ function rowFromJson(j: any): LeaderboardRow {
     flair: typeof j.flair === 'string' && j.flair ? j.flair : null,
     supporter: supporterBadgeFromJson(j.supporter),
     avatar: sanitizeAvatar(j.avatar),
+    title: typeof j.title === 'string' && j.title ? j.title : null,
   };
 }
 
@@ -76,6 +79,7 @@ export interface PublicLeaderboardRow {
   value: number;
   flair: string | null;
   supporter: SupporterBadge | null;
+  title: string | null;
 }
 
 const RATING_CATEGORIES: ReadonlySet<string> = new Set(['bullet', 'blitz', 'rapid', 'classical']);
@@ -103,6 +107,7 @@ export function publicLeaderboardFromJson(j: any): PublicLeaderboard {
           value: Number(r.value ?? 0),
           flair: typeof r.flair === 'string' && r.flair ? r.flair : null,
           supporter: supporterBadgeFromJson(r.supporter),
+          title: typeof r.title === 'string' && r.title ? r.title : null,
         }))
       : [],
   };

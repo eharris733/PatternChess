@@ -15,28 +15,30 @@ function playedSan(fen: string, uci: string): string {
   }
 }
 
-const STEPS = 3;
-
 /**
  * The first drill after onboarding, as a short tutorial over the page: the
- * screen dims except the board, and a card beside it walks through three
- * tips — "This position is from your game against X", "You played Qe6 here.
- * It was a blunder." (the move drawn as a red arrow on the board), "Find a
- * better move for Black." — then hands the board over. Shown once.
+ * screen dims except the board, and a card beside it walks through the tips
+ * "This position is from your game against X" and "Find a better move for
+ * Black", then spotlights the three tries and the mastery boxes in the panel
+ * and hands the board over. With the hint on (`reveal`), a tip
+ * between them names the move played and draws it in red. Shown once.
  */
 export function DrillWalkthrough({
   blunder,
   opponent,
   solving,
+  reveal,
   target,
   onArrow,
 }: {
   blunder: Blunder | null;
   opponent: string | null;
   solving: boolean;
+  /** The player chose to see the game move before solving. */
+  reveal: boolean;
   /** The board element the tutorial spotlights. */
   target: RefObject<HTMLElement | null>;
-  /** The move to draw on the board for the current tip (the played move on tip 2), or null. */
+  /** The move to draw on the board for the current tip (the played move on its tip), or null. */
   onArrow: (uci: string | null) => void;
 }) {
   const t = useT();
@@ -53,8 +55,12 @@ export function DrillWalkthrough({
 
   const visible = active && !closed && !!blunder && tip > 0 && blunder.kind === 'tactic';
 
-  // Tip 2 shows the move that was played, in red.
-  const arrow = visible && tip === 2 && blunder ? blunder.playedMove : null;
+  const tips = reveal
+    ? (['game', 'played', 'find', 'tries', 'mastery'] as const)
+    : (['game', 'find', 'tries', 'mastery'] as const);
+  const current = tips[tip - 1];
+  // The played move, in red, while its tip shows.
+  const arrow = visible && current === 'played' && blunder ? blunder.playedMove : null;
   useEffect(() => {
     onArrow(arrow);
   }, [arrow, onArrow]);
@@ -63,23 +69,29 @@ export function DrillWalkthrough({
   if (!visible || !blunder) return null;
   const white = blunder.sideToMove === 'w' || blunder.sideToMove === 'white';
   const text =
-    tip === 1
+    current === 'game'
       ? opponent
         ? t('walk.game', { opponent })
         : t('walk.gameNoName')
-      : tip === 2
+      : current === 'played'
         ? t('walk.played', { san: playedSan(blunder.fen, blunder.playedMove) })
-        : white
-          ? t('walk.findWhite')
-          : t('walk.findBlack');
+        : current === 'tries' || current === 'mastery'
+          ? t(`walk.${current}`)
+          : white
+            ? t('walk.findWhite')
+            : t('walk.findBlack');
 
   return (
     <TutorialOverlay
       step={tip}
-      steps={STEPS}
+      steps={tips.length}
       text={text}
-      getTarget={() => target.current}
-      onNext={() => (tip < STEPS ? setTip(tip + 1) : setClosed(true))}
+      getTarget={() =>
+        current === 'tries' || current === 'mastery'
+          ? document.querySelector<HTMLElement>(`[data-testid="drill-${current}"]`)
+          : target.current
+      }
+      onNext={() => (tip < tips.length ? setTip(tip + 1) : setClosed(true))}
       onSkip={() => setClosed(true)}
       testId="drill-walkthrough"
     />

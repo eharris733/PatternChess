@@ -1,14 +1,13 @@
 /**
- * What the player is working on in /openings (2026-12-16 review, item 6),
- * stored in `profiles.opening_focus` (0026): openings marked "Working on"
- * and openings left out of the daily plan. Keys are `<family>|w` /
+ * Which openings the player left out of the daily plan, stored in
+ * `profiles.opening_focus` (0026). `working` is from the old "Working on"
+ * picks: kept in the column, no longer read (2026-12-19: the plan drills the
+ * most-played openings first). Keys are `<family>|w` /
  * `<family>|b` (the opening family from the board classifier plus the
  * player's colour). Pure, shared with the server (`profile.update` validates
  * with `sanitizeOpeningFocus`).
  *
- * NULL means "never chosen": /openings then writes the lowest-scoring of the
- * top four as the first "Working on" pick (`defaultOpeningFocus`), and until
- * that happens every opening counts as in the plan with no priority.
+ * NULL means "never chosen": every opening is in the plan.
  */
 
 export type OpeningColorCode = 'w' | 'b';
@@ -74,16 +73,6 @@ export function withFocusState(focus: OpeningFocus | null, key: string, state: O
   return { working: working.slice(-MAX_FOCUS_KEYS), out: out.slice(-MAX_FOCUS_KEYS) };
 }
 
-/**
- * The first pick for a player who never chose: the lowest-scoring of the top
- * openings (ties go to the more-played one, which comes first in `top`).
- */
-export function defaultOpeningFocus(top: readonly { key: string; score: number }[]): OpeningFocus | null {
-  let pick: { key: string; score: number } | null = null;
-  for (const o of top) if (!pick || o.score < pick.score) pick = o;
-  return pick ? { working: [pick.key], out: [] } : null;
-}
-
 /** What an opening drill needs to be placed: its stored family and position. */
 export interface OpeningDrillLike {
   drillData?: unknown;
@@ -104,25 +93,21 @@ export function drillOpeningKey(d: OpeningDrillLike): string | null {
 
 /**
  * The plan's Openings step: drills of openings left out of the plan never
- * show up, and drills of openings the player is working on come first (the
- * rest keep their order). Drills with no known opening stay in the plan.
+ * show up, and the player's most-played openings come first (`games` per
+ * `openingKey`; the rest keep their order). Drills with no known opening stay
+ * in the plan, last.
  */
 export function planOpeningDrills<T extends OpeningDrillLike>(
   drills: readonly T[],
   focus: OpeningFocus | null,
+  games: ReadonlyMap<string, number> = new Map(),
 ): T[] {
-  if (!focus) return [...drills];
-  const out = new Set(focus.out);
-  const working = new Set(focus.working);
-  const kept = drills.filter((d) => {
-    const k = drillOpeningKey(d);
-    return !k || !out.has(k);
-  });
-  const first: T[] = [];
-  const rest: T[] = [];
-  for (const d of kept) {
-    const k = drillOpeningKey(d);
-    (k && working.has(k) ? first : rest).push(d);
-  }
-  return [...first, ...rest];
+  const out = new Set(focus?.out ?? []);
+  const played = (d: T) => games.get(drillOpeningKey(d) ?? '') ?? 0;
+  return drills
+    .filter((d) => {
+      const k = drillOpeningKey(d);
+      return !k || !out.has(k);
+    })
+    .sort((a, b) => played(b) - played(a));
 }

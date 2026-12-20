@@ -48,7 +48,7 @@ const opener: VariantPool = [
   v(
     'o1',
     (d) =>
-      `We went through your games and found <b>${plural(d.dueNow, 'blunder')}</b>: ${d.dueNow === 1 ? 'a moment' : 'moments'} where one move changed the game. Each one comes back on day 1, 3, 7 and 21 until the right move is automatic.`,
+      `We went through your games and found <b>${plural(d.dueNow, 'blunder')}</b>: ${d.dueNow === 1 ? 'a moment' : 'moments'} where one move changed the game. Each one comes back on day 1, 3, 5 and 7 until the right move is automatic.`,
   ),
   v(
     'o2',
@@ -70,7 +70,7 @@ const opener: VariantPool = [
   v(
     'o5',
     (d) =>
-      `<b>${plural(d.dueNow, 'blunder')}</b> from your games ${isAre(d.dueNow)} ready. Solve one on the first try and it comes back in 3 days, then 7, then 21. Miss it and you see it again tomorrow.`,
+      `<b>${plural(d.dueNow, 'blunder')}</b> from your games ${isAre(d.dueNow)} ready. Solve one on the first try and it comes back in 3 days, then 5, then 7. Miss it and you see it again tomorrow.`,
   ),
 ];
 

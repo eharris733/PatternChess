@@ -1,6 +1,5 @@
 import type { TimeControlCategory } from '../services/chessApiService';
-import { openingScore, type OpeningResults } from './openingElo';
-import { defaultOpeningFocus, openingKey, type OpeningFocus } from './openingFocus';
+import { openingKey } from './openingFocus';
 
 /**
  * The /openings cards' numbers (2026-12-16 review, item 6): per opening
@@ -20,7 +19,13 @@ export interface OpeningGameRow {
   playedAt: string | null;
 }
 
-export interface OpeningRow extends OpeningResults {
+export interface OpeningRow {
+  key: string;
+  color: 'white' | 'black';
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
   family: string;
   /** Up to the last ten results, oldest first (the newest is on the right). */
   recent: GameOutcomeCode[];
@@ -85,15 +90,10 @@ export function openingTable(games: readonly OpeningGameRow[], preferred: readon
   return { rows: group(games), timeControls: null };
 }
 
+/** Games won, in percent (a draw is not a win); null without games. */
+export function wonPct(r: { games: number; wins: number }): number | null {
+  return r.games > 0 ? Math.round((100 * r.wins) / r.games) : null;
+}
+
 /** How many openings get a card on /openings; the rest fold under "Other openings". */
 export const TOP_OPENINGS = 4;
-
-/**
- * The focus a player who never chose starts with: the lowest-scoring of their
- * top openings as Working on. /openings saves it on the first visit; the daily
- * plan uses the same pick before that, so day one's Openings step has a focus.
- */
-export function defaultFocusForTable(table: OpeningTable | null): OpeningFocus | null {
-  if (!table) return null;
-  return defaultOpeningFocus(table.rows.slice(0, TOP_OPENINGS).map((r) => ({ key: r.key, score: openingScore(r) })));
-}

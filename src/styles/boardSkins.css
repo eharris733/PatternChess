@@ -1,0 +1,72 @@
+/*
+ * Board skins (src/lib/boardSkins.ts): the squares and their highlights, over
+ * any theme. The art is public/boards/<id>-v1.svg; the flat colours match it
+ * and stand in wherever a few squares are drawn without it (pickers, mini
+ * boards). `html[...]` outranks the theme blocks in themes.css. Pieces
+ * keep their own colours, so a theme's tint is off.
+ */
+html[data-board-skin='rough-wooden'] {
+  --board-image: url('/boards/rough-wooden-v1.svg');
+  --board-image-size: 100% 100%;
+  --board-light: #ead8b4;
+  --board-dark: #a88b69;
+  --board-light-rgb: 234 216 180;
+  --board-dark-rgb: 168 139 105;
+  --board-last-move: rgba(214, 158, 36, 0.5);
+  --board-selected: rgba(214, 158, 36, 0.62);
+  --board-move-dest: rgba(26, 26, 26, 0.4);
+  --board-premove-dest: rgba(214, 158, 36, 0.6);
+  --piece-filter: none;
+}
+html[data-board-skin='chivalric'] {
+  --board-image: url('/boards/chivalric-v1.svg');
+  --board-image-size: 100% 100%;
+  --board-light: #dfe5ea;
+  --board-dark: #8397ad;
+  --board-light-rgb: 223 229 234;
+  --board-dark-rgb: 131 151 173;
+  --board-last-move: rgba(214, 170, 40, 0.5);
+  --board-selected: rgba(214, 170, 40, 0.62);
+  --board-move-dest: rgba(26, 26, 26, 0.4);
+  --board-premove-dest: rgba(214, 170, 40, 0.6);
+  --piece-filter: none;
+}
+html[data-board-skin='dallenhorn'] {
+  --board-image: url('/boards/dallenhorn-v1.svg');
+  --board-image-size: 100% 100%;
+  --board-light: #d9cdb8;
+  --board-dark: #a06c68;
+  --board-light-rgb: 217 205 184;
+  --board-dark-rgb: 160 108 104;
+  --board-last-move: rgba(222, 168, 34, 0.5);
+  --board-selected: rgba(222, 168, 34, 0.62);
+  --board-move-dest: rgba(26, 26, 26, 0.4);
+  --board-premove-dest: rgba(222, 168, 34, 0.6);
+  --piece-filter: none;
+}
+html[data-board-skin='ascendant'] {
+  --board-image: url('/boards/ascendant-v1.svg');
+  --board-image-size: 100% 100%;
+  --board-light: #f3eedd;
+  --board-dark: #93a6d2;
+  --board-light-rgb: 243 238 221;
+  --board-dark-rgb: 147 166 210;
+  --board-last-move: rgba(226, 176, 44, 0.5);
+  --board-selected: rgba(226, 176, 44, 0.62);
+  --board-move-dest: rgba(26, 26, 26, 0.4);
+  --board-premove-dest: rgba(226, 176, 44, 0.6);
+  --piece-filter: none;
+}
+html[data-board-skin='chaos'] {
+  --board-image: url('/boards/chaos-v1.svg');
+  --board-image-size: 100% 100%;
+  --board-light: #d3c8dd;
+  --board-dark: #8168a3;
+  --board-light-rgb: 211 200 221;
+  --board-dark-rgb: 129 104 163;
+  --board-last-move: rgba(64, 214, 186, 0.5);
+  --board-selected: rgba(64, 214, 186, 0.62);
+  --board-move-dest: rgba(26, 26, 26, 0.4);
+  --board-premove-dest: rgba(64, 214, 186, 0.6);
+  --piece-filter: none;
+}

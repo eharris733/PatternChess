@@ -223,6 +223,8 @@ async function metricValues(
              SELECT user_id, times_correct, last_drilled_at, last_drill_failed FROM blunders WHERE kind = 'endgame'
              UNION ALL
              SELECT user_id, times_correct, last_drilled_at, last_drill_failed FROM endgame_scenarios WHERE retired_at IS NULL
+             UNION ALL
+             SELECT user_id, times_correct, last_drilled_at, last_drill_failed FROM endgame_practice
            ) GROUP BY user_id`,
           [week ? 1 : 0, since],
         ),
@@ -245,6 +247,8 @@ export interface LeaderboardRowOut {
   supporter: SupporterBadge | null;
   /** Pixel avatar parts (src/lib/avatar.ts): the player's own, or the default generated from their id. */
   avatar: AvatarParts;
+  /** Chess title read from Lichess or Chess.com (functions/_shared/chessTitle.ts); null when none. */
+  title: string | null;
 }
 
 export interface RankedPlayer {
@@ -254,6 +258,8 @@ export interface RankedPlayer {
   flair: string | null;
   /** Raw `profiles.avatar` JSON TEXT (resolved per row on the way out). */
   avatar: string | null;
+  /** Missing in rankings cached before 2026-12-19. */
+  title?: string | null;
   value: number;
 }
 
@@ -280,11 +286,12 @@ async function computeRanking(
       display_name: string | null;
       flair: string | null;
       avatar: string | null;
+      chess_title: string | null;
       current_streak_days: number;
       longest_streak_days: number;
     }>(
       db,
-      `SELECT id, lichess_username, chesscom_username, display_name, flair, avatar, current_streak_days, longest_streak_days
+      `SELECT id, lichess_username, chesscom_username, display_name, flair, avatar, chess_title, current_streak_days, longest_streak_days
        FROM profiles WHERE leaderboard_opt_out = 0`,
     ),
     metricValues(db, metric, win, since),
@@ -294,6 +301,7 @@ async function computeRanking(
     label: publicLabel(p),
     flair: p.flair || null,
     avatar: p.avatar,
+    title: p.chess_title || null,
     value:
       metric === 'streak'
         ? Number(win === 'week' ? p.current_streak_days : p.longest_streak_days) || 0
@@ -430,6 +438,7 @@ async function leaderboard(
     flair: p.flair,
     supporter: badges.get(p.user_id) ?? null,
     avatar: resolveAvatar(parseJson(p.avatar), p.user_id),
+    title: p.title ?? null,
   });
   return {
     metric,
@@ -454,6 +463,7 @@ export interface PublicLeaderboardPayload {
     value: number;
     flair: string | null;
     supporter: SupporterBadge | null;
+    title: string | null;
   }[];
 }
 
@@ -465,9 +475,10 @@ export async function computePublicLeaderboard(db: D1Database, now = new Date())
     lichess_username: string | null;
     chesscom_username: string | null;
     flair: string | null;
+    chess_title: string | null;
   }>(
     db,
-    `SELECT s.user_id, s.value, p.lichess_username, p.chesscom_username, p.flair
+    `SELECT s.user_id, s.value, p.lichess_username, p.chesscom_username, p.flair, p.chess_title
      FROM (SELECT user_id, sum(blunders_correct) AS value FROM training_sessions WHERE started_at >= ? GROUP BY user_id) s
      JOIN profiles p ON p.id = s.user_id
      WHERE p.leaderboard_opt_out = 0`,
@@ -506,6 +517,7 @@ export async function computePublicLeaderboard(db: D1Database, now = new Date())
         value: item.value,
         flair: item.flair || null,
         supporter: badges.get(item.user_id) ?? null,
+        title: item.chess_title || null,
       };
     }),
   );

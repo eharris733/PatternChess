@@ -4,7 +4,7 @@ import type { PersistedClient, Persister } from '@tanstack/react-query-persist-c
 
 // Keeps the dashboard/vault query cache in IndexedDB between visits, so a
 // return visit paints the last numbers immediately and refreshes them in the
-// background (restored data is stale, so mounted queries refetch as usual).
+// background (`asStale` marks it out of date, so mounted queries refetch as usual).
 //
 // IndexedDB stores by structured clone, so the Date fields on GameRecord /
 // Blunder survive a round trip (a JSON persister would turn them into strings).
@@ -31,6 +31,8 @@ const PERSISTED_ROOTS = new Set([
   'blunderCounts',
   'insights',
   'endgameScenarios',
+  'endgamePractice',
+  'endgameLessons',
   'training',
   'benchmarks',
   'otbEvents',
@@ -60,6 +62,17 @@ export function shouldPersistQuery(query: Query): boolean {
   return !EXCLUDED.some((prefix) => prefix.every((part, i) => key[i] === part));
 }
 
+/**
+ * A saved copy is only for painting at once: marked out of date, it is read
+ * again as soon as a screen uses it. Without this a copy saved under a minute
+ * ago counted as fresh, so a lesson or drill finished right before leaving was
+ * missing from the plan on the next visit (2026-12-19).
+ */
+export function asStale(client: PersistedClient | undefined): PersistedClient | undefined {
+  for (const q of client?.clientState.queries ?? []) q.state = { ...q.state, isInvalidated: true };
+  return client;
+}
+
 /** IndexedDB persister with throttled writes; storage failures are never fatal. */
 export function createIdbPersister(): Persister {
   let pending: PersistedClient | null = null;
@@ -85,7 +98,7 @@ export function createIdbPersister(): Persister {
     },
     restoreClient: async () => {
       try {
-        return await get<PersistedClient>(IDB_KEY);
+        return asStale(await get<PersistedClient>(IDB_KEY));
       } catch {
         return undefined;
       }

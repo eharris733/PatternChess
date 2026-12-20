@@ -357,6 +357,27 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   },
 }));
 
+/**
+ * "Check all my games": a first import that found no position reads every time
+ * control and casual games too, from the start, and keeps those filters.
+ */
+export async function importEveryGame(profile: UserProfile): Promise<void> {
+  const setter: SetState = (s) => useSyncStore.setState(s);
+  const all: SyncFilters = { ratedOnly: false, timeControls: [] };
+  const runs: Promise<void>[] = [];
+  const lichess = profile.lichessUsername?.trim();
+  const chesscom = profile.chesscomUsername?.trim();
+  if (lichess) runs.push(runOne('lichess', lichess, null, all, setter));
+  if (chesscom) runs.push(runOne('chess.com', chesscom, null, all, setter));
+  await Promise.all([
+    supabaseService
+      .updateOwnProfile({ ...WIDENED_IMPORT_PREFS, preferred_time_controls: [...WIDENED_IMPORT_PREFS.preferred_time_controls] })
+      .then(() => queryClient.invalidateQueries({ queryKey: ['profile'] }))
+      .catch((e) => console.error('Failed to widen the import filters', e)),
+    ...runs,
+  ]);
+}
+
 export async function retryWithProfile(profile: UserProfile, platform: Platform): Promise<void> {
   const username =
     platform === 'lichess'

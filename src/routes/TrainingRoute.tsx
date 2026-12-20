@@ -10,6 +10,7 @@ import { flushTrainingWrites, sessionTotalOf, useTrainingStore } from '../state/
 import { useDueBlunders } from '../hooks/useDueBlunders';
 import { PRACTICE_AHEAD_BATCH, useUpcomingBlunders } from '../hooks/useUpcomingBlunders';
 import { BoardStage } from '../components/BoardStage';
+import { useBoardTap } from '../hooks/useBoardTap';
 import { useActionOverlay } from '../components/BoardActionOverlay';
 import { useSyncStore } from '../state/syncStore';
 import { BoardPanel } from '../components/BoardPanel';
@@ -17,7 +18,9 @@ import { BoardActionBar } from '../components/BoardActionBar';
 import { useDrillFeedbackPrefs } from '../hooks/useDrillFeedbackPrefs';
 import { useLineAutoplay, type AutoplaySegment } from '../hooks/useLineAutoplay';
 import { useOpeningFocus } from '../hooks/useOpeningFocus';
+import { useOpeningTable } from '../hooks/useOpeningTable';
 import { planOpeningDrills } from '../lib/openingFocus';
+import { sessionOpeningKey } from '../lib/openingPicks';
 import { fetchGamesByIds, applyContextFilter, filterLabel } from './training/trainingQueue';
 import {
   returnLabel,
@@ -32,7 +35,7 @@ import { Skeleton } from '../components/Skeleton';
 import { TrainingSkeleton } from '../components/training/TrainingSkeleton';
 import { EndgameDrillView } from '../components/training/EndgameDrillView';
 import { TrainLandingScreen } from '../components/training/TrainLandingScreen';
-import { DrillPanel, drillPosition } from '../components/training/DrillPanel';
+import { DrillPanel, segmentResults } from '../components/training/DrillPanel';
 import { TrainingCompleteScreen } from '../components/training/TrainingCompleteScreen';
 import { TrainingDeleteModal } from '../components/training/TrainingDeleteModal';
 import { TrainingShareModal } from '../components/training/TrainingShareModal';
@@ -62,13 +65,12 @@ import { prefetchRoutes } from '../lib/routePrefetch';
 import { useContentReady } from '../hooks/useContentReady';
 import { useImportProgress } from '../components/onboarding/importProgress';
 import { FirstImportScreen } from '../components/training/FirstImportScreen';
-import { MobileDrillPrompt } from '../components/training/MobileDrillPrompt';
 import { useRatingFeedbackDefaults } from '../components/OnboardingFeedbackHelp';
 import { GuestSignupWall } from '../components/guest/GuestSignupWall';
 import { guestPositionsUsed, guestPositionsSolved } from '../components/guest/GuestAppShell';
 import { firstPositionReady } from '../lib/firstPosition';
 import { track } from '../lib/analytics';
-import { msSinceGuestStart } from '../services/guestService';
+import { endGuest, msSinceGuestStart } from '../services/guestService';
 
 /** Which move line the arrow keys step after an attempt. */
 type LineTab = 'continuation' | 'refutation' | 'playedRefutation';
@@ -210,6 +212,10 @@ function TrainingSession({
   const planRun = !!effectiveState.planRun;
   const planTz = profile?.timezone ?? detectTimezone();
   const openingFocus = useOpeningFocus().focus;
+  // The plan's Openings step drills the most-played openings first.
+  const openingRun = planRun && kindFilter === 'opening';
+  const openingTable = useOpeningTable({ enabled: openingRun });
+  const openingTableWaiting = openingRun && openingTable.isPending;
   const leadIds = effectiveState.leadWith ?? EMPTY_IDS;
   const showcase = inShowcase(totals.data?.positions);
   // Drill help defaults from a new player's rating (once per account), as
@@ -281,21 +287,20 @@ function TrainingSession({
   });
 
   const filteredBlunders = useMemo(() => {
-    if (!sourceData) return null;
+    if (!sourceData || openingTableWaiting) return null;
     let list = phaseFilter ? sourceData.filter((b) => b.phase === phaseFilter) : sourceData;
     if (kindFilter) list = list.filter((b) => b.kind === kindFilter);
-    // The plan's Train step leaves opening drills to the Openings step, and a
-    // guest's first session is blunders only (an opening drill mid-way read as
-    // a different exercise; 2026-12-03).
-    else if (isGuest || (planRun && !focusIds)) list = list.filter((b) => b.kind !== 'opening');
+    // Blunders holds blunders (2026-12-20: openings mixed in made a 15-blunder
+    // plan read "1 of 18"). Openings have their own page and plan step.
+    else if (isGuest || !focusIds) list = list.filter((b) => b.kind !== 'opening');
     // The Openings step counts distinct drills reviewed today, so a plan run
     // never spends its review on one already reviewed today.
     if (planRun && kindFilter === 'opening') {
       const today = localDate(planTz);
       list = list.filter((b) => !(b.lastDrilledAt && localDate(planTz, b.lastDrilledAt) === today));
-      // Openings left out of the plan never show up in it; the ones the
-      // player is working on come first (/openings, src/lib/openingFocus.ts).
-      list = planOpeningDrills(list, openingFocus);
+      // Openings left out of the plan never show up in it.
+      const games = new Map((openingTable.table?.rows ?? []).map((r) => [r.key, r.games]));
+      list = planOpeningDrills(list, openingFocus, games);
     }
     if (motifFilter) list = list.filter((b) => b.motifs.includes(motifFilter));
     if (needsGames) {
@@ -325,6 +330,8 @@ function TrainingSession({
     planRun,
     planTz,
     openingFocus,
+    openingTableWaiting,
+    openingTable.table,
     focusIds,
     needsGames,
     contextFilter,
@@ -371,6 +378,21 @@ function TrainingSession({
     const id = window.setTimeout(() => tickGate((n) => n + 1), 1000);
     return () => window.clearTimeout(id);
   });
+
+  // The import is over and the last read of the queue found nothing: after a
+  // short wait (the read that follows the last game, an import about to start)
+  // the screen says so instead of holding an empty board.
+  const over =
+    autoStart && !importProgress.backlogRunning && readyCount === 0 && dueBlunders.isFetched && !dueBlunders.isFetching;
+  const [nothingFound, setNothingFound] = useState(false);
+  useEffect(() => {
+    if (!over) {
+      setNothingFound(false);
+      return;
+    }
+    const id = window.setTimeout(() => setNothingFound(true), 3000);
+    return () => window.clearTimeout(id);
+  }, [over]);
 
   // Whichever drill filter is active (only one is set at a time in practice) —
   // drives the filter chip and empty-state copy.
@@ -538,9 +560,13 @@ function TrainingSession({
     !quota.openings.pending &&
     countsFetching === 0 &&
     (!planRun || (quota.positions.known && quota.openings.known));
-  const stepLeft = (q: { limit: number; used: number }) => Math.max(0, q.limit - q.used);
-  const dailyCap = planRun ? stepLeft(quota.positions) : quota.positions.remaining;
-  const openingsCap = planRun ? stepLeft(quota.openings) : quota.openings.remaining;
+  // Blunders opens on what today's plan still asks for; once that's done, on
+  // everything due. A free player's limit caps both.
+  const planSized = planRun || (!hasFilter(effectiveState) && quota.planLeft.positions > 0);
+  const dailyCap = planSized ? quota.planLeft.positions : quota.positions.remaining;
+  const openingsCap = planRun ? quota.planLeft.openings : quota.openings.remaining;
+  // The plan stopped this session, not the limit: more can be trained today.
+  const stoppedByPlan = useRef(false);
 
   useEffect(() => {
     if (restarting || !sessionReady || !filteredBlunders || !capReady || !gateOpen) return;
@@ -550,13 +576,9 @@ function TrainingSession({
     const { phase } = useTrainingStore.getState();
     if (phase === 'loading' || phase === 'empty') {
       useTrainingStore.getState().setRevealBeforeSolve(profile?.revealBeforeSolve ?? false);
-      // A session has a fixed size (2026-12-16 review, item 3): free players
-      // and plan runs stop at their limits, and an unfiltered session without
-      // one (supporters) is one day's goal; "N more blunders" starts another.
-      const sessionCap =
-        dailyCap ??
-        (!planRun && !hasFilter(effectiveState) ? (profile?.dailyGoals.positionsPerDay ?? null) : null);
-      useTrainingStore.getState().setDailyCap(sessionCap, openingsCap, tally.data?.correct ?? 0);
+      stoppedByPlan.current =
+        planSized && (quota.positions.remaining == null || quota.planLeft.positions < quota.positions.remaining);
+      useTrainingStore.getState().setDailyCap(dailyCap, openingsCap, tally.data?.correct ?? 0);
       setBlunders(filteredBlunders);
       if (filteredBlunders.length > 0 && profile) {
         void beginSession(profile);
@@ -677,6 +699,13 @@ function TrainingSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, activeTab]);
 
+  // Once a position is over, a tap on the board is Next. While the refutation
+  // autoplays the tap skips it instead (the cover below).
+  const boardTap = useBoardTap(
+    !paused && !autoplayActive && (state.phase === 'correct' || (state.phase === 'revealed' && state.answerPlayed)),
+    () => state.advance(),
+  );
+
   if (!sessionReady && !restarting) {
     return (
       <TrainLandingScreen
@@ -696,7 +725,7 @@ function TrainingSession({
     // A brand-new player whose games are still on their way (the fetch hasn't returned any yet).
     (totals.data?.positions === 0 && importProgress.backlogRunning);
   if (!restarting && !gateOpen && (state.phase === 'loading' || state.phase === 'empty')) {
-    return <FirstImportScreen progress={importProgress} />;
+    return <FirstImportScreen progress={importProgress} nothingFound={nothingFound} />;
   }
 
   // A guest's free positions are used (or its games ran out): the sign-up wall.
@@ -818,25 +847,30 @@ function TrainingSession({
       <TrainingCompleteScreen
         totalCorrect={state.totalCorrect}
         totalAttempted={state.totalAttempted}
-        results={state.sessionLog}
+        results={segmentResults(state)}
+        missed={state.sessionLog.filter((ok) => !ok).length}
+        boxesUp={state.boxesUp}
+        mastered={state.newlyMastered}
         sessionKind={
           kindFilter === 'opening' ||
           (state.blunders.length > 0 && state.blunders.every((b) => b.kind === 'opening'))
             ? 'openings'
             : 'blunders'
         }
-        returnLabel={returnPath ? returnLabel(returnPath, t) : null}
+        returnLabel={returnPath?.startsWith('/courses/') ? returnLabel(returnPath, t) : null}
         onReturn={returnPath ? () => navigate(returnPath) : null}
         onKeepTraining={keepTraining}
         onBackToDashboard={() => navigate('/dashboard')}
         onStartFocus={(focus) => restartWith(focus)}
         sessionFocused={hasFilter(effectiveState)}
-        cappedOut={state.cappedOut}
+        cappedOut={state.cappedOut && !(stoppedByPlan.current && state.cappedKind !== 'openings')}
         cappedKind={state.cappedKind}
         limitResetsAt={quota.resetsAt}
         planRun={planRun}
         runStep={kindFilter === 'opening' ? 'openings' : planRun ? 'train' : null}
         unlimited={quota.unlimited}
+        sessionOpening={sessionOpeningKey(state.blunders.filter((b) => state.attemptedBlunderIds.has(b.id)))}
+        playedIds={state.attemptedBlunderIds}
       />
     );
   }
@@ -849,7 +883,7 @@ function TrainingSession({
       data-testid="training-focus-banner"
     >
       <span className="font-mono text-xs uppercase tracking-tight text-gold-dark">
-        {t('train.banner.positions', { focus: activeFilterLabel, count: state.blunders.length })}
+        {t('train.banner.positions', { focus: activeFilterLabel, count: sessionTotalOf(state) })}
       </span>
       <span className="flex items-baseline gap-3">
         {returnPath && (
@@ -860,12 +894,6 @@ function TrainingSession({
             {returnLabel(returnPath, t)}
           </button>
         )}
-        <button
-          className="font-mono text-xs uppercase tracking-tight text-text-primary hover:text-gold-dark"
-          onClick={backToPicker}
-        >
-          {t('train.changeFocus')}
-        </button>
       </span>
     </div>
   ) : null;
@@ -954,7 +982,7 @@ function TrainingSession({
 
   const sessionTotal = Math.max(1, sessionTotalOf(state));
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
+    <div className="drill-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6">
       {resumed && (
         <ResumedToast
           done={tally.data?.attempted ?? 0}
@@ -962,7 +990,7 @@ function TrainingSession({
           solving={state.phase === 'solving'}
         />
       )}
-      <div className="flex flex-col gap-2 lg:gap-3">
+      <div className="drill-col flex flex-col gap-3">
         {state.persistError && (
           <div
             role="alert"
@@ -978,33 +1006,16 @@ function TrainingSession({
             </button>
           </div>
         )}
-        {filterBanner ?? (isGuest ? null : (
-          <button
-            type="button"
-            className="self-end text-sm text-text-primary underline underline-offset-2"
-            onClick={backToPicker}
-            data-testid="choose-focus"
-          >
-            {t('landingTrain.chooseFocus')}
-          </button>
-        ))}
+        {filterBanner && <div data-drill-top className="hidden lg:block">{filterBanner}</div>}
         <DrillWalkthrough
           blunder={blunder}
           opponent={state.game?.opponent ?? null}
           solving={state.phase === 'solving'}
+          reveal={state.revealBeforeSolve}
           target={walkBoardRef}
           onArrow={setWalkArrow}
         />
-        {blunder && (
-          <MobileDrillPrompt
-            blunder={blunder}
-            index={Math.max(0, Math.min(sessionTotal, drillPosition(state).at) - 1)}
-            total={sessionTotal}
-            movesRequired={state.userMovesRequired}
-            drillPly={state.drillPly}
-          />
-        )}
-        <div ref={walkBoardRef}>
+        <div ref={walkBoardRef} {...boardTap}>
         <BoardStage
           paused={paused}
           overlay={
@@ -1059,6 +1070,7 @@ function TrainingSession({
           hintLevel={state.hintLevel}
           hintDisabled={state.hintLevel >= 2 || state.evaluating || paused}
           onHint={() => state.showHint()}
+          externalInMenu
           externalUrl={externalAnalysis?.url ?? null}
           externalLabel={externalAnalysis?.label}
           onStepLine={activeLineStep}
@@ -1067,6 +1079,7 @@ function TrainingSession({
 
       <DrillPanel
         state={state}
+        today={planSized}
         blunder={blunder}
         showEngineEvals={profile?.showEngineEvals ?? false}
         stepRefutation={stepRefutation}
@@ -1078,6 +1091,14 @@ function TrainingSession({
         deleting={deleting}
         externalUrl={externalAnalysis?.url ?? null}
         externalLabel={externalAnalysis?.label}
+        exits={
+          isGuest
+            ? [{ label: t('guest.notYou'), phoneOnly: true, go: () => void endGuest().then(() => navigate('/')) }]
+            : [
+                ...(returnPath ? [{ label: returnLabel(returnPath, t), phoneOnly: true, go: () => navigate(returnPath) }] : []),
+                { label: t('landingTrain.chooseFocus'), phoneOnly: false, go: backToPicker },
+              ]
+        }
         onShareClick={() => {
           setShareCopied(false);
           setShareOpen(true);

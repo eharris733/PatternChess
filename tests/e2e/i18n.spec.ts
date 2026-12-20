@@ -37,7 +37,7 @@ test('picking Español and Português on /profile switches the dashboard plan', 
 
   await page.goto('/dashboard');
   const plan = page.getByTestId('daily-plan');
-  await expect(plan.getByText("Today's plan")).toBeVisible();
+  await expect(plan.getByText("Today's workout")).toBeVisible();
   await expect(plan.getByTestId('plan-step-train')).toContainText('Blunders');
 
   await page.goto('/profile#language');
@@ -47,24 +47,24 @@ test('picking Español and Português on /profile switches the dashboard plan', 
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
   await page.goto('/dashboard');
-  await expect(plan.getByText('Plan de hoy')).toBeVisible();
+  await expect(plan.getByText('Entrenamiento de hoy')).toBeVisible();
   await expect(plan.getByTestId('plan-step-train')).toContainText('Errores graves');
   await expect(page.getByRole('link', { name: 'Bóveda' })).toBeVisible();
 
   // The choice survives a reload (per-device).
   await page.reload();
-  await expect(plan.getByText('Plan de hoy')).toBeVisible();
+  await expect(plan.getByText('Entrenamiento de hoy')).toBeVisible();
 
   await page.goto('/profile#language');
   await page.getByTestId('language-pt').click();
   await page.goto('/dashboard');
-  await expect(plan.getByText('Plano de hoje')).toBeVisible();
+  await expect(plan.getByText('Treino de hoje')).toBeVisible();
   await expect(plan.getByTestId('plan-step-train')).toContainText('Erros graves');
 
   await page.goto('/profile#language');
   await page.getByTestId('language-en').click();
   await page.goto('/dashboard');
-  await expect(plan.getByText("Today's plan")).toBeVisible();
+  await expect(plan.getByText("Today's workout")).toBeVisible();
 
   expect(problems).toEqual([]);
 });
@@ -76,7 +76,7 @@ test.describe('with a Brazilian browser', () => {
     const problems = watchConsole(page);
     await stub(page);
     await page.goto('/dashboard');
-    await expect(page.getByTestId('daily-plan').getByText('Plano de hoje')).toBeVisible();
+    await expect(page.getByTestId('daily-plan').getByText('Treino de hoje')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt');
     expect(problems).toEqual([]);
   });

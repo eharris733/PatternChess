@@ -19,7 +19,6 @@ export const planEs: PlanCopy = {
   done: 'Hecho',
   inQueue: (n) => `${n.toLocaleString('es')} en cola`,
   queueClear: 'Cola vacía: practica por adelantado',
-  playLocked: 'Se desbloquea al completar tu plan.',
   line: {
     positions: (n) => plural(n, 'error grave', 'errores graves'),
     openings: (n) => plural(n, 'repaso de apertura', 'repasos de apertura'),

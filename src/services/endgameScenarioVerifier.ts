@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { getAnalysisStockfish } from '../hooks/useStockfish';
 import { queryClient } from '../lib/queryClient';
-import { TRAINABLE_MIN_START_CP, type DeservedResult, type EndgameScenario } from '../models/endgameScenario';
+import { LEVEL_VERIFIED_MIN_CP, type DeservedResult, type EndgameScenario } from '../models/endgameScenario';
 import { isMaintenanceRunning } from './blunderEnrichmentBackfill';
 import { supabaseService } from './supabaseService';
 
@@ -12,7 +12,7 @@ import { supabaseService } from './supabaseService';
  * This worker re-checks every new scenario's start position with a timed
  * search and retires the ones that don't hold up:
  *
- *   dropped draw  keep iff cp > TRAINABLE_MIN_START_CP (+1.00)
+ *   dropped draw  keep iff cp ≥ LEVEL_VERIFIED_MIN_CP (-0.50)
  *   dropped win   keep iff cp ≥ WIN_KEEP_MIN_CP (+3.00)
  *
  * (cp from the user's point of view.) Runs on the dashboard and on /endgames,
@@ -35,7 +35,7 @@ const ROW_DELAY_MS = 1500;
 
 export function verdictFor(deserved: DeservedResult, userCp: number): 'keep' | 'retire' {
   if (deserved === 'win') return userCp >= WIN_KEEP_MIN_CP ? 'keep' : 'retire';
-  return userCp > TRAINABLE_MIN_START_CP ? 'keep' : 'retire';
+  return userCp >= LEVEL_VERIFIED_MIN_CP ? 'keep' : 'retire';
 }
 
 /** Engine scores are side-to-move relative; flip when the user isn't on move. */

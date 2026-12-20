@@ -248,20 +248,17 @@ test.describe('on a phone', () => {
   test('prompt, board and result fit one screen; the wall is a bottom sheet', async ({ page }) => {
     await setup(page);
     await startAsGuest(page);
-    const prompt = page.getByTestId('mobile-drill-prompt');
-    await expect(prompt).toHaveText(/White to play/);
-    const board = await page.locator('cg-board').boundingBox();
-    expect(board).not.toBeNull();
-    // The prompt sits above the board and the whole board is on screen.
-    expect((await prompt.boundingBox())!.y).toBeLessThan(board!.y);
-    expect(board!.y + board!.height).toBeLessThanOrEqual(844);
-
+    await expect(page.getByTestId('drill-prompt')).toHaveText(/White to play/);
+    // One screen: the board, the prompt and the button that goes on, nothing to scroll to.
+    const fits = async () => {
+      const board = (await page.locator('cg-board').boundingBox())!;
+      expect(board.y + board.height).toBeLessThanOrEqual(844);
+      expect(await page.evaluate(() => { const m = document.querySelector('main')!; return m.scrollHeight - m.clientHeight; })).toBeLessThanOrEqual(0);
+    };
+    await fits();
     await solveFive(page, async () => {
-      const bar = page.getByTestId('mobile-drill-result');
-      await expect(bar).toBeVisible();
-      const box = await bar.boundingBox();
-      expect(box!.y + box!.height).toBeLessThanOrEqual(844);
-      await bar.getByRole('button').click();
+      await fits();
+      await page.getByTestId('drill-next').click();
     });
     const sheet = page.getByTestId('guest-wall');
     await expect(sheet).toBeVisible();
@@ -289,12 +286,15 @@ test('the onboarding questions: time controls start the import, answers are save
   await expect(page.getByRole('heading', { name: 'Where do you want your rapid rating?' })).toBeVisible();
   await expect(page.getByTestId('onb-target-value')).toHaveText('1940');
   await expect(page.getByTestId('onb-target-top')).toContainText('Lichess rapid players');
-  await expect(page.getByTestId('onb-build')).toBeVisible();
+  // No loading bar over the questions: it belongs to the plan's button.
+  await expect(page.getByTestId('onb-build')).toHaveCount(0);
   await page.getByTestId('onb-target-next').click();
 
   // Minutes: 20 is Prodigy.
   await page.getByTestId('onb-minutes-slider').fill('3');
   await expect(page.getByTestId('onb-minutes-level')).toHaveText('Prodigy');
+  // Only the question: the plan comes on its own screen.
+  await expect(page.getByText('20 blunders')).toHaveCount(0);
   await page.getByTestId('onb-minutes-next').click();
 
   // Focus: up to three; Endgames before Openings puts Endgames first.
@@ -314,22 +314,22 @@ test('the onboarding questions: time controls start the import, answers are save
   await expect(page.getByRole('heading', { name: 'Your plan to 1940' })).toBeVisible();
   const steps = page.getByTestId('onb-plan-steps').locator('li');
   await expect(steps).toHaveCount(4);
-  await expect(steps.nth(0)).toContainText('20 blunders');
-  await expect(steps.nth(1)).toContainText('Endgames');
-  await expect(steps.nth(2)).toContainText('5 opening reviews');
+  // The goals they picked, in the order they picked them.
+  await expect(steps.nth(0)).toContainText('Endgames');
+  await expect(steps.nth(1)).toContainText('5 opening reviews');
+  await expect(steps.nth(2)).toContainText('20 blunders');
 
-  // The first drill opens with its three tips.
+  // The first drill opens with its four tips; the game move stays hidden.
   await page.getByTestId('onb-plan-start').click();
   await expect(page).toHaveURL(/\/training/, { timeout: 15_000 });
   const tip = page.getByTestId('drill-walkthrough-text');
   await expect(tip).toHaveText('This position is from your game against x.', { timeout: 15_000 });
   await page.getByTestId('drill-walkthrough-next').click();
-  await expect(tip).toHaveText('You played Kd1 here. It was a blunder.');
-  // A tutorial over the page: the board is spotlit and the played move is a red arrow.
-  await expect(page.getByRole('dialog').filter({ has: tip })).toBeVisible();
-  await expect.poll(() => page.locator('cg-container svg.cg-shapes line').count()).toBeGreaterThan(0);
-  await page.getByTestId('drill-walkthrough-next').click();
   await expect(tip).toHaveText('Find a better move for White.');
+  await page.getByTestId('drill-walkthrough-next').click();
+  await expect(tip).toContainText('You get three tries.');
+  await page.getByTestId('drill-walkthrough-next').click();
+  await expect(tip).toContainText('These boxes track mastery.');
   await page.getByTestId('drill-walkthrough-next').click();
   await expect(page.getByTestId('drill-walkthrough')).toHaveCount(0);
   await expect(page.locator('cg-container svg.cg-shapes line')).toHaveCount(0);
@@ -375,4 +375,32 @@ test('after signing up from the wall: straight back into the plan with a "Saved"
   await expect(page.getByTestId('focus-openings')).toHaveCount(0);
   // Read once: a reload is a normal visit.
   expect(await page.evaluate(() => localStorage.getItem('pc:plan-resume'))).toBeNull();
+});
+
+test('an import that finds nothing says so and can check every game (never an empty board)', async ({ page }) => {
+  await setup(page, [], 0);
+  const asked: URL[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('lichess.org/api/games/user/')) asked.push(new URL(r.url()));
+  });
+  // The ratings lookup fails (Lichess busy): the tiles never claim "No games yet".
+  await page.route('https://lichess.org/api/user/magnus', (route) => route.fulfill({ status: 429, body: '' }));
+  await page.goto('/');
+  await page.locator('#demo-username').fill('magnus');
+  await page.getByTestId('guest-start').click();
+  await expect(page.getByTestId('onb-tc-rapid')).toContainText('–', { timeout: 15_000 });
+  await expect(page.getByTestId('onb-tc-options')).not.toContainText('No games yet');
+  await page.getByTestId('onb-tc-rapid').click();
+  await page.getByTestId('onb-tc-next').click();
+  await page.getByTestId('onb-minutes-next').click();
+  await page.getByTestId('onb-focus-next').click();
+  await page.getByTestId('onb-plan-start').click({ timeout: 15_000 });
+  await expect(page.getByTestId('first-import-empty')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('first-import-empty')).toContainText('magnus has no rated games in the time controls you picked.');
+  await expect(page.locator('cg-board')).toHaveCount(0);
+  const before = asked.length;
+  await page.getByTestId('first-import-all').click();
+  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  expect(asked.at(-1)!.searchParams.has('perfType')).toBe(false);
+  await expect(page.getByTestId('first-import-empty')).toBeVisible({ timeout: 15_000 });
 });

@@ -156,18 +156,17 @@ test.describe('on a phone', () => {
     await stubTrainingAuth(page, [makeSequenceBlunder()]);
     await page.goto('/training');
 
-    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible();
+    await expect(page.getByText('Move 1 of 2')).toBeVisible();
     await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 });
-    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 2 of 2')).toBeVisible();
+    await expect(page.getByText('Move 2 of 2')).toBeVisible();
     await dragMove(page, { file: 0, rank: 7 }, { file: 0, rank: 1 });
 
     await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId('mobile-drill-result')).toHaveCount(0);
-    await expect(page.getByTestId('mobile-drill-prompt').getByText('Move 1 of 2')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Move 1 of 2')).toBeVisible({ timeout: 10_000 });
   });
 });
 
-test('the motif card surfaces recurring weaknesses and drills them on click', async ({ page }) => {
+test('the Tactics row surfaces recurring weaknesses and drills them on click', async ({ page }) => {
   // Enough tagged rows (≥10) for the card's minimum, forks in the majority.
   const rows = Array.from({ length: 12 }, (_, i) =>
     makeSequenceBlunder({
@@ -177,14 +176,15 @@ test('the motif card surfaces recurring weaknesses and drills them on click', as
     }),
   );
   await stubTrainingAuth(page, rows);
-  await page.goto('/vault?tab=stats');
+  await page.goto('/dashboard');
 
-  await expect(page.getByText('Recurring weaknesses')).toBeVisible();
-  await expect(page.getByText('Missed fork')).toBeVisible();
-  await expect(page.getByText('Allowed mate')).toBeVisible();
+  await page.getByTestId('row-tactics-toggle').click();
+  const card = page.getByTestId('row-tactics-detail');
+  await expect(card.getByText('Missed fork')).toBeVisible();
+  await expect(card.getByText('Allowed mate')).toBeVisible();
 
   // Click-through lands on training with the motif filter chip active.
-  await page.getByText('Missed fork').click();
+  await card.getByText('Missed fork').click();
   await expect(page).toHaveURL(/\/training/);
   await expect(page.getByText(/Missed fork · \d+ position/)).toBeVisible();
 });
