@@ -44,6 +44,13 @@ targets:
       # The Lord of the Board (Kaleth's story: challengers, text, openings), shared with the web and server.
       - path: ../src/bots/lord-of-the-board.json
         buildPhase: resources
+      # Story music (Core/StoryMusic.swift): the track list and its files, from their web path.
+      - path: ../src/bots/storyMusic.json
+        buildPhase: resources
+      - path: ../public/audio/story/village-v1.mp3
+        buildPhase: resources
+      - path: ../public/audio/story/forest-v1.mp3
+        buildPhase: resources
       # The GPL text, shown under Account → Open-source licences.
       - path: ../public/LICENSE.txt
         buildPhase: resources

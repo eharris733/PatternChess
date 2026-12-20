@@ -55,12 +55,14 @@ final class StoryTests: XCTestCase {
             }
             XCTAssertFalse(StoryReward.forBot(bot.id).isEmpty, bot.id)
         }
-        XCTAssertEqual(StoryReward.all.count, 20)
+        XCTAssertEqual(StoryReward.all.count, 25)
         XCTAssertEqual(StoryReward.forBot("apollyon").map(\.title), [
             "The Lord of the Board title", "Dispossessed Crown for your avatar",
             "Fallen Angel skin for your avatar", "Fallen wings for your avatar",
         ])
         XCTAssertEqual(StoryReward.forBot("radomir").first?.profileField, .pieceSet)
+        XCTAssertEqual(StoryReward.forBot("radomir").map(\.title), ["Rough Wooden pieces", "Rough Wooden board"])
+        XCTAssertEqual(StoryReward.forBot("radomir").last?.profileField, .boardSkin)
         XCTAssertEqual(StoryReward.forBot("loche").first?.profileField, .flair)
         XCTAssertNil(StoryReward.forBot("graegan").last?.profileField)
     }

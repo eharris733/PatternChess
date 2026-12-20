@@ -1,12 +1,12 @@
 import ChessKit
 import SwiftUI
 
-/// A game against one villain (full screen): the comic intro and colour
-/// pick, then the board with the villain reacting in a speech bubble (the
+/// A game against one villain (full screen): their corner of the city with
+/// the comic intro and colour pick, then the board with the villain reacting in a speech bubble (the
 /// bubble, board and controls fit one screen, no scrolling), then the result
 /// as a popup over the board: the defeat panel, the unlock, review, rematch.
 struct BotGameView: View {
-    let bot: Bot
+    @State private var bot: Bot
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -17,14 +17,19 @@ struct BotGameView: View {
     @State private var reviewGameId: String?
     @State private var confirmResign = false
     @State private var confirmLeave = false
+    @State private var beatenBefore = false
 
     enum ColorPick: String, CaseIterable { case white = "White", black = "Black", random = "Random" }
 
     private let roster = BotRoster.shared
 
+    init(bot: Bot) {
+        _bot = State(initialValue: bot)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            PCTopBar(title: bot.name, leading: .close) {
+            PCTopBar(title: session == nil ? roster.city : bot.name, leading: .close) {
                 // A game under way isn't saved until it ends.
                 if let s = session, s.phase != .over, !s.moves.isEmpty { confirmLeave = true } else { dismiss() }
             }
@@ -50,6 +55,10 @@ struct BotGameView: View {
             isPresented: $confirmLeave, title: "Leave this game?", message: "It won't be saved.",
             confirm: "Leave", cancel: "Keep playing"
         ) { dismiss() }
+        .task(id: bot.id) {
+            guard !app.isSignedOut, let p = try? await API.botProgress() else { return }
+            beatenBefore = p.beaten.contains(bot.id)
+        }
         .fullScreenCover(item: Binding(get: { reviewGameId.map(ReviewTarget.init) }, set: { reviewGameId = $0?.id })) { target in
             GameQuizView(gameId: target.id)
                 .environment(app)
@@ -60,49 +69,66 @@ struct BotGameView: View {
     // MARK: Intro
 
     private var intro: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ZStack(alignment: .bottomLeading) {
-                    Color(hex: bot.color)
-                    Halftone(color: Color.white.opacity(0.28))
-                    HStack(alignment: .bottom, spacing: 14) {
-                        Image("portrait-\(bot.id)-smug")
-                            .resizable()
-                            .frame(width: 150, height: 150)
-                            .overlay(Rectangle().strokeBorder(PC.inkFixed, lineWidth: PC.border))
-                        VStack(alignment: .leading, spacing: 6) {
-                            Pill(text: "Villain \((roster.index(bot.id) ?? 0) + 1) of \(roster.bots.count)")
-                            Text(verbatim: "\(bot.elo) Elo").font(PCFont.mono(22, .semibold)).foregroundStyle(.white)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(14)
-                }
+        let i = roster.index(bot.id) ?? 0
+        // One screen: on a small phone the greeting gives way (the game opens with one anyway).
+        return ViewThatFits(in: .vertical) {
+            introContent(i, greeting: true, landmark: 130)
+            introContent(i, greeting: false, landmark: 130)
+            introContent(i, greeting: false, landmark: 96)
+            ScrollView { introContent(i, greeting: false, landmark: 96) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            ZStack {
+                Skyline(i: i, lit: beatenBefore)
+                CityRain()
+                LinearGradient(colors: [.black.opacity(0.7), .black.opacity(0.3), .clear], startPoint: .leading, endPoint: .trailing)
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    private func introContent(_ i: Int, greeting: Bool, landmark: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .bottom, spacing: 8) {
+                Text(bot.name)
+                    .font(PCFont.inter(32, .bold, relativeTo: .largeTitle))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Image("city-landmark-\(i)").resizable()
+                    .frame(width: landmark, height: landmark * 360 / 380)
+                    .accessibilityHidden(true)
+            }
+            Text(bot.intro)
+                .font(PCFont.body)
+                .foregroundStyle(CityArt.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(bot.name).font(PCFont.display)
-                    Text(bot.tagline).font(PCFont.body)
-                }
-                .foregroundStyle(PC.ink)
-                SpeechBubble(tailAtTop: true) {
-                    Text(bot.intro).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CityArt.caption)
+                .overlay(Rectangle().strokeBorder(CityArt.ink, lineWidth: PC.border))
                 .accessibilityIdentifier("bot-intro-text")
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Play as").font(PCFont.label).foregroundStyle(PC.ink)
-                    PCSegmented(options: ColorPick.allCases, selection: $pick) { $0.rawValue }
+            if greeting {
+                HStack(spacing: 4) {
+                    portrait(bot.id, "smug", size: 84)
+                    SpeechBubble { Text(bot.quotes[QuoteKind.greet.rawValue]?.first ?? "").fixedSize(horizontal: false, vertical: true) }
+                    Spacer(minLength: 0)
                 }
             }
-            .padding(16)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            PCBottomBar {
-                Button("Face \(bot.name)") { start() }
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 12) {
+                (Text("Plays like ").font(PCFont.body) + Text(verbatim: "\(bot.elo)").font(PCFont.mono(16, .bold)))
+                    .foregroundStyle(PC.ink)
+                PCSegmented(options: ColorPick.allCases, selection: $pick) { $0.rawValue }
+                Button(beatenBefore ? "Rematch" : "Start the game") { start() }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("bot-start")
             }
+            .pcCard(padding: 14)
         }
+        .padding(16)
     }
 
     private func start() {
@@ -155,11 +181,12 @@ struct BotGameView: View {
             .layoutPriority(-1)
             .accessibilityIdentifier("bot-board")
 
+            GameStatusLine(session: s, over: "Game over")
             // The latest moves (older ones scroll off the front).
             Text(s.sans.isEmpty ? " " : ChessLogic.numbered(s.sans, from: Position.standard.fen))
                 .font(PCFont.mono(13))
                 .foregroundStyle(PC.ink)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(1, reservesSpace: true)
                 .truncationMode(.head)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("bot-moves")
@@ -172,6 +199,8 @@ struct BotGameView: View {
                         .buttonStyle(.pc(.primary))
                         .accessibilityIdentifier("bot-show-result")
                     Button("Rematch") { start() }
+                        .buttonStyle(.pc(.secondary))
+                    Button("The city") { dismiss() }
                         .buttonStyle(.pc(.secondary))
                 }
             } else if s.phase == .stalled {
@@ -201,6 +230,20 @@ struct BotGameView: View {
             showResult = true
             if r == .win { confetti += 1 }
         }
+        .onChange(of: s.recorded?.gameId) { _, _ in
+            guard s.recorded?.firstWin == true else { return }
+            // The city stamps the case closed when you get back.
+            router.justWon = bot.id
+            beatenBefore = true
+        }
+    }
+
+    /// On to the villain you just unlocked, in this same screen.
+    private func face(_ next: Bot) {
+        showResult = false
+        session = nil
+        bot = next
+        beatenBefore = false
     }
 
     /// The result over the board: dimmed backdrop, one card. "See the board"
@@ -230,7 +273,7 @@ struct BotGameView: View {
                     Text(result == .win ? "You win" : result == .loss ? "\(bot.name) wins" : "Draw")
                         .font(PCFont.headingXL)
                         .accessibilityIdentifier("bot-result")
-                    Text("\(roster.hero.name): “\(roster.hero.quote(result.rawValue))”").font(PCFont.small)
+                    Text("\(roster.hero.name): “\(roster.hero.quote(result.rawValue))”").font(PCFont.small).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .foregroundStyle(PC.ink)
@@ -256,14 +299,23 @@ struct BotGameView: View {
                 }
             }
             if s.isSignedOut { GuestSaveNudge() }
+            let unlocked = s.recorded?.unlocked.flatMap { roster.bot($0) }
+            if let unlocked {
+                Button("Face \(unlocked.name)") { face(unlocked) }
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("bot-face-next")
+            }
             if let gameId = s.recorded?.gameId {
                 Button("Review this game") { reviewGameId = gameId }
-                    .buttonStyle(.pcPrimary)
+                    .buttonStyle(unlocked == nil ? .pcPrimary : .pcSecondary)
                     .accessibilityIdentifier("bot-review")
             }
-            Button("Rematch") { start() }
-                .buttonStyle(.pcSecondary)
-                .accessibilityIdentifier("bot-rematch")
+            // The bar under the board has a rematch too: here the next villain takes its place.
+            if unlocked == nil {
+                Button("Rematch") { start() }
+                    .buttonStyle(.pcSecondary)
+                    .accessibilityIdentifier("bot-rematch")
+            }
             HStack(spacing: 10) {
                 Button("See the board") { showResult = false }
                     .buttonStyle(.pc(.secondary))
@@ -284,6 +336,29 @@ struct BotGameView: View {
     }
 }
 
+/// Whose move it is, under the board.
+struct GameStatusLine: View {
+    let session: BotGameSession
+    let over: String
+
+    var body: some View {
+        Text(text)
+            .font(PCFont.label)
+            .foregroundStyle(PC.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityIdentifier("game-status")
+    }
+
+    private var text: String {
+        switch session.phase {
+        case .over: over
+        case .playing: "Your move"
+        case .thinking, .stalled: "\(session.opponent.name) is thinking…"
+        }
+    }
+}
+
 private struct ReviewTarget: Identifiable {
     let id: String
 }
@@ -294,7 +369,7 @@ private struct GuestSaveNudge: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Sign up free to save this game, find its blunders and unlock the next villain.")
+            Text("Sign up to save this game, find its blunders and unlock the next villain.")
                 .font(PCFont.small)
                 .foregroundStyle(PC.ink)
                 .fixedSize(horizontal: false, vertical: true)
