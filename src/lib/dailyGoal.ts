@@ -6,6 +6,8 @@
  * 20261120130000); the presets below are the only label source.
  */
 
+import { sanitizePlanPrefs } from './planPrefs';
+
 export type CommitmentLevel = 'casual' | 'regular' | 'serious' | 'obsessed' | 'custom';
 
 export interface DailyGoals {
@@ -14,7 +16,15 @@ export interface DailyGoals {
   positionsPerDay: number;
   /** Games played today (any synced platform) that complete the Play step. 0 hides the step. */
   gamesPerDay: number;
+  /** The player's own opening and endgame counts (`profiles.daily_plan`); missing = the level's. Read through `openingsPerDay` / `playoutsPerDay`. */
+  openings?: number;
+  endgames?: number;
 }
+
+/** A level, or goals that may carry their own counts. */
+type CountsFor = CommitmentLevel | { level?: CommitmentLevel; openings?: number; endgames?: number } | null | undefined;
+
+const levelOf = (g: CountsFor): CommitmentLevel => (typeof g === 'string' ? g : g?.level) ?? 'regular';
 
 export type CommitmentPreset = Exclude<CommitmentLevel, 'custom'>;
 
@@ -83,9 +93,10 @@ export const OPENINGS_BY_LEVEL: Record<CommitmentLevel, number> = {
   custom: 3,
 };
 
-/** The plan's opening reviews per day for a commitment level (missing = the default plan). */
-export function openingsPerDay(level: CommitmentLevel | null | undefined): number {
-  return OPENINGS_BY_LEVEL[level ?? 'regular'] ?? OPENINGS_BY_LEVEL.regular;
+/** The plan's opening reviews per day: the player's own number, else the level's (missing = the default plan). */
+export function openingsPerDay(goals: CountsFor): number {
+  const own = goals && typeof goals === 'object' ? goals.openings : undefined;
+  return own ?? OPENINGS_BY_LEVEL[levelOf(goals)] ?? OPENINGS_BY_LEVEL.regular;
 }
 
 /** Endgame play-outs the plan asks for per day (capped by the endgames you have): 1 on Consistent, else 2. */
@@ -97,9 +108,10 @@ export const PLAYOUTS_BY_LEVEL: Record<CommitmentLevel, number> = {
   custom: 2,
 };
 
-/** The plan's endgame play-outs per day for a commitment level (missing = the default plan). */
-export function playoutsPerDay(level: CommitmentLevel | null | undefined): number {
-  return PLAYOUTS_BY_LEVEL[level ?? 'regular'] ?? PLAYOUTS_BY_LEVEL.regular;
+/** The plan's endgame play-outs per day: the player's own number, else the level's (missing = the default plan). */
+export function playoutsPerDay(goals: CountsFor): number {
+  const own = goals && typeof goals === 'object' ? goals.endgames : undefined;
+  return own ?? PLAYOUTS_BY_LEVEL[levelOf(goals)] ?? PLAYOUTS_BY_LEVEL.regular;
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -109,12 +121,12 @@ function plural(n: number, one: string, many: string): string {
 /** The day's units in plan order, for a translated summary (`planSummary` is the English one). */
 export type PlanUnit = 'positions' | 'openings' | 'endgames' | 'games';
 export function planSummaryParts(
-  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel },
+  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay' | 'openings' | 'endgames'> & { level?: CommitmentLevel },
 ): { unit: PlanUnit; count: number }[] {
   const parts: { unit: PlanUnit; count: number }[] = [
     { unit: 'positions', count: goals.positionsPerDay },
-    { unit: 'openings', count: openingsPerDay(goals.level) },
-    { unit: 'endgames', count: playoutsPerDay(goals.level) },
+    { unit: 'openings', count: openingsPerDay(goals) },
+    { unit: 'endgames', count: playoutsPerDay(goals) },
   ];
   if (goals.gamesPerDay > 0) parts.push({ unit: 'games', count: goals.gamesPerDay });
   return parts;
@@ -128,12 +140,12 @@ export function planSummaryParts(
  * "positions".
  */
 export function planSummary(
-  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay'> & { level?: CommitmentLevel },
+  goals: Pick<DailyGoals, 'positionsPerDay' | 'gamesPerDay' | 'openings' | 'endgames'> & { level?: CommitmentLevel },
 ): string {
   const parts = [
     plural(goals.positionsPerDay, 'blunder', 'blunders'),
-    plural(openingsPerDay(goals.level), 'opening review', 'opening reviews'),
-    plural(playoutsPerDay(goals.level), 'endgame', 'endgames'),
+    plural(openingsPerDay(goals), 'opening review', 'opening reviews'),
+    plural(playoutsPerDay(goals), 'endgame', 'endgames'),
   ];
   if (goals.gamesPerDay > 0) parts.push(plural(goals.gamesPerDay, 'game', 'games'));
   return parts.join(', ');
@@ -148,16 +160,28 @@ export function planSummary(
  * plan on read.
  */
 export const FREE_MAX_POSITIONS = 20;
+/** Most openings and endgames a day on a free plan: what Prodigy, the biggest free preset, asks for. */
+export const FREE_MAX_OPENINGS = 5;
+export const FREE_MAX_ENDGAMES = 2;
 
 /** Whether a plan needs Supporter perks. */
-export function needsSupporter(goals: Pick<DailyGoals, 'level' | 'positionsPerDay'>): boolean {
-  return goals.positionsPerDay > FREE_MAX_POSITIONS;
+export function needsSupporter(goals: Pick<DailyGoals, 'level' | 'positionsPerDay' | 'openings' | 'endgames'>): boolean {
+  return (
+    goals.positionsPerDay > FREE_MAX_POSITIONS ||
+    openingsPerDay(goals) > FREE_MAX_OPENINGS ||
+    playoutsPerDay(goals) > FREE_MAX_ENDGAMES
+  );
 }
 
 /** The plan that applies: the stored one, or the free cap of it for a player without perks. */
 export function effectiveGoals(goals: DailyGoals, isSupporter: boolean): DailyGoals {
   if (isSupporter || !needsSupporter(goals)) return goals;
-  return { ...goals, positionsPerDay: Math.min(goals.positionsPerDay, FREE_MAX_POSITIONS) };
+  return {
+    ...goals,
+    positionsPerDay: Math.min(goals.positionsPerDay, FREE_MAX_POSITIONS),
+    ...(goals.openings != null ? { openings: Math.min(goals.openings, FREE_MAX_OPENINGS) } : {}),
+    ...(goals.endgames != null ? { endgames: Math.min(goals.endgames, FREE_MAX_ENDGAMES) } : {}),
+  };
 }
 
 /** Bounds match the profiles check constraints. */
@@ -197,14 +221,20 @@ export function dailyGoalsFromJson(json: {
   commitment_level?: unknown;
   daily_positions_goal?: unknown;
   daily_games_goal?: unknown;
+  daily_plan?: unknown;
 }): DailyGoals {
+  const own = sanitizePlanPrefs(json.daily_plan);
+  const counts = {
+    ...(own?.openings != null ? { openings: own.openings } : {}),
+    ...(own?.endgames != null ? { endgames: own.endgames } : {}),
+  };
   const level = isCommitmentLevel(json.commitment_level) ? json.commitment_level : DEFAULT_DAILY_GOALS.level;
   const positions = typeof json.daily_positions_goal === 'number' ? json.daily_positions_goal : null;
   const games = typeof json.daily_games_goal === 'number' ? json.daily_games_goal : null;
-  if (positions == null || games == null) return goalsFor(level);
+  if (positions == null || games == null) return { ...goalsFor(level), ...counts };
   // The stored numbers win (a preset retune never moves existing users);
   // keep the stored label rather than the 'custom' goalsFor stamps.
-  return { ...goalsFor('custom', { positionsPerDay: positions, gamesPerDay: games }), level };
+  return { ...goalsFor('custom', { positionsPerDay: positions, gamesPerDay: games }), level, ...counts };
 }
 
 export interface DailyGoalProgress {

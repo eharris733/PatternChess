@@ -1,6 +1,6 @@
 import { ReactNode, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BrandLockup } from '../BrandLogo';
+import { BrandLockup, BrandMark } from '../BrandLogo';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { GuestSignupWall } from './GuestSignupWall';
 import { useTrainingStore } from '../../state/trainingStore';
@@ -35,9 +35,13 @@ export function GuestAppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-text-primary" data-testid="guest-app-shell">
-      <header className="shrink-0 h-12 sm:h-14 border-b-2 border-text-primary bg-surface flex items-center gap-2 px-2 sm:px-4">
+      <header className="shrink-0 h-14 border-b-2 border-text-primary bg-surface flex items-center gap-2 px-2 sm:px-4">
         <Link to="/" aria-label="PatternChess" className="shrink-0">
-          <BrandLockup size="md" />
+          {/* A narrow phone keeps the mark only, so the button stays on one line. */}
+          <span className="hidden min-[420px]:block">
+            <BrandLockup size="md" />
+          </span>
+          <BrandMark className="h-9 w-9 min-[420px]:hidden" />
         </Link>
         <span
           className="ml-auto font-mono text-xs uppercase tracking-tight border-2 border-text-primary px-2 py-0.5"
@@ -46,14 +50,15 @@ export function GuestAppShell({ children }: { children: ReactNode }) {
         >
           {used}/{GUEST_FREE_POSITIONS}
         </span>
-        <button type="button" className="btn-primary !px-3 !py-1.5 text-xs" onClick={openWall} data-testid="guest-save">
+        <button type="button" className="btn-primary !px-3 !py-1.5 text-xs whitespace-nowrap" onClick={openWall} data-testid="guest-save">
           {t('guest.save')}
         </button>
       </header>
-      <main id="main" className="min-w-0 flex-1">
-        <div className="mx-auto max-w-[1400px] px-2 pt-2 pb-4 sm:p-6 lg:p-10">
+      <main id="main" className="min-w-0 flex-1 [--shell-chrome:3.5rem]">
+        <div className="mx-auto max-w-[1400px] px-2 pt-2 pb-4 sm:p-6 lg:p-10 lg:has-[.drill-grid]:p-6">
           <ErrorBoundary>{children}</ErrorBoundary>
-          <p className="mt-6 text-center text-xs text-text-primary">
+          {/* On a phone the drill fills the window: "Not you?" is in its menu. */}
+          <p className="mt-6 text-center text-xs text-text-primary max-lg:[.drill-grid~&]:hidden">
             <button
               type="button"
               className="underline"

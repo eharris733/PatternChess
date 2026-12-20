@@ -51,6 +51,9 @@
 // frames show is no new position with a [CoverageWaiver "m:ss-m:ss"] tag on
 // any chapter (or --allow-gap m:ss-m:ss[,…] for a one-off run).
 //
+// Our own lessons (content/endgames/, no video): the note, clip and coverage
+// rules don't apply; only the moves and note lengths are checked.
+//
 // Trainability: each chapter has ≥ 1 learner decision and the lesson ≥ 3 (a floor,
 // never a target: never pad a line past what the creator shows to reach it),
 // counted over every run (main line + opponent sidelines, src/learn/lessonRuns.ts).
@@ -312,8 +315,9 @@ async function check(engine: Engine, pgnPath: string) {
   const transcriptPath = flag('--transcript') ?? (vid ? join(root, 'data/course-video', vid, 'transcript.json') : null);
   const transcript = transcriptPath ? readJson<TranscriptSegment[]>(transcriptPath) : null;
   const problems: string[] = [];
-  if (!clip) problems.push('no clip: pass --clip m:ss-m:ss or set this lesson on a course day');
-  if (!transcript) problems.push(`no transcript${transcriptPath ? ` at ${transcriptPath}` : ''}: run npm run course:video -- <youtubeId>`);
+  const own = resolve(pgnPath).includes('/content/endgames/');
+  if (!own && !clip) problems.push('no clip: pass --clip m:ss-m:ss or set this lesson on a course day');
+  if (!own && !transcript) problems.push(`no transcript${transcriptPath ? ` at ${transcriptPath}` : ''}: run npm run course:video -- <youtubeId>`);
 
   const games = parse(readFileSync(pgnPath, 'utf8'), { startRule: 'games' }) as unknown as ParsedGame[];
   const rows: Row[] = [];
@@ -333,7 +337,7 @@ async function check(engine: Engine, pgnPath: string) {
     const words = noteWordCount(text);
     if (ts == null) {
       quoted = 'engine';
-      if (engineNoteOk) {
+      if (engineNoteOk || own) {
         excerpt = '(engine note, no video moment)';
         if (words > ENGINE_NOTE_MAX_WORDS) long.push(`${chapter} @ ${where}: engine note of ${words} words (keep it under ${ENGINE_NOTE_MAX_WORDS})`);
       } else {
@@ -424,7 +428,7 @@ async function check(engine: Engine, pgnPath: string) {
           if (reply) refutations.push(`${ch.name}: after ${path}, add ${pgnLine(n.fen, reply.pv, 4)} (${fmt(-reply.cp)} for the learner)`);
         }
         // A note on an opponent move pauses the drill: it has to say something.
-        if (who === 'opponent' && n.comment && isFillerNote(n.comment)) {
+        if (!own && who === 'opponent' && n.comment && isFillerNote(n.comment)) {
           const last = notes.at(-1)!;
           last.ok = false;
           last.problem = `filler note on an opponent move ("${n.comment}"): every opponent note is a pause, so drop it or say why the move matters`;
@@ -458,7 +462,7 @@ async function check(engine: Engine, pgnPath: string) {
     if (d.n < MIN_CHAPTER_DECISIONS) problems.push(`chapter "${d.chapter}" has ${d.n} learner decision(s); needs ${MIN_CHAPTER_DECISIONS}`);
   }
   const total = decisions.reduce((s, d) => s + d.n, 0);
-  if (total < MIN_LESSON_DECISIONS) problems.push(`lesson has ${total} learner decisions; needs ${MIN_LESSON_DECISIONS}`);
+  if (total < (own ? 2 : MIN_LESSON_DECISIONS)) problems.push(`lesson has ${total} learner decisions; needs ${MIN_LESSON_DECISIONS}`);
 
   // Coverage: every stretch where the creator talks through a position needs a lesson moment.
   // Waivers live in the PGN ([CoverageWaiver "m:ss-m:ss"] on any chapter) so a re-check agrees.

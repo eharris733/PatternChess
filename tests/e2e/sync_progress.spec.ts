@@ -144,7 +144,7 @@ test("a finished sync refreshes the plan's endgame and opening steps without a r
 
 test('the first-import screen shows the live fetch line', async ({ page }) => {
   await stubChessCom(page, 1500);
-  await stubApp(page, { user: USER, profile: PROFILE, gameCount: 0 });
+  await stubApp(page, { user: USER, profile: { ...PROFILE, onboarding_answers: { v: 1, focus: ['blunders'] } }, gameCount: 0 });
   await page.goto('/dashboard');
 
   // Onboarding sends a new player to /training, which shows the import (FIRST_SYNC_GAMES = 100).

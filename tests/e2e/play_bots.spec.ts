@@ -20,7 +20,7 @@ async function playE4(page: Page) {
   await expect(page.getByTestId('bot-moves')).toContainText(/1\. e4 \S+/, { timeout: 30_000 });
 }
 
-async function stub(page: Page, beaten: string[] = []) {
+async function stub(page: Page, beaten: string[] = [], firstWin = false) {
   return stubApp(page, {
     profile: { lichess_username: 'tester', daily_games_goal: 1 },
     rpc: {
@@ -30,7 +30,10 @@ async function stub(page: Page, beaten: string[] = []) {
         beaten,
         story: { rating: null, selfRating: null, dealAcceptedAt: null, solved: 0 },
       }),
-      'bots.recordGame': () => ({ gameId: 'g-bot-1', firstWin: false, unlocked: null }),
+      'bots.recordGame': (args) => {
+        if (firstWin) beaten.push(args.botId as string);
+        return { gameId: 'g-bot-1', firstWin, unlocked: null };
+      },
       'games.get': () => null,
     },
   });
@@ -39,7 +42,7 @@ async function stub(page: Page, beaten: string[] = []) {
 test('free players have the first two villains open; a locked one opens the supporter sheet', async ({ page }) => {
   await stub(page);
   await page.goto('/play/checkham-city');
-  await expect(page.getByTestId('play-progress')).toHaveText('0 of 8 villains beaten');
+  await expect(page.locator('[data-testid^="clue-"][data-found="true"]')).toHaveCount(0);
   await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-poisoned-pawn')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'locked');
@@ -55,6 +58,55 @@ test('beating a villain opens the next one', async ({ page }) => {
   await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'beaten');
   await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-rookler')).toHaveAttribute('data-state', 'locked');
+});
+
+/** How far a stop's middle is from the middle of the window. */
+async function offCentre(page: Page, testId: string): Promise<number> {
+  const box = (await page.getByTestId(testId).boundingBox())!;
+  return Math.abs(box.y + box.height / 2 - page.viewportSize()!.height / 2);
+}
+
+test('opening the city takes you down to the villain you are facing, and shows the clues so far', async ({ page }) => {
+  await stub(page, ['pawnguin', 'poisoned-pawn', 'en-purrsant', 'rookler']);
+  await page.goto('/play');
+  await page.getByTestId('pathway-checkham-city').click();
+  await expect(page.locator('[data-testid^="clue-"][data-found="true"]')).toHaveCount(4);
+  await expect.poll(() => offCentre(page, 'bot-two-knights'), { timeout: 8_000 }).toBeLessThan(160);
+  await expect(page.getByTestId('you-are-here')).toBeInViewport();
+  // The game's own screen opens at its top.
+  await page.getByTestId('bot-two-knights').click();
+  await expect(page.getByRole('heading', { name: 'Two Knights' })).toBeInViewport();
+  await expect(page.getByTestId('back-link')).toBeInViewport();
+});
+
+test('a scroll of your own stops the ride down', async ({ page }) => {
+  await stub(page, ['pawnguin', 'poisoned-pawn', 'en-purrsant', 'rookler']);
+  await page.goto('/play/checkham-city');
+  await expect(page.getByTestId('bot-two-knights')).toBeAttached();
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, 60);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('play-hero')).toBeInViewport();
+});
+
+test('back from a first win: the case is closed, the clue is found and the next villain is up', async ({ page }) => {
+  // The result itself is stubbed: the server says this game was the first win.
+  await stub(page, ['pawnguin', 'poisoned-pawn'], true);
+  await page.goto('/play/en-purrsant');
+  await page.getByTestId('bot-start').click();
+  await playE4(page);
+  await page.getByTestId('bot-resign').click();
+  await expect(page.getByTestId('bot-defeat')).toBeVisible();
+  await page.getByTestId('bot-to-city').click();
+  await expect(page.getByTestId('clue-found')).toContainText('Found: riddle on the glass');
+  await expect(page.getByTestId('clue-found')).toContainText('She leaves a riddle scratched into the glass.');
+  await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'beaten');
+  await expect.poll(() => offCentre(page, 'bot-rookler'), { timeout: 8_000 }).toBeLessThan(160);
+  await page.getByRole('button', { name: 'Got it' }).click();
+  // A reload is just the map again.
+  await page.reload();
+  await expect(page.getByTestId('bot-rookler')).toBeVisible();
+  await expect(page.getByTestId('clue-found')).toHaveCount(0);
 });
 
 test('a game against Pawnguin: Maia replies, resigning records the loss', async ({ page }) => {
@@ -173,7 +225,7 @@ test.describe('signed out', () => {
     await guest(page);
     await page.goto('/play/checkham-city');
     await expect(page.getByTestId('guest-shell')).toBeVisible();
-    await expect(page.getByTestId('play-progress')).toHaveText('0 of 8 villains beaten');
+    await expect(page.locator('[data-testid^="clue-"][data-found="true"]')).toHaveCount(0);
     await expect(page.getByTestId('bot-pawnguin')).toHaveAttribute('data-state', 'open');
     await expect(page.getByTestId('bot-poisoned-pawn')).toHaveAttribute('data-state', 'open');
     await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'locked');
@@ -210,8 +262,11 @@ test.describe('signed out', () => {
 test('/play is a hub of both pathways', async ({ page }) => {
   await stub(page, ['pawnguin']);
   await page.goto('/play');
-  await expect(page.getByTestId('pathway-city-progress')).toHaveText('1 of 8 beaten · Next: Poisoned Pawn');
-  await expect(page.getByTestId('pathway-story-progress')).toHaveText('0 of 10 beaten · Next: Radomir');
+  await expect(page.getByTestId('pathway-checkham-city-progress')).toHaveAttribute('aria-label', '1 of 8 beaten');
+  await expect(page.getByTestId('pathway-checkham-city-says')).toContainText('Poisoned Pawn');
+  await expect(page.getByTestId('pathway-checkham-city')).toContainText('Enter');
+  await expect(page.getByTestId('pathway-lord-of-the-board-progress')).toHaveAttribute('aria-label', '0 of 10 beaten');
+  await expect(page.getByTestId('pathway-lord-of-the-board-says')).toContainText('Radomir');
   await page.getByTestId('pathway-checkham-city').click();
   await expect(page).toHaveURL(/\/play\/checkham-city$/);
   await expect(page.getByTestId('play-ladder')).toBeVisible();

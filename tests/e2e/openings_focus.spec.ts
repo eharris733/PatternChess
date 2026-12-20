@@ -129,84 +129,57 @@ async function stub(page: Page, profile: Record<string, unknown> = {}): Promise<
   });
 }
 
-test('first visit: the four most-played openings, the tips, Working on and Leave out of plan', async ({ page }) => {
+test('the list is most played first, a card opens its opening, and it can be left out of the plan', async ({ page }) => {
   const rpc = await stub(page);
   await page.goto('/openings');
 
   await expect(page.getByTestId('openings-heading')).toHaveText('Your openings in rapid');
-  const cards = page.getByTestId('opening-focus-card');
+  const cards = page.getByTestId('opening-card');
   await expect(cards).toHaveCount(4);
-  const caro = cards.filter({ hasText: 'Caro-Kann Defense' });
   await expect(cards.first()).toContainText('Caro-Kann Defense');
-  await expect(caro).toContainText('10 games');
-  await expect(caro.getByTestId('opening-score')).toHaveText('35%');
-  await expect(caro.getByTestId('opening-recent')).toHaveAttribute('data-results', 'LLWLDLWLLW');
-  await expect(caro.getByTestId('opening-exits')).toContainText(/Left theory 3 times · about \+\d+ Elo/);
-  await expect(cards.filter({ hasText: 'Vienna Game' }).getByTestId('opening-score')).toHaveText('75%');
-  await expect(cards.filter({ hasText: 'Vienna Game' }).getByTestId('opening-exits')).toHaveText('No costly exits');
-  // The fifth opening folds under "Other openings".
-  await expect(page.getByTestId('openings-others-toggle')).toHaveCount(0);
+  await expect(cards.first()).toContainText('10 games');
+  await expect(cards.first()).toContainText('1 to fix');
+  // What the opening looks like, and no mastery boxes: mastery is per position.
+  await expect(cards.first().locator('cg-board')).toBeVisible();
+  await expect(cards.filter({ hasText: 'Vienna Game' })).toContainText('nothing to fix');
+  // No tutorial, and nothing is picked for the player.
+  await expect(page.getByTestId('openings-tour')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(rpc.callsTo('profile.update').filter((c) => !!(c.args.patch as Record<string, unknown>)?.opening_focus)).toHaveLength(0);
 
-  // Never chosen: the lowest-scoring of the four starts as Working on, and is saved.
-  const first = await rpc.waitFor('profile.update', (a) => !!(a.patch as Record<string, unknown>)?.opening_focus);
-  expect((first.args.patch as Record<string, unknown>).opening_focus).toEqual({ working: ['Caro-Kann Defense|b'], out: [] });
-  await expect(caro).toHaveAttribute('data-state', 'working');
-  await expect(page.getByTestId('openings-working-count')).toHaveText('1 working on');
+  // The whole card opens the opening: one line, one main button.
+  await cards.first().click();
+  const detail = page.getByTestId('opening-detail');
+  await expect(detail.getByRole('heading')).toContainText('Caro-Kann Defense');
+  await expect(detail.getByTestId('opening-summary')).toHaveText('You played it in 10 games. You won 30% of them. 1 move to fix.');
+  await expect(detail.getByTestId('drill-opening')).toHaveText('Drill 1');
 
-  // Three tips, once.
-  const tip = page.getByTestId('openings-tour');
-  // A tutorial over the page: it dims everything but the cards.
-  await expect(tip).toHaveAttribute('role', 'dialog');
-  await expect(tip).toContainText('1/3');
-  await expect(tip).toContainText(/These are the four openings you play most in rapid\. Fix all your leaks and you could gain up to \+\d+ Elo\./);
-  await tip.getByTestId('openings-tour-next').click();
-  await expect(tip).toContainText('This is how much you score with each one.');
-  await tip.getByTestId('openings-tour-next').click();
-  await expect(tip).toContainText('Pick what you');
-  await expect(tip.getByTestId('openings-tour-next')).toHaveText('Got it');
-  await tip.getByTestId('openings-tour-next').click();
-  await expect(tip).toHaveCount(0);
-
-  // Work on a second opening.
-  const vienna = cards.filter({ hasText: 'Vienna Game' });
-  await vienna.getByTestId('opening-working').click();
-  await expect(vienna).toHaveAttribute('data-state', 'working');
-  await expect(page.getByTestId('openings-working-count')).toHaveText('2 working on');
-  await rpc.waitFor('profile.update', (a) => {
-    const f = (a.patch as { opening_focus?: { working: string[] } })?.opening_focus;
-    return !!f && f.working.includes('Vienna Game|w') && f.working.includes('Caro-Kann Defense|b');
-  });
-
-  // Leave one out of the plan, then add it back.
-  const sicilian = cards.filter({ hasText: 'Sicilian Defense' });
-  await sicilian.getByTestId('opening-leave-out').click();
-  await expect(sicilian).toContainText('Not in your plan');
+  await detail.getByTestId('opening-leave-out').click();
   await rpc.waitFor('profile.update', (a) => {
     const f = (a.patch as { opening_focus?: { out: string[] } })?.opening_focus;
-    return !!f && f.out.includes('Sicilian Defense|b');
+    return !!f && f.out.includes('Caro-Kann Defense|b');
   });
-  await sicilian.getByTestId('opening-add-back').click();
-  await expect(sicilian).toHaveAttribute('data-state', 'in');
-
-  // The tips don't come back.
-  await page.reload();
-  await expect(page.getByTestId('opening-focus-card')).toHaveCount(4);
-  await expect(page.getByTestId('openings-tour')).toHaveCount(0);
+  await page.getByTestId('back-link').click();
+  await expect(cards.first()).toContainText('Not in your plan');
+  await cards.first().click();
+  await detail.getByTestId('opening-add-back').click();
+  await expect(detail.getByTestId('opening-leave-out')).toHaveText('Leave out of my plan');
+  // The browser's Back works too.
+  await page.goBack();
+  await expect(cards).toHaveCount(4);
 });
 
-test('Start drills the first opening being worked on, with the opening drill panel', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('pc:openings-tour:e2e-user', 'done');
-  });
-  await stub(page, { opening_focus: { working: ['Caro-Kann Defense|b'], out: [] } });
+test("an opening's drill asks for the book move", async ({ page }) => {
+  await stub(page);
   await page.goto('/openings');
-  await page.getByTestId('openings-start').click();
+  await page.getByTestId('opening-card').first().click();
+  await page.getByTestId('drill-opening').click();
   await expect(page).toHaveURL(/\/training$/);
 
-  // First opening drill: the one-time tip, the prompt with the game count.
+  // First opening drill: the one-time tip, the prompt.
   await page.getByTestId('skip-intro').click({ timeout: 10_000 }).catch(() => {});
   await expect(page.getByTestId('opening-drill-tip')).toContainText('any good book move counts');
-  await expect(page.getByTestId('drill-your-game')).toContainText('In 3 games you played 4…h6 here. Find the move strong players play.');
+  await expect(page.getByTestId('drill-your-game')).toHaveText('Find the book move.');
   // No move lists in the panel (review round 2): the intro plays the opening.
   await expect(page.getByTestId('opening-line')).toHaveCount(0);
   await page.getByTestId('opening-drill-tip-ok').click();

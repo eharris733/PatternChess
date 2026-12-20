@@ -214,7 +214,7 @@ export function TrainLandingScreen({
   const t = useT();
   const label = useLabel();
   const navigate = useNavigate();
-  const dueCount = due?.length ?? 0;
+  const dueCount = due?.filter((b) => b.kind !== 'opening').length ?? 0;
   const quota = useDailyQuota();
   const positionsLocked = quota.positions.locked;
   const openingsOffer = useTileOffer(OPENINGS_FOCUS, due ? due.filter((b) => b.kind === 'opening').length : null);

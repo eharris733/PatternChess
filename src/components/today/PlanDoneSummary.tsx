@@ -153,7 +153,7 @@ export function PlanDoneSummary({ plan, showGoal = false }: { plan: DailyPlan; s
             </p>
           ))}
           <p className="text-sm text-text-primary" data-testid="plan-tomorrow">
-            {t('plan.tomorrow', { summary: planSummaryText(plan.goals, t) })}
+            {t('plan.tomorrow', { summary: planSummaryText(plan.goals, t, plan.shown) })}
           </p>
         </div>
       )}

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Blunder } from '../models/blunder';
 import { sessionTotalOf } from './trainingStore';
-import { costPhrase } from '../components/training/DrillPanel';
 import { currentT } from '../i18n/useT';
 
 const tactic = (id: string): Blunder => ({ id, kind: 'tactic' }) as Blunder;
@@ -34,20 +33,5 @@ describe('sessionTotalOf', () => {
     expect(
       sessionTotalOf({ ...base, blunders: [tactic('a'), tactic('b'), tactic('a')], attemptedBlunderIds: new Set(['a']), goalAttempted: 1 }),
     ).toBe(2);
-  });
-});
-
-describe('costPhrase', () => {
-  const t = currentT();
-  it('names mates', () => {
-    // Had mate in 1 (9999), the move left a roughly level position.
-    expect(costPhrase(9999, 0, t)).toBe('missed mate in 1');
-    // After the move the opponent mates in 2.
-    expect(costPhrase(0, 9998, t)).toBe('allows mate in 2');
-  });
-  it('names material', () => {
-    expect(costPhrase(100, 200, t)).toBe('like losing a piece');
-    expect(costPhrase(0, 900, t)).toBe('like losing a queen');
-    expect(costPhrase(0, 30, t)).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import { AccountDeletedNotice } from '../components/landing/AccountDeletedNotice
 import { LandingHero } from '../components/landing/LandingHero';
 import { LandingFooter } from '../components/landing/LandingFooter';
 import { UsernameInput } from '../components/landing/UsernameInput';
+import { WelcomeBack } from '../components/landing/WelcomeBack';
 import { GuestStartStatus } from '../components/landing/GuestStartStatus';
 import { SocialProofBadge } from '../components/landing/SocialProofBadge';
 import { WhyYouAreStuck } from '../components/landing/WhyYouAreStuck';
@@ -17,8 +18,10 @@ import { WeeklyLeaderboard } from '../components/landing/WeeklyLeaderboard';
 import { useGuestStart } from '../hooks/useGuestStart';
 import { useLandingView } from '../hooks/useLandingView';
 import { trackDemoSubmit, trackLeadReturn } from '../services/funnelService';
+import { isReturningPlayer } from '../lib/returningPlayer';
 import { readWinBackParams, stripWinBackParams } from '../lib/winBack';
 import type { DemoPlatform } from '../services/landingDemoService';
+import { useT } from '../i18n/useT';
 import { useForceDefaultTheme } from '../state/themeStore';
 import { useHead } from '../seo/useHead';
 import { SITE_DESCRIPTION } from '../seo/siteMeta';
@@ -34,6 +37,7 @@ export function LandingRoute() {
   // Typing a username starts a guest training session (2026-12-03); the old
   // 5-game demo + plan preview is gone (useGuestStart).
   const guest = useGuestStart();
+  const t = useT();
   useForceDefaultTheme();
   useHead({
     title: 'PatternChess — Stop procrastinating your improvement',
@@ -63,6 +67,9 @@ export function LandingRoute() {
     typeof window === 'undefined' ? null : readWinBackParams(window.location.search),
   );
   const runGuest = guest.run;
+  // Signed in here before (and not on a win-back link): Sign in comes first.
+  const [hasAccount] = useState(() => !winBack && isReturningPlayer());
+  const [returning, setReturning] = useState(hasAccount);
   const [platform, setPlatform] = useState<DemoPlatform>(winBack?.platform ?? 'lichess');
 
   // An error lands under the form: scroll only as far as needed, so the
@@ -109,15 +116,35 @@ export function LandingRoute() {
       <main id="main" className="scroll-mt-20">
         <LandingHero>
           <div className="flex flex-col gap-8 max-w-3xl">
-            <UsernameInput
-              loading={guest.status === 'checking' || guest.status === 'starting'}
-              platform={platform}
-              onPlatformChange={setPlatform}
-              initialUsername={winBack?.username}
-              onSubmit={(p, username) => {
-                if (guest.run({ platform: p, username })) trackDemoSubmit(p, username);
-              }}
-            />
+            {returning ? (
+              <WelcomeBack onNew={() => setReturning(false)} />
+            ) : (
+              <div className="flex flex-col items-start gap-4">
+                <div className="w-full">
+                  <UsernameInput
+                    loading={guest.status === 'checking' || guest.status === 'starting'}
+                    platform={platform}
+                    onPlatformChange={setPlatform}
+                    initialUsername={winBack?.username}
+                    onSubmit={(p, username) => {
+                      if (guest.run({ platform: p, username })) trackDemoSubmit(p, username);
+                    }}
+                  />
+                </div>
+                {hasAccount && (
+                  <button
+                    type="button"
+                    className="min-h-11 text-base text-text-primary underline underline-offset-2"
+                    onClick={() => {
+                      guest.reset();
+                      setReturning(true);
+                    }}
+                  >
+                    {t('common.back')}
+                  </button>
+                )}
+              </div>
+            )}
             <div ref={resultRef} className="scroll-mt-24 empty:hidden">
               <GuestStartStatus
                 guest={guest}

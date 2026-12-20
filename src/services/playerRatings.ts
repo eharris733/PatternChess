@@ -1,4 +1,4 @@
-import type { TimeControlCategory } from './chessApiService';
+import { fetchWithRetry, type TimeControlCategory } from './chessApiService';
 import type { DemoPlatform } from './landingDemoService';
 
 /**
@@ -12,6 +12,8 @@ export interface TimeControlRating {
   tc: TimeControlCategory;
   rating: number | null;
   games: number;
+  /** The site didn't answer, so `games: 0` means nothing. */
+  unknown?: boolean;
   /** Lichess only: the share of active players this rating beats (0–100), when Lichess gave one. */
   percentile?: number | null;
 }
@@ -50,6 +52,9 @@ interface ChesscomStats {
   [key: string]: { last?: { rating?: number }; record?: { win?: number; loss?: number; draw?: number } } | undefined;
 }
 
+/** Someone is looking at the tiles: try again quickly, then show them without numbers. */
+const RATINGS_RETRY = { maxRetries: 2, baseDelayMs: 700, maxDelayMs: 2500 };
+
 export async function fetchPlayerRatings(
   platform: DemoPlatform,
   username: string,
@@ -57,7 +62,7 @@ export async function fetchPlayerRatings(
 ): Promise<TimeControlRating[]> {
   const name = encodeURIComponent(username.trim());
   if (platform === 'lichess') {
-    const res = await fetch(`https://lichess.org/api/user/${name}`, { headers: { Accept: 'application/json' }, signal });
+    const res = await fetchWithRetry(`https://lichess.org/api/user/${name}`, { headers: { Accept: 'application/json' }, signal }, 'Lichess', RATINGS_RETRY);
     if (!res.ok) throw new Error(`lichess ${res.status}`);
     const body = (await res.json()) as LichessUser;
     return ONBOARDING_TIME_CONTROLS.lichess.map((tc) => {
@@ -65,10 +70,12 @@ export async function fetchPlayerRatings(
       return { tc, rating: p?.rating && (p.games ?? 0) > 0 ? p.rating : null, games: p?.games ?? 0 };
     });
   }
-  const res = await fetch(`https://api.chess.com/pub/player/${name}/stats`, {
-    headers: { Accept: 'application/json' },
-    signal,
-  });
+  const res = await fetchWithRetry(
+    `https://api.chess.com/pub/player/${name}/stats`,
+    { headers: { Accept: 'application/json' }, signal },
+    'Chess.com',
+    RATINGS_RETRY,
+  );
   if (!res.ok) throw new Error(`chesscom ${res.status}`);
   const body = (await res.json()) as ChesscomStats;
   return ONBOARDING_TIME_CONTROLS.chesscom.map((tc) => {

@@ -219,8 +219,6 @@ async function stub(
   });
   await page.addInitScript(() => {
     sessionStorage.setItem('pc:last-auto-sync', JSON.stringify({ fp: 'e2e-user|tester||0|', at: Date.now() }));
-    // The /openings first-visit tutorial covers the page; these specs aren't about it.
-    localStorage.setItem('pc:openings-tour:e2e-user', 'done');
   });
   return rec;
 }
@@ -240,8 +238,8 @@ async function dragMove(page: Page, from: { file: number; rank: number }, to: { 
   await page.mouse.up();
 }
 
-test('an openings session stays in openings: Keep training never leaks into the main queue', async ({ page }) => {
-  const rec = await stub(page, [opening(), UPCOMING_OPENING, tactic()]);
+test('an openings session stays on its opening: Keep going never leaks into the main queue', async ({ page }) => {
+  await stub(page, [opening(), UPCOMING_OPENING, tactic()]);
   // The way /openings' "Review N due" starts it (not the plan card: the
   // plan's buttons start a plan run, which moves on to the next step).
   await page.goto('/dashboard');
@@ -257,24 +255,16 @@ test('an openings session stays in openings: Keep training never leaks into the 
 
   const done = page.getByTestId('training-complete');
   await expect(done).toBeVisible();
-  await expect(done.getByRole('button', { name: 'Back to Openings' })).toBeVisible();
+  await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
+  // Two choices and a link: no lesson, no plan step, no second way back.
+  await expect(done.getByTestId('plan-run-go')).toHaveCount(0);
+  await expect(done.getByRole('button')).toHaveText(['Keep going', 'Back to the dashboard']);
   await done.getByTestId('keep-training').click();
 
-  // The due tactic must not show up: the focus is exhausted, so the screen
-  // offers practice ahead in openings and the way back.
-  const empty = page.getByTestId('training-empty');
-  await expect(empty.getByRole('heading', { name: 'Nothing due in Opening reviews' })).toBeVisible();
-  await expect(empty.getByRole('button', { name: 'Back to Openings' })).toBeVisible();
-  await expect(page.locator('cg-board')).toHaveCount(0);
-  await empty.getByTestId('practice-ahead').click();
-
-  // The drill just solved is now "upcoming" too, so the batch holds both.
-  await expect(page.getByTestId('training-focus-banner')).toContainText(/Opening reviews · practice ahead · \d+ positions?/);
+  // Still this opening (never the due tactic): the new position first, then the one just played.
+  await expect(page.getByTestId('training-focus-banner')).toContainText("King's Pawn Game · 2 positions");
   await page.getByTestId('skip-intro').click();
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
-  const upcomingCalls = rec.callsTo('blunders.upcoming');
-  expect(upcomingCalls.some((c) => c.args.kind === 'opening')).toBe(true);
-  expect(upcomingCalls.every((c) => c.args.kind === 'opening' || c.args.excludeKind === 'opening')).toBe(true);
 
   await page.getByTestId('training-focus-banner').getByRole('button', { name: 'Back to Openings' }).click();
   await expect(page).toHaveURL(/\/openings$/);
@@ -337,7 +327,7 @@ test('the empty state waits for the practice-ahead lookup instead of flashing a 
 
 // Today's positions goal (1) is already met by an earlier session, so the
 // session below finishes the Train step and nothing else.
-function goalMetToday() {
+function goalMetToday(attempted = 1) {
   return [
     {
       id: 's0',
@@ -345,8 +335,8 @@ function goalMetToday() {
       started_at: new Date().toISOString(),
       ended_at: new Date().toISOString(),
       local_date: new Date().toLocaleDateString('en-CA'),
-      blunders_attempted: 1,
-      blunders_correct: 1,
+      blunders_attempted: attempted,
+      blunders_correct: attempted,
       cycles_completed: 0,
     },
   ];
@@ -382,12 +372,12 @@ test('a finished session says "Session done" and points at the next step while t
 
   const done = page.getByTestId('training-complete');
   await expect(done).toBeVisible();
-  // The positions goal is met, but the Openings step isn't: not "Today's plan: done".
-  const next = done.getByTestId('complete-next');
-  await expect(next).toContainText('Review 1 opening');
-  await expect(done.getByTestId('complete-headline')).toHaveText('Blunders: 1 of 1 first try');
-  await expect(done.getByRole('heading', { name: "Today's plan: done" })).toHaveCount(0);
-  await next.getByRole('button', { name: 'Practice' }).click();
+  // The positions goal is met, but the Openings step isn't: not "Today's workout: done".
+  const next = done.getByTestId('plan-run-go');
+  await expect(next).toHaveText('Start openings');
+  await expect(done.getByTestId('complete-headline')).toHaveText('1 position trained');
+  await expect(done.getByRole('heading', { name: "Today's workout: done" })).toHaveCount(0);
+  await next.click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews · practice ahead · 1 position');
 });
 
@@ -397,32 +387,40 @@ test('"Today\'s plan: done" shows once every plan step is done', async ({ page }
     profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
     sessions: goalMetToday(),
     supporter: true,
+    rpc: {
+      // Today's two endgames (practice ones) are already played.
+      'endgamePractice.list': () =>
+        ['lucena', 'philidor'].map((position_id) => ({ position_id, status: 'passed', attempts: 1, last_played_at: new Date().toISOString() })),
+    },
   });
   await page.goto('/training');
   await solveFreeQueen(page);
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: "Today's plan: done" })).toBeVisible();
+  await expect(done.getByRole('heading', { name: "Today's workout: done" })).toBeVisible();
   // The collapsed summary and Explore (2026-12-16 review, item 10).
-  await expect(done.getByTestId('plan-done')).toContainText("Today's plan is done");
-  await expect(done.getByTestId('complete-next')).toHaveCount(0);
+  await expect(done.getByTestId('plan-done')).toContainText("Today's workout is done");
+  await expect(done.getByTestId('plan-run-go')).toHaveCount(0);
 });
 
-test('a free player at the day\'s goal sees the lock and its countdown, and a click opens the daily-limit sheet', async ({ page }) => {
-  // An opening still to review keeps the whole plan open, so the lock is about positions.
-  const rec = await stub(page, [tactic(), UPCOMING_OPENING], {
-    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
-    sessions: goalMetToday(),
+test('a free player stops at 20 blunders a day, whatever the plan says: the lock, its countdown and the sheet', async ({ page }) => {
+  // Nothing but blunders in the plan: they're done, so the way on is the sheet.
+  const rec = await stub(page, [tactic()], {
+    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0, daily_plan: { order: ['train'] } },
+    sessions: goalMetToday(20),
   });
+  // The plan's own "done" screen shows once a day; this is the next visit.
+  await page.goto('/training');
+  await expect(page.getByTestId('plan-done')).toBeVisible();
   await page.goto('/training');
   // Blunders opens straight into today's queue, which is already used up.
   const done = page.getByTestId('training-complete');
   await expect(done.getByTestId('complete-headline')).toHaveText("Today's blunders: done");
-  await expect(done.getByTestId('training-capped')).toContainText('You fixed your 1 blunder for today.');
+  await expect(done.getByTestId('training-capped')).toContainText('You fixed your 20 blunders for today.');
   await expect(done.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
   await done.getByTestId('training-capped-upsell').click();
 
   const sheet = page.getByTestId('daily-limit');
-  await expect(sheet).toContainText('You fixed your 1 blunder for today.');
+  await expect(sheet).toContainText('You fixed your 20 blunders for today.');
   await expect(sheet.getByTestId('daily-limit-timer')).toHaveText(/^(\d+h \d\dm|\d+m \d\ds|\d+s)$/);
   // Annual is preselected: $5/month, billed annually; monthly is $12.
   await expect(sheet.getByTestId('supporter-plan-annual')).toHaveAttribute('aria-checked', 'true');
@@ -437,14 +435,15 @@ test('a free player at the day\'s goal sees the lock and its countdown, and a cl
   await expect(sheet).toHaveCount(0);
 });
 
-test('the plan card locks a finished step with a countdown; supporters are never locked', async ({ page }) => {
+test('a used-up step just says Done; tapping it shows the countdown', async ({ page }) => {
   await stub(page, [tactic(), UPCOMING_OPENING], {
     profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
-    sessions: goalMetToday(),
+    sessions: goalMetToday(20),
   });
   await page.goto('/dashboard');
   const step = page.getByTestId('plan-step-train');
-  await expect(step.getByTestId('plan-step-train-unlocks')).toContainText('Unlocks in');
+  await expect(step.getByTestId('plan-step-train-count')).toHaveText('Done');
+  await expect(step.getByTestId('plan-step-train-unlocks')).toHaveCount(0);
   await page.getByTestId('plan-step-train-open').click();
   await expect(page.getByTestId('daily-limit')).toContainText("Today's blunders: done");
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -462,36 +461,7 @@ test('supporters keep training past the goal with no lock', async ({ page }) => 
   await expect(page.getByTestId('limit-banner-positions')).toHaveCount(0);
 });
 
-test('the sidebar meter counts today\'s positions, then shows the countdown and opens the sheet', async ({ page }) => {
-  await stub(page, [tactic(), UPCOMING_OPENING], {
-    profile: { commitment_level: 'custom', daily_positions_goal: 2, daily_games_goal: 0 },
-    sessions: goalMetToday(), // 1 of 2
-  });
-  await page.goto('/dashboard');
-  const meter = page.locator('aside').getByTestId('usage-meter');
-  await expect(meter.getByTestId('usage-meter-count')).toHaveText('1/2');
-  await expect(meter).toHaveAttribute('data-locked', 'false');
-  await meter.click();
-  await expect(page).toHaveURL(/\/training$/);
-});
-
-test('a used-up meter shows the countdown and Go unlimited; supporters see a heart instead', async ({ page }) => {
-  await stub(page, [tactic()], {
-    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
-    sessions: goalMetToday(),
-  });
-  await page.goto('/dashboard');
-  const meter = page.locator('aside').getByTestId('usage-meter');
-  await expect(meter).toHaveAttribute('data-locked', 'true');
-  await expect(meter.getByTestId('usage-meter-unlocks')).toContainText('Unlocks in');
-  await expect(meter.getByTestId('usage-meter-cta')).toHaveText('Go unlimited');
-  await expect(page.locator('aside').getByTestId('nav-supporter-mark')).toHaveCount(0);
-  await meter.click();
-  await expect(page.getByTestId('daily-limit')).toContainText("Today's blunders: done");
-  await expect(page).toHaveURL(/\/dashboard$/);
-});
-
-test('supporters get no meter, just the heart by their name', async ({ page }) => {
+test('supporters get a heart by their name, and nobody gets a blunder counter in the sidebar', async ({ page }) => {
   await stub(page, [tactic()], {
     profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
     sessions: goalMetToday(),
@@ -505,65 +475,62 @@ test('supporters get no meter, just the heart by their name', async ({ page }) =
 const NOW = new Date().toISOString();
 const reviewedToday = (id: string) => opening({ id, last_drilled_at: NOW, next_drill_at: SOON, cycle_number: 1, times_attempted: 1, times_correct: 1 });
 
-// Opening reviews follow the plan level (2026-12-16): Consistent 1, Improver 3, Serious 3, Prodigy 5.
-const PRODIGY = { profile: { commitment_level: 'obsessed', daily_positions_goal: 20, daily_games_goal: 2 } };
+test('a 1-blunder plan that is done still trains: more blunders, no lock', async ({ page }) => {
+  await stub(page, [tactic(), tactic({ id: 't2', fen: '4k3/8/8/7q/6P1/8/8/3K4 w - - 0 1' })], {
+    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
+    sessions: goalMetToday(),
+  });
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('plan-step-train-unlocks')).toHaveCount(0);
+  await page.goto('/training');
+  // The plan is met, so the session holds everything due.
+  await expect(page.getByTestId('drill-counter')).toHaveText('2 left');
+});
 
-test('opening reviews stop at 3 a day for free players on Improver, mid-session too', async ({ page }) => {
-  // Two reviewed today, two due (the same position twice, so either order solves the same way).
-  // Default profile = Improver (regular).
+// Opening reviews follow the plan level (2026-12-16): Consistent 1, Improver 3, Serious 3, Prodigy 5.
+
+test('opening reviews stop at 5 a day for free players on every plan, mid-session too', async ({ page }) => {
+  // Four reviewed today, two due (the same position twice, so either order solves the same way).
   // o3 is the same position with other castling rights, so it is its own theory exit.
   const o3Fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w Kkq - 0 2';
-  const rec = await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3', fen: o3Fen })]);
+  const rec = await stub(page, [...['od1', 'od2', 'od3', 'od4'].map(reviewedToday), opening(), opening({ id: 'o3', fen: o3Fen })]);
   await page.goto('/openings');
-  await page.getByTestId('openings-start').click();
-  await expect(page.getByTestId('training-focus-banner')).toContainText('2 positions');
+  await page.getByTestId('opening-card').first().click();
+  await page.getByTestId('drill-opening').click();
   await page.getByTestId('skip-intro').click();
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
   await dragMove(page, { file: 6, rank: 1 }, { file: 5, rank: 3 }); // Nf3
   await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
-  // The third review of the day was the last one: the second due drill waits.
+  // The fifth review of the day was the last one: the second due drill waits.
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: "Today's opening reviews: done" })).toBeVisible();
-  await expect(done.getByTestId('training-capped')).toContainText('You reviewed your 3 openings for today.');
-  await expect(done.getByTestId('daily-limit-countdown')).toContainText('Unlocks in');
-  // The free ways to keep going: bots (no limit).
-  await expect(done.getByTestId('keep-playing-free')).toContainText('Keep playing, free');
-  await expect(done.getByTestId('keep-playing-bot')).toBeVisible();
+  await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(1);
-  await done.getByTestId('training-capped-upsell').click();
-  await expect(page.getByTestId('daily-limit')).toContainText("Today's opening reviews: done");
+  // One way forward: the plan's next goal.
+  await expect(done.getByRole('button')).toHaveText(['Start endgames', 'Back to the dashboard']);
 });
 
-test('on Improver, with 3 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
-  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
+test('with 5 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
+  await stub(page, ['od1', 'od2', 'od3', 'od4', 'od5'].map(reviewedToday).concat([opening()]));
   await page.goto('/openings');
-  await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
-  await page.getByTestId('openings-start').click();
-  await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 3 openings for today.');
-  await expect(page).toHaveURL(/\/openings$/);
+  await page.getByTestId('opening-card').first().click();
+  await page.getByTestId('drill-opening').click();
+  await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 5 openings for today.');
+  await expect(page).toHaveURL(/\/openings\?opening=/);
   // The sheet leads somewhere free: playing a bot closes it and opens the ladder.
   await page.getByTestId('daily-limit').getByTestId('keep-playing-bot').click();
   await expect(page.getByTestId('daily-limit')).toHaveCount(0);
   await expect(page).toHaveURL(/\/play$/);
 });
 
-test('Prodigy reviews 5 openings a day: 3 done is still open', async ({ page }) => {
-  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()], PRODIGY);
+test('Improver asks for 3 openings a day: a fourth is still open', async ({ page }) => {
+  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), reviewedToday('od3'), opening()]);
   await page.goto('/openings');
-  await expect(page.getByTestId('openings-unlocks')).toHaveCount(0);
-  await page.getByTestId('openings-start').click();
+  await page.getByTestId('opening-card').first().click();
+  await page.getByTestId('drill-opening').click();
   await expect(page).toHaveURL(/\/training$/);
   await expect(page.getByTestId('daily-limit')).toHaveCount(0);
-});
-
-test('on Prodigy, with 5 openings reviewed today, the sheet says 5', async ({ page }) => {
-  await stub(page, ['od1', 'od2', 'od3', 'od4', 'od5'].map(reviewedToday).concat([opening()]), PRODIGY);
-  await page.goto('/openings');
-  await expect(page.getByTestId('openings-unlocks')).toContainText('Unlocks in');
-  await page.getByTestId('openings-start').click();
-  await expect(page.getByTestId('daily-limit')).toContainText('You reviewed your 5 openings for today.');
 });
 
 /** Solve the Wayward Queen opening drill (Nf3) and move on. */
@@ -575,10 +542,10 @@ async function solveOpening(page: Page) {
   await page.keyboard.press('Space');
 }
 
-test('Keep training after an openings session never hands out a fresh 3 reviews', async ({ page }) => {
+test('Keep training after an openings session never goes past 5 a day', async ({ page }) => {
   const upcoming = (id: string) => opening({ id, next_drill_at: SOON });
   const o3Fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w Kkq - 0 2';
-  await stub(page, [opening(), opening({ id: 'o3', fen: o3Fen }), upcoming('u1'), upcoming('u2'), upcoming('u3')]);
+  await stub(page, [reviewedToday('od1'), reviewedToday('od2'), opening(), opening({ id: 'o3', fen: o3Fen }), upcoming('u1'), upcoming('u2'), upcoming('u3')]);
   // Today's opening count refetches slower than the next queue, as on a slow
   // network: the next session must wait for it instead of using the cached one.
   let countLoads = 0;
@@ -587,21 +554,22 @@ test('Keep training after an openings session never hands out a fresh 3 reviews'
     await route.fallback();
   });
   await page.goto('/openings');
-  await page.getByTestId('openings-start').click();
-  await expect(page.getByTestId('training-focus-banner')).toContainText('2 positions');
+  await page.getByTestId('opening-card').first().click();
+  await page.getByTestId('drill-opening').click();
   await solveOpening(page);
   await solveOpening(page);
 
   const done = page.getByTestId('training-complete');
-  await expect(done.getByTestId('complete-headline')).toHaveText('Openings: 2 of 2 first try');
+  await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 2 positions trained");
   await done.getByTestId('keep-training').click();
-  await page.getByTestId('training-empty').getByTestId('practice-ahead').click();
 
-  // Two of today's three are used: practice ahead gets exactly one more.
-  await expect(page.getByTestId('training-focus-banner')).toContainText('practice ahead');
+  // Four of today's five are used: the next session gets exactly one more.
+  await expect(page.getByTestId('training-focus-banner')).toContainText("King's Pawn Game");
   await solveOpening(page);
-  await expect(page.getByTestId('training-complete').getByRole('heading', { name: "Today's opening reviews: done" })).toBeVisible();
-  await expect(page.getByTestId('training-capped')).toContainText('You reviewed your 3 openings for today.');
+  await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
+  // Five reviewed: openings are done for today, so the way on is the next goal.
+  await expect(done.getByTestId('keep-training')).toHaveCount(0);
+  await expect(done.getByTestId('plan-run-go')).toBeVisible();
 });
 
 test('a plan run finishes the Openings step, then waits for a tap to start the next step', async ({ page }) => {
@@ -609,28 +577,20 @@ test('a plan run finishes the Openings step, then waits for a tap to start the n
   await page.goto('/dashboard');
   const step = page.getByTestId('plan-step-openings');
   // Improver: 3 a day (there are 4 opening drills).
-  await expect(step).toContainText('2/3');
+  await expect(step).toContainText('2 of 3');
   await page.getByTestId('plan-step-openings-open').click();
 
   // Only the one review the step still needs, then the step is done.
   await solveOpening(page);
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: "Today's opening reviews: done" })).toBeVisible();
-  const next = done.getByTestId('complete-next');
-  await expect(next).toContainText('Fix 10 blunders');
-  // The hand-off (2026-12-16): today's checklist, Openings ticked, Blunders next.
-  await expect(next.getByTestId('handoff-openings')).toHaveAttribute('data-done', 'true');
-  await expect(next.getByTestId('handoff-train')).toContainText('Next');
-  await expect(next.getByTestId('plan-run-go')).toHaveText('Start blunders');
-
-  // No countdown (review round 2): nothing moves on by itself.
-  await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
-  await expect(next.getByTestId('plan-run-stay')).toHaveCount(0);
+  await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
+  // One way forward, one way back; nothing moves on by itself.
+  await expect(done.getByRole('button')).toHaveText(['Start blunders', 'Back to the dashboard']);
   await page.waitForTimeout(4_000);
   await expect(done).toBeVisible();
 
   // The tap starts the Train step, which leaves the opening drill out.
-  await next.getByTestId('plan-run-go').click();
+  await done.getByTestId('plan-run-go').click();
   await expect(page.getByText('White to play')).toBeVisible({ timeout: 8_000 });
   await expect(page.locator('cg-board')).toBeVisible();
 });

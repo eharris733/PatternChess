@@ -7,9 +7,11 @@ import type { LearnStudy } from '../models/learn';
 //   src/generated/course-lessons/ — course-day lessons (permission kind
 //     `course`), opened only by a course day, which the course's own
 //     permission gates (AVAILABLE_COURSES)
+//   src/generated/endgame-lessons/ — our own lessons for /endgames/lesson/:theme
 //   src/generated/courses/ — creator outreach demos, opened at /c/:slug
 
 const lessonLoaders = import.meta.glob<{ default: LearnStudy }>('../generated/course-lessons/*.json');
+const endgameLoaders = import.meta.glob<{ default: LearnStudy }>('../generated/endgame-lessons/*.json');
 const demoLoaders = import.meta.glob<{ default: LearnStudy }>('../generated/courses/*.json');
 
 async function load(
@@ -30,6 +32,11 @@ export function hasLesson(slug: string | null | undefined): boolean {
 /** A course day's lesson. Only course days call this. */
 export function loadLesson(slug: string): Promise<LearnStudy | null> {
   return load(lessonLoaders, `../generated/course-lessons/${slug}.json`);
+}
+
+/** The short lesson for a named ending (src/lib/endgameThemes.ts). */
+export function loadEndgameLesson(slug: string): Promise<LearnStudy | null> {
+  return load(endgameLoaders, `../generated/endgame-lessons/${slug}.json`);
 }
 
 /** A creator outreach demo (/c/:slug); never a course-day lesson. */

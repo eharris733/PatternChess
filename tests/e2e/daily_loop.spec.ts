@@ -39,7 +39,7 @@ const BLUNDERS = [
 
 async function stub(
   page: Page,
-  opts: { profile?: Partial<typeof BASE_PROFILE>; gamesToday?: number; drillsToday?: number; supporter?: boolean } = {},
+  opts: { profile?: Partial<typeof BASE_PROFILE> & Record<string, unknown>; gamesToday?: number; drillsToday?: number; supporter?: boolean } = {},
 ) {
   const gamesToday = opts.gamesToday ?? 0;
   const today = new Date().toLocaleDateString('en-CA');
@@ -52,6 +52,11 @@ async function stub(
     sessions,
     gameCount: 1,
     rpc: {
+      // With today's blunders done, today's two endgames are too.
+      'endgamePractice.list': () =>
+        opts.drillsToday
+          ? ['lucena', 'philidor'].map((position_id) => ({ position_id, status: 'passed', attempts: 1, last_played_at: new Date().toISOString() }))
+          : [],
       'games.playedSince': () => Array.from({ length: gamesToday }, () => new Date().toISOString()),
       'blunders.liveIdsForGames': () => ['fresh-1', 'fresh-2'],
       'supporters.mine': () =>
@@ -76,17 +81,16 @@ test('the commitment level sizes the plan and the Play step counts games played 
     gamesToday: 1,
   });
   await page.goto('/dashboard');
-  await expect(page.getByTestId('commitment-level')).toHaveText("Today's plan · Serious");
-  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/20');
+  await expect(page.getByRole('heading', { name: "Today's workout" })).toBeVisible();
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0 of 20');
   const playStep = page.getByTestId('plan-step-play');
-  // Play comes last, and stays locked until the rest of the plan is done
-  // (a lock in place of its 1/2 count).
+  // Play comes last, and is open from the start (2026-12-19).
   await expect(page.locator('[data-plan-step]').last()).toHaveAttribute('data-testid', 'plan-step-play');
-  await expect(playStep).toHaveAttribute('data-state', 'locked');
-  await expect(playStep.getByText('Unlocks when your plan is done.')).toBeVisible();
-  await expect(page.getByTestId('plan-step-play-open')).toBeDisabled();
+  await expect(playStep).toHaveAttribute('data-state', 'open');
+  await expect(page.getByTestId('plan-step-play-count')).toHaveText('1 of 2');
+  await expect(page.getByTestId('plan-step-play-open')).toBeEnabled();
   // One button starts the next step.
-  await expect(page.getByTestId('plan-start')).toHaveText('Start blunders');
+  await expect(page.getByTestId('plan-start')).toHaveText('Continue: blunders');
 });
 
 test('the plan runs Train, Openings, Endgames, Play and always shows every step', async ({ page }) => {
@@ -95,23 +99,23 @@ test('the plan runs Train, Openings, Endgames, Play and always shows every step'
   const steps = page.locator('[data-plan-step]');
   await expect(steps).toHaveCount(4);
   await expect(steps.nth(0)).toContainText('Blunders');
-  await expect(steps.nth(0)).toContainText('0/10');
-  // No opening drills or saved endgames yet: the steps still show, idle, with a way in.
+  await expect(steps.nth(0)).toContainText('0 of 10');
+  // No opening drills yet: the step still shows, idle, with a way in. Endgames
+  // always have practice ones to play.
   await expect(steps.nth(1)).toHaveAttribute('data-testid', 'plan-step-openings');
   await expect(steps.nth(1)).toHaveAttribute('data-state', 'idle');
   await expect(page.getByTestId('plan-step-openings-open')).toBeEnabled();
   await expect(steps.nth(2)).toHaveAttribute('data-testid', 'plan-step-endgames');
-  await expect(steps.nth(2)).toHaveAttribute('data-state', 'idle');
+  await expect(page.getByTestId('plan-step-endgames-count')).toHaveText('0 of 2');
   await expect(steps.nth(3)).toContainText('Play');
 });
 
-test('Play unlocks once the rest of the plan is done', async ({ page }) => {
+test('Play opens the bot ladder, and new games can be checked for', async ({ page }) => {
   await stub(page, { drillsToday: 10 });
   await page.goto('/dashboard');
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep).toHaveAttribute('data-state', 'open');
-  // Play happens in the app: the bot ladder, naming the next villain.
-  await expect(playStep.getByTestId('play-next-villain')).toContainText('Next: Pawnguin.');
+  await expect(page.getByTestId('plan-start')).toBeVisible();
   await expect(page.getByTestId('check-new-games')).toBeVisible();
   await expect(page.getByTestId('plan-done')).toHaveCount(0);
   await page.getByTestId('plan-step-play-open').click();
@@ -127,7 +131,7 @@ test('with Lichess and Chess.com both linked, Play goes to the bot ladder and ch
   const playStep = page.getByTestId('plan-step-play');
   await expect(playStep).toHaveAttribute('data-state', 'open');
   // Games on either site count; Play itself opens the in-app villains.
-  await expect(playStep.getByRole('button', { name: 'Check for new games' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check for new games' })).toBeVisible();
   await page.getByTestId('plan-step-play-open').click();
   await expect(page).toHaveURL(/\/play$/);
 });
@@ -135,20 +139,78 @@ test('with Lichess and Chess.com both linked, Play goes to the bot ladder and ch
 test('a finished plan invites you to keep going instead of saying see you tomorrow', async ({ page }) => {
   await stub(page, { drillsToday: 10, gamesToday: 1 });
   await page.goto('/dashboard');
-  // The plan folds into one line; Explore and "Change my plan" follow.
-  await expect(page.getByTestId('plan-done')).toContainText("Today's plan is done");
+  // The workout folds into one line; "Change my plan" and Your game stay.
+  await expect(page.getByTestId('plan-done')).toContainText("Today's workout is done");
   await expect(page.getByTestId('daily-plan')).toHaveCount(0);
-  await expect(page.getByTestId('explore')).toBeVisible();
+  await expect(page.getByTestId('your-game')).toBeVisible();
   await expect(page.getByTestId('change-plan-open')).toBeVisible();
   // Details: the checklist and tomorrow's plan.
   await page.getByTestId('plan-done-toggle').click();
   await expect(page.getByTestId('plan-tomorrow')).toContainText('Tomorrow: 10 blunders');
 });
 
+test('the chosen focus goes first', async ({ page }) => {
+  await stub(page, { profile: { onboarding_answers: { v: 1, focus: ['endgames'] } } });
+  await page.goto('/dashboard');
+  await expect(page.locator('[data-plan-step]').first()).toHaveAttribute('data-testid', 'plan-step-endgames');
+});
+
+test('Change my plan is always there: tips once, drag to move, 0 to leave out, and today follows at once', async ({ page }) => {
+  const rec = await stub(page);
+  await page.goto('/dashboard');
+  await page.getByTestId('change-plan-open').click();
+  const panel = page.getByTestId('change-plan');
+  // Two tips the first time.
+  const tip = page.getByTestId('plan-tips-text');
+  await expect(tip).toContainText('Drag a goal');
+  await page.getByTestId('plan-tips-next').click();
+  await expect(tip).toContainText('At 0, the goal leaves your plan.');
+  await page.getByTestId('plan-tips-next').click();
+  await expect(page.getByTestId('plan-tips')).toHaveCount(0);
+  await expect(panel.getByText(/Time controls|Target/)).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'More: Blunders' }).click();
+  for (let i = 0; i < 3; i++) await panel.getByRole('button', { name: 'Fewer: Openings' }).click();
+  await expect(panel.getByTestId('change-plan-openings-count')).toHaveText('0');
+  // Drag Play above Endgames.
+  const play = (await panel.getByTestId('change-plan-play-grip').boundingBox())!;
+  const endgames = (await panel.getByTestId('change-plan-endgames-grip').boundingBox())!;
+  await page.mouse.move(play.x + 40, play.y + play.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(play.x + 40, endgames.y + endgames.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(panel.getByTestId('change-plan-train-count')).toHaveText('15');
+  await panel.getByTestId('change-plan-save').click();
+  await rec.waitFor('profile.update', (a) => !!(a.patch as Record<string, unknown>)?.daily_plan);
+  const patch = profilePatches(rec).find((p) => p.daily_plan)!;
+  expect(patch).toMatchObject({ commitment_level: 'custom', daily_positions_goal: 15, daily_games_goal: 1 });
+  expect(patch.daily_plan.order.filter((s: string) => s !== 'lesson')).toEqual(['train', 'play', 'endgames']);
+  // The card is back with the new plan.
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0 of 15');
+  await expect(page.getByTestId('plan-step-openings')).toHaveCount(0);
+  await expect(page.locator('[data-plan-step]').nth(1)).toHaveAttribute('data-testid', 'plan-step-play');
+  // Back to the suggested plan.
+  await page.getByTestId('change-plan-open').click();
+  await page.getByTestId('change-plan-reset').click();
+  await page.getByTestId('change-plan-save').click();
+  await expect(page.getByTestId('plan-step-openings')).toBeVisible();
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0 of 10');
+});
+
+test('a free player asking for more than the free plan sees the supporter sheet', async ({ page }) => {
+  await stub(page);
+  await page.goto('/dashboard');
+  await page.getByTestId('change-plan-open').click();
+  await page.getByTestId('plan-tips-skip').click();
+  await page.getByRole('button', { name: 'More: Endgames' }).click();
+  await expect(page.getByTestId('supporter-unlock')).toBeVisible();
+  await expect(page.getByTestId('change-plan-endgames-count')).toHaveText('2');
+});
+
 test('a zero-game commitment hides the Play step', async ({ page }) => {
   await stub(page, { profile: { commitment_level: 'custom', daily_positions_goal: 15, daily_games_goal: 0 } });
   await page.goto('/dashboard');
-  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/15');
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0 of 15');
   await expect(page.getByTestId('plan-step-play')).toHaveCount(0);
 });
 
@@ -204,12 +266,12 @@ test('a picked commitment drives the plan at once, before the save returns', asy
   await page.goto('/profile#commitment');
   const picker = page.getByTestId('commitment-picker');
   await picker.getByTestId('commitment-casual').click();
-  await page.getByRole('link', { name: 'Today' }).first().click();
-  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/5');
+  await page.getByRole('link', { name: 'Dashboard' }).first().click();
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0 of 5');
   release();
   // The server's row agrees once the write lands; nothing flips back.
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0/5');
+  await expect(page.getByTestId('plan-step-train-count')).toHaveText('0 of 5');
 });
 
 test('a sync that finds new blunders is celebrated, and Train them now drills them', async ({ page }) => {

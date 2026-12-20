@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultFocusForTable, openingTable, type OpeningGameRow } from './openingTable';
+import { openingTable, type OpeningGameRow } from './openingTable';
 import { openingKey } from './openingFocus';
 
 let n = 0;
@@ -57,21 +57,5 @@ describe('openingTable', () => {
     expect(rapid.rows.map((r) => r.key)).toEqual(['B|w']);
     expect(openingTable(games, ['classical']).timeControls).toBeNull();
     expect(openingTable(games, ['bullet', 'blitz', 'rapid', 'classical']).timeControls).toBeNull();
-  });
-});
-
-describe('defaultFocusForTable', () => {
-  it('picks the lowest-scoring of the top four as Working on', () => {
-    const rows = [
-      ...Array.from({ length: 6 }, (_, i) => g('Vienna Game', 'white', i < 5 ? 'win' : 'loss')),
-      ...Array.from({ length: 5 }, (_, i) => g('Caro-Kann Defense', 'black', i < 1 ? 'win' : 'loss')),
-      ...Array.from({ length: 4 }, (_, i) => g('Sicilian Defense', 'black', i < 2 ? 'win' : 'loss')),
-    ];
-    expect(defaultFocusForTable(openingTable(rows, []))).toEqual({ working: [openingKey('Caro-Kann Defense', 'black')], out: [] });
-  });
-
-  it('is null with no table or no openings', () => {
-    expect(defaultFocusForTable(null)).toBeNull();
-    expect(defaultFocusForTable(openingTable([], []))).toBeNull();
   });
 });

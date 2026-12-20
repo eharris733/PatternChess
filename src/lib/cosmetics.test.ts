@@ -10,6 +10,7 @@ import {
   resolveAvatar,
   sanitizeAvatar,
 } from './avatar';
+import { BOARD_SKINS, BOARD_SKIN_LABEL, boardSkinUrl } from './boardSkins';
 import { PIECE_KEYS, PIECE_SETS, PIECE_SET_INFO } from './pieceSets';
 import { BOARD_THEMES, LEGACY_BOARD_THEMES } from './themeIds';
 import {
@@ -103,6 +104,27 @@ describe('themes', () => {
   });
 });
 
+describe('board skins', () => {
+  it('each has its art, its CSS and a piece set of the same name', () => {
+    const css = readFileSync(join(ROOT, 'src/styles/boardSkins.css'), 'utf8');
+    for (const id of BOARD_SKINS) {
+      expect(existsSync(join(ROOT, 'public', boardSkinUrl(id))), id).toBe(true);
+      expect(css, id).toContain(`html[data-board-skin='${id}']`);
+      expect(css, id).toContain(boardSkinUrl(id));
+      expect(BOARD_SKIN_LABEL[id]).toBe(PIECE_SET_INFO[id].label);
+    }
+  });
+
+  it('every story piece set unlocks with its board, from the same challenger', () => {
+    const sets = REWARDS.filter((r) => 'story' in r.unlock && r.item.kind === 'pieceSet');
+    expect(sets).toHaveLength(BOARD_SKINS.length);
+    for (const r of sets) {
+      const board = REWARDS.find((b) => b.item.kind === 'board' && b.item.id === (r.item as { id: string }).id);
+      expect(board?.unlock, r.id).toEqual(r.unlock);
+    }
+  });
+});
+
 describe('rewards', () => {
   const state = (over: Partial<RewardState> = {}): RewardState => ({
     trained: 0,
@@ -122,6 +144,7 @@ describe('rewards', () => {
       if (r.item.kind === 'flair') expect(FLAIRS.map((f) => f.id)).toContain(r.item.id);
       if (r.item.kind === 'theme') expect(BOARD_THEMES).toContain(r.item.id);
       if (r.item.kind === 'pieceSet') expect(PIECE_SETS).toContain(r.item.id);
+      if (r.item.kind === 'board') expect(BOARD_SKINS).toContain(r.item.id);
       if (r.item.kind === 'avatar') expect(AVATAR_OPTIONS[r.item.part].map((o) => o.id)).toContain(r.item.id);
     }
   });
@@ -176,8 +199,8 @@ describe('story rewards (The Lord of the Board)', () => {
 
   it('gives every challenger in Kaleth’s list its rewards', () => {
     const by = (id: string) => REWARDS.filter((r) => 'story' in r.unlock && r.unlock.story === id).map((r) => r.item);
-    expect(by('radomir')).toEqual([{ kind: 'pieceSet', id: 'rough-wooden' }]);
-    expect(by('imogen')).toEqual([{ kind: 'pieceSet', id: 'ascendant' }]);
+    expect(by('radomir')).toEqual([{ kind: 'pieceSet', id: 'rough-wooden' }, { kind: 'board', id: 'rough-wooden' }]);
+    expect(by('imogen')).toEqual([{ kind: 'pieceSet', id: 'ascendant' }, { kind: 'board', id: 'ascendant' }]);
     expect(by('apollyon').map((i) => i.kind).sort()).toEqual(['avatar', 'avatar', 'avatar', 'flair']);
   });
 

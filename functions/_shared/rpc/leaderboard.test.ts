@@ -145,6 +145,17 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 describe('leaderboard (SQLite)', () => {
+  it('carries the chess title the server read, on both boards', async () => {
+    addUser('u1', { lichess_username: 'eagle', chess_title: 'NM' });
+    addUser('u2', { lichess_username: 'pawn' });
+    addBlunder('u1', { times_correct: 3 });
+    addBlunder('u2', { times_correct: 2 });
+    addSession('u1', '2026-11-21T10:00:00.000Z', 4);
+    const board = await __test.leaderboard(db, 'u2', 'solved', 'all', 20, NOW);
+    expect(board.rows.map((r) => r.title)).toEqual(['NM', null]);
+    expect((await computePublicLeaderboard(db, NOW)).rows.map((r) => r.title)).toEqual(['NM']);
+  });
+
   it('solved: lifetime sums times_correct, week sums sessions since Monday; opt-outs excluded', async () => {
     addUser('u1', { lichess_username: 'Alpha', flair: 'f1' });
     addUser('u2', { chesscom_username: 'beta' });
@@ -160,8 +171,8 @@ describe('leaderboard (SQLite)', () => {
     const all = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
     expect(all.since).toBeNull();
     expect(all.rows).toEqual([
-      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', avatar: expect.any(Object) },
-      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, avatar: expect.any(Object) },
+      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object) },
+      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object) },
     ]);
     expect(all.me).toMatchObject({ rank: 2, value: 7, isMe: true });
 
@@ -317,8 +328,8 @@ describe('public leaderboard + landing stats (SQLite)', () => {
     const p = await computePublicLeaderboard(db, NOW);
     expect(p.since).toBe('2026-11-15T12:00:00.000Z');
     expect(p.rows).toEqual([
-      { rank: 1, label: 'Player', platform: null, rating: null, ratingCategory: null, value: 7, flair: null, supporter: null },
-      { rank: 2, label: 'Alpha', platform: 'lichess', rating: 1510, ratingCategory: 'blitz', value: 4, flair: null, supporter: null },
+      { rank: 1, label: 'Player', platform: null, rating: null, ratingCategory: null, value: 7, flair: null, supporter: null, title: null },
+      { rank: 2, label: 'Alpha', platform: 'lichess', rating: 1510, ratingCategory: 'blitz', value: 4, flair: null, supporter: null, title: null },
     ]);
     expect(JSON.stringify(p)).not.toMatch(/Secret|Real Name|u1|u2|example\.com/);
   });

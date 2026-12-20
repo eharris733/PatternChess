@@ -1,0 +1,14 @@
+[Event "Keep the king off the sixth rank"]
+[ChapterName "Keep the king off the sixth rank"]
+[Orientation "black"]
+[SetUp "1"]
+[FEN "4k3/R7/7r/3KP3/8/8/8/8 b - - 0 1"]
+
+{ You are a pawn down, and this is a draw if you know how. Your rook keeps White's king off the sixth rank. }
+1... Rg6 { Wait along the sixth rank. White's king can't cross. }
+2. e6 { The pawn steps forward, so White's king can no longer hide in front of it. }
+2... Rg1 { Now go as far away as you can and get ready to check from behind. }
+( 2... Rh6 $2 { Too passive. White plays Kd6 and the king is safe from checks. } 3. Kd6 )
+3. Kd6 Rd1+ { Keep checking. }
+4. Ke5 Re1+ { There is nowhere to hide. White can't make progress, so it's a draw. }
+*

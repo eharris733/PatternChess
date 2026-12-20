@@ -1,5 +1,6 @@
 @import './styles/fonts.css';
 @import './styles/themes.css';
+@import './styles/boardSkins.css';
 /* Chessground's own CSS (incl. the 11 kB base64 piece set) lives in
    src/styles/chessground.css and loads with the lazy board chunk, so public
    pages without a board never download it. */
@@ -57,6 +58,20 @@
   }
   .heading-lg {
     @apply font-sans font-semibold tracking-tight text-2xl sm:text-3xl text-text-primary;
+  }
+  /* The dashboard's list panels: ONE app frame around a list, thin lines
+     between its rows. A card inside a row loses its own frame. */
+  .panel {
+    @apply bg-surface rounded-none border-2 border-text-primary shadow-card overflow-hidden;
+  }
+  .panel-rows > * + * {
+    @apply border-t border-text-primary/15;
+  }
+  .panel-row {
+    @apply flex min-h-[3.25rem] w-full items-center gap-3 px-4 py-3 text-left leading-snug text-text-primary transition-colors hover:bg-accent/10;
+  }
+  .panel .card {
+    @apply border-0 bg-transparent p-0 shadow-none;
   }
   .heading-md {
     @apply font-sans font-semibold tracking-tight text-lg sm:text-xl text-text-primary;
@@ -200,4 +215,201 @@
 .sheet-in { animation: sheet-in 200ms ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .sheet-in { animation: none; }
+}
+
+/* The drill screens (blunders, openings, endgames): board and panel always fit
+   the window, and the panel's button row stays in one place (2026-12-19).
+   `--board-chrome` is everything above and below the board: page padding, the
+   clock and hint row, and the row over the board when there is one. */
+/* Phones and tablets (2026-12-19): nothing on a playing screen scrolls. Both
+   columns dissolve into one stack as tall as the window: the top row, the
+   board at a fixed size (it never moves when the text under it changes), its
+   action row, then the panel's body in the room that's left and one button row
+   pinned last. Only optional extras, like long move lines, scroll inside it. */
+@media (max-width: 1023px) {
+  main:has(.drill-grid) > div {
+    padding: 0.5rem;
+  }
+  .drill-grid {
+    --drill-h: calc(100dvh - 4.5rem);
+    --board-chrome: 19.375rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: var(--drill-h);
+  }
+  .drill-grid:has([data-drill-banner]) {
+    --board-chrome: 21.625rem;
+  }
+  .drill-col,
+  .drill-panel {
+    display: contents;
+  }
+  .drill-col > *,
+  .drill-panel > * {
+    flex-shrink: 0;
+  }
+  .drill-grid [data-drill-banner] {
+    order: -2;
+  }
+  .drill-panel > header,
+  .drill-panel > [data-testid='session-bar'] {
+    order: -4;
+  }
+  .drill-panel > [data-testid='session-bar'] {
+    margin-top: -0.25rem;
+  }
+  .drill-panel > [data-testid='drill-mastery'] {
+    order: -3;
+  }
+  .drill-panel > .drill-panel-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 0.5rem;
+  }
+  .drill-panel-body > .flex-col {
+    gap: 0.5rem;
+  }
+  /* A one-time tip takes the room of the lines it explains. */
+  .drill-panel-body:has([data-testid='opening-drill-tip']) [data-tip-hides] {
+    display: none;
+  }
+}
+/* A course lesson has a longer read and no clock row. */
+@media (max-width: 1023px) {
+  .lesson-grid {
+    --board-chrome: 20rem;
+  }
+}
+/* The lesson clip's timeline: our own track, with a handle big enough for a thumb. */
+.video-slider {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.video-slider::-webkit-slider-runnable-track {
+  background: transparent;
+}
+.video-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 26px;
+  border: 2px solid rgb(var(--text-primary));
+  background: rgb(var(--gold-dark));
+}
+.video-slider::-moz-range-thumb {
+  width: 10px;
+  height: 22px;
+  border: 2px solid rgb(var(--text-primary));
+  border-radius: 0;
+  background: rgb(var(--gold-dark));
+}
+
+@media (min-width: 1024px) {
+  .drill-grid.lesson-grid {
+    --board-chrome: calc(4.25rem + var(--shell-chrome, 0px));
+  }
+  /* The clip never pushes the note and the button out of the panel. */
+  .lesson-video-box {
+    width: 100%;
+    max-width: calc((100dvh - 28rem) * 16 / 9);
+    min-width: 300px;
+    flex-shrink: 0;
+  }
+  /* With the clip open the panel may grow past the board, never past the window. */
+  .lesson-grid[data-video] .drill-panel {
+    height: auto;
+    max-height: calc(100dvh - 3.25rem);
+  }
+  .lesson-grid[data-video] .drill-panel-body {
+    flex: 1 1 auto;
+  }
+}
+@media (min-width: 1024px) and (max-height: 640px) {
+  .lesson-grid .drill-panel {
+    padding: 1rem;
+  }
+  /* A short screen: the note sits beside the clip. */
+  .lesson-grid[data-video] .drill-panel-body {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    align-content: start;
+    gap: 0.75rem 1rem;
+  }
+  .lesson-grid[data-video] .drill-panel-body > * {
+    grid-column: 2;
+  }
+  .lesson-grid[data-video] .drill-panel-body > .lesson-video-box {
+    grid-column: 1;
+    grid-row: 1 / span 20;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .lesson-video-box [data-testid='course-video'] {
+    align-self: center;
+    max-width: calc((100dvh - 24.5rem) * 16 / 9);
+  }
+  .lesson-video-box [data-testid='lesson-video-close'] {
+    height: 2.25rem;
+  }
+}
+/* A phone on its side: the board beside the rest. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 500px) {
+  .drill-grid,
+  .drill-grid:has([data-drill-banner]) {
+    --board-chrome: 7.5rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .drill-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: calc(100dvh - var(--board-chrome));
+  }
+  .drill-panel {
+    display: flex;
+    min-height: 0;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    background: none;
+    gap: 0.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .drill-grid {
+    --board-chrome: calc(6.5rem + var(--shell-chrome, 0px));
+  }
+  .drill-grid:has([data-drill-top]) {
+    --board-chrome: calc(9.5rem + var(--shell-chrome, 0px));
+  }
+  /* As tall as the board column, whatever is inside: the body scrolls. */
+  .drill-panel {
+    height: 0;
+    min-height: 100%;
+    align-self: stretch;
+  }
+  .drill-panel-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@keyframes mastery-pop {
+  0% { transform: scale(0.4); }
+  60% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.mastery-pop {
+  animation: mastery-pop 420ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mastery-pop { animation: none; }
 }

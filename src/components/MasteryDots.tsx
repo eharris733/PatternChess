@@ -10,10 +10,13 @@ export function MasteryDots({
   cycleNumber,
   size = 'md',
   className,
+  pop = false,
 }: {
   cycleNumber: number;
   size?: 'sm' | 'md';
   className?: string;
+  /** The last filled box was just earned: it pops in. */
+  pop?: boolean;
 }) {
   const total = SPACED_REPETITION_DAYS.length;
   const filled = Math.min(Math.max(cycleNumber, 0), total);
@@ -31,6 +34,7 @@ export function MasteryDots({
             'rounded-none border-2 border-text-primary',
             size === 'sm' ? 'w-2.5 h-2.5' : 'w-3 h-3',
             i < filled ? 'bg-gold-dark' : 'bg-surface',
+            pop && i === filled - 1 && 'mastery-pop',
           )}
         />
       ))}

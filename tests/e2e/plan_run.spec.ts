@@ -106,6 +106,9 @@ async function stub(page: Page) {
         cancel_at_period_end: false,
         first_supported_at: new Date().toISOString(),
       }),
+      // Today's two endgames (practice ones) are already played.
+      'endgamePractice.list': () =>
+        ['lucena', 'philidor'].map((position_id) => ({ position_id, status: 'passed', attempts: 1, last_played_at: new Date().toISOString() })),
       'blunders.updateAfterDrill': (a) => {
         const row = blunders.find((b) => b.id === a.id);
         if (row) Object.assign(row, a.patch ?? {});
@@ -170,11 +173,11 @@ test('Start today\'s plan stops Train at the goal, then a tap starts openings', 
   await solveFreeQueen(page);
   await solveFreeQueen(page);
 
-  const next = page.getByTestId('complete-next');
-  await expect(next).toContainText('Review 1 opening');
   // No countdown (review round 2): the next step starts on a tap.
-  await expect(next.getByTestId('plan-run-countdown')).toHaveCount(0);
-  await next.getByTestId('plan-run-go').click();
+  await expect(page.getByTestId('complete-headline')).toHaveText('2 positions trained');
+  await expect(page.getByTestId('complete-progress')).toHaveText('2 moved up a box.');
+  await expect(page.getByTestId('plan-run-go')).toHaveText('Start openings');
+  await page.getByTestId('plan-run-go').click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews', { timeout: 6_000 });
   await page.getByTestId('skip-intro').click();
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
@@ -182,10 +185,9 @@ test('Start today\'s plan stops Train at the goal, then a tap starts openings', 
   await expect(page.getByTestId('opening-verdict')).toContainText('Book move');
   await page.keyboard.press('Space');
 
-  // Endgames are idle and Play is off: the plan is done.
+  // Endgames are done and Play is off: the plan is done.
   const done = page.getByTestId('training-complete');
-  await expect(done.getByRole('heading', { name: "Today's plan: done" })).toBeVisible();
-  await expect(page.getByTestId('plan-run-countdown')).toHaveCount(0);
+  await expect(done.getByRole('heading', { name: "Today's workout: done" })).toBeVisible();
 });
 
 test('the hand-off never moves on by itself', async ({ page }) => {
@@ -197,11 +199,10 @@ test('the hand-off never moves on by itself', async ({ page }) => {
 
   const done = page.getByTestId('training-complete');
   await expect(done.getByTestId('plan-run-go')).toBeVisible();
-  await expect(done.getByTestId('plan-run-stay')).toHaveCount(0);
   await page.waitForTimeout(4_000);
   await expect(done).toBeVisible();
   // A supporter's plan cap isn't a limit: no upsell.
   await expect(done.getByTestId('training-capped')).toHaveCount(0);
-  await done.getByRole('button', { name: 'Back to Today' }).click();
+  await done.getByRole('button', { name: 'Back to the dashboard' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 });

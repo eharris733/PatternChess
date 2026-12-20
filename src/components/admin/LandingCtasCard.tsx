@@ -2,6 +2,7 @@ import { useLandingCtas } from '../../hooks/useOutreach';
 
 const SOURCE_LABEL: Record<string, string> = {
   topbar_signup: 'Top bar · Sign up',
+  hero_welcome_back: 'Welcome back · Sign in',
   topbar_login: 'Top bar · Log in',
   demo_result: 'Demo result',
   demo_clean: 'Demo (no blunders)',

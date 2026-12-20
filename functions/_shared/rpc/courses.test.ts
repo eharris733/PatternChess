@@ -231,6 +231,41 @@ describe('courses.catalog', () => {
 });
 
 describe('cascade', () => {
+  describe('the place inside a lesson', () => {
+    const place = { slug, day: 1, chapter: 0, moves: 4, found: 4, total: 31 };
+    const places = async (user = alice) => (await call<{ places: unknown[] }>('courses.progress', user)).places;
+
+    it('is kept per player and moves forward only', async () => {
+      expect(await call('courses.savePlace', alice, place)).toEqual({ saved: true });
+      await call('courses.savePlace', alice, { ...place, chapter: 1, moves: 2, found: 12 });
+      await call('courses.savePlace', alice, { ...place, moves: 1, found: 1 });
+      expect(await places()).toEqual([{ course_slug: slug, day: 1, chapter: 1, moves: 2, found: 12, total: 31, video_at: null }]);
+      expect(await places(bob)).toEqual([]);
+    });
+
+    it("keeps where the video stopped, and a move alone doesn't forget it", async () => {
+      await call('courses.savePlace', alice, { ...place, videoAt: 187 });
+      await call('courses.savePlace', alice, { ...place, moves: 5, found: 5 });
+      expect(await places()).toMatchObject([{ found: 5, video_at: 187 }]);
+    });
+
+    it('goes away when the lesson is done, and starts over for the next one', async () => {
+      await call('courses.savePlace', alice, { ...place, found: 30 });
+      await call('courses.completeDay', alice, { slug, day: 1, localDate: today });
+      expect(await places()).toEqual([]);
+      // A late save for the finished lesson changes nothing.
+      expect(await call('courses.savePlace', alice, place)).toEqual({ saved: false });
+      expect(await call('courses.savePlace', alice, { ...place, day: 2, moves: 1, found: 1 })).toEqual({ saved: true });
+      expect(await places()).toMatchObject([{ day: 2, found: 1 }]);
+    });
+
+    it('refuses a lesson that is not open and nonsense counts', async () => {
+      expect(await call('courses.savePlace', alice, { ...place, day: 3 })).toEqual({ saved: false });
+      await rejects(call('courses.savePlace', alice, { ...place, moves: -1 }), 400);
+      await rejects(call('courses.savePlace', alice, { ...place, total: 0 }), 400);
+    });
+  });
+
   it('drops progress and the followed course with the user', async () => {
     await call('courses.completeDay', alice, { slug, day: 1, localDate: today });
     await call('courses.setFocus', alice, { slug });

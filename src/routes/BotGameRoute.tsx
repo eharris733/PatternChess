@@ -9,6 +9,8 @@ import { useSupporter } from '../hooks/useSupporter';
 import { useAuth } from '../auth/useAuth';
 import { BoardPanel } from '../components/BoardPanel';
 import { BotPortrait, type Expression, type PortraitId } from '../components/bots/BotPortrait';
+import { Landmark, Rain, Skyline } from '../components/play/CityArt';
+import { ColorPicker, useStartAtTop, type ColorPick, type WonState } from '../components/play/Pathway';
 import { BackLink } from '../components/BackLink';
 import { recordBotGame, type RecordedBotGame } from '../services/db/bots';
 import { analyzeGames } from '../services/analysisService';
@@ -22,7 +24,6 @@ import { StoryGame } from './StoryGame';
 
 const CITY_PATH = '/play/checkham-city';
 
-type ColorPick = 'white' | 'black' | 'random';
 
 interface Speech {
   text: string;
@@ -157,46 +158,47 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
   const idx = BOTS.findIndex((b) => b.id === bot.id);
   const unlockedBot = recorded?.unlocked ? botById(recorded.unlocked) : null;
 
+  // After a first win the city shows what it changed.
+  const backToCity = () => navigate(CITY_PATH, recorded?.firstWin ? { state: { won: bot.id } satisfies WonState } : undefined);
+  useStartAtTop(stage === 'intro');
+
   // ---- Intro panel ----
   if (stage === 'intro') {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-5" data-testid="bot-intro">
+      <div className="mx-auto flex max-w-4xl flex-col gap-4" data-testid="bot-intro">
         <BackLink to={CITY_PATH} label="Checkham City" />
-        <section className="relative overflow-hidden border-2 border-text-primary bg-surface p-5 shadow-card">
-          <div className="halftone absolute inset-0 opacity-50" aria-hidden />
-          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
-            <BotPortrait id={bot.id as PortraitId} expr="smug" className="h-40 w-40 shrink-0 self-center" title={bot.name} />
-            <div className="flex flex-col gap-3">
-              <span className="font-mono text-xs uppercase tracking-tight text-gold-dark">
-                Villain {idx + 1} of {BOTS.length} · plays like {bot.elo}
-              </span>
-              <h1 className="heading-xl">{bot.name}</h1>
-              <p className="speech speech-in ml-3 p-3 text-text-primary" data-testid="bot-intro-text">
+        <section className="relative overflow-hidden border-2 border-text-primary shadow-card">
+          <Skyline i={idx} lit={beatenBefore} />
+          <div className="before-game-landmark absolute left-[74%] top-4 h-[8.5rem] w-[10rem] -translate-x-1/2 sm:left-[77%] sm:top-[12%] sm:h-[23rem] sm:w-[26rem]">
+            <Landmark i={idx} />
+          </div>
+          <Rain />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/25 to-transparent" aria-hidden />
+          <div className="before-game relative min-h-[min(36rem,calc(100dvh-9rem))] justify-end p-4 sm:w-[62%] sm:p-7">
+            <div>
+              <h1 className="before-game-title mr-32 mt-16 text-4xl font-bold leading-none tracking-tight text-white [text-shadow:0_2px_10px_#000] sm:mr-0 sm:mt-0 sm:text-5xl">{bot.name}</h1>
+              <p className="before-game-text border-2 border-[#14141A] bg-[#FFF3C4] p-3 text-[#14141A]" data-testid="bot-intro-text">
                 {bot.intro}
               </p>
             </div>
+            <div>
+              <div className="before-game-says flex items-center gap-4">
+                <BotPortrait id={bot.id as PortraitId} expr="smug" className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" title={bot.name} />
+                <p className="speech speech-in flex-1 p-3 text-text-primary">{speech.text}</p>
+              </div>
+              <div className="flex flex-col gap-3 border-2 border-text-primary bg-surface p-3 text-text-primary">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Plays like <span className="font-mono font-bold">{bot.elo}</span>
+                  </span>
+                  <ColorPicker value={pick} onPick={setPick} />
+                </div>
+                <button type="button" className="btn-primary w-full" onClick={start} data-testid="bot-start">
+                  {beatenBefore ? 'Rematch' : 'Start the game'}
+                </button>
+              </div>
+            </div>
           </div>
-        </section>
-        <section className="card flex flex-col gap-4">
-          <span className="label">Play as</span>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup">
-            {(['white', 'black', 'random'] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={pick === c}
-                onClick={() => setPick(c)}
-                className={clsx('h-10 border-2 border-text-primary font-mono text-xs uppercase', pick === c ? 'bg-text-primary text-bg' : 'bg-surface')}
-                data-testid={`pick-${c}`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="btn-primary" onClick={start} data-testid="bot-start">
-            {beatenBefore ? 'Rematch' : `Face ${bot.name}`}
-          </button>
         </section>
       </div>
     );
@@ -274,7 +276,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
             <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={start}>
               Rematch
             </button>
-            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={() => navigate(CITY_PATH)}>
+            <button type="button" className="btn-outline h-9 px-2 text-xs" onClick={backToCity}>
               The city
             </button>
           </div>
@@ -354,7 +356,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
               <button type="button" className="btn-outline px-2" onClick={() => setShowResult(false)} data-testid="bot-see-board">
                 See the board
               </button>
-              <button type="button" className="btn-outline px-2" onClick={() => navigate(CITY_PATH)}>
+              <button type="button" className="btn-outline px-2" onClick={backToCity} data-testid="bot-to-city">
                 Back to the city
               </button>
             </div>

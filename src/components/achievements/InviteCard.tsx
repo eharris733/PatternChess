@@ -1,11 +1,8 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../auth/useAuth';
 import { getReferralSummary } from '../../services/supabaseService';
 import { useLeaderboard } from '../../hooks/useLeaderboard';
-import { inviteUrl } from '../../lib/referral';
-import { recordShare } from '../../share/recordShare';
-import { copyText, shareLink } from '../../share/shareFile';
+import { useInvite } from '../../hooks/useInvite';
 import { ShareIcon } from '../icons/ShareIcon';
 
 /**
@@ -14,7 +11,7 @@ import { ShareIcon } from '../icons/ShareIcon';
  * their first 20 positions; functions/_shared/supporterGrants.ts).
  */
 export function InviteCard() {
-  const { profile, refreshProfile, user } = useAuth();
+  const { profile, user } = useAuth();
   const summary = useQuery({
     queryKey: ['referralSummary', user?.id],
     enabled: !!user,
@@ -25,28 +22,13 @@ export function InviteCard() {
   const earned = summary.data?.rewardsEarned ?? 0;
   const perksUntil = summary.data?.perksUntil ?? null;
   const board = useLeaderboard('solved', 'all');
-  const [copied, setCopied] = useState(false);
   const rank = board.data?.me?.rank ?? null;
-  const url = inviteUrl(profile?.referralCode);
   const text =
     rank != null
       ? `I'm #${rank} on the PatternChess leaderboard. Think you can beat me?`
       : 'I train my own blunders on PatternChess. Come compete with me on the leaderboard.';
   const joined = profile?.referralsCount ?? 0;
-  const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
-
-  const onShare = async () => {
-    const outcome = await shareLink({ title: 'Compete with me on PatternChess', text, url });
-    if (outcome === 'shared') recordShare(!!profile, refreshProfile);
-    else if (outcome === null) await onCopy();
-  };
-  const onCopy = async () => {
-    if (await copyText(`${text} ${url}`)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
-      recordShare(!!profile, refreshProfile);
-    }
-  };
+  const { canShare, copied, copy, share } = useInvite('Compete with me on PatternChess', text);
 
   return (
     <section
@@ -75,7 +57,7 @@ export function InviteCard() {
       </div>
       <div className="flex shrink-0 gap-2">
         {canShare && (
-          <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => void onShare()}>
+          <button type="button" className="btn-primary inline-flex items-center gap-2" onClick={() => void share()}>
             <ShareIcon className="h-4 w-4" />
             Invite
           </button>
@@ -84,7 +66,7 @@ export function InviteCard() {
           type="button"
           className={canShare ? 'btn-outline' : 'btn-primary'}
           data-testid="invite-copy"
-          onClick={() => void onCopy()}
+          onClick={() => void copy()}
         >
           {copied ? 'Link copied' : 'Copy invite link'}
         </button>

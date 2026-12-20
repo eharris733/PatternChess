@@ -9,12 +9,23 @@ import type { CommitmentPreset } from '../lib/dailyGoal';
  * The web onboarding after the landing username (2026-12-16): one question
  * per screen while the games load. Kept in sessionStorage so a reload stays
  * on the same step. `/start` renders it; the guest account is created when
- * the time controls are picked (the scan starts then).
+ * the time controls are picked (the scan starts then). A direct sign-up takes
+ * the same questions (2026-12-19, `beginAccount`), after a "Where do you
+ * play?" screen when the account has no username yet.
  */
-export type OnboardingStep = 'tc' | 'target' | 'minutes' | 'focus' | 'plan';
-export const ONBOARDING_STEPS: OnboardingStep[] = ['tc', 'target', 'minutes', 'focus', 'plan'];
+export type OnboardingStep = 'site' | 'tc' | 'target' | 'minutes' | 'focus' | 'plan';
+const QUESTION_STEPS: OnboardingStep[] = ['tc', 'target', 'minutes', 'focus', 'plan'];
+
+/** The steps this player goes through, for the segments on top. */
+export function onboardingSteps(asksSite: boolean): OnboardingStep[] {
+  return asksSite ? ['site', ...QUESTION_STEPS] : QUESTION_STEPS;
+}
 
 export interface GuestOnboardingState {
+  /** The real account answering; null for a landing guest. */
+  userId: string | null;
+  /** The account had no username, so "Where do you play?" came first. */
+  asksSite: boolean;
   platform: DemoPlatform | null;
   username: string | null;
   step: OnboardingStep;
@@ -31,6 +42,8 @@ export interface GuestOnboardingState {
 
 interface Actions {
   begin: (platform: DemoPlatform, username: string) => void;
+  /** A real account starts (or resumes) the questions; `known` skips the username screen. */
+  beginAccount: (userId: string, known: { platform: DemoPlatform; username: string } | null) => void;
   patch: (p: Partial<GuestOnboardingState>) => void;
   clear: () => void;
 }
@@ -38,6 +51,8 @@ interface Actions {
 const KEY = 'pc:guest-onboarding';
 
 const EMPTY: GuestOnboardingState = {
+  userId: null,
+  asksSite: false,
   platform: null,
   username: null,
   step: 'tc',
@@ -70,14 +85,20 @@ function save(s: GuestOnboardingState): void {
 }
 
 function pick(s: GuestOnboardingState & Actions): GuestOnboardingState {
-  const { platform, username, step, ratings, picked, target, level, focus, started, finished } = s;
-  return { platform, username, step, ratings, picked, target, level, focus, started, finished };
+  const { userId, asksSite, platform, username, step, ratings, picked, target, level, focus, started, finished } = s;
+  return { userId, asksSite, platform, username, step, ratings, picked, target, level, focus, started, finished };
 }
 
 export const useGuestOnboardingStore = create<GuestOnboardingState & Actions>((set, get) => ({
   ...(typeof window === 'undefined' ? EMPTY : load()),
   begin: (platform, username) => {
     set({ ...EMPTY, platform, username });
+    save(pick(get()));
+  },
+  beginAccount: (userId, known) => {
+    const s = get();
+    if (s.userId === userId && !s.finished) return;
+    set({ ...EMPTY, userId, asksSite: !known, step: known ? 'tc' : 'site', ...(known ?? {}) });
     save(pick(get()));
   },
   patch: (p) => {

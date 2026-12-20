@@ -32,7 +32,7 @@ function toneFor(lost: number): { text: string; bg: string } {
  */
 export function WinningChancesDisplay({
   evalBefore,
-  evalAfter,
+  evalAfter: rawAfter,
   mover,
   orientation,
   label,
@@ -51,6 +51,9 @@ export function WinningChancesDisplay({
   className?: string;
 }) {
   const t = useT();
+  // `evalBefore` is the best move's eval, so no move can do better: a bar that
+  // rose would only be the engine having looked deeper.
+  const evalAfter = Math.max(rawAfter, -evalBefore);
   const left = orientation ?? mover;
   const right: Side = left === 'white' ? 'black' : 'white';
   const moverBefore = winPercent(evalBefore);
@@ -82,7 +85,7 @@ export function WinningChancesDisplay({
         </span>
         <span className="flex shrink-0 items-center gap-2">
           <span className={clsx('font-mono font-semibold tabular-nums', tone.text)}>
-            {formatMoveCost(cost, t)}
+            {cost.kind === 'cp' && Math.round(cost.cp) === 0 ? null : formatMoveCost(cost, t)}
           </span>
           <InfoTip label={t('swing.what')}>{t('swing.help')}</InfoTip>
         </span>
@@ -106,8 +109,13 @@ export function WinningChancesDisplay({
       </div>
       <div className="flex justify-between gap-2 font-mono text-xs tabular-nums text-text-primary">
         <span>
-          {moverName} {Math.round(moverBefore)}% {'→'}{' '}
-          <span className={clsx('font-semibold', tone.text)}>{Math.round(moverAfter)}%</span>
+          {moverName} {Math.round(moverBefore)}%
+          {Math.round(moverAfter) !== Math.round(moverBefore) && (
+            <>
+              {' → '}
+              <span className={clsx('font-semibold', tone.text)}>{Math.round(moverAfter)}%</span>
+            </>
+          )}
         </span>
         {showEngineEvals && (
           <span>

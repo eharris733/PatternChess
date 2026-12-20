@@ -114,3 +114,18 @@ export function CourseThumbnailSmall({ course, className }: { course: Course; cl
     </div>
   );
 }
+
+/** A video's still with a play mark: the lesson's "Watch the video" button. */
+export function VideoStill({ videoId, className }: { videoId: string | null; className?: string }) {
+  const { src, fail } = useThumbnailSrc(videoId, SMALL_QUALITIES);
+  return (
+    <span className={clsx('relative block aspect-video shrink-0 overflow-hidden bg-neutral-900', className)} aria-hidden>
+      {src && (
+        <img src={src} alt="" decoding="async" crossOrigin="anonymous" onError={fail} className="absolute inset-0 h-full w-full object-cover" />
+      )}
+      <span className="absolute inset-0 m-auto flex h-6 w-6 items-center justify-center bg-gold-dark text-white">
+        <PlayGlyph className="h-4 w-4" />
+      </span>
+    </span>
+  );
+}

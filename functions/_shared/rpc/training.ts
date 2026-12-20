@@ -15,8 +15,10 @@ import {
   chunk,
   first,
   insertManyStmts,
+  insertStmt,
   nowIso,
   placeholders,
+  run,
   scalar,
   stmt,
   updateStmt,
@@ -24,6 +26,8 @@ import {
   type SqlParam,
 } from '../db';
 import { decodeRow, encodeRow, toIsoTimestamp } from '../schema';
+import practicePositions from '../../../src/generated/practiceEndgames.json';
+import { isNamedTheme } from '../../../src/lib/endgameThemes';
 import { CAUSE_MOTIFS, CAUSE_PHASE } from '../../../src/lib/onboardingQuestions';
 
 /**
@@ -42,6 +46,9 @@ import { CAUSE_MOTIFS, CAUSE_PHASE } from '../../../src/lib/onboardingQuestions'
  */
 
 type Args = Record<string, unknown>;
+
+/** The practice endgames a player can have progress on. */
+const PRACTICE_IDS = new Set(practicePositions.map((p) => p.id));
 
 /** IN-list chunk size: leaves room for the other bound params (D1 caps at 100). */
 const IN_CHUNK = 90;
@@ -80,6 +87,7 @@ const GAME_INSERT_DEFAULTS: Record<string, () => unknown> = {
   external_game_id: () => undefined,
   opening_family: () => null,
   opening_classified_at: () => null,
+  endgame: () => null,
   opening_deviation_version: () => null,
 };
 const GAME_REQUIRED = ['platform', 'username', 'opponent', 'pgn', 'external_game_id'] as const;
@@ -615,6 +623,30 @@ const games: RpcRegistry = {
     return returnedRows(await batch(ctx.db, statements));
   }),
 
+  /** Games whose endgame was never looked at (games.endgame), for the client's backfill. */
+  'games.withoutEndgame': userRpc<Args>(async (ctx, args) =>
+    all(
+      ctx.db,
+      `SELECT id, pgn, user_color FROM games
+       WHERE user_id = ? AND endgame IS NULL AND user_color IN ('white', 'black') ORDER BY id LIMIT ?`,
+      [ctx.user.id, argLimit(args, 'limit', 100, 200)],
+    ),
+  ),
+
+  /** Stamp the endgame each game came to ("rook:level" or "none"). Returns rows updated. */
+  'games.setEndgames': userRpc<Args>(async (ctx, args) => {
+    const rows = args.rows;
+    if (!Array.isArray(rows) || rows.length > 200) throw badRequest('rows: an array of at most 200');
+    if (rows.length === 0) return 0;
+    const statements = rows.map((raw) => {
+      const r = (raw ?? {}) as Args;
+      const endgame = argString(r, 'endgame');
+      if (!/^(none|[a-z-]{4,12}:(level|ahead|behind))$/.test(endgame)) throw badRequest('bad endgame');
+      return stmt(ctx.db, 'UPDATE games SET endgame = ? WHERE id = ? AND user_id = ? RETURNING id', [endgame, argId(r, 'id'), ctx.user.id]);
+    });
+    return returnedRows(await batch(ctx.db, statements));
+  }),
+
   /** updateGameMetadata: the given columns + parsed_metadata_at = now. */
   'games.updateMetadata': userRpc<Args>(async (ctx, args) => {
     const patch = pickPatch(args.patch, [
@@ -1086,6 +1118,65 @@ const endgameScenarios: RpcRegistry = {
       'next_drill_at',
     ]);
     await guardedSrUpdate(ctx, 'endgame_scenarios', argId(args, 'id'), patch);
+    return null;
+  }),
+
+  /** getEndgamePractice: the caller's rows for the practice set (src/generated/practiceEndgames.json). */
+  'endgamePractice.list': userRpc<Args>(async (ctx) =>
+    all(ctx.db, 'SELECT * FROM endgame_practice WHERE user_id = ?', [ctx.user.id], 'endgame_practice'),
+  ),
+
+  /** updateEndgamePracticeSr: one finished practice play-out; the first one creates the row. Same ladder guard as every SR write. */
+  'endgamePractice.updateSr': userRpc<Args>(async (ctx, args) => {
+    const positionId = argString(args, 'positionId');
+    if (!PRACTICE_IDS.has(positionId)) throw badRequest('unknown practice position');
+    const patch = pickPatch(args.patch, [
+      'status',
+      'attempts',
+      'last_played_at',
+      'cycle_number',
+      'times_correct',
+      'times_attempted',
+      'last_drill_failed',
+      'last_drilled_at',
+      'next_drill_at',
+    ]);
+    const stored = await first<{ cycle_number: number | null; next_drill_at: string | null }>(
+      ctx.db,
+      'SELECT cycle_number, next_drill_at FROM endgame_practice WHERE user_id = ? AND position_id = ?',
+      [ctx.user.id, positionId],
+    );
+    const safe = guardSrPatch(stored ?? { cycle_number: 0, next_drill_at: null }, patch);
+    await batch(ctx.db, [
+      insertStmt(
+        ctx.db,
+        'endgame_practice',
+        { user_id: ctx.user.id, position_id: positionId, created_at: nowIso(), ...safe },
+        { onConflict: { target: ['user_id', 'position_id'], update: Object.keys(safe) } },
+      ),
+    ]);
+    return null;
+  }),
+
+  /** The endgame lessons the caller has finished (theme ids), newest first. */
+  'endgameLessons.list': userRpc<Args>(async (ctx) => {
+    const rows = await all<{ lesson: string }>(
+      ctx.db,
+      'SELECT lesson FROM endgame_lessons_done WHERE user_id = ? ORDER BY done_at DESC',
+      [ctx.user.id],
+    );
+    return rows.map((r) => r.lesson);
+  }),
+
+  /** Marks one endgame lesson finished; finishing it again changes nothing. */
+  'endgameLessons.markDone': userRpc<Args>(async (ctx, args) => {
+    const lesson = argString(args, 'lesson');
+    if (!isNamedTheme(lesson)) throw badRequest('unknown endgame lesson');
+    await run(
+      ctx.db,
+      'INSERT INTO endgame_lessons_done (user_id, lesson, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, lesson) DO NOTHING',
+      [ctx.user.id, lesson, nowIso()],
+    );
     return null;
   }),
 };

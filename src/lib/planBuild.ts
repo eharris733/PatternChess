@@ -1,10 +1,9 @@
-import type { FocusArea } from './onboardingQuestions';
-
 /**
- * "Building your plan N%" on the onboarding screens (2026-12-16): how close
- * the first import is to a first drill. Fetching the first batch is the
- * first 40%, the first three games' analysis the rest; a position found in
- * those three (or the import finishing) is 100%. Never says 100 before then.
+ * "Finding your first position" on the plan screen (2026-12-16, reworked
+ * 2026-12-19): how close the first import is to a first drill. Fetching the
+ * first batch is the first 40% and the first three games' analysis takes it to
+ * 75%. A position found by then is 100%; with clean games the bar keeps moving
+ * a little per game, so it never sits full while the search goes on.
  */
 export interface BuildInput {
   phase: 'fetching' | 'analyzing' | 'done' | 'error' | 'idle';
@@ -21,11 +20,18 @@ export function planBuildPercent(p: BuildInput): number {
   if (p.phase === 'done') return 100;
   if (p.phase === 'analyzing') {
     if (p.blundersFound > 0 && p.analyzeIndex >= FIRST_GAMES) return 100;
-    return Math.round(40 + 57 * Math.min(1, p.analyzeIndex / FIRST_GAMES));
+    if (p.analyzeIndex <= FIRST_GAMES) return Math.round(40 + 35 * (p.analyzeIndex / FIRST_GAMES));
+    return Math.round(75 + 20 * (1 - 0.9 ** (p.analyzeIndex - FIRST_GAMES)));
   }
   if (p.phase === 'fetching') return Math.round(4 + 34 * Math.min(1, p.fetched / FIRST_BATCH));
   return 0;
 }
+
+/**
+ * A tab whose import isn't running (a reload after it finished): nothing more
+ * will arrive here, so the plan opens training, which knows what's there.
+ */
+export const IDLE_READY_MS = 4000;
 
 /** No progress for this long: say what is slow and offer Retry. */
 export const STALL_MS = 25_000;
@@ -38,19 +44,4 @@ export function stallReason(p: BuildInput, msSinceChange: number): StallReason {
   if (p.phase === 'fetching') return 'site';
   if (p.phase === 'analyzing') return 'engine';
   return null;
-}
-
-export type MiddleStep = 'openings' | 'endgames';
-
-/**
- * The plan's steps after Blunders follow the player's focus picks: Endgames
- * comes before Openings when they picked Endgames first (or only Endgames).
- * Other picks (tactics, converting, defending) choose the course, not the order.
- */
-export function middleStepOrder(focus: readonly FocusArea[] | null | undefined): MiddleStep[] {
-  const list = focus ?? [];
-  const o = list.indexOf('openings');
-  const e = list.indexOf('endgames');
-  if (e >= 0 && (o < 0 || e < o)) return ['endgames', 'openings'];
-  return ['openings', 'endgames'];
 }

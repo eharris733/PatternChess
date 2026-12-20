@@ -1,0 +1,16 @@
+[Event "King first, then the pawn"]
+[ChapterName "King first, then the pawn"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1"]
+
+{ Your king is on the sixth rank, in front of the pawn. From here you always win, as long as the king leads. }
+1. Kd6 { Step to one side and clear the road for the pawn. }
+( 1. Kd5 $2 { Going backward gives Black time to get in front of the pawn. } 1... Ke7 )
+1... Kd8
+2. e6 { Now the pawn can move. }
+2... Ke8
+3. e7 { The pawn reaches the seventh rank without giving check. That's the sign you are winning. }
+3... Kf7
+4. Kd7 { The king guards the last square. The pawn queens. }
+*

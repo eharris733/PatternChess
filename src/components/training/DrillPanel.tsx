@@ -7,16 +7,16 @@ import { OpeningVerdictPanel, openingVerdictHeadline } from './OpeningVerdictPan
 import { OpeningDrillTip } from './OpeningDrillTip';
 import { useOpeningDeviations } from '../../hooks/useOpeningDeviations';
 import { Chess } from 'chess.js';
-import { SessionSegments } from './SessionSegments';
-import { shortDate } from './PositionSrState';
-import { MobileResultBar } from './MobileResultBar';
+import { LeftBar } from './LeftBar';
+import { MasteryBoxes } from './MasteryBoxes';
 import { ShareIcon } from '../icons/ShareIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import type { Blunder } from '../../models/blunder';
-import { DRILL_TRIES, sessionTotalOf, type TrainingStateShape } from '../../state/trainingStore';
+import type { GameRecord } from '../../models/gameRecord';
+import { categoryForTimeControl } from '../../services/chessApiService';
+import { DRILL_TRIES, missesLeft, sessionTotalOf, stillMissed, type TrainingStateShape } from '../../state/trainingStore';
 import { useLabel, useT, type Translator } from '../../i18n/useT';
 import { drillSide } from '../../state/drills/drillSide';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { classify, MOVE_CLASSIFICATION_LABEL, winningChancesLost } from '../../chess/winningChances';
 import { mateInPhrase, moveCost } from '../../chess/formatEval';
 
@@ -33,21 +33,28 @@ export function numberedSan(fen: string, uci: string | null | undefined): string
   }
 }
 
-/**
- * What a move cost, in words a club player uses: "missed mate in 1", "allows
- * mate in 2", "like losing a rook". Null when it cost less than a pawn.
- * Shown only after the position is solved.
- */
-export function costPhrase(evalBefore: number, evalAfter: number, t: Translator): string | null {
-  const cost = moveCost(evalBefore, evalAfter);
-  if (cost.kind === 'allowsMate') return t('train.cost.allowsMate', { mate: mateInPhrase(cost.moves, t) });
-  if (cost.kind === 'missedMate') return t('train.cost.missedMate', { mate: mateInPhrase(cost.moves, t) });
-  const cp = cost.cp;
-  if (cp >= 800) return t('train.cost.queen');
-  if (cp >= 450) return t('train.cost.rook');
-  if (cp >= 250) return t('train.cost.piece');
-  if (cp >= 80) return t('train.cost.pawn');
-  return null;
+const SOURCE_KEY = {
+  bullet: 'train.drill.from.bullet',
+  blitz: 'train.drill.from.blitz',
+  rapid: 'train.drill.from.rapid',
+  classical: 'train.drill.from.classical',
+} as const;
+
+/** "From your blitz game against rival, Dec 3.": where a position comes from, never what was played. */
+export function gameSourceLine(
+  game: Pick<GameRecord, 'opponent' | 'playedAt' | 'timeControl'>,
+  t: Translator,
+  now: Date = new Date(),
+): string | null {
+  const opponent = game.opponent?.trim();
+  if (!opponent || opponent === '?') return null;
+  const when = game.playedAt?.toLocaleDateString(t.locale, {
+    month: 'short',
+    day: 'numeric',
+    ...(game.playedAt.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
+  const tc = categoryForTimeControl(game.timeControl);
+  return t(tc ? SOURCE_KEY[tc] : 'train.drill.from.game', { opponent: when ? `${opponent}, ${when}` : opponent });
 }
 
 /**
@@ -60,6 +67,28 @@ export function drillPosition(
   const current = state.blunders[state.currentIndex];
   const fresh = !!current && !state.attemptedBlunderIds.has(current.id);
   return { at: state.sessionLog.length + (fresh ? 1 : 0), fresh };
+}
+
+/** What's left: first tries still to come, plus the misses still to be fixed. */
+export function sessionLeft(s: TrainingStateShape): number {
+  return Math.max(0, sessionTotalOf(s) - s.sessionLog.length) + missesLeft(s);
+}
+
+/** The session's segments: first tries, with the misses fixed since turned green. */
+export function segmentResults(s: Pick<TrainingStateShape, 'sessionLog' | 'sessionOrder' | 'fixedIds'>): boolean[] {
+  return s.sessionOrder.map((id) => !stillMissed(s, id));
+}
+
+/** This position was solved on its first try in this session. */
+export function solvedFirst(s: Pick<TrainingStateShape, 'sessionLog' | 'sessionOrder'>, id: string): boolean {
+  return s.sessionLog[s.sessionOrder.indexOf(id)] === true;
+}
+
+interface DrillExit {
+  label: string;
+  /** Phones have no room for this link over the board; wider screens show it there. */
+  phoneOnly: boolean;
+  go: () => void;
 }
 
 interface DrillPanelProps {
@@ -79,6 +108,10 @@ interface DrillPanelProps {
   externalLabel?: string;
   onShareClick: () => void;
   onDeleteClick: () => void;
+  /** The ways out of this session, as menu items ("Filter blunder type", "Back to Openings", a guest's "Not you?"). */
+  exits?: DrillExit[];
+  /** The session counts toward today's workout, so its name says so. */
+  today?: boolean;
 }
 
 /**
@@ -104,10 +137,11 @@ export function DrillPanel({
   externalLabel,
   onShareClick,
   onDeleteClick,
+  exits = [],
+  today = false,
 }: DrillPanelProps) {
   const t = useT();
   const label = useLabel();
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const openingData =
     blunder?.kind === 'opening' && blunder.drillData && 'theoryMoves' in blunder.drillData ? blunder.drillData : null;
   const isOpening = blunder?.kind === 'opening';
@@ -126,24 +160,36 @@ export function DrillPanel({
       : null;
   const side = blunder ? drillSide(blunder) : 'white';
   const total = sessionTotalOf(state);
-  const { at: rawAt, fresh } = drillPosition(state);
-  const at = Math.min(total, rawAt);
+  const { fresh } = drillPosition(state);
+  const left = sessionLeft(state);
+  // A position missed earlier in the session, back for another try.
+  const returning = !!blunder && !fresh && state.blunders.indexOf(blunder) < state.currentIndex;
   const triesUsed = Math.min(DRILL_TRIES, state.missStreak);
 
-  const gameCost = blunder ? costPhrase(blunder.evalBefore, blunder.evalAfter, t) : null;
-  const gameClass = blunder ? classify(winningChancesLost(blunder.evalBefore, blunder.evalAfter)) : null;
+  const source = !isOpening && state.game ? gameSourceLine(state.game, t) : null;
+  const openingPlayedLine = openingPlayed
+    ? t.rich(
+        'train.opening.youPlayed',
+        { san: <span className="font-mono font-bold">{openingPlayed}</span>, count: exitGames },
+        exitGames,
+      )
+    : null;
   const playedSan = state.livePlayedEval?.san ?? state.postCorrectMoves[0]?.san ?? null;
   const bestUci = blunder?.correctMoves[0]?.move ?? null;
   const playedBest = !!(bestUci && state.playedMovesFromBlunder[0] && state.playedMovesFromBlunder[0].slice(0, 4) === bestUci.slice(0, 4));
 
   return (
-    <aside className="card flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+    <aside className="card drill-panel flex flex-col gap-4 [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]" data-testid="drill-panel">
       <header className="flex items-center justify-between gap-3">
-        <span className="font-mono text-sm font-bold tabular-nums" data-testid="drill-counter">
-          {t(isOpening ? 'train.drill.counterOpenings' : 'train.drill.counterBlunders', {
-            at: String(Math.max(1, at)),
-            total: String(Math.max(1, total)),
-          })}
+        <span className="min-w-0 flex-1 truncate text-base font-bold" data-testid="drill-title">
+          {returning
+            ? t('train.bar.missed')
+            : isOpening
+              ? t(today ? 'train.bar.today.openings' : 'planRun.step.openings')
+              : t(today ? 'train.bar.today.blunders' : 'planRun.step.train')}
+        </span>
+        <span className="shrink-0 font-mono text-sm font-bold leading-none tabular-nums" data-testid="drill-counter">
+          {t('train.bar.left', { count: left })}
         </span>
         {blunder && (
           <DrillMenu
@@ -152,31 +198,31 @@ export function DrillPanel({
             externalLabel={externalLabel}
             onShare={onShareClick}
             onDelete={onDeleteClick}
+            exits={exits}
           />
         )}
       </header>
-      <SessionSegments
-        results={state.sessionLog}
-        total={total}
-        current={fresh && state.phase !== 'complete'}
-      />
+      <LeftBar left={left} total={total} />
+      {blunder && (
+        <MasteryBoxes
+          item={blunder}
+          finished={state.phase === 'correct' || state.phase === 'revealed'}
+          earned={state.phase === 'correct' && !state.practiceDueAt && solvedFirst(state, blunder.id) && blunder.cycleNumber > 0}
+          practiceDueAt={state.practiceDueAt}
+        />
+      )}
 
+      <div className="drill-panel-body flex flex-col gap-4">
       <OpeningDrillTip active={isOpening && ['introducing', 'solving', 'incorrect'].includes(state.phase)} />
 
       {isOpening && (openingData?.openingName || openingData?.openingFamily) && (
-        <p className="text-text-primary font-semibold" data-testid="opening-drill-name">
+        <p className="text-text-primary font-semibold" data-testid="opening-drill-name" data-tip-hides>
           {openingData.openingName ?? openingData.openingFamily}
         </p>
       )}
 
       {state.phase === 'introducing' && (
-        <>
-          <p className="text-text-primary">{t('train.panel.introGame')}</p>
-          <button type="button" className="btn-outline self-start" onClick={onSkipIntro} data-testid="skip-intro">
-            {t('train.panel.skipIntro')}
-            <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-          </button>
-        </>
+        <p className="text-text-primary">{t('train.panel.introGame')}</p>
       )}
 
       {state.phase === 'reviewing' && blunder && (
@@ -196,16 +242,12 @@ export function DrillPanel({
               }}
             />
           )}
-          <button className="btn-primary" onClick={() => state.proceedFromReview()}>
-            {t('train.panel.ready')}
-            <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-          </button>
         </>
       )}
 
       {(state.phase === 'solving' || state.phase === 'incorrect') && blunder && (
         <div className="flex flex-col gap-3">
-          <div className="hidden lg:flex items-center gap-2 text-text-primary">
+          <div className="flex items-center gap-2 text-text-primary">
             <span
               className={clsx(
                 'w-3 h-3 rounded-full border-2 border-text-primary',
@@ -221,22 +263,28 @@ export function DrillPanel({
               </span>
             )}
           </div>
-          {!isOpening && state.blunderSan && (
+          {/* The move from the game stays hidden until the solve, unless the
+              player turned the hint on (2026-12-19 feedback). */}
+          {state.revealBeforeSolve && !isOpening && state.blunderSan ? (
             <p className="text-text-primary" data-testid="drill-your-game">
               {t.rich('train.drill.yourGame', { san: <span className="font-mono font-bold">{state.blunderSan}</span> })}
             </p>
+          ) : (
+            !isOpening && source && (
+              <p className="text-text-primary" data-testid="drill-source">
+                {source}
+              </p>
+            )
           )}
-          {isOpening && openingPlayed && (
-            <p className="text-text-primary" data-testid="drill-your-game">
-              {t.rich(
-                'train.opening.youPlayed',
-                { san: <span className="font-mono font-bold">{openingPlayed}</span>, count: exitGames },
-                exitGames,
-              )}{' '}
+          {isOpening && (
+            <p className="text-text-primary" data-testid="drill-your-game" data-tip-hides>
+              {state.revealBeforeSolve && openingPlayedLine && <>{openingPlayedLine} </>}
               {t('train.opening.findBook')}
             </p>
           )}
-          <TriesDots used={triesUsed} />
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2" data-tip-hides>
+            <TriesDots used={triesUsed} />
+          </div>
           {missSan && (
             <p className="text-lg text-text-primary" data-testid="drill-miss">
               <span className="font-mono font-bold">{missSan}</span>
@@ -282,7 +330,9 @@ export function DrillPanel({
               </p>
             </>
           ) : state.openingVerdict ? (
-            <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} revealed />
+            <>
+              <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} played={openingPlayedLine} revealed />
+            </>
           ) : (
             <>
               <p className="text-lg text-text-primary" data-testid="drill-answer">
@@ -315,19 +365,13 @@ export function DrillPanel({
               )}
             </>
           )}
-          {state.answerPlayed && (
-            <button className="btn-primary" onClick={() => state.advance()} data-testid="drill-next">
-              {t('common.next')}
-              <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-            </button>
-          )}
         </div>
       )}
 
       {state.phase === 'correct' && blunder && (
         <div className="flex flex-col gap-3" data-testid="drill-solved">
           {state.openingVerdict ? (
-            <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} />
+            <OpeningVerdictPanel blunder={blunder} verdict={state.openingVerdict} played={openingPlayedLine} />
           ) : (
             <p className="text-lg text-text-primary" data-testid="drill-verdict">
               {playedSan && <span className="font-mono font-bold">{playedSan}</span>}
@@ -340,25 +384,12 @@ export function DrillPanel({
           {state.livePlayedEval && !isOpening && (
             <WinningChancesDisplay
               evalBefore={state.livePlayedEval.before}
-              evalAfter={state.livePlayedEval.after}
+              // The best move never swings the bar: the two evals only differ by search depth.
+              evalAfter={playedBest ? -state.livePlayedEval.before : state.livePlayedEval.after}
               mover={side}
               label={playedSan ? t('train.panel.yourMoveSan', { san: playedSan }) : t('train.panel.yourMove')}
               showEngineEvals={showEngineEvals}
             />
-          )}
-          {!isOpening && state.blunderSan && gameClass && (
-            <p className="text-text-primary" data-testid="drill-game-cost">
-              {t('train.drill.yourGameLine', { san: state.blunderSan })}
-              {' · '}
-              {label('moveClass', gameClass, MOVE_CLASSIFICATION_LABEL[gameClass])}
-              {gameCost && ` · ${gameCost}`}
-            </p>
-          )}
-          {/* Solved before it was due: practice, so mastery stays put (advanceSr). */}
-          {state.practiceDueAt && !isOpening && (
-            <p className="text-xs text-text-primary" data-testid="sr-practice">
-              {t('sr.practiced', { date: shortDate(state.practiceDueAt) })}
-            </p>
           )}
           {!isOpening && (
           <LineBlock title={t('train.drill.lineBest')}>
@@ -404,32 +435,29 @@ export function DrillPanel({
               )}
             </LineBlock>
           )}
-          <button className="btn-primary" onClick={() => state.advance()} data-testid="drill-next">
-            {t('common.next')}
-            <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
-          </button>
         </div>
       )}
 
-      {!isDesktop && state.phase === 'correct' && (
-        <MobileResultBar
-          message={state.openingVerdict ? openingVerdictHeadline(state.openingVerdict, t) : t('train.drill.solved')}
-          toneClass={state.openingVerdict?.kind === 'sound' ? 'text-text-primary' : 'text-correct'}
-          actionLabel={t('common.next')}
-          onAction={() => state.advance()}
-        />
+      </div>
+
+      {/* Always the panel's last row, so it never moves with what's above it. */}
+      {state.phase === 'introducing' && (
+        <button type="button" className="btn-outline shrink-0" onClick={onSkipIntro} data-testid="skip-intro">
+          {t('train.panel.skipIntro')}
+          <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+        </button>
       )}
-      {!isDesktop && state.phase === 'revealed' && state.answerPlayed && (
-        <MobileResultBar
-          message={
-            state.solutionMoves[0]
-              ? `${state.solutionMoves[0].san} · ${t('train.drill.answer')}`
-              : t('train.drill.answer')
-          }
-          toneClass="text-text-primary"
-          actionLabel={t('common.next')}
-          onAction={() => state.advance()}
-        />
+      {state.phase === 'reviewing' && blunder && (
+        <button className="btn-primary shrink-0" onClick={() => state.proceedFromReview()}>
+          {t('train.panel.ready')}
+          <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+        </button>
+      )}
+      {blunder && (state.phase === 'correct' || (state.phase === 'revealed' && state.answerPlayed)) && (
+        <button className="btn-primary shrink-0" onClick={() => state.advance()} data-testid="drill-next">
+          {t('common.next')}
+          <span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
+        </button>
       )}
     </aside>
   );
@@ -470,12 +498,14 @@ function DrillMenu({
   externalLabel,
   onShare,
   onDelete,
+  exits,
 }: {
   disabled: boolean;
   externalUrl: string | null;
   externalLabel?: string;
   onShare: () => void;
   onDelete: () => void;
+  exits: DrillExit[];
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -512,7 +542,7 @@ function DrillMenu({
         </svg>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-9 z-20 w-52 border-2 border-text-primary bg-surface shadow-card">
+        <div role="menu" className="absolute right-0 top-9 z-20 w-60 border-2 border-text-primary bg-surface shadow-card">
           <button
             type="button"
             role="menuitem"
@@ -525,6 +555,18 @@ function DrillMenu({
             <ShareIcon className="h-4 w-4" />
             {t('train.panel.share')}
           </button>
+          {exits.map((exit) => (
+            <button
+              key={exit.label}
+              type="button"
+              role="menuitem"
+              className={clsx(item, exit.phoneOnly && 'lg:hidden')}
+              onClick={exit.go}
+              data-testid="drill-menu-exit"
+            >
+              {exit.label}
+            </button>
+          ))}
           {externalUrl && (
             <a role="menuitem" className={item} href={externalUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
               {externalLabel ?? t('train.drill.analyze')}

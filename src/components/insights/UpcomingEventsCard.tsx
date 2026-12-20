@@ -35,7 +35,7 @@ function spanDays(start: string, end: string): number {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "2026-09-03" → "Sep 3"; multi-day "2026-08-05".."2026-08-26" → "Aug 5–26". */
-function formatDateRange(start: string, end: string): string {
+export function formatDateRange(start: string, end: string): string {
   const [, sm, sd] = start.split('-').map(Number);
   const [, em, ed] = end.split('-').map(Number);
   if (!sm || !sd) return start;
@@ -48,6 +48,22 @@ function formatDateRange(start: string, end: string): string {
 function localToday(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Day-based: each event's NEXT meeting day (a month-long weekly Swiss shows as
+ * "Aug 25 · Rd 4/4", not "Aug 4–25"), nearest days first; a block already
+ * under way counts as today.
+ */
+export function nextMeetings(events: readonly OtbEvent[]): { event: OtbEvent; next: OtbOccurrence }[] {
+  const today = localToday();
+  return events
+    .map((event) => ({ event, next: event.occurrences.find((o) => o.endDate >= today) ?? null }))
+    .filter(
+      (x): x is { event: OtbEvent; next: OtbOccurrence } =>
+        x.next !== null && spanDays(x.next.date, x.next.endDate) <= MAX_BLOCK_DAYS,
+    )
+    .sort((a, b) => sortDay(a.next, today).localeCompare(sortDay(b.next, today)));
 }
 
 /** OTB proxy rating: slowest online category the user actually plays. */
@@ -148,8 +164,7 @@ export function UpcomingEventsCard() {
 
   const name = region ? regionName(region) : null;
   const header = (
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <span className="label">Upcoming OTB events</span>
+    <header>
       <RegionPicker value={region} onPick={where.setRegion} />
     </header>
   );
@@ -171,21 +186,7 @@ export function UpcomingEventsCard() {
     );
   }
 
-  // Day-based: each event's NEXT meeting day (a month-long weekly Swiss shows
-  // as "Aug 25 · Rd 4/4", not "Aug 4–25"), nearest days first; a block
-  // already under way counts as today.
-  const today = localToday();
-  const upcoming = events.data
-    .map((event) => ({
-      event,
-      next: event.occurrences.find((o) => o.endDate >= today) ?? null,
-    }))
-    .filter(
-      (x): x is { event: OtbEvent; next: OtbOccurrence } =>
-        x.next !== null && spanDays(x.next.date, x.next.endDate) <= MAX_BLOCK_DAYS,
-    )
-    .sort((a, b) => sortDay(a.next, today).localeCompare(sortDay(b.next, today)))
-    .slice(0, TOP_N);
+  const upcoming = nextMeetings(events.data).slice(0, TOP_N);
 
   return (
     <section className="card flex flex-col gap-3" data-testid="upcoming-events">
@@ -198,7 +199,7 @@ export function UpcomingEventsCard() {
           <span>Showing {name}, from your approximate location.</span>
           <button
             type="button"
-            className="font-mono uppercase text-[10px] tracking-tight text-gold-dark hover:text-text-primary transition-colors"
+            className="text-sm text-text-primary underline underline-offset-2 hover:text-gold-dark"
             onClick={() => where.setRegion(region)}
           >
             Save {name}
@@ -231,7 +232,7 @@ export function UpcomingEventsCard() {
                       ) : null}
                     </p>
                   </div>
-                  <span className="text-text-primary text-xs font-mono uppercase tracking-tight tabular-nums shrink-0">
+                  <span className="text-text-primary text-sm tabular-nums shrink-0">
                     {formatDateRange(next.date, next.endDate)}
                   </span>
                 </a>
@@ -244,9 +245,9 @@ export function UpcomingEventsCard() {
         href={eventsRegionUrl(region)}
         target="_blank"
         rel="noopener noreferrer"
-        className="font-mono uppercase text-[10px] tracking-tight text-gold-dark hover:text-text-primary transition-colors"
+        className="text-sm text-text-primary underline underline-offset-2 hover:text-gold-dark"
       >
-        All {name} tournaments →
+        All {name} tournaments
       </a>
     </section>
   );

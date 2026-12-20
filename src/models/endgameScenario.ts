@@ -41,6 +41,8 @@ export interface EndgameScenario {
   lastDrilledAt: Date | null;
   /** Null only before the SR migration's backfill reached the row (treated as due). */
   nextDrillAt: Date | null;
+  /** Set on a practice position (src/services/practiceEndgames.ts): it comes from the built-in set, not from a game (`gameId` is ''). */
+  practice?: { positionId: string; name: string | null };
 }
 
 /**
@@ -54,9 +56,12 @@ export interface EndgameScenarioWithSeverity extends EndgameScenario {
   startEvalCp?: number | null;
 }
 
+/** A level ending still counts as holdable when the deep re-check says at least this. */
+export const LEVEL_VERIFIED_MIN_CP = -50;
+
 /**
- * A play-out starts only from a position the user was clearly better in:
- * over +1.00 for them (2026-12-08). Below that the trainer's "a negative score
+ * A play-out to win starts only from a position the user was clearly better
+ * in: over +1.00 for them (2026-12-08). One to hold may start level. Below that the trainer's "a negative score
  * fails" rule would fail sound moves, and players raged at positions that were
  * never winning.
  */
@@ -68,11 +73,29 @@ export const TRAINABLE_MIN_START_CP = 100;
  * stays until the verifier reaches it. Achievements still count every row.
  */
 export function isTrainableScenario(
-  s: Pick<EndgameScenario, 'verifiedAt' | 'verifyEvalCp'> & { startEvalCp?: number | null },
+  s: Pick<EndgameScenario, 'verifiedAt' | 'verifyEvalCp' | 'deservedResult'> & { startEvalCp?: number | null },
 ): boolean {
-  if (s.verifiedAt && s.verifyEvalCp != null) return s.verifyEvalCp > TRAINABLE_MIN_START_CP;
-  if (s.startEvalCp != null) return s.startEvalCp > TRAINABLE_MIN_START_CP;
+  const hold = s.deservedResult === 'draw';
+  if (s.verifiedAt && s.verifyEvalCp != null) return s.verifyEvalCp > (hold ? LEVEL_VERIFIED_MIN_CP - 1 : TRAINABLE_MIN_START_CP);
+  if (s.startEvalCp != null) return s.startEvalCp > (hold ? -TRAINABLE_MIN_START_CP - 1 : TRAINABLE_MIN_START_CP);
   return true;
+}
+
+/** The start's eval in cp from the user's side: the re-check's, else the sync one. */
+export function startCp(s: { verifyEvalCp?: number | null; startEvalCp?: number | null }): number | null {
+  return s.verifyEvalCp ?? s.startEvalCp ?? null;
+}
+
+/**
+ * A level ending from the player's own games that they went on to lose
+ * (2026-12-20): the goal is the draw, and the side holding may read slightly
+ * worse on the way, so it plays by the practice-hold rules.
+ */
+export function isLevelHold(
+  s: Pick<EndgameScenario, 'deservedResult' | 'verifyEvalCp'> & { startEvalCp?: number | null },
+): boolean {
+  const cp = startCp(s);
+  return s.deservedResult === 'draw' && cp != null && cp <= TRAINABLE_MIN_START_CP;
 }
 
 export function endgameScenarioFromJson(json: any): EndgameScenario {

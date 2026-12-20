@@ -140,11 +140,11 @@ test('hidden mode (default): new position goes straight to solving with no spoil
   await expect(page.getByText('Engine swing')).toHaveCount(0);
   // The peek button is part of the hidden extra info too.
   await expect(page.getByText(/See what you played/i)).toHaveCount(0);
-  // The one prompt (2026-12-16): your game move, and the ask.
-  await expect(page.getByTestId('drill-your-game')).toHaveText('In your game you played f3. Find a better move.');
+  // The game move stays hidden until the position is solved (2026-12-19).
+  await expect(page.getByTestId('drill-your-game')).toHaveCount(0);
 });
 
-test('hidden mode: solving reveals the win chances and the game move', async ({ page }) => {
+test('hidden mode: solving reveals the win chances and both lines', async ({ page }) => {
   await stubTrainingAuth(page, { revealBeforeSolve: false });
   await page.goto('/training');
 
@@ -154,8 +154,7 @@ test('hidden mode: solving reveals the win chances and the game move', async ({ 
 
   await expect(page.getByTestId('drill-solved')).toBeVisible();
   await expect(page.getByText('Engine swing')).toBeVisible();
-  // What the game move cost (played f2f3 -> SAN "f3"), and both lines.
-  await expect(page.getByTestId('drill-game-cost')).toContainText('Your game: f3');
+  await expect(page.getByTestId('drill-game-cost')).toHaveCount(0);
   await expect(page.getByText('Best line')).toBeVisible();
 });
 

@@ -165,7 +165,7 @@ test('reaching a rung reveals its reward once, and "Use it now" puts it on', asy
 
   // Seen: a reload doesn't show it again.
   await page.reload();
-  await expect(page.getByRole('heading', { name: '12 positions trained' })).toBeVisible();
+  await expect(page.getByTestId('path-trained').getByText('12 positions trained')).toBeVisible();
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });
 
@@ -173,10 +173,10 @@ test('a reward never opens over the onboarding screen', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('pc:rewards-seen:e2e-user', JSON.stringify({ ids: [], ach: true }));
   });
-  // No linked account, no games yet: the onboarding gate (the connect step) owns the visit.
+  // No linked account, no games yet: the onboarding (Where do you play?) owns the visit.
   await stub(page, { solved: 12, gameCount: 0, profile: { lichess_username: null } });
   await page.goto('/path');
-  await expect(page.getByTestId('onboarding-connect')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where do you play?' })).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });
@@ -184,7 +184,7 @@ test('a reward never opens over the onboarding screen', async ({ page }) => {
 test('first visit seeds the seen-set silently (history never pops up)', async ({ page }) => {
   await stub(page, { solved: 120 });
   await page.goto('/path');
-  await expect(page.getByRole('heading', { name: '120 positions trained' })).toBeVisible();
+  await expect(page.getByTestId('path-trained').getByText('120 positions trained')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });
@@ -256,8 +256,9 @@ test('signed-in pages use the chosen piece set; public pages keep the classic pi
   await expect(page.locator('html')).not.toHaveAttribute('data-piece-set', /.+/);
 });
 
-test('regular players see the Path in the sidebar', async ({ page }) => {
+test('regular players see their path on the dashboard', async ({ page }) => {
   await stubApp(page, { user: E2E_USER });
   await page.goto('/dashboard');
-  await expect(page.getByRole('link', { name: 'Path' }).first()).toBeVisible();
+  await page.getByTestId('row-progress-toggle').click();
+  await expect(page.getByTestId('path-card')).toBeVisible();
 });

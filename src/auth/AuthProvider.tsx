@@ -11,6 +11,7 @@ import type { UserProfile } from '../models/userProfile';
 import { useSyncStore } from '../state/syncStore';
 import { useOnboardingStore } from '../state/onboardingStore';
 import { hasStoredTheme, useThemeStore } from '../state/themeStore';
+import { hasStoredBoardSkin, useBoardSkinStore } from '../state/boardSkinStore';
 import { hasStoredPieceSet, usePieceSetStore } from '../state/pieceSetStore';
 import { updateCosmetics } from '../services/db/cosmetics';
 import { setCachedUserId } from '../services/db/currentUser';
@@ -20,6 +21,11 @@ import { analyticsSignedOut, identifyUser, setPersonProps } from '../lib/analyti
 import { trackSignupOnce } from '../lib/guestLink';
 import { requestedLocale } from '../i18n/localeStore';
 import { syncProfileLocaleOnSignIn } from '../i18n/profileLocale';
+import { ACCOUNT_RETRY_DELAYS_MS, ACCOUNT_TIMEOUT_MS, readWithRetries, type AccountLoad } from './accountLoad';
+import { mayAwaitQuestions } from '../lib/accountOnboarding';
+import { useGuestOnboardingStore } from '../state/guestOnboardingStore';
+import { supabaseService } from '../services/supabaseService';
+import { markReturningPlayer } from '../lib/returningPlayer';
 
 export type AuthProviderId = 'google' | 'lichess' | 'email' | 'guest';
 
@@ -64,6 +70,10 @@ export interface AuthContextValue {
   user: AuthUser | null;
   profile: UserProfile | null;
   loading: boolean;
+  /** Whether the session or profile read is being retried, or gave up (accountLoad.ts). */
+  accountLoad: AccountLoad;
+  /** Load the session and profile again (the error card's button). */
+  retryAccount: () => void;
   refreshProfile: () => Promise<void>;
   /**
    * Optimistic profile change: shows `patch` at once, runs `persist` (the
@@ -81,6 +91,8 @@ export const AuthContext = createContext<AuthContextValue>({
   user: null,
   profile: null,
   loading: true,
+  accountLoad: 'ok',
+  retryAccount: () => {},
   refreshProfile: async () => {},
   updateProfileOptimistic: async (_patch, persist) => persist(),
   refreshSession: async () => {},
@@ -161,18 +173,20 @@ function clearUserState() {
  * /login instead of an empty shell. Re-reads the session first, so a newer
  * sign-in that replaced the cookie meanwhile is never the one revoked.
  */
-async function endOrphanSession(orphanId: string): Promise<void> {
+async function endOrphanSession(orphanId: string): Promise<boolean> {
   try {
     const { data } = await authClient.getSession();
-    if (data?.user?.id !== orphanId) return;
+    if (data?.user?.id !== orphanId) return true;
     await authService.signOut();
+    return true;
   } catch (err) {
     console.warn('[auth] could not end orphan session', err);
+    return false;
   }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { data, isPending, refetch } = authClient.useSession();
+  const { data, isPending, error: sessionError, refetch } = authClient.useSession();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const profileRef = useRef<UserProfile | null>(null);
   profileRef.current = profile;
@@ -203,7 +217,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [userKey, sessionKey],
   );
   const userId = session?.user.id ?? null;
-  const loading = isPending && !data;
+  const pending = isPending && !data;
+
+  // The session read itself can fail or hang (offline, a busy server). That
+  // says nothing about being signed in, so it's retried before anyone is sent
+  // to /login; after that the error card shows (RequireAuth).
+  const sessionDown = !data && !!sessionError && sessionError.status !== 401;
+  const [sessionTries, setSessionTries] = useState(0);
+  const sessionFailed = sessionTries > ACCOUNT_RETRY_DELAYS_MS.length;
+  const loading = (pending || sessionDown) && !sessionFailed;
+  useEffect(() => {
+    if (!pending && !sessionDown) {
+      setSessionTries(0);
+      return;
+    }
+    if (sessionFailed) return;
+    const wait = sessionDown ? (ACCOUNT_RETRY_DELAYS_MS[sessionTries] ?? 0) : ACCOUNT_TIMEOUT_MS;
+    const id = window.setTimeout(() => {
+      if (sessionTries < ACCOUNT_RETRY_DELAYS_MS.length) void refetch();
+      setSessionTries((n) => n + 1);
+    }, wait);
+    return () => window.clearTimeout(id);
+  }, [pending, sessionDown, sessionFailed, sessionTries, refetch]);
+
+  const [profileLoad, setProfileLoad] = useState<AccountLoad>('ok');
+  const [loadKey, setLoadKey] = useState(0);
+  const accountLoad: AccountLoad = sessionFailed
+    ? 'failed'
+    : sessionTries > 0 && (pending || sessionDown)
+      ? 'retrying'
+      : userId
+        ? profileLoad
+        : 'ok';
+  const retryAccount = useCallback(() => {
+    setSessionTries(0);
+    setProfileLoad('ok');
+    void refetch();
+    setLoadKey((n) => n + 1);
+  }, [refetch]);
+  // Back online: try again without waiting for the button.
+  useEffect(() => {
+    if (accountLoad !== 'failed') return;
+    window.addEventListener('online', retryAccount);
+    return () => window.removeEventListener('online', retryAccount);
+  }, [accountLoad, retryAccount]);
 
   const refreshProfile = useCallback(async () => {
     const token = freshness.current.beginRead();
@@ -284,17 +341,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A guest stays an anonymous PostHog person: identifying it would split
     // the funnel in two when the real account (a new id) signs in.
     if (!user.isGuest) {
+      markReturningPlayer();
       identifyUser({ id: user.id, provider: user.provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
       trackSignupOnce(user);
     }
     if (user.id === loadedUserId.current) return;
     loadedUserId.current = user.id;
     let cancelled = false;
-    void authService
-      .getOrCreateProfile(user)
+    setProfileLoad('ok');
+    const noUser = (err: unknown) => err instanceof ApiError && err.code === 'no_user';
+    void readWithRetries(() => authService.getOrCreateProfile(user), {
+      cancelled: () => cancelled,
+      giveUp: noUser,
+      onRetry: () => {
+        if (!cancelled) setProfileLoad('retrying');
+      },
+    })
       .then((p) => {
         if (cancelled || loadedUserId.current !== p.id) return;
         setProfile(p);
+        setProfileLoad('ok');
         setPersonProps({
           has_lichess: !!p.lichessUsername,
           has_chesscom: !!p.chesscomUsername,
@@ -319,10 +385,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         console.warn('[auth] getOrCreateProfile failed', err);
-        // Let the next session emission retry.
         if (loadedUserId.current === user.id) loadedUserId.current = null;
-        if (err instanceof ApiError && err.code === 'no_user') void endOrphanSession(user.id);
+        if (!noUser(err)) return setProfileLoad('failed');
+        void endOrphanSession(user.id).then((ended) => {
+          if (!ended && !cancelled) setProfileLoad('failed');
+        });
       });
     return () => {
       cancelled = true;
@@ -330,16 +399,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (loadedUserId.current === user.id) loadedUserId.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, userId]);
+  }, [loading, userId, loadKey]);
 
+  // This account answered which games to train on (/start).
+  const questionsStarted = useGuestOnboardingStore((s) => s.started && !!s.userId && s.userId === userId);
   const timeControlsKey = profile
     ? [...profile.preferredTimeControls].sort().join(',')
     : '';
   useEffect(() => {
-    if (profile) {
-      void useSyncStore.getState().startForProfile(profile);
-    }
+    if (!profile) return;
+    const start = () => void useSyncStore.getState().startForProfile(profile);
+    if (questionsStarted || !mayAwaitQuestions(profile, !!session?.user.isGuest)) return start();
+    // A new account still has the questions ahead: its first import waits for
+    // the time controls it picks there. An account with games just syncs.
+    let stale = false;
+    void supabaseService
+      .getTotalGameCount()
+      .catch(() => 1)
+      .then((n) => {
+        if (!stale && n > 0) start();
+      });
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    questionsStarted,
     profile?.id,
     profile?.lichessUsername,
     profile?.chesscomUsername,
@@ -386,18 +471,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.id]);
 
+  // And for the board skin (profiles.board_skin, migration 0032).
+  useEffect(() => {
+    if (!profile) return;
+    const local = useBoardSkinStore.getState().boardSkin;
+    if (!hasStoredBoardSkin()) {
+      if (profile.boardSkin !== local) useBoardSkinStore.getState().setBoardSkin(profile.boardSkin);
+      return;
+    }
+    if (profile.boardSkin !== local) {
+      setProfile((p) => (p ? { ...p, boardSkin: local } : p));
+      void updateCosmetics({ boardSkin: local }).catch((err) => console.warn('[auth] sync boardSkin failed', err));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       user: session?.user ?? null,
       profile,
       loading,
+      accountLoad,
+      retryAccount,
       refreshProfile,
       updateProfileOptimistic,
       refreshSession,
       signOut,
     }),
-    [session, profile, loading, refreshProfile, updateProfileOptimistic, refreshSession, signOut],
+    [session, profile, loading, accountLoad, retryAccount, refreshProfile, updateProfileOptimistic, refreshSession, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

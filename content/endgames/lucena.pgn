@@ -1,0 +1,19 @@
+[Event "Build the bridge"]
+[ChapterName "Build the bridge"]
+[Orientation "white"]
+[SetUp "1"]
+[FEN "1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1"]
+
+{ Your pawn is one step from queening, but your king is in its way. Let the king out and Black gives check after check. Your rook will block them. }
+1. Rd1+ { First push Black's king one file further away. }
+1... Ke7
+2. Rd4 { The bridge. From the fourth rank the rook can block a check later. }
+2... Ra1
+3. Kc7 { Now the king comes out. }
+3... Rc1+
+4. Kb6 Rb1+
+5. Kc6 { Walk toward your rook, staying next to the pawn. }
+5... Rc1+
+6. Kb5 Rb1+
+7. Rb4 { The bridge is built. The checks are over and the pawn queens. }
+*

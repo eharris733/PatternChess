@@ -93,11 +93,14 @@ describe('deriveScenarioCandidates', () => {
     expect(deriveScenarioCandidates([makeGame({ result: '1/2-1/2' })], [better])).toHaveLength(0);
   });
 
-  it('skips anything that was not over +1.00 for the user', () => {
-    for (const evalBefore of [100, 40, 0, -150]) {
-      const b = makeBlunder({ evalBefore });
-      expect(deriveScenarioCandidates([makeGame({ result: '0-1' })], [b])).toHaveLength(0);
-    }
+  it('takes a level ending only when the game was lost, after any better one', () => {
+    const level = makeBlunder({ id: 'b-level', moveNumber: 30, evalBefore: 20 });
+    const won = makeBlunder({ id: 'b-won', moveNumber: 44, evalBefore: 420 });
+    const lost = makeGame({ result: '0-1' });
+    expect(deriveScenarioCandidates([lost], [level])).toMatchObject([{ blunderId: 'b-level', deservedResult: 'draw', actualResult: 'loss' }]);
+    expect(deriveScenarioCandidates([lost], [level, won])).toMatchObject([{ blunderId: 'b-won', deservedResult: 'win' }]);
+    expect(deriveScenarioCandidates([makeGame({ result: '1/2-1/2' })], [level])).toHaveLength(0);
+    expect(deriveScenarioCandidates([lost], [makeBlunder({ evalBefore: -101 })])).toHaveLength(0);
   });
 
   it('skips already-losing positions and won games', () => {
@@ -176,10 +179,14 @@ describe('isTrainableScenario', () => {
   it('uses the verified eval when there is one, else the sync eval', async () => {
     const { isTrainableScenario } = await import('../models/endgameScenario');
     const verified = new Date();
-    expect(isTrainableScenario({ verifiedAt: verified, verifyEvalCp: 150 })).toBe(true);
-    expect(isTrainableScenario({ verifiedAt: verified, verifyEvalCp: 80, startEvalCp: 400 })).toBe(false);
-    expect(isTrainableScenario({ verifiedAt: null, verifyEvalCp: null, startEvalCp: 90 })).toBe(false);
-    expect(isTrainableScenario({ verifiedAt: null, verifyEvalCp: null, startEvalCp: 260 })).toBe(true);
-    expect(isTrainableScenario({ verifiedAt: null, verifyEvalCp: null })).toBe(true);
+    expect(isTrainableScenario({ deservedResult: 'win', verifiedAt: verified, verifyEvalCp: 150 })).toBe(true);
+    expect(isTrainableScenario({ deservedResult: 'win', verifiedAt: verified, verifyEvalCp: 80, startEvalCp: 400 })).toBe(false);
+    expect(isTrainableScenario({ deservedResult: 'win', verifiedAt: null, verifyEvalCp: null, startEvalCp: 90 })).toBe(false);
+    expect(isTrainableScenario({ deservedResult: 'win', verifiedAt: null, verifyEvalCp: null, startEvalCp: 260 })).toBe(true);
+    expect(isTrainableScenario({ deservedResult: 'win', verifiedAt: null, verifyEvalCp: null })).toBe(true);
+    // An ending to hold may start level, as long as it really holds.
+    expect(isTrainableScenario({ deservedResult: 'draw', verifiedAt: verified, verifyEvalCp: 0 })).toBe(true);
+    expect(isTrainableScenario({ deservedResult: 'draw', verifiedAt: verified, verifyEvalCp: -51 })).toBe(false);
+    expect(isTrainableScenario({ deservedResult: 'draw', verifiedAt: null, verifyEvalCp: null, startEvalCp: -101 })).toBe(false);
   });
 });

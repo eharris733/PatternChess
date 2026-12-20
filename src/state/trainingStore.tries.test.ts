@@ -9,7 +9,7 @@ vi.mock('../hooks/useStockfish', () => ({
 }));
 
 import { blunderFromJson, type Blunder } from '../models/blunder';
-import { DRILL_TRIES, useTrainingStore } from './trainingStore';
+import { DRILL_TRIES, missesLeft, useTrainingStore } from './trainingStore';
 
 const PAST = new Date(Date.now() - 86_400_000).toISOString();
 // White to play: gxh5 wins the queen.
@@ -103,7 +103,27 @@ describe('trainingStore: three tries, then the answer', () => {
     expect(store().movableFor).toBeNull();
     expect(store().fen).not.toBe(FREE_QUEEN);
 
-    // Next moves on; the session ends.
+    // Next brings it back (it was the only one): the session ends once it's solved.
+    store().advance();
+    await vi.waitFor(() => expect(store().phase).toBe('solving'));
+    expect(store().missStreak).toBe(0);
+    await store().processMove({ from: 'g4', to: 'h5' });
+    expect(store().phase).toBe('correct');
+    expect(store().sessionLog).toEqual([false]);
+    expect([store().totalAttempted, store().totalCorrect]).toEqual([1, 0]);
+    store().advance();
+    expect(store().phase).toBe('complete');
+  });
+
+  it('a position solved only after a miss comes back once more, then counts as solved', async () => {
+    await start(makeBlunder());
+    await miss();
+    await store().processMove({ from: 'g4', to: 'h5' });
+    expect(missesLeft(store())).toBe(1);
+    store().advance();
+    await vi.waitFor(() => expect(store().phase).toBe('solving'));
+    await store().processMove({ from: 'g4', to: 'h5' });
+    expect(missesLeft(store())).toBe(0);
     store().advance();
     expect(store().phase).toBe('complete');
   });
@@ -115,6 +135,19 @@ describe('trainingStore: three tries, then the answer', () => {
     await store().processMove({ from: 'g4', to: 'h5' });
     expect(store().phase).toBe('correct');
     expect(store().sessionLog).toEqual([false]);
+  });
+
+  it('counts the mastery boxes a session fills: a clean solve climbs, a solve after a miss does not', async () => {
+    await start(makeBlunder({ cycle_number: 3 }));
+    await store().processMove({ from: 'g4', to: 'h5' });
+    expect([store().boxesUp, store().newlyMastered]).toEqual([1, 1]);
+
+    store().reset();
+    expect([store().boxesUp, store().newlyMastered]).toEqual([0, 0]);
+    await start(makeBlunder());
+    await miss();
+    await store().processMove({ from: 'g4', to: 'h5' });
+    expect([store().boxesUp, store().newlyMastered]).toEqual([0, 0]);
   });
 
   it('opening drills reveal the theory move as their verdict', async () => {

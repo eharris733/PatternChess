@@ -3,6 +3,7 @@ import {
   loadOpeningBook,
   type OpeningBook,
 } from '../chess/openingClassifier';
+import { endgameOfPgn } from '../chess/endgameOfGame';
 import { queryClient } from '../lib/queryClient';
 import type { TablesInsert } from '../lib/database.types';
 import { supabaseService } from './supabaseService';
@@ -68,6 +69,7 @@ export async function classifyGameRowsForInsert(
       opening_name: open?.name ?? row.opening_name ?? null,
       opening_family: open?.family ?? null,
       opening_classified_at: classifiedAt,
+      endgame: endgameOfPgn(row.pgn, row.user_color),
     });
   }
   return out;

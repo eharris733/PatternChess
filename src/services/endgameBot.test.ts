@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { STORY_BOTS } from '../bots/pathways';
 import { BOTS } from '../bots/roster';
 import {
   defaultEndgameOpponent,
   endgameOpponent,
+  endgameBotMover,
   nearestRosterBot,
+  rivals,
   readEndgameBot,
   writeEndgameBot,
 } from './endgameBot';
@@ -40,6 +43,18 @@ describe('endgame bot choice', () => {
     expect(pick.bot.id).toBe('two-knights');
     expect(endgameOpponent(1520, 'smothered-mate')).toMatchObject({ elo: 1720, isDefault: true });
     expect(endgameOpponent(1520, 'no-such-bot').isDefault).toBe(true);
+  });
+
+  it('offers Stockfish and every character, the story ones around your rating', () => {
+    const all = rivals(1500);
+    expect(all[0]).toMatchObject({ rival: { id: 'stockfish' }, elo: null });
+    expect(all).toHaveLength(1 + BOTS.length + STORY_BOTS.length);
+    expect(all.find((r) => r.rival.id === 'malluk')?.elo).toBe(1700);
+    expect(endgameOpponent(1500, 'stockfish')).toMatchObject({ elo: null, isDefault: false });
+  });
+
+  it('Stockfish leaves the reply to the engine', async () => {
+    expect(await endgameBotMover(endgameOpponent(1500, 'stockfish'))([], null as never)).toBe('');
   });
 
   it('remembers the pick per user', () => {

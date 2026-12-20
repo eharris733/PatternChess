@@ -1,10 +1,10 @@
-import { openingsPerDay, playoutsPerDay, type CommitmentLevel } from './dailyGoal';
+import { FREE_MAX_ENDGAMES, FREE_MAX_OPENINGS, FREE_MAX_POSITIONS } from './dailyGoal';
 
 /**
- * Free players' daily limits (feedback round 3): once a day's plan step is
- * done, that kind of training locks until local midnight. Supporters have no
- * limits. The positions limit is the plan's Train goal (`effectiveGoals`), the
- * other two are the plan's fixed steps. Read them through `useDailyQuota()`.
+ * Free players' daily limits: the same for everyone, whatever their plan asks
+ * for (2026-12-20; a 10-blunder plan used to lock training at 10). They are
+ * the most a free plan can hold. A used-up kind locks until local midnight;
+ * supporters have no limits. Read them through `useDailyQuota()`.
  */
 export type QuotaKind = 'positions' | 'openings' | 'endgames';
 
@@ -15,10 +15,11 @@ export type QuotaKind = 'positions' | 'openings' | 'endgames';
  */
 export const GUEST_FREE_POSITIONS = 5;
 
-/** The openings and endgames limits for a plan (`openingsPerDay` / `playoutsPerDay`). */
-export function fixedDailyLimit(kind: Exclude<QuotaKind, 'positions'>, level: CommitmentLevel | null | undefined): number {
-  return kind === 'openings' ? openingsPerDay(level) : playoutsPerDay(level);
-}
+export const FREE_DAILY_LIMIT: Record<QuotaKind, number> = {
+  positions: FREE_MAX_POSITIONS,
+  openings: FREE_MAX_OPENINGS,
+  endgames: FREE_MAX_ENDGAMES,
+};
 
 /** Wall-clock parts of `now` in `tz` (falls back to UTC for an unknown zone). */
 function wallClock(tz: string, now: Date): { h: number; m: number; s: number } {

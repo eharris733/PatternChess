@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useGames } from '../hooks/useGames';
-import { useTrainableEndgameScenarios } from '../hooks/useEndgameScenarios';
+import { usePracticeEndgames, useTrainableEndgameScenarios } from '../hooks/useEndgameScenarios';
 import { useContentReady } from '../hooks/useContentReady';
 import {
   externalAnalysisUrl,
@@ -12,11 +12,12 @@ import {
 import {
   EndgameScenario,
   EndgameScenarioWithSeverity,
+  isLevelHold,
   isScenarioDue,
 } from '../models/endgameScenario';
 import { applyScenarioResult } from '../state/drills/applyDrillResult';
 import { canPlayOrPremove, useEndgamePlayoutStore } from '../state/endgamePlayoutStore';
-import { FINISH_RULES, playoutStartProblem } from '../chess/adjudication';
+import { FINISH_RULES, playoutStartProblem, PRACTICE_HOLD_RULES } from '../chess/adjudication';
 import { playSound } from '../lib/sounds';
 import { useAuth } from '../auth/useAuth';
 import { useDailyQuota } from '../hooks/useDailyQuota';
@@ -26,44 +27,38 @@ import { LockIcon } from '../components/icons/LockIcon';
 import { detectTimezone, localDate } from '../services/streakService';
 import { recordStreakActivity } from '../services/streakUpdate';
 import { startEndgameScenarioVerification } from '../services/endgameScenarioVerifier';
-import {
-  classifyEndgameType,
-  ENDGAME_TYPE_LABEL,
-  ENDGAME_TYPE_ORDER,
-  type EndgameType,
-} from '../chess/endgameType';
 import { BoardPanel } from '../components/BoardPanel';
 import { BoardActionBar } from '../components/BoardActionBar';
 import { BoardStage } from '../components/BoardStage';
+import { useBoardTap } from '../hooks/useBoardTap';
 import { BoardActionOverlay, useActionOverlay } from '../components/BoardActionOverlay';
 import { FeedbackBadge } from '../components/FeedbackBadge';
-import { MiniBoard } from '../components/MiniBoard';
+import { MasteryDots } from '../components/MasteryDots';
+import { MasteryBoxes } from '../components/training/MasteryBoxes';
+import { groupByTheme, parseTheme } from '../lib/endgameThemes';
+import { endgameName, EndgameThemeDetail, EndgameThemeList, GoalPill } from '../components/endgame/EndgameThemes';
+import { practiceOrder } from '../services/practiceEndgames';
 import { SlipPreview, usePlayoutHint } from '../components/endgame/PlayoutPanel';
 import { SlipSentence, slipPreview, type SlipView } from '../components/endgame/SlipSentence';
-import { OpponentSelect } from '../components/endgame/OpponentSelect';
+import { OpponentPicker, opponentStrength } from '../components/endgame/OpponentPicker';
 import { EndgameMenu } from '../components/endgame/EndgameMenu';
 import { EndgamesIntroBubble } from '../components/endgame/EndgamesIntroBubble';
 import { Skeleton, SkeletonLabel } from '../components/Skeleton';
+import { LeftBar } from '../components/training/LeftBar';
 import { GameRecord } from '../models/gameRecord';
 import { useT, type Translator } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
 import { useDailyPlan } from '../hooks/useDailyPlan';
 import { isEndgamesPlanRunState, stepAfter, usePlanStepStart } from '../hooks/usePlanStepStart';
-import { nextStepCopy, PlanHandoff } from '../components/insights/PlanRunNext';
+import { startEndgameRecordBackfill } from '../services/endgameRecordBackfill';
 import { useEndgameOpponent } from '../hooks/useEndgameOpponent';
 import { endgameBotMover, preloadEndgameBot } from '../services/endgameBot';
-import { endgamesIntroPending, fewestPieces, finishEndgamesIntro } from '../lib/endgamesIntro';
+import { endgamesIntroPending, finishEndgamesIntro } from '../lib/endgamesIntro';
 
 /** A dropped win the engine scores below this (user's view, centipawns) reads "Lost", not "Draw". */
 const LOST_AFTER_SLIP_CP = 150;
 
-/** Cards rendered before "Show more" — each card mounts a board. */
-const PAGE = 24;
 const DAY_MS = 86_400_000;
-
-function parseTypeParam(value: string | null): EndgameType | 'all' {
-  return ENDGAME_TYPE_ORDER.find((t) => t === value) ?? 'all';
-}
 
 /** Review order: the ones you just failed first, then the most overdue. */
 function byReviewPriority(a: EndgameScenario, z: EndgameScenario): number {
@@ -75,29 +70,6 @@ function byReviewPriority(a: EndgameScenario, z: EndgameScenario): number {
 
 function shortDate(d: Date): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-/** "Rook endgame": one scenario's type. */
-function typeOne(type: EndgameType, t: Translator): string {
-  return t(`eg.typeOne.${type}` as MessageKey);
-}
-
-/** "Win it" (a dropped win) or "Hold the draw" (a dropped draw); `goal` adds "Goal: ". */
-function GoalPill({ target, goal = false }: { target: 'win' | 'draw'; goal?: boolean }) {
-  const t = useT();
-  const text =
-    target === 'win' ? (goal ? t('eg.goal.win') : t('eg.pill.win')) : goal ? t('eg.goal.draw') : t('eg.pill.draw');
-  return (
-    <span
-      className={clsx(
-        'inline-flex self-start whitespace-nowrap border-2 px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-tight',
-        target === 'win' ? 'border-correct text-correct' : 'border-gold-dark text-gold-dark',
-      )}
-      data-testid="endgame-goal-pill"
-    >
-      {text}
-    </span>
-  );
 }
 
 /** What the finished play-out means for the ladder, shown under the result. */
@@ -112,6 +84,14 @@ export function EndgamesRoute() {
 
   const scenariosQuery = useTrainableEndgameScenarios();
   const scenarios = scenariosQuery.data;
+  // The built-in practice endgames (services/practiceEndgames.ts), same shape.
+  const practiceQuery = usePracticeEndgames();
+  const practice = practiceQuery.data;
+  /** The player's own first, then practice: lookups, the type chips and the daily limit cover both. */
+  const all = useMemo<EndgameScenarioWithSeverity[]>(
+    () => [...(scenarios ?? []), ...(practice ?? []).map((s) => ({ ...s, severity: null }))],
+    [scenarios, practice],
+  );
 
   const gameById = useMemo(() => {
     const m = new Map<string, GameRecord>();
@@ -127,61 +107,31 @@ export function EndgamesRoute() {
     moverRef.current = endgameBotMover(opp.opponent);
   }, [opp.opponent]);
 
-  // Endgame type lives in the URL (?type=rook) so it survives leaving the tab.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const typeFilter = parseTypeParam(searchParams.get('type'));
-  const setTypeFilter = (type: EndgameType | 'all') =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (type === 'all') next.delete('type');
-        else next.set('type', type);
-        return next;
-      },
-      { replace: true },
-    );
-
-  const typeById = useMemo(() => {
-    const m = new Map<string, EndgameType>();
-    for (const s of scenarios ?? []) m.set(s.id, classifyEndgameType(s.startFen));
-    return m;
-  }, [scenarios]);
-  const typeCounts = useMemo(() => {
-    const counts = new Map<EndgameType, number>();
-    for (const t of typeById.values()) counts.set(t, (counts.get(t) ?? 0) + 1);
-    return counts;
-  }, [typeById]);
-  // Everything below ("Due today", the cards) respects the type filter.
-  const typed = useMemo(
+  // One entry per ending to know, the player's own games first
+  // (src/lib/endgameThemes.ts). The open one lives in the URL (?theme=lucena).
+  const [searchParams] = useSearchParams();
+  const themes = useMemo(
     () =>
-      (scenarios ?? []).filter((s) => typeFilter === 'all' || typeById.get(s.id) === typeFilter),
-    [scenarios, typeFilter, typeById],
+      groupByTheme(
+        all.filter((s) => !s.practice),
+        all.filter((s) => s.practice),
+      ),
+    [all],
   );
-
-  // One grid: by endgame type, worst chances-lost first within each type.
-  const cards = useMemo(() => {
-    const order = (s: EndgameScenario) => ENDGAME_TYPE_ORDER.indexOf(typeById.get(s.id) ?? 'mixed');
-    return [...typed].sort(
-      (a: EndgameScenarioWithSeverity, z: EndgameScenarioWithSeverity) =>
-        order(a) - order(z) ||
-        (z.severity ?? -1) - (a.severity ?? -1) ||
-        z.createdAt.getTime() - a.createdAt.getTime(),
-    );
-  }, [typed, typeById]);
-  const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [typeFilter]);
+  const openTheme = parseTheme(searchParams.get('theme'));
 
   const dueScenarios = useMemo(
-    () => typed.filter((s) => isScenarioDue(s)).sort(byReviewPriority),
-    [typed],
+    // Only endings already played come back for review; new ones wait in the list.
+    () => all.filter((s) => s.timesAttempted > 0 && isScenarioDue(s)).sort(byReviewPriority),
+    [all],
   );
   // Nothing due: the one that comes back soonest, offered as practice.
   const soonest = useMemo(
     () =>
       dueScenarios.length > 0
         ? null
-        : ([...typed].sort((a, z) => (a.nextDrillAt?.getTime() ?? 0) - (z.nextDrillAt?.getTime() ?? 0))[0] ?? null),
-    [typed, dueScenarios.length],
+        : (all.filter((s) => s.timesAttempted > 0 && s.nextDrillAt).sort((a, z) => (a.nextDrillAt?.getTime() ?? 0) - (z.nextDrillAt?.getTime() ?? 0))[0] ?? null),
+    [all, dueScenarios.length],
   );
   // "Start" on "Due today": the remaining ids of the review run, null outside one.
   const [reviewQueue, setReviewQueue] = useState<string[] | null>(null);
@@ -213,7 +163,7 @@ export function EndgamesRoute() {
     if (quota.unlimited || quota.endgames.pending) return false;
     const today = localDate(tz);
     const ids = new Set(
-      (scenarios ?? []).filter((s) => s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today).map((s) => s.id),
+      all.filter((s) => s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today).map((s) => s.id),
     );
     for (const id of playedThisVisit.current) ids.add(id);
     return ids.size >= quota.endgames.limit;
@@ -222,7 +172,8 @@ export function EndgamesRoute() {
   const showEndgameLimit = () =>
     openDailyLimit({ kind: 'endgames', limit: quota.endgames.limit, resetsAt: quota.resetsAt });
 
-  // First visit: the easiest play-out starts by itself under a one-time bubble.
+  // The first play-out ever shows a one-time bubble. The tab itself always
+  // opens on the list (2026-12-19).
   const [intro, setIntro] = useState<'pending' | 'showing' | 'done'>(() =>
     endgamesIntroPending(user?.id) ? 'pending' : 'done',
   );
@@ -262,6 +213,7 @@ export function EndgamesRoute() {
   // Re-check unverified scenarios here too — the user is about to play them.
   // Play-outs use the opponent engine, so this doesn't contend with them.
   useEffect(() => startEndgameScenarioVerification(), []);
+  useEffect(() => startEndgameRecordBackfill(), []);
   // Fetch the bot's net while the player looks at the board.
   useEffect(() => {
     if (selected) preloadEndgameBot(opp.opponent);
@@ -282,6 +234,7 @@ export function EndgamesRoute() {
       showEndgameLimit();
       return;
     }
+    if (intro === 'pending') showIntro();
     setSelected(scenario);
     startPlayout(scenario);
   };
@@ -298,10 +251,10 @@ export function EndgamesRoute() {
       startFen: scenario.startFen,
       userColor: scenario.userColor,
       target: scenario.deservedResult,
-      sourceGameId: scenario.gameId,
+      sourceGameId: scenario.gameId || null,
       // The Endgames tab plays to the finish against a Play bot; full-strength
       // Stockfish only judges. A take-back makes the play-out practice.
-      rules: FINISH_RULES,
+      rules: (scenario.practice && scenario.deservedResult === 'draw') || isLevelHold(scenario) ? PRACTICE_HOLD_RULES : FINISH_RULES,
       allowTakeBack: true,
       opponent: (fens, chess) => moverRef.current(fens, chess),
       onFinish: (r) => {
@@ -332,7 +285,10 @@ export function EndgamesRoute() {
               : { kind: 'comesBack', days: Math.max(1, days) },
         );
         void result.write.then(() =>
-            queryClient.invalidateQueries({ queryKey: ['endgameScenarios'], refetchType: 'all' }),
+            queryClient.invalidateQueries({
+              queryKey: [scenario.practice ? 'endgamePractice' : 'endgameScenarios'],
+              refetchType: 'all',
+            }),
           )
           .catch((err) => console.warn('[endgames] failed to save result', err));
       },
@@ -371,59 +327,64 @@ export function EndgamesRoute() {
     if (intro === 'showing') setIntro('done');
   };
 
-  // Start the plan run once the scenarios and today's count are in: due
-  // play-outs first, then the ones due soonest, as many as the step needs.
-  // On the first visit the one with the fewest pieces goes first.
+  // A plan run starts with a choice (2026-12-20): the list opens, the player
+  // picks an ending, and it plays as many of that kind as the step needs.
   const planRunRequested = isEndgamesPlanRunState(location.state);
+  const [choosing, setChoosing] = useState(false);
   useEffect(() => {
-    if (!planRunRequested || !scenarios || plan.scenariosPending) return;
+    if (!planRunRequested) return;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-    const need = Math.max(0, plan.endgamesGoal - plan.playoutsToday);
-    // Replaying one already played today wouldn't move today's count.
-    const today = localDate(tz);
-    // A start the user can't move from never opens a plan run.
-    const ordered = scenarios
-      .filter((sc) => !(sc.lastPlayedAt && localDate(tz, sc.lastPlayedAt) === today))
-      .filter((sc) => !playoutStartProblem(sc.startFen, sc.userColor))
-      .sort(
-      (a, z) => Number(isScenarioDue(z)) - Number(isScenarioDue(a)) || byReviewPriority(a, z),
-    );
-    const run = ordered.slice(0, need);
-    const easiest = intro === 'pending' ? fewestPieces(run, (sc) => sc.startFen) : null;
-    if (easiest) {
-      run.splice(run.indexOf(easiest), 1);
-      run.unshift(easiest);
-    }
-    const [first, ...rest] = run;
-    if (!first) return;
-    setPlanRun({ target: need, finished: 0, ids: run.map((sc) => sc.id) });
-    planRunActive.current = true;
-    setReviewQueue(rest.map((sc) => sc.id));
-    if (easiest && !isEndgamesLocked()) showIntro();
-    begin(first);
+    setChoosing(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planRunRequested, scenarios, plan.scenariosPending]);
+  }, [planRunRequested]);
+  const stillNeeded = Math.max(0, plan.endgamesGoal - plan.playoutsToday);
 
-  // First visit outside a plan run: start the easiest play-out by itself.
-  useEffect(() => {
-    if (intro !== 'pending' || planRunRequested || selected || !scenarios || quota.endgames.pending) return;
-    const playable = scenarios.filter((sc) => !playoutStartProblem(sc.startFen, sc.userColor));
-    const easiest = fewestPieces(playable, (sc) => sc.startFen);
-    if (!easiest || isEndgamesLocked()) return;
-    showIntro();
-    begin(easiest);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intro, planRunRequested, selected, scenarios, quota.endgames.pending]);
-
-  const startReview = () => {
-    const [first, ...rest] = dueScenarios;
+  /** Play `list` in order; as the plan's Endgames step when it still needs some. */
+  const run = (list: readonly EndgameScenario[]) => {
+    const [first] = list;
     if (!first) return;
     if (isEndgamesLocked()) {
       showEndgameLimit();
       return;
     }
-    setReviewQueue(rest.map((s) => s.id));
+    if (choosing && stillNeeded > 0) {
+      const ids = list.slice(0, stillNeeded).map((s) => s.id);
+      setPlanRun({ target: stillNeeded, finished: 0, ids });
+      planRunActive.current = true;
+      setReviewQueue(ids.slice(1));
+    }
+    setChoosing(false);
     begin(first);
+  };
+
+  /** One position of the open ending, then the rest of that kind: the player's own, then practice. */
+  const playFrom = (scenario: EndgameScenario) => {
+    const entry = themes.find((e) => e.theme === openTheme);
+    // Replaying one already played today wouldn't move today's count, and a
+    // start the player can't move from never opens by itself.
+    const today = localDate(tz);
+    const rest = [...(entry?.own ?? []), ...practiceOrder(entry?.practice ?? [])].filter(
+      (s) =>
+        s.id !== scenario.id &&
+        !(s.lastPlayedAt && localDate(tz, s.lastPlayedAt) === today) &&
+        !playoutStartProblem(s.startFen, s.userColor),
+    );
+    run([scenario, ...rest]);
+  };
+
+  // "Now practice it" at the end of an ending's lesson: straight onto the board.
+  const practiceTheme = parseTheme((location.state as { practice?: string } | null)?.practice);
+  useEffect(() => {
+    if (!practiceTheme || !practice || scenariosQuery.isPending || quota.endgames.pending) return;
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    const position = practice.find((s) => s.practice?.name === practiceTheme);
+    if (position) begin(position);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [practiceTheme, practice, scenariosQuery.isPending, quota.endgames.pending]);
+
+  const startReview = () => {
+    if (!choosing || stillNeeded === 0) setReviewQueue(dueScenarios.slice(1).map((s) => s.id));
+    run(dueScenarios);
   };
 
   // Next scenario of the review run (skipping any that left the list meanwhile).
@@ -436,7 +397,7 @@ export function EndgamesRoute() {
     const queue = [...(reviewQueue ?? [])];
     while (queue.length > 0) {
       const id = queue.shift()!;
-      const next = scenarios?.find((s) => s.id === id);
+      const next = all.find((s) => s.id === id);
       if (next) {
         setReviewQueue(queue);
         playout.reset();
@@ -474,6 +435,14 @@ export function EndgamesRoute() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, hasNextDue, runNext]);
 
+  /** The passed play-out's one way on: the next due, the plan's next step, or the list. */
+  const goOn = () => {
+    if (hasNextDue) nextDue();
+    else if (runNext && runNext !== 'play') startStep(runNext);
+    else backToList();
+  };
+  const boardTap = useBoardTap(!!selected && playout.phase === 'passed' && !overlay.enabled, goOn);
+
   useContentReady('endgames', !gamesQuery.isLoading && !(scenariosQuery.isLoading && !scenarios), !!scenarios && scenariosQuery.isFetching);
 
   const botName = opp.opponent.bot.name;
@@ -487,7 +456,6 @@ export function EndgamesRoute() {
     const live = !finished && playout.phase !== 'unplayable';
     const canTakeBack = playout.allowTakeBack && playing && playout.history.length > 0;
     const target = selected.deservedResult;
-    const runAt = planRun ? planRun.ids.indexOf(selected.id) + 1 : 0;
 
     const externalPlatform = resolvePlatform(game?.platform, 'lichess');
     const displayedFen = preview?.fen ?? (playout.fen || selected.startFen);
@@ -547,8 +515,9 @@ export function EndgamesRoute() {
     };
 
     return (
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-3">
+      <div className="drill-grid grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="drill-col flex min-w-0 flex-col gap-3">
+          <div {...boardTap}>
           <BoardStage
             paused={paused}
             overlay={
@@ -562,7 +531,7 @@ export function EndgamesRoute() {
                     actionLabel={
                       playout.phase === 'passed'
                         ? runNext && runNext !== 'play'
-                          ? nextStepCopy(runNext, plan, t).action
+                          ? t(`planRun.go.${runNext}`)
                           : hasNextDue
                             ? t('eg.nextDue')
                             : t('eg.returnToList')
@@ -594,6 +563,7 @@ export function EndgamesRoute() {
               onMove={(m) => void playout.processMove(m)}
             />
           </BoardStage>
+          </div>
 
           <BoardActionBar
             resetKey={selected.id}
@@ -610,13 +580,16 @@ export function EndgamesRoute() {
           />
         </div>
 
-        <aside className="card flex min-w-0 flex-col gap-4 overflow-x-hidden lg:sticky lg:top-6 lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+        <aside className="card drill-panel flex min-w-0 flex-col gap-4 overflow-x-hidden [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
           <header className="flex min-w-0 items-center justify-between gap-3">
-            <span className="truncate font-mono text-sm font-bold tabular-nums" data-testid="endgame-counter">
-              {planRun && runAt > 0
-                ? t('eg.panel.counter', { at: String(runAt), total: String(Math.max(runAt, planRun.target)) })
-                : t('eg.panel.title')}
+            <span className="min-w-0 flex-1 truncate text-base font-bold" data-testid="endgame-title">
+              {t(planRun ? 'train.bar.today.endgames' : 'eg.panel.title')}
             </span>
+            {planRun && (
+              <span className="shrink-0 font-mono text-sm font-bold leading-none tabular-nums" data-testid="endgame-counter">
+                {t('train.bar.left', { count: Math.max(0, planRun.target - planRun.finished) })}
+              </span>
+            )}
             <EndgameMenu
               onBack={backToList}
               externalUrl={externalAnalysis?.url ?? null}
@@ -624,16 +597,29 @@ export function EndgamesRoute() {
             />
           </header>
 
+          {planRun && <LeftBar left={Math.max(0, planRun.target - planRun.finished)} total={planRun.target} />}
+
+          <div className="drill-panel-body flex min-w-0 flex-col gap-4">
+          {/* Goal and boxes share a row on a phone, so the status stays in view. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 lg:flex-col lg:items-start lg:gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="endgame-goal">
             <GoalPill target={target} goal />
-            <span className="min-w-0 break-words text-sm text-text-primary">
+            <span className={clsx('min-w-0 break-words text-sm text-text-primary', playing && playout.history.length === 0 && 'hidden lg:inline')}>
               {target === 'win' ? t('eg.goal.mateBot', { name: botName }) : t('eg.goal.drawBot', { name: botName })}
             </span>
           </div>
 
+          <MasteryBoxes
+            item={selected}
+            finished={finished && resultNote?.kind !== 'tookBack'}
+            earned={playout.phase === 'passed' && resultNote?.kind === 'comesBack' && selected.cycleNumber > 0}
+            practiceDueAt={resultNote?.kind === 'practice' ? earlyUntil : null}
+          />
+          </div>
+
           {/* The bot can be changed until the first move. */}
           {playing && playout.history.length === 0 && (
-            <OpponentSelect opponent={opp.opponent} defaultOpponent={opp.defaultOpponent} onChange={opp.choose} />
+            <OpponentPicker opponent={opp.opponent} defaultOpponent={opp.defaultOpponent} rating={opp.rating} onChange={opp.choose} />
           )}
 
           {playing && (
@@ -691,28 +677,27 @@ export function EndgamesRoute() {
                   {t('eg.result.tookBack')}
                 </p>
               )}
-              {resultNote?.kind === 'practice' && earlyUntil && (
-                <p className="text-sm text-text-primary" data-testid="sr-practice">
-                  {t('sr.practiced', { date: shortDate(earlyUntil) })}
-                </p>
-              )}
-              {resultNote?.kind === 'comesBack' && (
-                <p className="text-sm text-text-primary" data-testid="playout-comes-back">
-                  {resultNote.days === 1 ? t('eg.result.backTomorrow') : t('eg.result.backIn', { count: resultNote.days })}
-                </p>
-              )}
             </div>
           )}
+          {playout.phase === 'passed' && runDone && !runNext && plan.allDone && (
+            <p className="text-sm font-semibold text-text-primary" data-testid="plan-run-done">
+              {t('train.complete.planDone')}
+            </p>
+          )}
+          </div>
 
+          {/* Always the panel's last row, so it never moves with what's above it. */}
           {playout.phase === 'passed' && (
             <>
-              {runDone && !runNext && plan.allDone && (
-                <p className="text-sm font-semibold text-text-primary" data-testid="plan-run-done">
-                  {t('train.complete.planDone')}
-                </p>
-              )}
               {runNext ? (
-                <PlanHandoff plan={plan} step={runNext} onGo={startStep} />
+                <div className="flex shrink-0 flex-col gap-3">
+                  <button type="button" className="btn-primary" onClick={() => startStep(runNext)} data-testid="plan-run-go" data-step={runNext}>
+                    {t(`planRun.go.${runNext}`)}
+                  </button>
+                  <Link to="/dashboard" className="self-center text-sm text-text-primary underline underline-offset-2">
+                    {t('train.complete.backToDashboard')}
+                  </Link>
+                </div>
               ) : hasNextDue ? (
                 <button className="btn-primary" onClick={nextDue} data-testid="next-due">
                   {t('eg.nextDueLeft', { count: reviewQueue?.length ?? 0 })}
@@ -727,7 +712,7 @@ export function EndgamesRoute() {
           )}
 
           {playout.phase === 'failed' && (
-            <div className="flex flex-col gap-2">
+            <div className="flex shrink-0 flex-col gap-2">
               <button className="btn-primary" onClick={() => retry(playout.slip ? 'slip' : 'start')} data-testid="playout-retry">
                 {retryLabel}<span className="hidden lg:inline ml-1.5"> {t('train.panel.space')}</span>
               </button>
@@ -753,57 +738,52 @@ export function EndgamesRoute() {
     );
   }
 
-  if (!games || games.length === 0) {
-    return (
-      <div className="card flex flex-col items-start gap-3 max-w-xl">
-        <h1 className="heading-lg">{t('nav.endgames')}</h1>
-        <p className="text-text-primary">{t('eg.noGames')}</p>
-        <Link to="/profile" className="btn-primary">
-          {t('eg.connect')}
-        </Link>
-      </div>
-    );
-  }
-
-  // "Rook endgame vs temp17".
+  // "Rook endgame vs temp17", "Lucena position".
   const describe = (s: EndgameScenario): string => {
-    const type = typeOne(typeById.get(s.id) ?? 'mixed', t);
+    const type = endgameName(s, t);
     const game = gameById.get(s.gameId);
     return game ? t('eg.vsOpponent', { type, opponent: game.opponent }) : type;
   };
-  const total = scenarios?.length ?? 0;
+
+  const open = openTheme ? themes.find((e) => e.theme === openTheme) : null;
+  if (open) {
+    return (
+      <EndgameThemeDetail
+        key={open.theme}
+        entry={open}
+        entries={themes}
+        locked={endgamesLocked}
+        opponentOf={(s) => gameById.get(s.gameId)?.opponent ?? null}
+        onPlay={playFrom}
+      />
+    );
+  }
 
   return (
-    <div className="flex max-w-5xl flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="heading-lg">{t('eg.pageTitle')}</h1>
-        {/* The type filter only when there is more than one type to pick. */}
-        {(typeCounts.size > 1 || typeFilter !== 'all') && (
-          <select
-            aria-label={t('eg.filterType')}
-            className="min-h-11 border-2 border-text-primary bg-surface px-2 font-semibold text-text-primary"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(parseTypeParam(e.target.value))}
-            data-testid="endgame-type-filter"
-          >
-            <option value="all">{t('eg.allTypesCount', { count: String(total) })}</option>
-            {ENDGAME_TYPE_ORDER.filter((type) => typeCounts.has(type)).map((type) => (
-              <option key={type} value={type}>
-                {t('eg.typeCount', {
-                  type: t.label('endgameType', type, ENDGAME_TYPE_LABEL[type]),
-                  count: String(typeCounts.get(type) ?? 0),
-                })}
-              </option>
-            ))}
-          </select>
-        )}
-      </header>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h1 className="heading-lg">{choosing ? t('eg.choose') : t('nav.endgames')}</h1>
+          {choosing && plan.endgamesGoal > 0 && (
+            <span className="text-sm text-text-primary" data-testid="endgames-choose-count">
+              {t('eg.chooseCount', { done: String(Math.min(plan.playoutsToday, plan.endgamesGoal)), goal: String(plan.endgamesGoal) })}
+            </span>
+          )}
+        </div>
+        <OpponentPicker
+          opponent={opp.opponent}
+          defaultOpponent={opp.defaultOpponent}
+          rating={opp.rating}
+          onChange={opp.choose}
+          className="w-full sm:w-80"
+        />
+      </div>
 
       {endgamesLocked && (
         <DailyLimitBanner kind="endgames" limit={quota.endgames.limit} resetsAt={quota.resetsAt} />
       )}
 
-      {typed.length > 0 && (
+      {(dueScenarios.length > 0 || soonest) && (
         <div className="card flex flex-wrap items-center justify-between gap-3" data-testid="endgames-due">
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-base font-bold text-text-primary">
@@ -814,7 +794,7 @@ export function EndgamesRoute() {
                 {t('eg.dueNext', {
                   what: describe(dueScenarios[0]),
                   name: botName,
-                  elo: String(opp.opponent.bot.elo),
+                  elo: opponentStrength(opp.opponent.elo, t),
                 })}
               </span>
             ) : (
@@ -841,44 +821,16 @@ export function EndgamesRoute() {
         </div>
       )}
 
-      {total === 0 ? (
-        <div className="card max-w-xl">
-          <p className="text-text-primary">{t('eg.noneDropped')}</p>
+      {(!games || games.length === 0) && (
+        <div className="card flex flex-col items-start gap-3">
+          <p className="text-text-primary">{t('eg.noGames')}</p>
+          <Link to="/profile" className="btn-outline">
+            {t('eg.connect')}
+          </Link>
         </div>
-      ) : (
-        <>
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.slice(0, shown).map((s) => {
-              const game = gameById.get(s.gameId);
-              return (
-                <li key={s.id} className="card flex gap-3" data-testid="endgame-card">
-                  <MiniBoard
-                    fen={s.startFen}
-                    orientation={s.userColor}
-                    className="w-24 shrink-0 self-start border-2 border-text-primary"
-                  />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <GoalPill target={s.deservedResult} />
-                    <span className="font-semibold text-text-primary">{typeOne(typeById.get(s.id) ?? 'mixed', t)}</span>
-                    <span className="text-sm text-text-primary">
-                      {game ? t('eg.fromGame', { opponent: game.opponent }) : t('eg.unknownGame')}
-                    </span>
-                    <button type="button" className="btn-outline mt-auto self-start gap-2" onClick={() => begin(s)}>
-                      {endgamesLocked && <LockIcon className="h-4 w-4" />}
-                      {t('common.play')}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {cards.length > shown && (
-            <button type="button" className="btn-outline self-center" onClick={() => setShown((n) => n + PAGE)}>
-              {t('vault.showMoreLeft', { count: cards.length - shown })}
-            </button>
-          )}
-        </>
       )}
+
+      <EndgameThemeList entries={themes} />
     </div>
   );
 }

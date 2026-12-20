@@ -1,10 +1,12 @@
 import type { TimeControlCategory } from '../services/chessApiService';
 import { BOARD_THEMES, LEGACY_BOARD_THEMES, type BoardTheme } from '../lib/themeIds';
 import { sanitizeAvatar, type AvatarParts } from '../lib/avatar';
+import { isBoardSkin, type BoardSkin } from '../lib/boardSkins';
 import { DEFAULT_PIECE_SET, isPieceSet, type PieceSet } from '../lib/pieceSets';
 import type { TablesInsert, TablesUpdate } from '../lib/database.types';
 import { dailyGoalsFromJson, type DailyGoals } from '../lib/dailyGoal';
 import { sanitizeOnboardingAnswers, type OnboardingAnswers } from '../lib/onboardingQuestions';
+import { sanitizePlanPrefs, type PlanPrefs } from '../lib/planPrefs';
 import { sanitizeOpeningFocus, type OpeningFocus } from '../lib/openingFocus';
 
 export interface UserProfile {
@@ -34,6 +36,8 @@ export interface UserProfile {
   avatar: AvatarParts | null;
   /** Board piece set (src/lib/pieceSets.ts); `profiles.piece_set` NULL = cburnett. */
   pieceSet: PieceSet;
+  /** Board skin (src/lib/boardSkins.ts); `profiles.board_skin` NULL = the theme's own board. */
+  boardSkin: BoardSkin | null;
   /** /path rungs whose streak-freeze reward was banked (profile.claimPathReward). */
   pathRewardsClaimed: number[];
   /** Show raw engine evals next to win-chance percentages on the training screen. */
@@ -82,6 +86,10 @@ export interface UserProfile {
   onboardingAnswers: OnboardingAnswers | null;
   /** /openings "Working on" + left out of the plan (`profiles.opening_focus`, 0026); null = never chosen. Read/write via `useOpeningFocus`. */
   openingFocus: OpeningFocus | null;
+  /** The player's own plan: goals kept, their order and size (`profiles.daily_plan`, 0028); null = the default plan. Write via `updateDailyGoals`. */
+  planPrefs: PlanPrefs | null;
+  /** Chess title read from Lichess or Chess.com by the server (`profiles.chess_title`, 0028). */
+  chessTitle: string | null;
   /** Training reminder emails. Opt-out: on by default for new accounts (migration 20261121120000). Write via `updateEmailOptIn`. */
   emailOptIn: boolean;
   /** Local hour (0–23, in `timezone`) reminders go out. Write via `updateEmailHour`. */
@@ -148,6 +156,7 @@ export function userProfileFromJson(json: any): UserProfile {
     boardTheme: parseBoardTheme(json.theme ?? json.board_theme),
     avatar: sanitizeAvatar(json.avatar),
     pieceSet: isPieceSet(json.piece_set) ? json.piece_set : DEFAULT_PIECE_SET,
+    boardSkin: isBoardSkin(json.board_skin) ? json.board_skin : null,
     pathRewardsClaimed: Array.isArray(json.path_rewards_claimed)
       ? (json.path_rewards_claimed as unknown[]).filter((n): n is number => typeof n === 'number')
       : [],
@@ -171,6 +180,8 @@ export function userProfileFromJson(json: any): UserProfile {
     dailyGoals: dailyGoalsFromJson(json),
     onboardingAnswers: sanitizeOnboardingAnswers(json.onboarding_answers),
     openingFocus: sanitizeOpeningFocus(json.opening_focus),
+    planPrefs: sanitizePlanPrefs(json.daily_plan),
+    chessTitle: typeof json.chess_title === 'string' && json.chess_title ? json.chess_title : null,
     emailOptIn: json.email_opt_in === true,
     emailHour: typeof json.email_hour === 'number' ? json.email_hour : 18,
     emailLocale: json.locale === 'en' || json.locale === 'es' || json.locale === 'pt' ? json.locale : null,

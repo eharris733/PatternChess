@@ -27,6 +27,10 @@ export const USER_OWNED_TABLES = [
   // Brilliant / Great moves (0025): found by a guest's sync analysis too.
   'brilliancies',
   'endgame_scenarios',
+  // Practice endgames (0028), keyed by position id.
+  'endgame_practice',
+  // Endgame lessons finished (0030).
+  'endgame_lessons_done',
   'opening_deviations',
   'repertoire_moves',
   'training_sessions',
@@ -34,6 +38,8 @@ export const USER_OWNED_TABLES = [
   'user_achievements',
   'course_progress',
   'course_focus',
+  // The place inside a half-done lesson (0029).
+  'course_place',
   'bot_progress',
   'bot_games',
   'game_reviews',
@@ -81,6 +87,7 @@ const PROFILE_FIELDS_FRESH = [
   'commitment_level',
   'daily_positions_goal',
   'daily_games_goal',
+  'daily_plan',
   'onboarding_answers',
 ] as const;
 const PROFILE_FIELDS_IF_EMPTY = ['lichess_username', 'chesscom_username', 'anon_id', 'timezone', 'onboarding_answers'] as const;

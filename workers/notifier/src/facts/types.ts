@@ -23,6 +23,10 @@ export interface CandidateFacts {
   games_goal: number;
   /** profiles.commitment_level (casual / regular / … / custom); null = the default plan. Optional for older fixtures. */
   commitment_level?: string | null;
+  /** profiles.daily_plan JSON (0028): the player's own goals, order and counts; null = the default plan. */
+  daily_plan?: string | null;
+  /** profiles.onboarding_answers JSON (0012): its `focus` orders the default plan. */
+  onboarding_answers?: string | null;
   /** better-auth user.email (placeholder for Lichess = no address). */
   auth_email: string | null;
   display_name: string | null;

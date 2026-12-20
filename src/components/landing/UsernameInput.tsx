@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getStockfish } from '../../hooks/useStockfish';
 import { PlatformPill } from './PlatformPill';
+import { usePlayerLookup } from '../../services/playerLookup';
 import { useT } from '../../i18n/useT';
 
 // Engine warm-up is deferred to submit (below). Eagerly fetching the ~7 MB
@@ -29,6 +30,7 @@ export function UsernameInput({
   const t = useT();
   const [username, setUsername] = useState(initialUsername);
   const inputRef = useRef<HTMLInputElement>(null);
+  usePlayerLookup(platform, username);
 
   // The landing page's one job is to get a username typed in, so the field takes
   // focus on arrival. preventScroll keeps a restored scroll position (back-nav)

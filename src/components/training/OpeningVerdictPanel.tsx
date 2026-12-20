@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import type { Blunder } from '../../models/blunder';
 import type { OpeningVerdict } from '../../state/trainingStore';
@@ -32,10 +33,13 @@ export function openingVerdictHeadline(v: OpeningVerdict, t: Translator): string
 export function OpeningVerdictPanel({
   blunder,
   verdict,
+  played = null,
   revealed = false,
 }: {
   blunder: Blunder;
   verdict: OpeningVerdict;
+  /** "In 3 games you played 4…h6 here.": hidden until now. */
+  played?: ReactNode;
   revealed?: boolean;
 }) {
   const t = useT();
@@ -53,6 +57,11 @@ export function OpeningVerdictPanel({
           {openingVerdictLabel(verdict, t)}
         </span>
       </p>
+      {played && (
+        <p className="text-text-primary" data-testid="opening-game-move">
+          {played}
+        </p>
+      )}
       {bookMoves.length > 0 && <TheoryMovesLine moves={bookMoves} source="book" highlightUci={verdict.uci} />}
       <OpeningPositionGames blunder={blunder} />
     </div>

@@ -3,10 +3,11 @@ import { ALL_TIME_CONTROLS, categoryForTimeControl, type TimeControlCategory } f
 /**
  * Drill feedback defaults by rating, set once at onboarding (2026-11-29).
  *
- * Players under 1500 get every post-miss help on: the refutation autoplay
- * (`autoplay_refutation`), the answer after a miss (`show_answer_on_miss`) and
- * the extra info while solving (`reveal_before_solve`, shown inverted as
- * "Hide extra info when solving"). 1500 and up get all three off. The rating
+ * Players under 1500 get both post-miss helps on: the refutation autoplay
+ * (`autoplay_refutation`) and the answer after a miss (`show_answer_on_miss`).
+ * 1500 and up get both off. Seeing the game move before solving
+ * (`reveal_before_solve`, shown inverted as "Hide extra info when solving") is
+ * off for everyone since 2026-12-19: only the player turns it on. The rating
  * is the connected account's (iOS `PlayerLookup`), else the imported games'
  * `user_rating` in the most-played time control. iOS ports this file as
  * `FeedbackDefaults` (ios/PatternChess/Core/FeedbackDefaults.swift) — change
@@ -23,12 +24,12 @@ export interface DrillFeedbackDefaults {
 /** Under 1500: all help on. 1500+: all off. */
 export function feedbackDefaultsForRating(rating: number): DrillFeedbackDefaults {
   const help = rating < HELP_RATING_THRESHOLD;
-  return { autoplayRefutation: help, showAnswerOnMiss: help, revealBeforeSolve: help };
+  return { autoplayRefutation: help, showAnswerOnMiss: help, revealBeforeSolve: false };
 }
 
-/** All three on together (the onboarding toggle reads this). */
-export function helpOn(prefs: DrillFeedbackDefaults): boolean {
-  return prefs.autoplayRefutation && prefs.showAnswerOnMiss && prefs.revealBeforeSolve;
+/** Both post-miss helps on together (the onboarding toggle reads this). */
+export function helpOn(prefs: Pick<DrillFeedbackDefaults, 'autoplayRefutation' | 'showAnswerOnMiss'>): boolean {
+  return prefs.autoplayRefutation && prefs.showAnswerOnMiss;
 }
 
 /** One rating per site category with how many games it has (lookup results). */

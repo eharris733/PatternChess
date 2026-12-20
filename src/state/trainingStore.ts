@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { Chess } from 'chess.js';
 import type { DrawShape } from 'chessground/draw';
-import { Blunder, CorrectMove, isCorrectMove } from '../models/blunder';
+import { Blunder, CorrectMove, isCorrectMove, SPACED_REPETITION_DAYS } from '../models/blunder';
 import { applyDrillResult } from './drills/applyDrillResult';
 import { track } from '../lib/analytics';
 import { isAttackingMiss } from '../lib/showcase';
@@ -199,6 +199,17 @@ export interface TrainingStateShape {
    * review, item 3).
    */
   sessionLog: boolean[];
+  /** The position behind each `sessionLog` entry. */
+  sessionOrder: string[];
+  /**
+   * Missed positions solved cleanly since. A missed position comes back later
+   * in the same session until it is in here (2026-12-20): a session ends with
+   * everything solved.
+   */
+  fixedIds: Set<string>;
+  /** Positions this session moved up a mastery box, and those that reached mastered. */
+  boxesUp: number;
+  newlyMastered: number;
   /** Misses on the position on the board (a miss slides back; after DRILL_TRIES the answer shows). */
   missStreak: number;
   fen: string;
@@ -434,6 +445,10 @@ function makeInitial(): InitialShape {
     cappedKind: null,
     attemptedBlunderIds: new Set<string>(),
     sessionLog: [],
+    sessionOrder: [],
+    fixedIds: new Set<string>(),
+    boxesUp: 0,
+    newlyMastered: 0,
     missStreak: 0,
     fen: new Chess().fen(),
     orientation: 'white',
@@ -657,6 +672,52 @@ function blockedByCap(
   return s.openingsCap != null && openingsAttempted(s) >= s.openingsCap;
 }
 
+/** The session's first-try record after a position's first attempt. */
+function logFirst(
+  s: Pick<TrainingStateShape, 'sessionLog' | 'sessionOrder'>,
+  blunder: Blunder,
+  isFirstAttempt: boolean,
+  ok: boolean,
+): Pick<TrainingStateShape, 'sessionLog' | 'sessionOrder'> {
+  if (!isFirstAttempt) return { sessionLog: s.sessionLog, sessionOrder: s.sessionOrder };
+  return { sessionLog: [...s.sessionLog, ok], sessionOrder: [...s.sessionOrder, blunder.id] };
+}
+
+/** Missed on the first try and not solved cleanly since. */
+export function stillMissed(
+  s: Pick<TrainingStateShape, 'sessionLog' | 'sessionOrder' | 'fixedIds'>,
+  id: string,
+): boolean {
+  const i = s.sessionOrder.indexOf(id);
+  return i >= 0 && !s.sessionLog[i] && !s.fixedIds.has(id);
+}
+
+/** How many missed positions still have to be solved before the session ends. */
+export function missesLeft(s: Pick<TrainingStateShape, 'sessionLog' | 'sessionOrder' | 'fixedIds'>): number {
+  return s.sessionOrder.filter((id) => stillMissed(s, id)).length;
+}
+
+/** In a long session (no fixed size) a miss returns after this many others, not at the very end. */
+const RETURN_AFTER = 10;
+
+/** The queue with the position on the board added again when it's still missed. */
+function withReturn(s: TrainingStateShape): Blunder[] {
+  const b = s.blunders[s.currentIndex];
+  if (!b || !stillMissed(s, b.id)) return s.blunders;
+  const newLeft = sessionTotalOf(s) - s.attemptedBlunderIds.size;
+  const at = newLeft > RETURN_AFTER * 2 ? s.currentIndex + 1 + RETURN_AFTER : s.blunders.length;
+  return [...s.blunders.slice(0, at), b, ...s.blunders.slice(at)];
+}
+
+/** The session is over: because a limit kept new positions back, or because nothing is left. */
+function finished(
+  s: TrainingStateShape,
+): Pick<TrainingStateShape, 'phase'> & Partial<Pick<TrainingStateShape, 'cappedOut' | 'cappedKind'>> {
+  const held = s.blunders.filter((b) => blockedByCap(s, b));
+  if (held.length === 0) return { phase: 'complete' };
+  return { phase: 'complete', cappedOut: true, cappedKind: held.some(countsTowardGoal) ? 'positions' : 'openings' };
+}
+
 function goalCounts(
   s: Pick<TrainingStateShape, 'goalAttempted' | 'goalCorrect'>,
   blunder: Blunder,
@@ -665,6 +726,19 @@ function goalCounts(
 ): Pick<TrainingStateShape, 'goalAttempted' | 'goalCorrect'> {
   if (!isFirstAttempt || !countsTowardGoal(blunder)) return { goalAttempted: s.goalAttempted, goalCorrect: s.goalCorrect };
   return { goalAttempted: s.goalAttempted + 1, goalCorrect: s.goalCorrect + (credited ? 1 : 0) };
+}
+
+/** The session's mastery boxes after a drill that started at `cycleBefore`. */
+function boxCounts(
+  s: Pick<TrainingStateShape, 'boxesUp' | 'newlyMastered'>,
+  blunder: Blunder,
+  cycleBefore: number,
+): Pick<TrainingStateShape, 'boxesUp' | 'newlyMastered'> {
+  const up = blunder.cycleNumber > cycleBefore;
+  return {
+    boxesUp: s.boxesUp + (up ? 1 : 0),
+    newlyMastered: s.newlyMastered + (up && blunder.cycleNumber >= SPACED_REPETITION_DAYS.length ? 1 : 0),
+  };
 }
 
 function endActiveSession(state: TrainingStateShape): void {
@@ -936,6 +1010,10 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       goalAttempted: 0,
       attemptedBlunderIds: new Set<string>(),
       sessionLog: [],
+      sessionOrder: [],
+      fixedIds: new Set<string>(),
+      boxesUp: 0,
+      newlyMastered: 0,
       missStreak: 0,
       phase: 'loading',
     });
@@ -1023,13 +1101,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       let i = s.currentIndex;
       while (i < s.blunders.length && blockedByCap(s, s.blunders[i])) i++;
       if (i > s.currentIndex && i >= s.blunders.length) {
-        const skipped = s.blunders.slice(s.currentIndex, i);
-        set({
-          currentIndex: i,
-          phase: 'complete',
-          cappedOut: true,
-          cappedKind: skipped.some(countsTowardGoal) ? 'positions' : 'openings',
-        });
+        set({ currentIndex: i, ...finished(s) });
         return;
       }
       if (i !== s.currentIndex) set({ currentIndex: i });
@@ -1037,7 +1109,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     const { blunders, currentIndex } = get();
     const blunder = blunders[currentIndex];
     if (!blunder) {
-      set({ phase: 'complete' });
+      set(finished(get()));
       return;
     }
     track('drill_started', { ...drillProps(blunder), index: currentIndex, retry: get().attemptedBlunderIds.has(blunder.id) });
@@ -1423,6 +1495,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     const isFirstAttempt = !state.attemptedBlunderIds.has(blunder.id);
 
     if (isCorrect) {
+      const cycleBefore = blunder.cycleNumber;
       const srOutcome = applyDrillResult(blunder, { success: true, isFirstAttempt }, { trackWrite: trackDrillWrite });
       track('drill_completed', { ...drillProps(blunder), correct: true, first_attempt: isFirstAttempt, hint_level: state.hintLevel });
 
@@ -1452,7 +1525,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           totalAttempted: isFirstAttempt ? s.totalAttempted + 1 : s.totalAttempted,
           ...goalCounts(s, blunder, isFirstAttempt, firstAttemptRecalled),
           attemptedBlunderIds: nextAttempted,
-          sessionLog: isFirstAttempt ? [...s.sessionLog, true] : s.sessionLog,
+          ...logFirst(s, blunder, isFirstAttempt, true),
+          ...(isFirstAttempt || s.missStreak > 0 || s.hintLevel >= 2 ? {} : { fixedIds: new Set(s.fixedIds).add(blunder.id) }),
+          ...boxCounts(s, blunder, cycleBefore),
           shapes: [{ orig: toKey(move.from), dest: toKey(move.to), brush: 'green' }],
           incorrectFeedback: null,
           livePlayedEval: correctPlayedEval,
@@ -1591,7 +1666,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           totalAttempted: isFirstAttempt ? s.totalAttempted + 1 : s.totalAttempted,
           ...goalCounts(s, blunder, isFirstAttempt, firstAttemptRecalled),
           attemptedBlunderIds: nextAttempted,
-          sessionLog: isFirstAttempt ? [...s.sessionLog, false] : s.sessionLog,
+          ...logFirst(s, blunder, isFirstAttempt, false),
           missStreak: s.missStreak + 1,
           shapes: [],
           incorrectRequeue: true,
@@ -1622,6 +1697,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     if (!blunder) return;
 
     const isFirstAttempt = !state.attemptedBlunderIds.has(blunder.id);
+    const cycleBefore = blunder.cycleNumber;
     const srOutcome = applyDrillResult(
       blunder,
       { success: opts.success, isFirstAttempt },
@@ -1642,7 +1718,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         totalAttempted: isFirstAttempt ? s.totalAttempted + 1 : s.totalAttempted,
         ...goalCounts(s, blunder, isFirstAttempt, opts.success),
         attemptedBlunderIds: nextAttempted,
-        sessionLog: isFirstAttempt ? [...s.sessionLog, opts.success] : s.sessionLog,
+        ...logFirst(s, blunder, isFirstAttempt, opts.success),
+        ...(opts.success && !isFirstAttempt ? { fixedIds: new Set(s.fixedIds).add(blunder.id) } : {}),
+        ...boxCounts(s, blunder, cycleBefore),
         shapes: [],
         incorrectRequeue: true,
         lastAttemptWasFirst: isFirstAttempt,
@@ -1679,7 +1757,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
       totalAttempted: s.totalAttempted + 1,
       ...goalCounts(s, blunder, true, false),
       attemptedBlunderIds: new Set(s.attemptedBlunderIds).add(blunder.id),
-      sessionLog: [...s.sessionLog, false],
+      ...logFirst(s, blunder, true, false),
     }));
   },
 
@@ -1687,10 +1765,12 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     const { phase } = get();
     if (phase !== 'correct' && phase !== 'revealed') return;
     if (phase === 'revealed' && !get().answerPlayed) return;
-    set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
+    // A miss (or a shown move) comes back later, as a fresh try.
+    missStreakFor = null;
+    set((s) => ({ blunders: withReturn(s), currentIndex: s.currentIndex + 1, phase: 'loading' }));
     const { currentIndex, blunders } = get();
     if (currentIndex >= blunders.length) {
-      set({ phase: 'complete' });
+      set(finished(get()));
       return;
     }
     void get().loadCurrentBlunder();
@@ -1702,7 +1782,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     set((s) => ({ currentIndex: s.currentIndex + 1, phase: 'loading' }));
     const { currentIndex, blunders } = get();
     if (currentIndex >= blunders.length) {
-      set({ phase: 'complete' });
+      set(finished(get()));
       return;
     }
     void get().loadCurrentBlunder();
@@ -1742,17 +1822,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
   },
 
   requeueAndAdvance: () => {
-    const { phase, blunders, currentIndex } = get();
-    if (phase !== 'incorrect') return;
-    // Move the just-failed position 3-7 spots later so it returns within the
-    // session (Anki-style relearning) rather than an immediate in-place retry.
-    const q = [...blunders];
-    const [item] = q.splice(currentIndex, 1);
-    if (item) {
-      const offset = 3 + Math.floor(Math.random() * 5); // 3..7
-      q.splice(Math.min(currentIndex + offset, q.length), 0, item);
-    }
-    set({ blunders: q, phase: 'loading' });
+    if (get().phase !== 'incorrect') return;
+    missStreakFor = null;
+    set((s) => ({ blunders: withReturn(s), currentIndex: s.currentIndex + 1, phase: 'loading' }));
     void get().loadCurrentBlunder();
   },
 
@@ -1793,7 +1865,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     set({ blunders: q, phase: 'loading' });
 
     if (get().currentIndex >= get().blunders.length) {
-      set({ phase: 'complete' });
+      set(finished(get()));
       return { ok: true };
     }
     void get().loadCurrentBlunder();
@@ -1827,7 +1899,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     const q = get().blunders.filter((b, i) => i < idx || b.id !== target.id);
     set({ blunders: q, phase: 'loading' });
     if (idx >= q.length) {
-      set({ phase: 'complete' });
+      set(finished(get()));
       return { ok: true, until };
     }
     void get().loadCurrentBlunder();
@@ -1883,7 +1955,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
               totalAttempted: s.totalAttempted + 1,
               ...goalCounts(s, b, true, false),
               attemptedBlunderIds: new Set(s.attemptedBlunderIds).add(b.id),
-              sessionLog: [...s.sessionLog, false],
+              ...logFirst(s, b, true, false),
             }
           : {}),
       }));

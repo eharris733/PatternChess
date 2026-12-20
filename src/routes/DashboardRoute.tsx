@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { useGameCount } from '../hooks/useGameCount';
 import { startBlunderMaintenance } from '../services/blunderEnrichmentBackfill';
 import { startEndgameScenarioVerification } from '../services/endgameScenarioVerifier';
 import { startOpeningBackfill } from '../services/openingClassificationService';
 import { startOpeningDeviationScan } from '../services/openingDeviationService';
-import { DailyHabitCard } from '../components/insights/DailyHabitCard';
+import { ChangePlanLink, DailyHabitCard } from '../components/insights/DailyHabitCard';
 import { GetStartedHero } from '../components/insights/GetStartedHero';
 import { FreshBlundersCard } from '../components/insights/FreshBlundersCard';
 import { NextAskSlot } from '../components/email/NextAskSlot';
 import { GoalLine } from '../components/today/GoalLine';
-import { ExploreTiles } from '../components/today/ExploreTiles';
+import { YourGame } from '../components/today/YourGame';
+import { Explore } from '../components/today/Explore';
+import { startEndgameRecordBackfill } from '../services/endgameRecordBackfill';
 import { ChangePlanPanel } from '../components/today/ChangePlanPanel';
 import { useDailyPlan } from '../hooks/useDailyPlan';
 import { streakStatus } from '../services/streakService';
@@ -53,6 +54,7 @@ export function DashboardRoute() {
   // Classify openings on games that predate the position-based classifier.
   // Pure CPU (no engine), so it runs alongside the two workers above.
   useEffect(() => deferJob(startOpeningBackfill), []);
+  useEffect(() => deferJob(startEndgameRecordBackfill), []);
   // Walk games through the opening book for /openings (network), then score
   // the exits on the engine — yielding to the two engine workers above.
   useEffect(() => deferJob(startOpeningDeviationScan), []);
@@ -73,50 +75,49 @@ export function DashboardRoute() {
       .trim()
       .split(/\s+/)[0];
 
-  // Today (2026-12-16 review, item 4): the goal line, the plan with one
-  // button, and once it's done, Explore and "Change my plan". The insight
-  // cards live on Vault → Stats ("Your stats").
+  if (isFirstRun) {
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col gap-5">
+        <header className="flex flex-col gap-1">
+          <span className="label">{t('dash.welcome')}</span>
+          <h1 className="heading-xl">{t('dash.getStarted', { name: firstName })}</h1>
+        </header>
+        <GetStartedHero />
+      </div>
+    );
+  }
+
+  // The "Rows" dashboard (2026-12-19): today's workout, then the player's game
+  // as rows that open in place, then Explore. Each
+  // list is one app frame with thin lines inside.
   return (
-    <div className="max-w-3xl mx-auto flex flex-col gap-5">
-      <header className="flex flex-col gap-1">
-        {isFirstRun ? (
-          <>
-            <span className="label">{t('dash.welcome')}</span>
-            <h1 className="heading-xl">{t('dash.getStarted', { name: firstName })}</h1>
-          </>
-        ) : (
-          <h1 className="heading-xl">{greeting(profile, firstName, t)}</h1>
-        )}
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 className="heading-lg">{greeting(profile, firstName, t)}</h1>
+        <GoalLine />
       </header>
 
-      {!isFirstRun && <GoalLine />}
-
-      {!isFirstRun && <FreshBlundersCard />}
-
-      {!isFirstRun && <NextAskSlot />}
-
-      {isFirstRun ? <GetStartedHero /> : <DailyHabitCard />}
-
-      {!isFirstRun && plan.allDone && <ExploreTiles plan={plan} />}
-
-      {!isFirstRun && plan.allDone &&
-        (changing ? (
-          <ChangePlanPanel onClose={() => setChanging(false)} />
-        ) : (
-          <button
-            type="button"
-            className="self-start text-sm text-text-primary underline underline-offset-2"
-            onClick={() => setChanging(true)}
-            data-testid="change-plan-open"
-          >
-            {t('changePlan.open')}
-          </button>
-        ))}
-
-      {!isFirstRun && !gamesLoading && gamesCount > 0 && (
-        <Link to="/vault?tab=stats" className="self-start text-sm text-text-primary underline underline-offset-2" data-testid="your-stats">
-          {t('today.yourStats')}
-        </Link>
+      <FreshBlundersCard />
+      {changing ? (
+        <ChangePlanPanel onClose={() => setChanging(false)} />
+      ) : (
+        <>
+          {/* An ask sits under the workout on a laptop and after the rows on a phone. */}
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
+            <div className="flex min-w-0 flex-col gap-4">
+              <DailyHabitCard onChangePlan={() => setChanging(true)} />
+              {/* The finished workout folds to one line, so its link sits under it. */}
+              {plan.allDone && <ChangePlanLink onClick={() => setChanging(true)} />}
+            </div>
+            {!gamesLoading && gamesCount > 0 && (
+              <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                <YourGame plan={plan} />
+              </div>
+            )}
+            <NextAskSlot />
+          </div>
+          <Explore plan={plan} />
+        </>
       )}
     </div>
   );

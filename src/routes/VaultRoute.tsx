@@ -1,27 +1,25 @@
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { usePgnUploadStore } from '../state/pgnUploadStore';
 import { VaultBrilliantTab } from '../components/vault/VaultBrilliantTab';
 import { VaultGamesTab } from '../components/vault/VaultGamesTab';
 import { VaultPositionsTab } from '../components/vault/VaultPositionsTab';
-import { VaultStatsTab } from '../components/vault/VaultStatsTab';
 import { clearFilterParams } from '../components/vault/vaultFilters';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
 
-type VaultTab = 'blunders' | 'brilliant' | 'mastered' | 'games' | 'stats';
+type VaultTab = 'blunders' | 'brilliant' | 'mastered' | 'games';
 
 const TABS: Array<[VaultTab, MessageKey]> = [
   ['blunders', 'vault.tab.blunders'],
   ['brilliant', 'vault.tab.brilliant'],
   ['mastered', 'vault.tab.mastered'],
   ['games', 'vault.tab.games'],
-  ['stats', 'vault.tab.stats'],
 ];
 
 const isTab = (v: string | null): v is VaultTab => TABS.some(([id]) => id === v);
 
-/** Everything you've collected: blunders, brilliant moves, mastered positions, your games, and your stats. (The old ?tab=repertoire falls back to Blunders.) */
+/** Everything you've collected: blunders, brilliant moves, mastered positions and your games. (Stats moved back to the dashboard on 2026-12-19. The old ?tab=repertoire falls back to Blunders.) */
 export function VaultRoute() {
   const t = useT();
   const [params, setParams] = useSearchParams();
@@ -35,6 +33,8 @@ export function VaultRoute() {
     else p.set('tab', next);
     setParams(p, { replace: true });
   };
+
+  if (raw === 'stats') return <Navigate to="/dashboard#stats" replace />;
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-4">
@@ -78,8 +78,6 @@ export function VaultRoute() {
           <div className="max-w-3xl">
             <VaultGamesTab />
           </div>
-        ) : tab === 'stats' ? (
-          <VaultStatsTab />
         ) : tab === 'brilliant' ? (
           <VaultBrilliantTab />
         ) : (

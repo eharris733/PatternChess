@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { GearIcon } from '../icons/GearIcon';
 import { useDrillFeedbackPrefs } from '../../hooks/useDrillFeedbackPrefs';
 import { useT } from '../../i18n/useT';
@@ -15,11 +16,33 @@ export function DrillSettingsMenu() {
   const { autoplay, error, setAutoplay } = useDrillFeedbackPrefs();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+
+  // On top of everything, above the button, and always inside the window: the
+  // board's box used to cut it off.
+  useLayoutEffect(() => {
+    if (!open) return setAt(null);
+    const place = () => {
+      const button = rootRef.current?.getBoundingClientRect();
+      const card = cardRef.current?.getBoundingClientRect();
+      if (!button || !card) return;
+      const above = button.top - card.height - 8;
+      setAt({
+        left: Math.max(8, Math.min(button.right, window.innerWidth - 8) - card.width),
+        top: above >= 8 ? above : Math.max(8, Math.min(button.bottom + 8, window.innerHeight - card.height - 8)),
+      });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !cardRef.current?.contains(target)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -45,11 +68,14 @@ export function DrillSettingsMenu() {
       >
         <GearIcon className="h-4 w-4" />
       </button>
-      {open && (
+      {open && createPortal(
         <div
+          ref={cardRef}
           role="dialog"
           aria-label={t('drillSettings.label')}
-          className="card absolute bottom-full right-0 mb-2 z-30 w-72 flex flex-col gap-3 p-4 shadow-lg"
+          className="card fixed z-50 flex w-72 max-w-[calc(100vw-1rem)] flex-col gap-3 p-4 shadow-lg"
+          style={at ?? { left: 0, top: 0, visibility: 'hidden' }}
+          data-testid="drill-settings"
         >
           <p className="label">{t('drillSettings.afterMiss')}</p>
           <label className="flex items-start gap-2 select-none text-sm">
@@ -65,7 +91,8 @@ export function DrillSettingsMenu() {
             </span>
           </label>
           {error && <p className="text-incorrect text-xs">{error}</p>}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

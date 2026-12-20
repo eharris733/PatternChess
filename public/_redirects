@@ -8,6 +8,7 @@
 /training         /app-shell   200
 /vault            /app-shell   200
 /endgames         /app-shell   200
+/endgames/*       /app-shell   200
 /openings         /app-shell   200
 /openings/*       /app-shell   200
 /play             /app-shell   200

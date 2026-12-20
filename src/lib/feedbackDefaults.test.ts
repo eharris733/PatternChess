@@ -8,11 +8,11 @@ import {
 } from './feedbackDefaults';
 
 describe('feedbackDefaultsForRating', () => {
-  it('turns every help on under 1500', () => {
+  it('turns both post-miss helps on under 1500, never the game move', () => {
     expect(feedbackDefaultsForRating(1499)).toEqual({
       autoplayRefutation: true,
       showAnswerOnMiss: true,
-      revealBeforeSolve: true,
+      revealBeforeSolve: false,
     });
     expect(helpOn(feedbackDefaultsForRating(800))).toBe(true);
   });

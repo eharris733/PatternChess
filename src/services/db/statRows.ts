@@ -37,6 +37,8 @@ export interface GameStatRow {
   user_rating: number | null;
   /** ISO time the game was played (the Today goal line's weekly change). */
   played_at: string | null;
+  /** "rook:level" (src/chess/endgameOfGame.ts); null until looked at. */
+  endgame?: string | null;
 }
 
 // Explicit so a fresh cache entry is reused by every card mounting in the same
