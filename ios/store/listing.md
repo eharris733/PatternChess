@@ -35,7 +35,7 @@ Your games already show what you need to fix. PatternChess finds the mistakes yo
 Type your Chess.com or Lichess username. PatternChess reads your public games and finds your blunders with Stockfish, right on your phone. You see how many there are, where they happen and which one cost the most. Then you start fixing them. You can train the first five before you make an account.
 
 TRAIN YOUR OWN BLUNDERS
-Every position comes from a game you played. Solve it and it comes back after 1, 3, 7 and 21 days. Miss it and it starts over tomorrow.
+Every position comes from a game you played. Solve it and it comes back after 1, 3, 5 and 7 days. Miss it and it starts over tomorrow.
 
 FOLLOW A DAILY PLAN
 Fix a few blunders, review your openings, play out an endgame, then go play. Pick a plan that fits your day: 5, 10 or 20 positions.
