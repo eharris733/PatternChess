@@ -104,9 +104,23 @@ final class AppRouter {
     }
 
     func openEndgames(planRun: Bool = false, theme: EndgameTheme? = nil) {
+        // Anything full screen closes first: one cover at a time.
+        let covered = drill != nil || botGame != nil || showAccount || courses != nil || openings != nil
+        drill = nil
+        botGame = nil
+        showAccount = false
+        courses = nil
+        openings = nil
         endgamesPlanRun = planRun
         endgamesTheme = theme
-        showEndgames = true
+        guard covered else {
+            showEndgames = true
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            showEndgames = true
+        }
     }
 
     /// Opens Courses, on a course or one of its days. Anything full screen
@@ -180,6 +194,7 @@ final class AppRouter {
             drill = nil
             showEndgames = false
             openings = nil
+            courses = nil
             tab = .play
             return true
         case .lesson:
@@ -187,16 +202,6 @@ final class AppRouter {
             let target = Self.lessonTarget(plan.lessonTarget)
             openCourses(slug: target?.slug, day: target?.day)
             return true
-        }
-    }
-
-    /// Leave the drill screen for the endgames step: one full-screen cover at a time.
-    func handOffToEndgames() {
-        drill = nil
-        openings = nil
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            openEndgames(planRun: true)
         }
     }
 }

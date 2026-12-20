@@ -42,8 +42,8 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `App/PatternChessApp.swift`; Release builds ignore them). `PC_DEBUG_SHEET=drillfixture` opens the
 drill on seeded positions with no account, and `PC_DEBUG_DRILL=miss|reveal|answer|solved|opening|openingmiss|walk|end`
 plays the moves to that state for screenshots (`PC_DEBUG_WALK_STEP=1…4` with `walk`; `PC_DEBUG_SIZE=375x581` for an iPhone SE's room; `Features/Drill/DrillFixture.swift`).
-`PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards` shows Today
-(plan in progress, done, Change my plan open), the plan hand-off, or the reward
+`PC_DEBUG_FIXTURE=today|today-done|today-change|reward|rewards` shows Today
+(plan in progress, done, Change my plan open) or the reward
 popup on made-up numbers with no backend (`Features/Today/TodayFixtures.swift`).
 `PC_DEBUG_ROW=tactics|openings|endgames|winning|time|progress|tournaments|recommended`
 opens that row and scrolls to it. `TodayUITests` drives Change my plan and the rows

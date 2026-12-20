@@ -1,13 +1,12 @@
 #if DEBUG
 import SwiftUI
 
-/// Debug-only: Today and the plan hand-off on made-up numbers, for
+/// Debug-only: Today on made-up numbers, for
 /// screenshots without a local API (`PC_DEBUG_FIXTURE`, see ios/README.md).
 ///
 /// - `today`: the plan in progress (the focus, openings, next)
 /// - `today-done`: the finished plan with New today and Recommended
 /// - `today-change`: the same with Change my plan open
-/// - `handoff`: the hand-off after the Blunders step
 /// - `reward` / `rewards`: Today with one reward (Use it now, Later) or several
 struct TodayFixtureRoot: View {
     let mode: String
@@ -21,16 +20,6 @@ struct TodayFixtureRoot: View {
         Group {
             if !ready {
                 Color.clear
-            } else if mode == "handoff" {
-                let plan = app.plan
-                PlanInterstitialView(
-                    doneLine: PlanRun.doneLine(.train, plan: plan),
-                    nextTitle: PlanRun.copy(.openings, plan: plan).title,
-                    icon: .openings,
-                    action: PlanRun.copy(.openings, plan: plan).action,
-                    onGo: {},
-                    onStop: {}
-                )
             } else {
                 MainTabs(selection: $router.tab) { tab in
                     switch tab {
@@ -48,7 +37,6 @@ struct TodayFixtureRoot: View {
     private func load() {
         guard !ready else { return }
         let done = mode.hasPrefix("today-done") || mode == "today-change"
-        let handoff = mode == "handoff"
         let today = LocalDate.localDate(tz: LocalDate.detectTimezone())
         // Trained yesterday: the streak is alive, today not yet counted.
         let yesterday = LocalDate.localDate(tz: LocalDate.detectTimezone(), date: Date().addingTimeInterval(-86_400))
@@ -61,7 +49,7 @@ struct TodayFixtureRoot: View {
             "daily_games_goal": 1,
             "current_streak_days": done ? 6 : 5,
             "longest_streak_days": 12,
-            "last_drill_local_date": done || handoff ? today : yesterday,
+            "last_drill_local_date": done ? today : yesterday,
             "timezone": LocalDate.detectTimezone(),
             "streak_freezes": 1,
             "preferred_time_controls": ["blitz", "rapid"],
@@ -73,7 +61,7 @@ struct TodayFixtureRoot: View {
         let counts = TodayCounts(
             localDate: today, tz: LocalDate.detectTimezone(),
             resetsAt: DailyLimit.nextLocalMidnight(tz: LocalDate.detectTimezone()),
-            positionsToday: done || handoff ? 10 : 4,
+            positionsToday: done ? 10 : 4,
             openingReviewsToday: done ? 3 : 0,
             endgamePlayoutsToday: done ? 2 : 0,
             gamesPlayedToday: done ? 1 : 0,

@@ -326,7 +326,7 @@ struct DrillView: View {
         case .openings: restart(.openings, planRun: true)
         case .endgames:
             Task { await recorder?.finish() }
-            if embedded { router.openEndgames(planRun: true) } else { router.handOffToEndgames() }
+            router.openEndgames(planRun: true)
         case .play:
             router.openPlanStep(.play, app: app)
         case .lesson:

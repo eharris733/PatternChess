@@ -153,8 +153,8 @@ enum DebugLaunch {
     /// `PC_DEBUG_SHEET=drillfixture`: the drill on seeded positions, no account (`DrillFixture`).
     static var drillFixture: Bool { env["PC_DEBUG_SHEET"] == "drillfixture" }
     static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
-    /// `PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards`:
-    /// Today and the plan hand-off on made-up data, no backend needed.
+    /// `PC_DEBUG_FIXTURE=today|today-done|today-change|reward|rewards`:
+    /// Today on made-up data, no backend needed.
     static var fixture: String? { env["PC_DEBUG_FIXTURE"] }
     /// `PC_DEBUG_ROW=tactics|openings|endgames|winning|time|progress|tournaments`: that row of Today starts open and in view (`recommended` only scrolls there).
     static var todayRow: String? { env["PC_DEBUG_ROW"] }

@@ -24,9 +24,8 @@ struct EndgamePlayoutView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
-    /// Plan run: play-outs finished on this run (first attempts), and the hand-off.
+    /// Plan run: play-outs finished on this run (first attempts).
     @State private var planFinished = 0
-    @State private var planHandoff = false
     @State private var index = 0
     @State private var session: EndgamePlayoutSession?
     @State private var updated: [String: EndgameScenarioRow] = [:]
@@ -89,12 +88,10 @@ struct EndgamePlayoutView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if planHandoff {
-                planHandoffView
-            } else if let scenario, let session {
+            if let scenario, let session {
                 PlayoutBody(
                     scenario: scenario, session: session, opponent: opponent, defaultOpponent: defaultOpponent,
-                    rating: rating, note: note, introShowing: $introShowing, slipView: $slipView,
+                    rating: rating, note: note, planDone: planGoalMet && runNext == nil, introShowing: $introShowing, slipView: $slipView,
                     onPick: pickOpponent
                 )
                 actionBar(session)
@@ -123,12 +120,12 @@ struct EndgamePlayoutView: View {
         return VStack(spacing: 0) {
             PCTopBar(title: left != nil ? "Today's endgames" : "Endgames", icon: .endgames, leading: .close,
                      leadingID: "endgame-close", onLeading: close) {
-                if let left, !planHandoff {
+                if let left {
                     Text("\(left) left").font(PCFont.mono(14, .bold)).foregroundStyle(PC.ink)
                         .accessibilityIdentifier("endgames-left")
                 }
             }
-            if let planNeeded, planNeeded > 0, !planHandoff {
+            if let planNeeded, planNeeded > 0 {
                 PCProgressBar(value: Double(planFinished) / Double(planNeeded), height: 10)
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
@@ -177,11 +174,10 @@ struct EndgamePlayoutView: View {
                     let days = Int(((r.row.nextDrillDate ?? Date()).timeIntervalSinceNow / 86_400).rounded())
                     note = .comesBack(max(1, days))
                 }
-                // A pass that completes the plan step hands off after a beat
-                // (the result stays readable); a miss waits for "Next".
-                if result.success, planGoalMet {
-                    try? await Task.sleep(for: .milliseconds(1500))
-                    planHandoff = true
+                if result.success, planGoalMet, app.plan.allDone {
+                    confetti += 1
+                    Haptics.unlock()
+                    Sounds.play(.achievement)
                 }
             }
         }
@@ -189,69 +185,30 @@ struct EndgamePlayoutView: View {
         s.start()
     }
 
-    /// The next play-out of the run, the plan's next step, or back to the list.
+    /// The plan's next unfinished step once this run has done its endgames (the web's `runNext`).
+    private var runNext: PlanStepId? { planGoalMet ? PlanRun.nextStep(after: .endgames, plan: app.plan) : nil }
+
+    /// The plan's next step, the next play-out of the run, or back to the list
+    /// (to Today once the whole plan is done).
     private func next() {
-        if planGoalMet { planHandoff = true; return }
-        if remaining > 0 { begin(at: index + 1) } else { close() }
+        guard planGoalMet else {
+            if remaining > 0 { begin(at: index + 1) } else { close() }
+            return
+        }
+        let step = runNext
+        close()
+        router.showEndgames = false
+        guard let step else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            router.openPlanStep(step, app: app)
+        }
     }
 
     private func retry(_ session: EndgamePlayoutSession) {
         note = nil
         slipView = nil
         session.retry(from: session.slip != nil ? .slip : .start)
-    }
-
-    /// Endgames done: on to the next step (Play links out), or the plan is done.
-    @ViewBuilder private var planHandoffView: some View {
-        let plan = app.plan
-        if let step = PlanRun.nextStep(after: .endgames, plan: plan) {
-            let copy = PlanRun.copy(step, plan: plan)
-            PlanInterstitialView(
-                doneLine: PlanRun.doneLine(.endgames, plan: plan),
-                nextTitle: copy.title,
-                icon: step.icon,
-                action: copy.action,
-                auto: step != .lesson,
-                onGo: {
-                    switch step {
-                    case .lesson:
-                        close()
-                        router.openPlanStep(.lesson, app: app)
-                    default:
-                        close()
-                        router.showEndgames = false
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(450))
-                            router.openPlanStep(step, app: app)
-                        }
-                    }
-                },
-                onStop: close
-            )
-        } else {
-            VStack(spacing: 16) {
-                Spacer()
-                Icon(.medal, size: 120)
-                Text("Today's plan: done")
-                    .font(PCFont.display)
-                    .foregroundStyle(PC.ink)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("plan-run-done")
-                Spacer()
-                Button("Done") {
-                    close()
-                    router.showEndgames = false
-                }
-                .buttonStyle(.pcPrimary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            .onAppear {
-                confetti += 1
-                Haptics.unlock()
-                Sounds.play(.achievement)
-            }
-        }
     }
 
     private func close() {
@@ -264,7 +221,7 @@ struct EndgamePlayoutView: View {
 
     /// After a pass: the plan's next step, the next due play-out, or the list.
     private var passTitle: String {
-        if planNeeded != nil { return remaining > 0 || planGoalMet ? "Next" : "Return to list" }
+        if planGoalMet { return runNext.map(PlanCopy.go) ?? DrillCopy.backToToday }
         if review && remaining > 0 { return "Next due (\(remaining) left)" }
         return remaining > 0 ? "Next" : "Return to list"
     }
@@ -297,7 +254,7 @@ struct EndgamePlayoutView: View {
             case .passed:
                 Button(passTitle) { next() }
                     .buttonStyle(.pcPrimary)
-                    .accessibilityIdentifier("endgame-next")
+                    .accessibilityIdentifier(runNext == nil ? "endgame-next" : "plan-run-go")
             case .failed:
                 let retryTitle = session.slip != nil ? "Retry from the mistake" : "Restart play-out"
                 ViewThatFits(in: .horizontal) {
@@ -346,6 +303,8 @@ private struct PlayoutBody: View {
     let defaultOpponent: EndgameOpponent?
     let rating: Int
     let note: EndgamePlayoutView.ResultNote?
+    /// This play-out finished the whole plan.
+    let planDone: Bool
     @Binding var introShowing: Bool
     @Binding var slipView: SlipView?
     let onPick: (String) -> Void
@@ -479,6 +438,9 @@ private struct PlayoutBody: View {
                     .accessibilityIdentifier("playout-detail")
             }
             EndgameMasteryLine(scenario: scenario, note: note)
+            if planDone && session.phase == .passed {
+                Text(DrillCopy.planDone).font(PCFont.bodyStrong).accessibilityIdentifier("plan-run-done")
+            }
         }
         .foregroundStyle(PC.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
