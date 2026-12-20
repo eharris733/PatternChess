@@ -156,6 +156,8 @@ enum DebugLaunch {
     /// `PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards`:
     /// Today and the plan hand-off on made-up data, no backend needed.
     static var fixture: String? { env["PC_DEBUG_FIXTURE"] }
+    /// `PC_DEBUG_ROW=tactics|openings|endgames|winning|time|progress|tournaments`: that row of Today starts open and in view (`recommended` only scrolls there).
+    static var todayRow: String? { env["PC_DEBUG_ROW"] }
     static var syncInterval: TimeInterval? { env["PC_DEBUG_SYNC_INTERVAL"].flatMap(TimeInterval.init) }
     #else
     static let theme: String? = nil

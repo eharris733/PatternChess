@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// Home (the web's DashboardRoute, 2026-12-16 review item 4): the greeting
-/// with the streak, the goal line, fresh blunders and today's plan as one
-/// checklist with one Start button. A finished plan folds into "Today's plan
-/// is done" with Explore tiles and "Change my plan". The insight cards and
-/// lifetime numbers live on the Insights tab ("Your stats").
+/// Home (DashboardRoute.tsx, the "Rows" dashboard): the greeting with the
+/// goal line, fresh blunders, today's workout, "Your game" in rows, what to
+/// work on next once the workout is done, then Explore. "Change my plan" takes
+/// the screen's place while it's open.
 struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @Environment(SyncCoordinator.self) private var sync
     @State private var today = TodayModel()
     @State private var changing = false
+    /// Change my plan's two tips (0 = none).
+    @State private var planTip = 0
     @State private var achievements = AchievementsModel.shared
 
     var body: some View {
@@ -17,73 +19,79 @@ struct TodayView: View {
         let done = plan.allDone && app.countsFailure == nil
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                TopBar(title: greeting)
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 4) {
+                    TopBar(title: greeting)
+                    GoalLineView(line: today.goalLine, loading: !today.goalLoaded)
+                }
                 SyncPill()
                 if let error = app.countsFailure {
                     PCErrorCard(title: "Couldn't load today's plan", error: error) { Task { await app.refresh() } }
                 }
-                GoalLineView(line: today.goalLine, loading: !today.goalLoaded)
-                FreshBlundersCard()
-                if done {
-                    PlanDoneSummary(
-                        plan: plan,
-                        items: NewToday.items(
-                            plan: plan, trained: app.totals?.positions,
-                            achievementsToday: today.achievementsToday, weekRank: today.weekRank
-                        )
-                    )
-                    ExploreTiles(plan: plan, review: today.reviewCandidate)
-                    if changing {
-                        ChangePlanPanel(goalLine: today.goalLine) { changing = false }
-                            .id("change-plan")
-                    } else {
-                        Button(ChangePlanCopy.open) { changing = true }
-                            .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-                            .accessibilityIdentifier("change-plan-open")
-                    }
+                if changing {
+                    ChangePlanPanel(onClose: closePanel, tip: $planTip)
                 } else {
-                    TodayPlanCard()
-                }
-                if (app.gameCount ?? 0) > 0 || app.totals?.positions ?? 0 > 0 {
-                    Button {
-                        router.tab = .insights
-                    } label: {
-                        Text(PlanCopy.yourStats).underline()
+                    FreshBlundersCard()
+                    if done {
+                        VStack(alignment: .leading, spacing: 10) {
+                            PlanDoneSummary(
+                                plan: plan,
+                                items: NewToday.items(
+                                    plan: plan, trained: app.totals?.positions,
+                                    achievementsToday: today.achievementsToday, weekRank: today.weekRank
+                                )
+                            )
+                            PlanLinks(plan: plan) { changing = true }
+                        }
+                    } else {
+                        TodayPlanCard { changing = true }
                     }
-                    .font(PCFont.small)
-                    .foregroundStyle(PC.ink)
-                    .frame(minHeight: PC.tap)
-                    .accessibilityIdentifier("your-stats")
+                    YourGame(facts: today.facts).id("your-game")
+                    if done { Recommended(model: today).id("recommended") }
+                    Explore(model: today).id("explore")
                 }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+            .id("top")
         }
-        // The panel opens below Explore: bring it into view.
-        .onChange(of: changing) { _, open in
-            guard open else { return }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(50))
-                withAnimation(.snappy) { proxy.scrollTo("change-plan", anchor: .top) }
-            }
+        .onChange(of: changing) { proxy.scrollTo("top", anchor: .top) }
+        // Rows scroll under the status bar, never through the clock.
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(PC.paper, ignoresSafeAreaEdges: .top) }
+        #if DEBUG
+        .task(id: today.facts == nil) {
+            guard today.facts != nil, let row = DebugLaunch.todayRow else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            proxy.scrollTo(["tournaments": "explore", "recommended": "recommended"][row] ?? "your-game", anchor: .top)
         }
+        #endif
         }
+        .tutorialOverlay(
+            changing && planTip > 0
+                ? TutorialTip(step: planTip, steps: ChangePlanCopy.tips.count, text: ChangePlanCopy.tips[planTip - 1], id: "plan-tips") : nil,
+            onNext: { if planTip < ChangePlanCopy.tips.count { planTip += 1 } else { endTips() } },
+            onSkip: endTips
+        )
+        .onChange(of: planTip) { _, tip in router.tutorialShowing = tip > 0 }
+        .onDisappear { if planTip > 0 { router.tutorialShowing = false } }
         .refreshable {
             await app.refresh()
-            await today.loadGoal(app)
+            await today.load(app)
         }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
         // Achievements earned since the last read are celebrated here (never mid-drill).
         .achievementCelebration()
         // So are new rewards; held while a drill or the endgames screen covers Today.
-        .rewardReveal(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount)
+        .rewardReveal(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount && !changing)
         .task(id: "\(app.profile?.id ?? "")-\(app.totals?.positions ?? -1)") {
             guard !app.isSignedOut else { return }
             await AchievementsModel.shared.load(app)
         }
-        .task(id: app.profile?.id) { await today.loadGoal(app) }
+        // Again after a sync or today's training: the rows read the same games and ladder.
+        .task(id: "\(app.profile?.id ?? "")-\(sync.finishedRuns)-\(app.counts?.positionsToday ?? -1)-\(app.counts?.endgamePlayoutsToday ?? -1)-\(app.courses.loaded)") {
+            await today.load(app)
+        }
         .task(id: "\(done)-\(app.counts?.gamesPlayedToday ?? -1)") {
             guard done else { return }
             async let review: Void = today.loadReview()
@@ -100,6 +108,16 @@ struct TodayView: View {
             if fixture == "today-change" { changing = true }
         }
         #endif
+    }
+
+    private func closePanel() {
+        planTip = 0
+        changing = false
+    }
+
+    private func endTips() {
+        planTip = 0
+        UserDefaults.standard.set(true, forKey: ChangePlanPanel.tipsKey)
     }
 
     /// `greeting` (DashboardRoute): the most-seen line carries the streak; a

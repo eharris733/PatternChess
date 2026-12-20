@@ -4,8 +4,8 @@ import SwiftUI
 /// Debug-only: Today and the plan hand-off on made-up numbers, for
 /// screenshots without a local API (`PC_DEBUG_FIXTURE`, see ios/README.md).
 ///
-/// - `today`: the plan in progress (Blunders 4/10 next, Play locked)
-/// - `today-done`: the finished plan with New today, Explore and Change my plan
+/// - `today`: the plan in progress (the focus, openings, next)
+/// - `today-done`: the finished plan with New today and Recommended
 /// - `today-change`: the same with Change my plan open
 /// - `handoff`: the hand-off after the Blunders step
 /// - `reward` / `rewards`: Today with one reward (Use it now, Later) or several
@@ -95,7 +95,29 @@ struct TodayFixtureRoot: View {
 extension TodayModel {
     /// The fixture's goal line, review and New today.
     func fillFixture(done: Bool) {
+        func ids(_ n: Int) -> [String] { (0..<n).map { "fixture-\($0)" } }
+        var f = GameFacts()
+        f.motifs = [.init(motif: .missedFork, count: 24), .init(motif: .leftPieceHanging, count: 19), .init(motif: .allowedPin, count: 11),
+                    .init(motif: .missedMate, count: 7), .init(motif: .backRankWeakness, count: 4)]
+        f.tagged = 80
+        f.phases = [.opening: ids(18), .middlegame: ids(61), .endgame: ids(34)]
+        f.band = "1400-1799"
+        f.benchmark = GameStats.phaseBenchmark(band: f.band)
+        f.openings = [.init(key: "Caro-Kann Defense|b", games: 41, wins: 22, draws: 4, losses: 15),
+                      .init(key: "Italian Game|w", games: 33, wins: 15, draws: 2, losses: 16)]
+        f.openingToFix = .init(family: "Caro-Kann Defense", side: .black, moves: 4)
+        f.endgames = .init(wins: 9, draws: 4, openWins: 6, openDraws: 3)
+        f.endgameType = (.rook, 7)
+        f.states = [.missedWin: ids(23), .roughlyEqual: ids(58), .alreadyLosing: ids(32)]
+        f.clocked = 113
+        f.lowTime = ids(17)
+        f.lowTimeByPhase = [.middlegame: 6, .endgame: 11]
+        f.longThinks = ids(5)
+        f.pace = [.opening: 4, .middlegame: 11, .endgame: 6]
+        f.timedMoves = 900
+        f.ladder = [.new: 62, .learning: 31, .tryAgain: 8, .mastered: 12]
         fill(
+            facts: f,
             goalLine: GoalLine(tc: .blitz, platform: "lichess", current: 1742, target: 1870, weekChange: 22),
             review: done ? ReviewCandidate(gameId: "fixture", opponent: "Magnus_fan_88") : nil,
             weekRank: done ? 4 : nil,

@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// "Today's plan is done · 3 days" plus what's new today as pills, with the
+/// "Today's workout is done · 3 days" plus what's new today as pills, with the
 /// checklist and tomorrow's plan behind Details (the web's PlanDoneSummary).
 struct PlanDoneSummary: View {
     let plan: DailyPlan
     let items: [NewTodayItem]
+    /// Repeats the goal line in the details (off on Today, which shows it above).
+    var goalLine: GoalLine? = nil
     @Environment(AppModel.self) private var app
     @State private var open = false
     @State private var confetti = 0
@@ -72,6 +74,7 @@ struct PlanDoneSummary: View {
                             .overlay(alignment: .top) { Rectangle().fill(PC.ink.opacity(0.1)).frame(height: 1.5) }
                         }
                     }
+                    if let goalLine { GoalLineView(line: goalLine) }
                     ForEach(items) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(item.kindLabel).font(PCFont.mono(13, .bold)).frame(width: 104, alignment: .leading)
@@ -79,7 +82,7 @@ struct PlanDoneSummary: View {
                         }
                         .foregroundStyle(PC.ink)
                     }
-                    Text(PlanCopy.tomorrow(DailyGoal.planSummary(plan.goals)))
+                    Text(PlanCopy.tomorrow(DailyGoal.planSummary(plan.goals, steps: plan.shown)))
                         .font(PCFont.small)
                         .foregroundStyle(PC.ink)
                         .fixedSize(horizontal: false, vertical: true)
