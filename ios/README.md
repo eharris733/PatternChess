@@ -52,7 +52,8 @@ SIMCTL_CHILD_PC_DEBUG_FIXTURE=today-done xcrun simctl launch booted com.patternc
 
 `PC_ENDGAMES_FIXTURE=1` shows the Endgames screen on seeded scenarios with no backend
 (`Features/Endgames/EndgamesFixture.swift`; `PC_RESET_ENDGAMES_INTRO=1` brings back the
-first-visit bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
+first play-out's bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
+`EndgamesLiveUITests` walks the list and a plan run against a local backend (skipped without `PC_DEV_EMAIL`).
 
 ## Today and the plan
 
@@ -65,6 +66,18 @@ on the Insights tab. After a plan step, `PlanInterstitialView` names the next
 step and waits for a tap (no countdown). New rewards pop up once
 (`RewardRevealView`, seen-set `pc:rewards-seen:<uid>`, first launch only seeds)
 with "Use it now" and "Later", never navigating away.
+
+## Endgames
+
+`Features/Endgames/EndgamesView.swift` always opens on the list, never in a game; from
+the plan it says "Choose an ending", and the pick starts as many play-outs as the step
+still needs. Every endgame belongs to one theme (`Core/EndgameThemes.swift`): its lesson,
+the practice positions, your own games, your record (`Core/EndgameRecord.swift`, from
+`games.endgame`, stamped at import and by `Sync/EndgameRecordBackfill.swift`).
+`practiceEndgames.json` and `endgame-lessons/` are bundled from the web's
+`src/generated` (project.yml). A practice position is an `EndgameScenarioRow` with
+`practice` set and climbs the same ladder. Level endings play by
+`Adjudication.practiceHoldRules`. `EndgameOpponent` offers Stockfish and every Play bot.
 
 ## Onboarding
 

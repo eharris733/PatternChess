@@ -37,6 +37,8 @@ struct EndgamesView: View {
     @State private var showPaywall = false
     /// The plan run's choice has been made.
     @State private var chosen = false
+    /// Changes to bring the list back to its top.
+    @State private var listVisit = 0
 
     private var userId: String? {
         #if DEBUG
@@ -69,7 +71,7 @@ struct EndgamesView: View {
                 isLocked: { locked },
                 onPick: { model.choose($0) },
                 onResult: { model.merge([$0]) },
-                onClose: { Task { await model.load() } }
+                onClose: { closed(run) }
             )
             .environment(app)
             .environment(router)
@@ -111,6 +113,19 @@ struct EndgamesView: View {
     /// `playFrom`: one ending; on a plan run, the rest of its kind after it.
     private func play(_ s: EndgameScenarioRow) {
         begin(choosing ? EndgameQueue.run(from: s, in: model.entry(EndgameTheme.of(s)), tz: app.tz) : [s])
+    }
+
+    /// Back from the board. A plan run that ran out of its kind before the
+    /// step was done (a named ending has one position) goes back to the choice.
+    private func closed(_ run: PlayoutRun) {
+        if let planned = run.planNeeded {
+            chosen = false
+            if needed > 0, needed < planned {
+                path = []
+                listVisit += 1
+            }
+        }
+        Task { await model.load() }
     }
 
     /// Re-check new starts on the phone (the web's verifier) while the screen
@@ -200,6 +215,7 @@ struct EndgamesView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
+        .id(listVisit)
         .refreshable { await model.load() }
         .accessibilityIdentifier("endgames-list")
     }
@@ -210,7 +226,7 @@ struct EndgamesView: View {
         if let next = due.first {
             dueBox(title: "Due today: \(due.count)", detail: model.describe(next)
                 + (model.opponent.map { " · against \($0.bot.name) (\($0.strength))" } ?? "")) {
-                Button { choosing ? play(next) : begin(due, review: true) } label: { startLabel("Start") }
+                Button { begin(due, review: true) } label: { startLabel("Start") }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("review-due")
             }

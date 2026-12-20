@@ -34,11 +34,12 @@ final class EndgamesFixtureUITests: XCTestCase {
 
     private func el(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
-    private func tapSquare(_ square: String, on board: XCUIElement) {
+    private func tapSquare(_ square: String, on board: XCUIElement, flipped: Bool = false) {
         let chars = Array(square)
         let file = Int(chars[0].asciiValue! - Character("a").asciiValue!)
         let rank = Int(String(chars[1]))!
-        board.coordinate(withNormalizedOffset: CGVector(dx: (Double(file) + 0.5) / 8, dy: (Double(8 - rank) + 0.5) / 8)).tap()
+        let x = (Double(file) + 0.5) / 8, y = (Double(8 - rank) + 0.5) / 8
+        board.coordinate(withNormalizedOffset: CGVector(dx: flipped ? 1 - x : x, dy: flipped ? 1 - y : y)).tap()
     }
 
     private func waitFor(_ e: XCUIElement, _ timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
@@ -139,7 +140,35 @@ final class EndgamesFixtureUITests: XCTestCase {
         waitFor(el("theme-lesson"))
         el("theme-lesson").tap()
         waitFor(el("endgame-lesson"))
-        sleep(2)
+        sleep(1)
         shot("20-lesson")
+
+        // Hold the Philidor: position (board field) → the move to play.
+        let line = [
+            "4k3/R7/7r/3KP3/8/8/8/8": ("h6", "g6"), "4k3/R7/4P1r1/3K4/8/8/8/8": ("g6", "g1"),
+            "4k3/R7/3KP3/8/8/8/8/6r1": ("g1", "d1"), "4k3/R7/4P3/4K3/8/8/8/3r4": ("d1", "e1"),
+        ]
+        let board = el("course-board")
+        let deadline = Date().addingTimeInterval(90)
+        while !el("course-next").exists, Date() < deadline {
+            if el("course-continue").exists {
+                el("course-continue").tap()
+            } else if let (from, to) = line[String(((board.value as? String) ?? "").prefix { $0 != " " })] {
+                tapSquare(from, on: board, flipped: true)
+                tapSquare(to, on: board, flipped: true)
+            }
+            usleep(700_000)
+        }
+        waitFor(el("course-next"), 5)
+        shot("21-lesson-done")
+        el("course-next").tap()
+        waitFor(el("playout-status"))
+        sleep(1)
+        shot("22-practice")
+        el("endgames-intro-go").tap()
+        el("endgame-close").tap()
+        waitFor(el("theme-lesson"))
+        XCTAssertTrue(el("theme-practice").isHittable)
+        shot("23-theme-learned")
     }
 }

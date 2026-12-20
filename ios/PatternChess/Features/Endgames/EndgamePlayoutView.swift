@@ -623,6 +623,7 @@ private struct IntroBubble: View {
                         Text("Play it out")
                             .font(PCFont.mono(14, .bold))
                             .foregroundStyle(PC.bg)
+                            .fixedSize()
                             .padding(.horizontal, 12)
                             .frame(minHeight: PC.tap)
                             .overlay(Rectangle().strokeBorder(PC.bg, lineWidth: PC.border))

@@ -159,7 +159,7 @@ struct EndgameThemeScreen: View {
                     Text(theme.label).font(PCFont.headingLG).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("theme-title")
-                    if let named { EndgameGoalPill(target: named.target) }
+                    if let named { EndgameGoalPill(target: named.target, prefixed: true) }
                 }
             }
             if let fact = model.facts[theme.type] {
