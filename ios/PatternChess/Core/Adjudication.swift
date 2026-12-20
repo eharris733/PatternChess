@@ -1,3 +1,4 @@
+import ChessKit
 import Foundation
 
 /// Adjudication rules for endgame play-outs vs the engine. Ports
@@ -22,12 +23,23 @@ enum Adjudication {
     /// - `hold`: the training-queue drill: hold the deserved result for
     ///   `holdMoves` consecutive user moves and the point is adjudicated yours.
     /// - `finish`: the Endgames screen: play to the end. A win target succeeds
-    ///   only on checkmate; a draw target on a draw by rule or when the engine
-    ///   accepts the draw (`engineAcceptsDraw`).
-    /// The fail rules are the same in both modes.
+    ///   only on checkmate (the opponent never resigns, `resignationAllowed`);
+    ///   a draw target on checkmate, a draw by rule, the engine resigning or
+    ///   the engine accepting the draw (`engineAcceptsDraw`).
+    /// - `practiceHold`: `finish` for a hold that starts level (Philidor, the
+    ///   opposition). The side holding reads slightly worse all the way, so it
+    ///   fails only once the position is really going (about -1.7).
     enum Rules: Equatable, Sendable {
         case hold(holdMoves: Int)
         case finish
+        case practiceHold
+
+        /// A non-terminal move fails below this win %.
+        var failBelowPct: Double { self == .practiceHold ? 35 : Adjudication.failBelowPct }
+        /// How level counts as level when the engine accepts a draw.
+        var drawAcceptCp: Int { self == .practiceHold ? 60 : Adjudication.drawAcceptCp }
+        /// Played to the end (both `finish` kinds).
+        var toTheEnd: Bool { if case .hold = self { false } else { true } }
     }
 
     enum Verdict: String, Equatable, Sendable {
@@ -45,6 +57,8 @@ enum Adjudication {
     static let holdMoves = 10
     static let holdRules = Rules.hold(holdMoves: holdMoves)
     static let finishRules = Rules.finish
+    /// `PRACTICE_HOLD_RULES`.
+    static let practiceHoldRules = Rules.practiceHold
 
     /// `FAIL_BELOW_PCT`: every play-out starts over +1 for the user, so the one
     /// fail rule is a negative score after their move (win % 50 = an eval of 0).
@@ -106,6 +120,24 @@ enum Adjudication {
         return false
     }
 
+    /// `PlayoutStartProblem`: why a play-out can't start from a FEN.
+    enum StartProblem: String, Equatable, Sendable {
+        case invalidFen = "invalid-fen"
+        case gameOver = "game-over"
+        case wrongSide = "wrong-side"
+    }
+
+    /// `playoutStartProblem`: the FEN doesn't parse, the game is already over
+    /// (no legal moves or a draw by rule), or it is the opponent's move. A start
+    /// must have the user to move with a legal move, or the board sits dead.
+    static func playoutStartProblem(fen: String, userColor: BoardSide) -> StartProblem? {
+        guard fen.split(separator: " ").count >= 2, Position(fen: fen) != nil else { return .invalidFen }
+        if ChessLogic.legalMoves(fen).isEmpty { return .gameOver }
+        if FenMaterial.halfmoveClock(fen) >= 100 || insufficientMaterial(fen) { return .gameOver }
+        if ChessLogic.sideToMove(fen) != userColor { return .wrongSide }
+        return nil
+    }
+
     /// `judgeTerminal`: whether a terminal position achieves the target for the user.
     static func judgeTerminal(_ terminal: Terminal, target: Target) -> Bool {
         switch terminal {
@@ -126,9 +158,10 @@ enum Adjudication {
         target: Target, userWinPctBefore: Double? = nil, userWinPctAfter: Double,
         recommended: Bool = false, heldStreak: Int, rules: Rules
     ) -> MoveResult {
-        let alreadyBelow = (userWinPctBefore ?? 100) < failBelowPct
+        let failBelow = rules.failBelowPct
+        let alreadyBelow = (userWinPctBefore ?? 100) < failBelow
         let madeWorse = !alreadyBelow || (userWinPctBefore ?? 0) - userWinPctAfter >= alreadyBelowDropPct
-        if !recommended && userWinPctAfter < failBelowPct && madeWorse {
+        if !recommended && userWinPctAfter < failBelow && madeWorse {
             return MoveResult(verdict: .fail, heldStreak: 0)
         }
         let holdPct = target == .win ? winHoldPct : drawHoldPct
@@ -137,6 +170,13 @@ enum Adjudication {
             return MoveResult(verdict: .adjudicatedSuccess, heldStreak: next)
         }
         return MoveResult(verdict: .ok, heldStreak: next)
+    }
+
+    /// `resignationAllowed`: whether the opponent may resign the play-out.
+    /// Hold mode (the training queue) and draw targets keep it; a win on the
+    /// Endgames screen is played to checkmate (web 2026-12-16).
+    static func resignationAllowed(rules: Rules, target: Target) -> Bool {
+        !rules.toTheEnd || target == .draw
     }
 
     /// `engineResigns`: after the user's move the engine sees itself at least
@@ -173,10 +213,10 @@ enum Adjudication {
     /// pawn move or capture happened for `drawAcceptQuietPlies` plies, or when
     /// the material is a textbook draw. `fen` = the position after the user's
     /// move; `scoreCp` = the raw side-to-move score (only its size matters).
-    static func engineAcceptsDraw(fen: String, scoreCp: Int, depth: Int?) -> Bool {
+    static func engineAcceptsDraw(fen: String, scoreCp: Int, depth: Int?, acceptCp: Int = drawAcceptCp) -> Bool {
         if trivialDrawMaterial(fen) { return true }
         let quiet = FenMaterial.halfmoveClock(fen) >= drawAcceptQuietPlies
-        let level = abs(scoreCp) <= drawAcceptCp
+        let level = abs(scoreCp) <= acceptCp
         let deep = (depth ?? 0) >= drawAcceptMinDepth
         return quiet && level && deep
     }

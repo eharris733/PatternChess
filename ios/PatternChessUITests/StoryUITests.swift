@@ -52,6 +52,11 @@ final class StoryUITests: XCTestCase {
             if let e = hittable(id) { return e }
             app.swipeUp()
         }
+        // The map may have opened further down the road.
+        for _ in 0..<10 {
+            if let e = hittable(id) { return e }
+            app.swipeDown()
+        }
         return hittable(id)
     }
 
@@ -84,15 +89,15 @@ final class StoryUITests: XCTestCase {
         sleep(1)
         shot("71-story-map")
         guard let radomir = scrollTo("story-bot-radomir") else { return XCTFail("no Radomir row") }
-        XCTAssertEqual(radomir.value as? String, "open")
+        XCTAssertNotEqual(radomir.value as? String, "locked")
         shot("72-story-map-chapter-1")
         radomir.tap()
 
         // No rating from games and no pick yet: the picker comes first.
-        let casual = app.buttons["story-rating-1200"]
-        if casual.waitForExistence(timeout: 5) {
+        if app.buttons["story-rating-1200"].firstMatch.waitForExistence(timeout: 5) {
+            sleep(1)
             shot("73-story-rating-picker")
-            casual.tap()
+            hittable("story-rating-1200")?.tap()
         }
 
         let start = app.buttons["story-start"]
@@ -122,5 +127,112 @@ final class StoryUITests: XCTestCase {
         wait(app.buttons["story-review"], 30)
         sleep(1)
         shot("76-story-result")
+    }
+
+    /// Both maps end to end (arriving where you are, "Where am I?"), then the
+    /// board picker: a locked board names its challenger, "Match theme" is free.
+    func testMapsAndBoardPicker() throws {
+        let city = app.buttons["pathway-checkham-city"]
+        for (door, id) in [(app.buttons["pathway-lord-of-the-board"], "story-where"), (city, "play-where")] {
+            wait(door, 40)
+            sleep(1)
+            if !door.isHittable { app.swipeUp() }
+            door.tap()
+            let whereAmI = app.buttons[id]
+            wait(whereAmI, 20)
+            sleep(3)
+            shot("80-\(id)-arrived")
+            for _ in 0..<14 { app.swipeDown(velocity: .fast) }
+            for i in 0..<9 {
+                shot("81-\(id)-\(i)")
+                app.swipeUp()
+            }
+            whereAmI.tap()
+            sleep(2)
+            shot("82-\(id)")
+            app.buttons["top-back"].firstMatch.tap()
+        }
+        app.terminate()
+        app.launchEnvironment["PC_DEBUG_SHEET"] = "account"
+        app.launch()
+        let scroll = app.scrollViews["account-scroll"]
+        wait(scroll, 40)
+        let board = app.buttons["board-theme"]
+        for _ in 0..<25 where !(board.exists && board.isHittable) { scroll.swipeUp(velocity: .slow) }
+        sleep(1)
+        board.tap()
+        shot("83-board-picker")
+        // Chapter 2's boards are never open to a free account.
+        let keep = app.buttons["board-chivalric"]
+        if keep.label.contains("locked") {
+            keep.tap()
+            wait(app.staticTexts["look-story-hint"], 5)
+            XCTAssertTrue(app.staticTexts["look-story-hint"].label.contains("Beat Aeryn in The Lord of the Board"))
+        } else {
+            keep.tap()
+            let on = NSPredicate { _, _ in keep.label.contains("selected") }
+            expectation(for: on, evaluatedWith: nil)
+            waitForExpectations(timeout: 10)
+        }
+        sleep(1)
+        shot("84-board-picked")
+    }
+
+    /// First wins on both pathways, with an account that has beaten nobody
+    /// (`PC_FIRST_WIN=1`): the popup leads on, the city stamps the case and
+    /// shows the clue, the story gives its rewards once.
+    func testFirstWins() throws {
+        guard ProcessInfo.processInfo.environment["PC_FIRST_WIN"] != nil else { throw XCTSkip("needs a fresh account and PC_FIRST_WIN=1") }
+        func win(_ prefix: String) {
+            app.buttons["Black"].tap()
+            app.buttons["\(prefix)-start"].tap()
+            let board = app.otherElements["\(prefix)-board"].firstMatch
+            wait(board, 20)
+            // From Black's side of the board.
+            func tap(_ col: Double, _ row: Double) {
+                board.coordinate(withNormalizedOffset: CGVector(dx: (col + 0.5) / 8, dy: (row + 0.5) / 8)).tap()
+            }
+            sleep(4)
+            tap(3, 6); tap(3, 4) // e7-e5
+            sleep(4)
+            tap(4, 7); tap(0, 3) // Qd8-h4#
+            wait(app.staticTexts["\(prefix)-result"], 15)
+            wait(app.buttons["\(prefix)-review"], 30)
+            sleep(2)
+        }
+        app.terminate()
+        app.launchEnvironment["PC_DEBUG_BOT_GIFT"] = "1"
+        app.launchEnvironment["PC_DEBUG_PLAY"] = "pawnguin"
+        app.launch()
+        wait(app.buttons["bot-start"], 60)
+        shot("90-city-intro")
+        win("bot")
+        shot("91-city-won")
+        app.buttons["bot-face-next"].tap()
+        wait(app.buttons["bot-start"], 10)
+        shot("92-city-next")
+        app.buttons["top-close"].firstMatch.tap()
+        wait(app.buttons["clue-got-it"], 20)
+        sleep(3)
+        shot("93-city-clue")
+        app.buttons["clue-got-it"].tap()
+
+        app.terminate()
+        app.launchEnvironment["PC_DEBUG_PLAY"] = "radomir"
+        app.launch()
+        // The map under the intro has the same picker.
+        if app.buttons["story-rating-1200"].firstMatch.waitForExistence(timeout: 60) {
+            sleep(2)
+            shot("94-story-rating")
+            hittable("story-rating-1200")?.tap()
+        }
+        wait(app.buttons["story-start"], 20)
+        win("story")
+        shot("95-story-won")
+        app.buttons["story-to-map"].tap()
+        sleep(3)
+        shot("96-story-next")
+        XCTAssertEqual(app.buttons["story-bot-loche"].value as? String, "open")
+        XCTAssertFalse(app.buttons["reward-later"].exists, "the duel already showed these rewards")
     }
 }

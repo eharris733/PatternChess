@@ -7,6 +7,8 @@ import SwiftUI
 final class AppRouter {
     /// A game is open on the Games tab: it gets the tab bar's space too.
     var gameOpen = false
+    /// A tutorial overlay is up (the first drill's walkthrough): the tab bar dims with the screen.
+    var tutorialShowing = false
 
     struct BotGameRequest: Identifiable {
         let id = UUID()
@@ -25,6 +27,8 @@ final class AppRouter {
     var tab: AppTab = .today
     var drill: DrillRequest?
     var botGame: BotGameRequest?
+    /// A first win on its way back to its map, which shows it once (`WonState`).
+    var justWon: String?
     var paywall: PaywallReason?
     var showAccount = false
     /// Guest mode: the sign-in sheet, with the line that asked for it.
@@ -32,9 +36,38 @@ final class AppRouter {
     var signInReason: String?
     /// The sheet's email form starts on "Create account".
     var signInCreates = false
-    var showEndgames = false
-    /// The endgames screen opened as a plan-run step.
-    var endgamesPlanRun = false
+    /// The endgames screen: the plan's step, or one ending. The request carries
+    /// both, so nothing that happens to an earlier cover can change them.
+    var endgames: EndgamesRequest?
+    var showEndgames: Bool { endgames != nil }
+
+    struct CoursesRequest: Identifiable {
+        let id = UUID()
+        /// Open on this course (and day), else the list.
+        var slug: String?
+        var day: Int?
+    }
+
+    /// The Courses screens (list → course → day), full screen.
+    var courses: CoursesRequest?
+
+/// What the endgames screen opens on.
+struct EndgamesRequest: Identifiable {
+    let id = UUID()
+    /// Opened as the plan's Endgames step.
+    var planRun = false
+    /// One ending instead of the list.
+    var theme: EndgameTheme?
+}
+
+    struct OpeningsRequest: Identifiable {
+        let id = UUID()
+        /// Open on this opening ("<family>|w"), else the list.
+        var key: String?
+    }
+
+    /// The Openings screens (list → opening), full screen.
+    var openings: OpeningsRequest?
 
     /// Signed out: the bot tab shell instead of the username screen ("Just play a bot").
     var browseBots = false
@@ -46,6 +79,8 @@ final class AppRouter {
     var guestStart: GuestStartRequest?
     /// A guest just signed up: open training on the real account once it loads.
     var resumeTraining = false
+    /// "Saved. 5 of 10 blunders done today." over that first drill (ResumedToast).
+    var resumedNote = false
 
     struct GuestStartRequest: Equatable {
         var platform: ChessPlatform
@@ -59,7 +94,7 @@ final class AppRouter {
     func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false, lead: String? = nil) {
         let q = app.quota
         if !q.unlimited {
-            let kind: QuotaKind = focus == .openings ? .openings : .positions
+            let kind: QuotaKind = focus.quotaKind
             let state = kind == .openings ? q.openings : q.positions
             if state.locked {
                 paywall = .dailyLimit(kind)
@@ -76,13 +111,74 @@ final class AppRouter {
         showSignIn = true
     }
 
-    func openEndgames(planRun: Bool = false) {
-        endgamesPlanRun = planRun
-        showEndgames = true
+    func openEndgames(planRun: Bool = false, theme: EndgameTheme? = nil) {
+        // Anything full screen closes first: one cover at a time.
+        let covered = drill != nil || botGame != nil || showAccount || courses != nil || openings != nil
+        drill = nil
+        botGame = nil
+        showAccount = false
+        courses = nil
+        openings = nil
+        let request = EndgamesRequest(planRun: planRun, theme: theme)
+        guard covered else {
+            endgames = request
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            endgames = request
+        }
+    }
+
+    /// Opens Courses, on a course or one of its days. Anything full screen
+    /// closes first: one cover at a time.
+    func openCourses(slug: String? = nil, day: Int? = nil) {
+        let covered = drill != nil || showEndgames || botGame != nil || showAccount || openings != nil
+        drill = nil
+        endgames = nil
+        botGame = nil
+        showAccount = false
+        openings = nil
+        let request = CoursesRequest(slug: slug, day: day)
+        guard covered else {
+            courses = request
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            courses = request
+        }
+    }
+
+    /// Opens "Your openings", on one opening ("<family>|w" / "<family>|b") if
+    /// given. Anything full screen closes first: one cover at a time.
+    func openOpenings(_ key: String? = nil) {
+        let covered = drill != nil || showEndgames || botGame != nil || showAccount || courses != nil
+        drill = nil
+        endgames = nil
+        botGame = nil
+        showAccount = false
+        courses = nil
+        let request = OpeningsRequest(key: key)
+        guard covered else {
+            openings = request
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            openings = request
+        }
+    }
+
+    /// `plan.lessonTarget` ("/courses/<slug>/<day>") as a slug and day.
+    static func lessonTarget(_ target: String?) -> (slug: String, day: Int)? {
+        let parts = (target ?? "").split(separator: "/").map(String.init)
+        guard parts.count == 3, parts[0] == "courses", let day = Int(parts[2]) else { return nil }
+        return (parts[1], day)
     }
 
     /// Opens a plan step as part of a plan run (the web's `goToPlanStep`).
-    /// Returns false when the step isn't an in-app screen (Play, a lesson).
+    /// Returns false when the step can't open.
     @discardableResult
     func openPlanStep(_ step: PlanStepId, app: AppModel) -> Bool {
         let plan = app.plan
@@ -103,20 +199,16 @@ final class AppRouter {
         case .play:
             // In the app: the Play tab (both pathways, the next opponent on each).
             drill = nil
-            showEndgames = false
+            endgames = nil
+            openings = nil
+            courses = nil
             tab = .play
             return true
         case .lesson:
-            return false
-        }
-    }
-
-    /// Leave the drill screen for the endgames step: one full-screen cover at a time.
-    func handOffToEndgames() {
-        drill = nil
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            openEndgames(planRun: true)
+            // The followed course's next lesson (or today's, once done).
+            let target = Self.lessonTarget(plan.lessonTarget)
+            openCourses(slug: target?.slug, day: target?.day)
+            return true
         }
     }
 }
@@ -133,6 +225,7 @@ struct SignedInRoot: View {
     @Environment(AppRouter.self) private var router
     @State private var store = SupporterStore()
     @State private var sync = SyncCoordinator()
+    @Environment(\.scenePhase) private var scenePhase
     /// Latched when the profile first loads with no games (the web's
     /// useOnboardingGate): stays until the player leaves the results screen.
     @State private var onboarding: Bool?
@@ -149,23 +242,41 @@ struct SignedInRoot: View {
             if app.profile == nil {
                 if let error = app.loadFailure {
                     VStack(spacing: 0) {
-                        PCErrorState(title: "Couldn't load your account", error: error) { Task { await bootstrap() } }
+                        PCEmptyState(
+                            title: "We couldn't load your account",
+                            message: "Your training is safe. \(PCErrorState.message(error))",
+                            icon: .offline, actionTitle: "Try again"
+                        ) { Task { await bootstrap() } }
+                        .accessibilityIdentifier("account-load-error")
                         Button("Sign out") { Task { await auth.signOut() } }
                             .buttonStyle(.pcSecondary)
                             .padding(20)
                     }
                     .pcScreen()
+                    // The connection is back: no tap needed.
+                    .task {
+                        await NetworkWatch.backOnline()
+                        if !Task.isCancelled { await bootstrap() }
+                    }
                 } else if auth.isGuest, router.guestStart != nil {
-                    // Straight from the username into the scan, no splash between.
+                    // Straight from the time controls into the questions, no splash between.
                     VStack(spacing: 0) {
-                        OnboardingHeader(step: 2)
-                        ScanStep(ready: false, onContinue: {})
+                        OnboardingHeader(step: (OnboardingStore.shared.state?.step ?? .target).headerIndex)
+                        PCLoadingFill(label: "Getting your games…")
                     }
                     .pcScreen()
                 } else if router.resumeTraining {
                     PCLoadingFill(label: "Saving your progress…").pcScreen()
                 } else {
-                    SplashView()
+                    SplashView().overlay(alignment: .bottom) {
+                        if app.accountLoad == .retrying {
+                            Text("Still loading. Trying again…")
+                                .font(PCFont.label)
+                                .foregroundStyle(PC.ink)
+                                .padding(.bottom, 40)
+                                .accessibilityIdentifier("account-retrying")
+                        }
+                    }
                 }
             } else if auth.isGuest {
                 // A guest account (typed a username, no sign-up yet): straight to
@@ -189,12 +300,20 @@ struct SignedInRoot: View {
                 .id(LookModel.shared.key)
             }
         }
-        .onChange(of: "\(app.profile?.theme ?? "")|\(app.profile?.pieceSet ?? "")", initial: true) {
-            LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet)
+        .onChange(of: "\(app.profile?.theme ?? "")|\(app.profile?.pieceSet ?? "")|\(app.profile?.boardSkin ?? "")", initial: true) {
+            LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet, boardSkin: app.profile?.boardSkin)
         }
         .onChange(of: app.profile?.soundsEnabled ?? true, initial: true) { _, on in Sounds.enabled = on }
+        // Back from the background (say, after a game on Lichess): pick up new
+        // games like the web does on each visit, and today's counts.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, onboarding == false, !auth.isGuest, app.profile != nil else { return }
+            if app.hasLinkedAccount { sync.startIfStale(app: app) }
+            Task { await app.refreshCounts() }
+        }
         // Inside the environment below: the sheet reads `app` and `store`.
-        .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount)
+        .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount
+                       && router.courses == nil && router.openings == nil)
         .environment(app)
         .environment(router)
         .environment(store)
@@ -206,6 +325,7 @@ struct SignedInRoot: View {
         }
         .fullScreenCover(item: $router.drill) { request in
             NavigationStack { DrillView(focus: request.focus, planRun: request.planRun, lead: request.lead) }
+                .overlay(alignment: .top) { ResumedToast() }
                 .paywallSheet()
                 .environment(sync)
                 .environment(app)
@@ -238,28 +358,45 @@ struct SignedInRoot: View {
                 .environment(store)
                 .environment(auth)
         }
-        .fullScreenCover(isPresented: $router.showEndgames) {
-            VStack(spacing: 0) {
-                PCTopBar(title: "Endgames", icon: .endgames, leading: .close) { router.showEndgames = false }
-                EndgamesView(planRun: router.endgamesPlanRun)
-            }
-            .pcScreen()
+        .fullScreenCover(item: $router.courses) { request in
+            CoursesRoot(request: request)
+                .environment(app)
+                .environment(router)
+                .environment(store)
+                .environment(auth)
+                .environment(sync)
+                .onDisappear { Task { await app.refreshCounts() } }
+        }
+        .fullScreenCover(item: $router.openings) { request in
+            OpeningsRoot(request: request)
+                .environment(app)
+                .environment(router)
+                .environment(store)
+                .environment(auth)
+                .environment(sync)
+                .onDisappear { Task { await app.refreshCounts() } }
+        }
+        .fullScreenCover(item: $router.endgames) { request in
+            EndgamesView(planRun: request.planRun, theme: request.theme) { router.endgames = nil }
             .paywallSheet()
             .environment(app)
             .environment(router)
             .environment(store)
             .environment(auth)
             .environment(sync)
-            .onDisappear {
-                router.endgamesPlanRun = false
-                Task { await app.refreshCounts() }
-            }
+            .onDisappear { Task { await app.refreshCounts() } }
         }
     }
 
     /// Loads the account and decides where it opens. Also "Try again".
     private func bootstrap() async {
+        guard !app.loading else { return }
         await app.load()
+        if let error = app.loadFailure, AccountLoad.isOrphan(error) {
+            // The session outlived its account.
+            await auth.signOut()
+            return
+        }
         guard !auth.isGuest, onboarding == nil, app.profile != nil else { return }
         let new = Self.needsOnboarding(gameCount: app.gameCount, hasLinkedAccount: app.hasLinkedAccount)
         onboarding = new
@@ -273,6 +410,7 @@ struct SignedInRoot: View {
         // with Today underneath.
         if resume {
             router.tab = .today
+            router.resumedNote = true
             router.startDrill(.due, app: app, planRun: true)
         }
     }

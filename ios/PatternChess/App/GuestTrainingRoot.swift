@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A guest account (typed a username, no sign-up yet): set the username, scan
-/// on the phone, show what we found, drill, and after
+/// A guest account (typed a username, no sign-up yet): set the username and
+/// time controls, ask the rest of the onboarding questions while the phone
+/// scans, show the plan, drill, and after
 /// `DailyLimit.guestFreePositions` the sign-up wall. Signing up moves
 /// everything onto the real account (functions/_shared/guestMerge.ts).
 struct GuestTrainingRoot: View {
@@ -10,7 +11,7 @@ struct GuestTrainingRoot: View {
     @Environment(SyncCoordinator.self) private var sync
     @Environment(AuthStore.self) private var auth
 
-    enum Stage: Equatable { case settingUp, scanning, training, failed }
+    enum Stage: Equatable { case settingUp, questions, scanning, training, failed }
 
     @State private var stage: Stage = .settingUp
     @State private var setupError: Error?
@@ -35,8 +36,17 @@ struct GuestTrainingRoot: View {
         VStack(spacing: 0) {
             switch stage {
             case .settingUp:
-                OnboardingHeader(step: 2)
-                ScanStep(ready: false, onContinue: {})
+                OnboardingHeader(step: (OnboardingStore.shared.state?.step ?? .target).headerIndex)
+                PCLoadingFill(label: "Getting your games…")
+            case .questions:
+                OnboardingQuestions(
+                    onStart: { id in
+                        leadId = id
+                        stage = .training
+                    },
+                    onWait: { stage = .scanning },
+                    onChangeUsername: startOver
+                )
             case .scanning:
                 FirstScanFlow(
                     onStart: { id in
@@ -45,8 +55,8 @@ struct GuestTrainingRoot: View {
                     },
                     onSkip: { wall = Wall(final: false) },
                     skipTitle: "Sign up free",
-                    cleanMessage: "We didn't find a big enough mistake in your recent games. Sign up free and new games are checked as you play them.",
-                    onChangeUsername: startOver
+                    onChangeUsername: startOver,
+                    autoStart: OnboardingStore.shared.state?.finished == true
                 )
             case .training:
                 GuestTopBar(results: results, attempted: attempted, onSave: { wall = Wall(final: false) })
@@ -65,7 +75,10 @@ struct GuestTrainingRoot: View {
         .sheet(item: $wall) { w in
             GuestSignupWall(
                 final: w.final, results: results, attempted: attempted,
-                found: max(sync.blundersFound, app.counts?.dueTrain ?? 0), onStartOver: startOver
+                waiting: max(sync.blundersFound - attempted, app.counts?.dueTrain ?? 0),
+                analyzing: sync.running,
+                planTarget: OnboardingStore.shared.targetLine,
+                onStartOver: startOver
             )
             .environment(auth)
             .interactiveDismissDisabled(w.final)
@@ -74,6 +87,7 @@ struct GuestTrainingRoot: View {
 
     private func startOver() {
         wall = nil
+        OnboardingStore.shared.clear()
         Task {
             _ = await sync.stop()
             UserDefaults.standard.removeObject(forKey: resultsKey)
@@ -108,7 +122,10 @@ struct GuestTrainingRoot: View {
             var patch: [ProfileField: RPCValue?] = [
                 start.platform.profileField: .string(start.username), start.platform.other.profileField: nil,
             ]
-            patch.merge(ImportDefaults.guestPatch) { _, new in new }
+            // The time controls picked in onboarding (the defaults without them).
+            let onboarding = OnboardingStore.shared
+            let picked = onboarding.inProgress(for: start.username) ? onboarding.state?.picked ?? [] : []
+            patch.merge(ImportDefaults.onboardingPatch(timeControls: OnboardingPicks.importTimeControls(start.platform, picked))) { _, new in new }
             if let rating = FeedbackDefaults.rating(fromPerfs: start.perfs), let id = app.profile?.id {
                 patch.merge(FeedbackDefaults.forRating(rating).patch) { _, new in new }
                 UserDefaults.standard.set(true, forKey: FeedbackDefaults.appliedKey(id))
@@ -120,6 +137,12 @@ struct GuestTrainingRoot: View {
                 stage = .failed
                 return
             }
+        }
+        // Still answering the questions (or the app was closed mid-way).
+        let username = [app.profile?.lichessUsername, app.profile?.chesscomUsername].compactMap { $0 }.first { !$0.isEmpty }
+        if OnboardingStore.shared.inProgress(for: username), results.isEmpty {
+            stage = .questions
+            return
         }
         // Already drilling before the app was closed: pick up there.
         if let used = app.counts?.positionsToday, used > 0 || !results.isEmpty {

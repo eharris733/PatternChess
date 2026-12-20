@@ -44,9 +44,13 @@ struct GameStatRow: Codable, Hashable, Identifiable, Sendable {
     @Lenient var clockPerPly: [Double?]?
     var rated: Bool?
     var userRating: Int?
+    /// ISO time the game was played (Today's goal line: this week's change).
+    var playedAt: String?
+    /// The endgame it came to ("rook:level", "none"); nil = not looked at yet.
+    var endgame: String?
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case id, endgame
         case openingFamily = "opening_family"
         case openingName = "opening_name"
         case eco
@@ -56,6 +60,7 @@ struct GameStatRow: Codable, Hashable, Identifiable, Sendable {
         case clockPerPly = "clock_per_ply"
         case rated
         case userRating = "user_rating"
+        case playedAt = "played_at"
     }
 }
 

@@ -15,10 +15,31 @@ final class WalkthroughUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         let env = ProcessInfo.processInfo.environment
-        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD"] {
+        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD", "PC_RESET_SESSION"] {
             if let v = env[key] { app.launchEnvironment[key] = v }
         }
         app.launch()
+    }
+
+    /// Closes the reward popup if a new reward is waiting (it opens over Today).
+    private func dismissReward() {
+        let later = app.buttons["reward-later"]
+        if later.waitForExistence(timeout: 4) { later.tap(); sleep(1) }
+    }
+
+    /// Today's plan row for a step (the checklist; the old per-step buttons are
+    /// gone). A finished plan folds its rows behind "Details". Skips the test
+    /// when the account has nothing for that step.
+    private func planStep(_ id: String) throws -> XCUIElement {
+        let row = app.descendants(matching: .any)["plan-step-\(id)"].firstMatch
+        let toggle = app.buttons["plan-done-toggle"]
+        let deadline = Date().addingTimeInterval(40)
+        while Date() < deadline, !row.exists, !toggle.exists { usleep(300_000) }
+        if !row.exists, toggle.exists { toggle.tap(); sleep(1) }
+        guard row.waitForExistence(timeout: 5), row.isEnabled else {
+            throw XCTSkip("the test account has no \(id) step today")
+        }
+        return row
     }
 
     private func shot(_ name: String) {
@@ -61,8 +82,8 @@ final class WalkthroughUITests: XCTestCase {
     }
 
     func testOpeningIntroThenSolve() throws {
-        let review = app.buttons["plan-action-openings"]
-        wait(review, 40)
+        dismissReward()
+        let review = try planStep("openings")
         review.tap()
         let skip = app.buttons["drill-skip-intro"]
         if skip.waitForExistence(timeout: 15) {
@@ -234,41 +255,20 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["engine-toggle"].tap()
     }
 
-    func testEndgames() throws {
-        let start = app.buttons["plan-action-endgames"]
-        wait(start, 40)
-        start.tap()
-        let play = app.buttons.matching(identifier: "endgame-play").firstMatch
-        wait(play, 30)
-        sleep(2)
-        shot("40-endgames-list")
-        play.tap()
-        wait(app.otherElements["endgame-board"].firstMatch, 30)
-        sleep(4)
-        shot("41-endgame-playout")
-        if let hint = hittable("endgame-hint") {
-            hint.tap()
-            sleep(6)
-            shot("42-endgame-hint")
-        }
-        if let resign = hittable("endgame-resign") {
-            resign.tap()
-            sleep(1)
-            app.buttons["confirm-action"].tap()
-            sleep(3)
-            shot("43-endgame-resigned")
-        }
-    }
-
     func testWalkthrough() throws {
         // Today
-        let train = app.buttons["plan-action-train"]
-        wait(train, 40)
+        dismissReward()
+        let start = app.buttons["plan-start"]
+        let done = app.descendants(matching: .any)["plan-done"].firstMatch
+        let deadline = Date().addingTimeInterval(40)
+        while Date() < deadline, !start.exists, !done.exists { usleep(300_000) }
+        XCTAssertTrue(start.exists || done.exists, "Today never showed the plan")
         sleep(1)
         shot("01-today")
 
-        // Drill: solve the first position, then miss the next one.
-        train.tap()
+        // Drill: solve the first position, then miss the next one. A finished
+        // plan has no Start button: the Blunders tab opens the queue instead.
+        if start.exists { start.tap() } else { app.buttons["tab-train"].tap() }
         let board = app.otherElements["drill-board"].firstMatch
         wait(board)
         sleep(1)
@@ -292,43 +292,49 @@ final class WalkthroughUITests: XCTestCase {
         if !wrong.isEmpty {
             play(wrong, on: board)
             // The engine judges moves outside the stored answers (depth 18):
-            // a real miss shows Try again; a move within 5% is accepted (Next);
-            // within 10% snaps back with "keep looking". All three are valid.
+            // a real miss shows its label and slides back; a move within 5% is
+            // accepted (Next); within 10% says "keep looking". All three are valid.
             let deadline = Date().addingTimeInterval(25)
-            while Date() < deadline, !app.buttons["drill-retry"].exists, !app.buttons["drill-next"].exists,
+            while Date() < deadline, !app.descendants(matching: .any)["drill-miss"].exists, !app.buttons["drill-next"].exists,
                   !app.staticTexts["Good move, but keep looking for the best one"].exists {
                 usleep(300_000)
             }
             shot("04a-drill-judged")
-            XCTAssertTrue(app.buttons["drill-retry"].exists || app.buttons["drill-next"].exists
+            XCTAssertTrue(app.descendants(matching: .any)["drill-miss"].exists || app.buttons["drill-next"].exists
                           || app.staticTexts["Good move, but keep looking for the best one"].exists,
                           "the engine never judged the move")
             sleep(1)
             shot("04-drill-miss")
         }
-        app.buttons["drill-close"].tap()
+        // A drill opened from Today closes; one in the Blunders tab stays, so go back by tab.
+        let close = app.buttons["drill-close"].firstMatch
+        if close.exists, close.isHittable { close.tap() } else { app.buttons["tab-today"].tap() }
         sleep(2)
         shot("05-today-after")
 
-        // Train hub
+        // Blunders tab: straight into the queue, the picker behind "Choose a focus"
         app.buttons["tab-train"].tap()
-        sleep(2)
-        shot("06-train")
-        app.buttons["segment-Themes"].tap()
-        sleep(2)
-        shot("07-train-themes")
+        sleep(3)
+        shot("06-blunders")
+        if app.buttons["choose-focus"].waitForExistence(timeout: 10) {
+            app.buttons["choose-focus"].tap()
+            sleep(2)
+            app.buttons["segment-Themes"].tap()
+            sleep(2)
+            shot("07-focus-themes")
+            let close = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier == 'top-close' OR label == 'Close'")).firstMatch
+            if close.exists { close.tap() } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.065, dy: 0.083)).tap()
+            }
+            sleep(1)
+        }
 
         // Insights
         app.buttons["tab-insights"].tap()
         sleep(4)
         shot("08-insights-overview")
-        app.buttons["chapter-blunders"].tap()
-        sleep(1)
-        shot("09-insights-blunders")
-        app.buttons["chapter-openings"].tap()
-        sleep(1)
-        shot("10-insights-openings")
-        if let lb = hittable("chapter-leaderboard") ?? { hittable("chapter-blunders")?.swipeLeft(); sleep(1); return hittable("chapter-leaderboard") }() {
+        if let lb = hittable("chapter-leaderboard") {
             lb.tap()
             sleep(3)
             shot("10b-insights-leaderboard")

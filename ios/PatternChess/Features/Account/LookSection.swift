@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Look (the web's /profile#look): your avatar, theme, piece set and light or
+/// Look (the web's /profile#look): your avatar, theme, piece set, board and light or
 /// dark. Rewards unlock on the path, with achievements or in the story;
 /// supporters have every path and achievement reward. A lock leads to
 /// checkout, except story rewards, which say who to beat.
@@ -56,6 +56,24 @@ struct LookSection: View {
             // The set you wear is in view, even a story set at the end of the row.
             .onAppear { proxy.scrollTo(Appearance.pieceSet.rawValue, anchor: .center) }
             }
+            Text("Board").font(PCFont.label)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        BoardSkinSwatch(skin: nil, selected: Appearance.boardSkin == nil, locked: false) { setBoard(nil) }
+                            .id("theme")
+                        ForEach(PCBoardSkin.allCases) { skin in
+                            let open = Appearance.unlocked(skin, rewards: state, current: app.profile?.boardSkin)
+                            BoardSkinSwatch(skin: skin, selected: Appearance.boardSkin == skin, locked: !open) {
+                                if open { setBoard(skin) } else { locked(.board(skin.rawValue), name: "\(skin.label) board") }
+                            }
+                            .id(skin.rawValue)
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+                .onAppear { proxy.scrollTo(Appearance.boardSkin?.rawValue ?? "theme", anchor: .center) }
+            }
             if let storyHint {
                 Text(storyHint).font(PCFont.bodyStrong).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("look-story-hint")
@@ -83,6 +101,12 @@ struct LookSection: View {
         if t.isFree { patch[.boardTheme] = .string(t.rawValue) }
         await app.update(patch)
         Haptics.select()
+    }
+
+    private func setBoard(_ skin: PCBoardSkin?) {
+        storyHint = nil
+        Haptics.select()
+        Task { await app.update([.boardSkin: skin.map { .string($0.rawValue) }]) }
     }
 
     /// Every lock leads to checkout (CLAUDE.md "Supporter tier"), except a
@@ -164,6 +188,56 @@ private struct ThemeSwatch: View {
         .buttonStyle(PCRowButtonStyle())
         .accessibilityLabel("\(theme.label) theme\(locked ? ", locked" : "")\(selected ? ", selected" : "")")
         .accessibilityIdentifier("theme-\(theme.rawValue)")
+    }
+}
+
+/// One board: the corner of its art, or the theme's own squares ("Match theme").
+private struct BoardSkinSwatch: View {
+    let skin: PCBoardSkin?
+    let selected: Bool
+    let locked: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let label = skin?.label ?? "Match theme"
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Group {
+                    if let skin {
+                        Image(skin.imageName).resizable().frame(width: 208, height: 208)
+                    } else {
+                        let p = Appearance.theme.palette
+                        VStack(spacing: 0) {
+                            ForEach(0..<2, id: \.self) { row in
+                                HStack(spacing: 0) {
+                                    ForEach(0..<4, id: \.self) { col in
+                                        Rectangle().fill(Color(((row + col) % 2 == 0 ? p.boardLight : p.boardDark).ui))
+                                            .frame(width: 26, height: 26)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(width: 104, height: 52, alignment: .topLeading)
+                .clipped()
+                .opacity(locked ? 0.55 : 1)
+                .overlay(alignment: .topTrailing) {
+                    if locked {
+                        Glyph(.lock, size: 13).foregroundStyle(PC.inkFixed)
+                            .frame(width: 22, height: 22)
+                            .background(Color(PC.rgb(244, 244, 240)))
+                    }
+                }
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 4 : PC.hairline))
+                Text(label)
+                    .font(PCFont.mono(12, .semibold)).foregroundStyle(PC.ink)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(PCRowButtonStyle())
+        .accessibilityLabel("\(label)\(skin == nil ? "" : " board")\(locked ? ", locked" : "")\(selected ? ", selected" : "")")
+        .accessibilityIdentifier("board-\(skin?.rawValue ?? "theme")")
     }
 }
 

@@ -21,6 +21,8 @@ struct LeaderboardRow: Codable, Hashable, Sendable {
     var flair: String?
     /// `supporter` (active) | `early` (lapsed) | nil.
     var supporter: String?
+    /// "NM": their title on Lichess or Chess.com.
+    @Lenient var title: String?
     /// Their avatar or the id-seeded default.
     @Lenient var avatar: AvatarParts?
 }

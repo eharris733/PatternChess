@@ -54,11 +54,11 @@ enum PC {
 
     // Board: the theme's squares (the default theme keeps the classic
     // Lichess brown in both appearances, like the web).
-    static var boardLight: Color { Color(board.boardLight.ui) }
-    static var boardDark: Color { Color(board.boardDark.ui) }
-    static var boardLastMove: Color { Color(board.lastMove.ui) }
-    static var boardSelected: Color { Color(board.selected.ui) }
-    static var boardMoveDest: Color { Color(board.moveDest.ui) }
+    static var boardLight: Color { Color((Appearance.boardSkin?.light ?? board.boardLight).ui) }
+    static var boardDark: Color { Color((Appearance.boardSkin?.dark ?? board.boardDark).ui) }
+    static var boardLastMove: Color { Color((Appearance.boardSkin?.lastMove ?? board.lastMove).ui) }
+    static var boardSelected: Color { Color((Appearance.boardSkin?.selected ?? board.selected).ui) }
+    static var boardMoveDest: Color { Color((Appearance.boardSkin?.moveDest ?? board.moveDest).ui) }
     private static var board: PCPalette { Appearance.theme.palette }
     static let boardCheck = Color(rgb(196, 40, 32, 0.6))
 

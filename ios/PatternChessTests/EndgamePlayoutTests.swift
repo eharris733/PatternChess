@@ -32,8 +32,9 @@ final class EndgamePlayoutTests: XCTestCase {
         }
 
         XCTAssertEqual(session.phase, .passed, "ended at \(session.fen)")
-        // Mate on the board, or the engine resigning once it sees the mate.
-        XCTAssertTrue(session.ending == .terminal || session.ending == .adjudicated)
+        // A win on the Endgames screen ends only at checkmate (no resignation).
+        XCTAssertEqual(session.ending, .terminal)
+        XCTAssertEqual(session.terminal, .checkmateByUser)
         XCTAssertEqual(results.count, 1)
         XCTAssertEqual(results.first?.success, true)
         XCTAssertGreaterThanOrEqual(session.userMovesPlayed, 1)

@@ -18,6 +18,8 @@ final class AppModel {
     private(set) var botsBeaten: Set<String> = []
     /// The profile didn't load.
     private(set) var loadFailure: Error?
+    /// The profile read failed and is being tried again (AccountLoad).
+    private(set) var accountLoad: AccountLoad.State = .ok
     /// Today's counts didn't load, and there are none from before.
     private(set) var countsFailure: Error?
     private(set) var loading = false
@@ -30,6 +32,8 @@ final class AppModel {
     /// a username and trains before signing up. RPCs work; the sign-up wall
     /// comes after `DailyLimit.guestFreePositions`. Set by SignedInRoot.
     var isGuestAccount = false
+    /// Courses: catalog, progress and the followed course (the plan's lesson step).
+    let courses = CourseStore()
 
     init(signedOut: Bool = false) {
         isSignedOut = signedOut
@@ -45,7 +49,8 @@ final class AppModel {
         DailyGoal.dailyGoalsFromJson(
             commitmentLevel: profile?.commitmentLevel,
             dailyPositionsGoal: profile?.dailyPositionsGoal,
-            dailyGamesGoal: profile?.dailyGamesGoal
+            dailyGamesGoal: profile?.dailyGamesGoal,
+            dailyPlan: profile?.dailyPlan
         )
     }
 
@@ -56,16 +61,18 @@ final class AppModel {
         input.supporterPending = !supporterLoaded
         input.guest = isGuestAccount
         input.hasPlayTarget = hasLinkedAccount
-        // The next opponent in the pathway played last (the web's nextOpponent).
-        input.nextVillain = Pathways.nextOpponent(beaten: botsBeaten, pathway: Pathways.last())?.name
+        input.prefs = profile?.dailyPlan
+        input.focus = profile?.onboardingFocus
+        input.doneLatched = PlanDoneLatch.isLatched(uid: profile?.id, today: input.today)
         if let c = counts {
             input.drillsToday = c.positionsToday
             input.dueCount = c.dueTrain
             input.upcomingCount = c.upcomingTrain ?? 0
             input.openingDrillCount = c.openingDrillCount
             input.openingsToday = c.openingReviewsToday
+            input.openingsReviewedToday = c.openingsReviewedToday
             input.openingsDue = c.dueOpenings
-            input.scenarioCount = c.endgameScenarioCount
+            input.scenarioCount = c.endgameScenarioCount + c.practiceEndgameCount
             input.playoutsToday = c.endgamePlayoutsToday
             input.playoutsDue = c.dueEndgames
             input.gamesToday = c.gamesPlayedToday
@@ -77,7 +84,14 @@ final class AppModel {
             input.scenariosPending = true
             input.gamesTodayPending = true
         }
-        return DailyPlanner.compute(input)
+        // Guests and signed-out players have no courses; otherwise wait for the first load.
+        if !isSignedOut && !isGuestAccount {
+            input.lesson = courses.planLesson
+            input.lessonPending = !courses.loaded && !fixture
+        }
+        let plan = DailyPlanner.compute(input)
+        if plan.computedDone { PlanDoneLatch.record(uid: profile?.id, today: plan.today) }
+        return plan
     }
 
     var quota: DailyQuota { plan.quota }
@@ -100,36 +114,47 @@ final class AppModel {
         loadFailure = nil
         defer { loading = false }
         do {
-            let p = try await API.getOrCreateProfile()
+            let p = try await AccountLoad.readWithRetries(
+                onRetry: { accountLoad = .retrying }, giveUp: AccountLoad.isOrphan
+            ) { try await API.getOrCreateProfile() }
             profile = p
             loadFailure = nil
+            accountLoad = .ok
         } catch {
             loadFailure = error
+            accountLoad = .failed
             return
         }
         // Stamp the device timezone once, like the web's AuthProvider.
         if profile?.timezone == nil {
             _ = try? await API.updateProfile([.timezone: .string(LocalDate.detectTimezone())])
         }
-        async let supporterTask = try? API.mySupporterStatus()
-        async let totalsTask = try? API.trainingTotals()
-        async let gamesTask = try? API.totalGameCount()
+        // Each with a limit: the splash waits for these.
+        async let supporterTask = try? AccountLoad.withTimeout(AccountLoad.timeout) { try await API.mySupporterStatus() }
+        async let totalsTask = try? AccountLoad.withTimeout(AccountLoad.timeout) { try await API.trainingTotals() }
+        async let gamesTask = try? AccountLoad.withTimeout(AccountLoad.timeout) { try await API.totalGameCount() }
         supporter = await supporterTask ?? nil
         supporterLoaded = true
         totals = await totalsTask
         gameCount = await gamesTask
-        await refreshCounts()
+        try? await AccountLoad.withTimeout(AccountLoad.timeout) { await self.refreshCounts() }
     }
 
     func refreshCounts() async {
         guard !isSignedOut else { return }
+        async let coursesTask: Void = loadCourses()
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
-            counts = try await API.todayCounts(tz: tz)
+            counts = try await API.todayCounts(tz: tz, openingFocus: profile?.openingFocus)
             countsFailure = nil
         } catch {
             if counts == nil { countsFailure = error }
         }
+        await coursesTask
+    }
+
+    private func loadCourses() async {
+        if !isGuestAccount { await courses.load() }
     }
 
     func refresh() async {
@@ -147,6 +172,20 @@ final class AppModel {
     }
 
     func apply(profile: ProfileRow) { self.profile = profile }
+
+    #if DEBUG
+    /// Screenshots without a backend (`PC_DEBUG_FIXTURE`, Features/Today/TodayFixtures.swift).
+    func loadFixture(profile: ProfileRow, counts: TodayCounts, totals: TrainingTotals, gameCount: Int) {
+        self.profile = profile
+        self.counts = counts
+        self.totals = totals
+        self.gameCount = gameCount
+        supporterLoaded = true
+        fixture = true
+    }
+    #endif
+    /// Made-up data on screen: nothing more will load.
+    private var fixture = false
 
     /// Re-reads the profile, unless a local change happened while it was in flight.
     func reloadProfile() async {

@@ -108,9 +108,9 @@ final class CoreLogicTests: XCTestCase {
     // MARK: - Spaced repetition
 
     func testLadderAndBuckets() {
-        XCTAssertEqual(SpacedRepetition.spacedRepetitionDays, [1, 3, 7, 21])
+        XCTAssertEqual(SpacedRepetition.spacedRepetitionDays, [1, 3, 5, 7])
         XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(0), 1)
-        XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(3), 21)
+        XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(3), 7)
         XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(4), 56)
         XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(-1), 1)
         XCTAssertEqual(SpacedRepetition.srBucket(timesAttempted: 0, lastDrillFailed: true, cycleNumber: 4), .new)
@@ -183,15 +183,15 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(s.cycleNumber, 1)
     }
 
-    func testEarlyMissResetsLikeAnyMiss() {
+    func testEarlyMissIsPractice() {
         let now = iso("2026-11-23T12:00:00Z")
         var s = SrState(cycleNumber: 3, nextDrillAt: iso("2026-11-30T12:00:00Z"))
         let out = SpacedRepetition.advanceSr(&s, success: false, isFirstAttempt: true, now: now, calendar: utcCalendar)
-        XCTAssertFalse(out.practice)
-        XCTAssertEqual(s.cycleNumber, 0)
-        XCTAssertTrue(s.lastDrillFailed)
-        XCTAssertEqual(s.timesAttempted, 1)
-        XCTAssertEqual(s.nextDrillAt, plusDays(now, SpacedRepetition.spacedRepetitionDays[0]))
+        XCTAssertTrue(out.practice)
+        XCTAssertEqual(s.cycleNumber, 3)
+        XCTAssertFalse(s.lastDrillFailed)
+        XCTAssertEqual(s.timesAttempted, 0)
+        XCTAssertEqual(s.nextDrillAt, iso("2026-11-30T12:00:00Z"))
     }
 
     func testBlunderPatchShapeAndValues() throws {
@@ -202,7 +202,7 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(patch, BlunderDrillPatch(
             cycleNumber: 3,
             lastDrilledAt: "2026-11-23T12:00:00.123Z",
-            nextDrillAt: "2026-12-14T12:00:00.123Z", // cycle 3 → 21 days
+            nextDrillAt: "2026-11-30T12:00:00.123Z", // cycle 3 → 7 days
             timesCorrect: 5,
             timesAttempted: 5,
             lastDrillFailed: false
@@ -475,19 +475,16 @@ final class CoreLogicTests: XCTestCase {
         let plan = DailyPlanner.compute(planInput())
         XCTAssertEqual(plan.rows.map(\.id), [.train, .openings, .endgames, .play])
         XCTAssertEqual(plan.rows[0].title, "Fix 10 blunders")
-        XCTAssertEqual(plan.rows[0].detail, "4 in queue")
-        XCTAssertEqual(plan.rows[0].count, "0/10")
-        XCTAssertEqual(plan.rows[0].action, "Train")
+        XCTAssertEqual(plan.rows[0].label, "Blunders")
+        XCTAssertEqual(plan.rows[0].countText, "0 of 10")
+        XCTAssertNil(plan.rows[0].detail)
         XCTAssertEqual(plan.rows[1].title, "Review 3 openings")
-        XCTAssertEqual(plan.rows[1].action, "Review")
         XCTAssertEqual(plan.rows[2].title, "Play 1 endgame")
-        XCTAssertEqual(plan.rows[2].detail, "Queue clear: practice ahead")
         XCTAssertEqual(plan.rows[3].title, "Play 1 game")
-        XCTAssertEqual(plan.rows[3].state, .locked)
-        XCTAssertEqual(plan.rows[3].detail, "Unlocks when your plan is done.")
-        XCTAssertTrue(plan.playLocked)
+        XCTAssertEqual(plan.rows[3].state, .open)
         XCTAssertEqual(plan.nextStep, .train)
-        XCTAssertEqual(plan.progressText, "0/4 done")
+        XCTAssertEqual(plan.stepsDone, 0)
+        XCTAssertEqual(plan.stepsTotal, 4)
         XCTAssertFalse(plan.allDone)
     }
 
@@ -501,14 +498,10 @@ final class CoreLogicTests: XCTestCase {
         let plan = DailyPlanner.compute(i)
         XCTAssertTrue(plan.trainIdle)
         XCTAssertEqual(plan.rows[0].state, .idle)
-        XCTAssertEqual(plan.rows[0].detail, "None yet")
-        XCTAssertEqual(plan.rows[1].title, "Review openings")
+        XCTAssertEqual(plan.rows[0].countText, "None yet")
         XCTAssertEqual(plan.rows[1].state, .idle)
-        XCTAssertEqual(plan.rows[2].title, "Play endgames")
-        XCTAssertFalse(plan.playLocked)
         XCTAssertEqual(plan.stepsTotal, 1)
         XCTAssertEqual(plan.nextStep, .play)
-        XCTAssertEqual(plan.rows[3].detail, "Check for new games")
     }
 
     func testPlanAllDoneAndPracticeAhead() {
@@ -522,17 +515,16 @@ final class CoreLogicTests: XCTestCase {
         let plan = DailyPlanner.compute(i)
         XCTAssertTrue(plan.allDone)
         XCTAssertNil(plan.nextStep)
-        XCTAssertEqual(plan.progressText, "Plan done")
-        XCTAssertEqual(plan.keepGoingAction, "Practice ahead")
-        XCTAssertEqual(plan.rows[0].action, "Practice ahead")
-        XCTAssertEqual(plan.rows[0].actionShort, "Practice")
-        XCTAssertEqual(plan.rows[0].detail, "Queue clear: practice ahead")
-        XCTAssertTrue(plan.rows.allSatisfy { $0.state == .done })
-        // Free player: every limit is used up.
-        XCTAssertTrue(plan.quota.positions.locked)
+        XCTAssertTrue(plan.practiceNext)
+        XCTAssertTrue(plan.rows.allSatisfy { $0.state == .done && $0.countText == "Done" && !$0.limitLocked })
+        // The free limits are the same whatever the plan says: 20, 5 and 2.
+        XCTAssertEqual([plan.quota.positions.limit, plan.quota.openings.limit, plan.quota.endgames.limit], [20, 5, 2])
+        XCTAssertFalse(plan.quota.positions.locked)
+        XCTAssertEqual(plan.quota.positions.remaining, 10)
         XCTAssertTrue(plan.quota.openings.locked)
         XCTAssertFalse(plan.quota.endgames.locked) // 1 of 2 play-outs
-        XCTAssertTrue(plan.rows[0].limitLocked)
+        i.drillsToday = 20
+        XCTAssertTrue(DailyPlanner.compute(i).quota.positions.locked)
         // Supporters have no limits.
         i.isSupporter = true
         let s = DailyPlanner.compute(i)
@@ -552,7 +544,6 @@ final class CoreLogicTests: XCTestCase {
         let p = DailyPlanner.compute(i)
         XCTAssertTrue(p.pending)
         XCTAssertNil(p.nextStep)
-        XCTAssertNil(p.progressText)
         XCTAssertEqual(p.rows[1].state, .loading)
     }
 
@@ -560,24 +551,28 @@ final class CoreLogicTests: XCTestCase {
         var i = planInput()
         i.lesson = PlanLessonInput(courseSlug: "caro", courseTitle: "Caro-Kann", dayTitles: ["Intro", "Advance", "Panov"], done: [])
         var plan = DailyPlanner.compute(i)
-        XCTAssertEqual(plan.rows.first?.id, .lesson)
-        XCTAssertEqual(plan.rows.first?.detail, "Caro-Kann · Day 1: Intro")
-        XCTAssertEqual(plan.rows.first?.action, "Start")
+        // After the player's own goals, before Play.
+        XCTAssertEqual(plan.shown, [.train, .openings, .endgames, .lesson, .play])
+        func lesson(_ p: DailyPlan) -> PlanStepRow? { p.rows.first { $0.id == .lesson } }
+        XCTAssertEqual(lesson(plan)?.detail, "Caro-Kann · Day 1: Intro")
         XCTAssertEqual(plan.lessonTarget, "/courses/caro/1")
-        XCTAssertEqual(plan.nextStep, .lesson)
+        XCTAssertEqual(plan.nextStep, .train)
+
+        i.lesson?.place = PlanLessonPlace(day: 1, found: 3, total: 12)
+        XCTAssertEqual(lesson(DailyPlanner.compute(i))?.moves, "3 of 12 moves")
 
         i.lesson?.done = [CourseDayDone(day: 1, localDate: "2026-11-25")]
         plan = DailyPlanner.compute(i)
-        XCTAssertEqual(plan.rows.first?.detail, "Caro-Kann: done for today")
-        XCTAssertEqual(plan.rows.first?.action, "Next lesson")
-        XCTAssertEqual(plan.rows.first?.actionShort, "Next")
+        XCTAssertEqual(lesson(plan)?.detail, "Caro-Kann: done for today")
+        XCTAssertNil(lesson(plan)?.moves)
+        XCTAssertEqual(lesson(plan)?.countText, "Done")
         XCTAssertEqual(plan.lessonTarget, "/courses/caro/2")
 
         // Day 3 is supporter-only: a free player who finished day 2 earlier sees no lesson step.
         i.lesson?.done = [CourseDayDone(day: 1, localDate: "2026-11-20"), CourseDayDone(day: 2, localDate: "2026-11-21")]
         plan = DailyPlanner.compute(i)
         XCTAssertFalse(plan.showLesson)
-        XCTAssertEqual(plan.rows.first?.id, .train)
+        XCTAssertEqual(plan.shown, [.train, .openings, .endgames, .play])
         i.isSupporter = true
         XCTAssertTrue(DailyPlanner.compute(i).showLesson)
     }

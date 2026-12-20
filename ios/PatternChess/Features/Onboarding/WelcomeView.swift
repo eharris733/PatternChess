@@ -1,34 +1,26 @@
 import SwiftUI
 
-/// Signed out: the welcome screen, then the username. Typing it starts a guest
-/// account; an account is asked for only after `DailyLimit.guestFreePositions`
-/// positions (GuestSignupWall).
+/// Signed out: the welcome screen, the username, then the time controls.
+/// Continuing there starts a guest account and its import; the rest of the
+/// questions come while the games load (GuestTrainingRoot). An account is
+/// asked for only after `DailyLimit.guestFreePositions` positions (GuestSignupWall).
 struct StartFlow: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
-    @State private var askingUsername = false
+    private enum Screen { case welcome, username, timeControls }
+    @State private var screen: Screen = .welcome
     @State private var showSignIn = false
+    @State private var player: PlayerLookup?
+    @State private var platform: ChessPlatform = .chesscom
+    @State private var starting = false
+    @State private var startError: String?
 
     var body: some View {
         Group {
-            if askingUsername {
-                VStack(spacing: 0) {
-                    OnboardingHeader(
-                        step: 1,
-                        onBack: { askingUsername = false },
-                        trailing: ("Log in", "start-log-in", { showSignIn = true })
-                    )
-                    UsernameStep(
-                        cta: "Find my blunders",
-                        initial: router.typedUsername,
-                        onSubmit: start,
-                        onTyped: { router.typedUsername = $0 }
-                    )
-                }
-                .transition(.move(edge: .trailing))
-            } else {
+            switch screen {
+            case .welcome:
                 WelcomeView(
-                    onStart: { askingUsername = true },
+                    onStart: { screen = .username },
                     onSignIn: { showSignIn = true },
                     onPlayBot: {
                         router.tab = .play
@@ -36,33 +28,86 @@ struct StartFlow: View {
                     }
                 )
                 .transition(.move(edge: .leading))
+            case .username:
+                VStack(spacing: 0) {
+                    OnboardingHeader(
+                        step: 1,
+                        onBack: { screen = .welcome },
+                        trailing: ("Log in", "start-log-in", { showSignIn = true })
+                    )
+                    UsernameStep(
+                        cta: "Continue",
+                        initial: router.typedUsername,
+                        onSubmit: pick,
+                        onTyped: { router.typedUsername = $0 }
+                    )
+                }
+                .transition(.move(edge: .trailing))
+            case .timeControls:
+                VStack(spacing: 0) {
+                    OnboardingHeader(
+                        step: OnboardingStep.tc.headerIndex,
+                        onBack: { screen = .username },
+                        trailing: ("Log in", "start-log-in", { showSignIn = true })
+                    )
+                    TimeControlStep(busy: starting, error: startError) { Task { await start() } }
+                }
+                .transition(.move(edge: .trailing))
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: askingUsername)
+        .animation(.easeInOut(duration: 0.25), value: screen)
         .pcScreen()
         .sheet(isPresented: $showSignIn) {
             SignInSheet(reason: nil).environment(auth)
         }
-        .onAppear { if router.askUsername { router.askUsername = false; askingUsername = true } }
+        .onAppear { if router.askUsername { router.askUsername = false; screen = .username } }
+        .onChange(of: screen, initial: true) { _, s in
+            if s == .timeControls { Analytics.capture("onboarding_step_viewed", ["step": "tc", "flow": "ios"]) }
+        }
     }
 
-    private func start(_ platform: ChessPlatform, _ player: PlayerLookup) async -> String? {
+    private func pick(_ platform: ChessPlatform, _ player: PlayerLookup) async -> String? {
+        OnboardingStore.shared.begin(platform, player)
+        self.platform = platform
+        self.player = player
+        startError = nil
+        screen = .timeControls
+        return nil
+    }
+
+    /// Becomes a guest; GuestTrainingRoot puts the username and time controls
+    /// on its profile and starts the import.
+    private func start() async {
+        guard let player, let picked = OnboardingStore.shared.state?.picked, !picked.isEmpty else { return }
+        starting = true
+        startError = nil
         // Set before the session flips the root: GuestTrainingRoot reads it.
         router.guestStart = .init(platform: platform, username: player.username, perfs: player.perfs, startedAt: Date())
+        // The next question is set first: the new root opens on it.
+        OnboardingStore.shared.update {
+            $0.started = true
+            $0.step = OnboardingPicks.stepAfterTimeControls($0.ratings, $0.picked)
+        }
         do {
             try await auth.startGuest()
-            Analytics.capture("guest_started", ["platform": platform.rawValue])
-            return nil
+            Analytics.capture("guest_started", ["platform": platform.rawValue, "time_controls": picked.map(\.rawValue)])
+            Analytics.capture("onboarding_answered", ["step": "tc", "time_controls": picked.map(\.rawValue), "flow": "ios"])
+            return
         } catch AuthStore.GuestStartError.rateLimited {
             router.guestStart = nil
-            return "Too many tries from this network. Log in instead, or try again in an hour."
+            startError = "Too many tries from this network. Wait a few minutes and try again."
         } catch AuthStore.GuestStartError.failed(let message) {
             router.guestStart = nil
-            return message
+            startError = message
         } catch {
             router.guestStart = nil
-            return "Couldn't start. Try again."
+            startError = "We couldn't start your training. Try again in a moment."
         }
+        OnboardingStore.shared.update {
+            $0.started = false
+            $0.step = .tc
+        }
+        starting = false
     }
 }
 
@@ -70,6 +115,8 @@ struct WelcomeView: View {
     var onStart: () -> Void
     var onSignIn: () -> Void
     var onPlayBot: () -> Void
+    /// Signed in on this phone before: Sign in first (the web's WelcomeBack).
+    var returning = ReturningPlayer.known()
     /// What the lockup, caption and headline take; grows with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var textSpace: CGFloat = 270
 
@@ -83,11 +130,13 @@ struct WelcomeView: View {
                         .frame(maxWidth: min(geo.size.width - 40, max(200, geo.size.height - textSpace)))
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
-                        Text("Stop procrastinating your improvement")
+                        Text(returning ? "Welcome back" : "Stop procrastinating your improvement")
                             .font(PCFont.display)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Train the blunders from your own games.")
-                            .font(PCFont.body)
+                        if !returning {
+                            Text("Train the blunders from your own games.")
+                                .font(PCFont.body)
+                        }
                     }
                     .multilineTextAlignment(.center)
                 }
@@ -100,12 +149,21 @@ struct WelcomeView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PCBottomBar(rule: false) {
-                Button("Get started", action: onStart)
-                    .buttonStyle(.pcPrimary)
-                    .accessibilityIdentifier("start-begin")
-                Button("I have an account", action: onSignIn)
-                    .buttonStyle(.pcSecondary)
-                    .accessibilityIdentifier("start-have-account")
+                if returning {
+                    Button("Sign in", action: onSignIn)
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("start-have-account")
+                    Button("New here? Start with a username", action: onStart)
+                        .buttonStyle(.pcSecondary)
+                        .accessibilityIdentifier("start-begin")
+                } else {
+                    Button("Get started", action: onStart)
+                        .buttonStyle(.pcPrimary)
+                        .accessibilityIdentifier("start-begin")
+                    Button("I have an account", action: onSignIn)
+                        .buttonStyle(.pcSecondary)
+                        .accessibilityIdentifier("start-have-account")
+                }
                 Button("Just play a bot", action: onPlayBot)
                     .buttonStyle(PCRowButtonStyle())
                     .font(PCFont.label)

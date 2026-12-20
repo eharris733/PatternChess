@@ -265,6 +265,8 @@ struct CommitmentPicker: View {
                             .commitmentLevel: .string(level.rawValue),
                             .dailyPositionsGoal: .int(goals.positionsPerDay),
                             .dailyGamesGoal: .int(goals.gamesPerDay),
+                            // A preset is the suggested plan again.
+                            .dailyPlan: nil,
                         ])
                         await app.refreshCounts()
                     }
@@ -311,10 +313,11 @@ struct LicencesView: View {
         ("ChessKitEngine", "chesskit-engine by the chesskit-app authors, MIT licence. Runs Stockfish on the device."),
         ("Maia", "The bots' Maia chess nets by the CSSLab (McIlroy-Young, Sen, Kleinberg and Anderson), GNU General Public License v3, converted to Core ML for this app. Source: github.com/CSSLab/maia-chess."),
         ("ChessKit", "chesskit-swift by the chesskit-app authors, MIT licence. Chess rules, FEN and SAN."),
-        ("Chess pieces", "Classic: cburnett by Colin M.L. Burnett, via chessground (GPLv2+ / CC BY-SA 3.0 / BSD). Chessnut: Alexis Luengas, Apache 2.0. Vector: RhosGFX, CC0 1.0. Fantasy, Celtic and Spatial: Maurizio Monge, MIT. Sticker, Rough Wooden, Chivalric, Dallenhorn, Ascendant and Planes of Chaos: drawn for PatternChess."),
+        ("Chess pieces", "Classic: cburnett by Colin M.L. Burnett, via chessground (GPLv2+ / CC BY-SA 3.0 / BSD). Chessnut: Alexis Luengas, Apache 2.0. Vector: RhosGFX, CC0 1.0. Fantasy, Celtic and Spatial: Maurizio Monge, MIT. Sticker, Rough Wooden, Chivalric, Dallenhorn, Ascendant and Planes of Chaos: drawn for PatternChess, with their matching boards."),
         ("Inter", "Inter by Rasmus Andersson, SIL Open Font License 1.1."),
         ("JetBrains Mono", "JetBrains Mono by JetBrains, SIL Open Font License 1.1."),
         ("Lichess and Chess.com marks", "Simple Icons (CC0), used only to name each platform."),
+        ("Story music", "Original music by Ari for PatternChess; not covered by the licences above."),
     ]
 
     var body: some View {

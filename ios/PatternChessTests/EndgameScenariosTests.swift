@@ -28,10 +28,43 @@ final class EndgameScenariosTests: XCTestCase {
         XCTAssertTrue(EndgameScenarios.derive(games: [game(result: "agreed")], blunders: [b]).isEmpty)
     }
 
-    func testNothingFromPlusOneOrLess() throws {
-        for ev in [100, 0, -200] {
+    func testALevelEndingLaterLostIsOneToHold() throws {
+        for ev in [100, 0, -100] {
+            let b = try blunder("b", evalBefore: ev)
+            XCTAssertEqual(EndgameScenarios.derive(games: [game(result: "checkmated")], blunders: [b]).first?.deservedResult, "draw")
+            XCTAssertTrue(EndgameScenarios.derive(games: [game(result: "agreed")], blunders: [b]).isEmpty, "a level ending that was held dropped nothing")
+        }
+        for ev in [-101, -200] {
             XCTAssertTrue(EndgameScenarios.derive(games: [game(result: "checkmated")], blunders: [try blunder("b", evalBefore: ev)]).isEmpty)
         }
+    }
+
+    func testALevelEndingOnlyAfterAnyBetterOne() throws {
+        let level = try blunder("level", move: 40, evalBefore: 20)
+        let better = try blunder("better", move: 48, evalBefore: 250)
+        XCTAssertEqual(EndgameScenarios.derive(games: [game(result: "resigned")], blunders: [level, better]).first?.blunderId, "better")
+    }
+
+    func testTrainable() throws {
+        func row(_ deserved: String, verified: Int?) throws -> EndgameScenarioRow {
+            let at = verified == nil ? "null" : "\"2026-12-01T00:00:00.000Z\""
+            let json = """
+            {"id":"s","game_id":"g1","start_fen":"8/8/4k3/8/8/4K3/4P3/8 w - - 0 40","user_color":"white","deserved_result":"\(deserved)",
+             "actual_result":"loss","status":"pending","verified_at":\(at),"verify_eval_cp":\(verified.map(String.init) ?? "null")}
+            """
+            return try JSONDecoder().decode(EndgameScenarioRow.self, from: Data(json.utf8))
+        }
+        XCTAssertTrue(EndgameScenarios.isTrainable(try row("draw", verified: -50), startEvalCp: nil))
+        XCTAssertFalse(EndgameScenarios.isTrainable(try row("draw", verified: -51), startEvalCp: 200))
+        XCTAssertTrue(EndgameScenarios.isTrainable(try row("draw", verified: nil), startEvalCp: -100))
+        XCTAssertFalse(EndgameScenarios.isTrainable(try row("draw", verified: nil), startEvalCp: -101))
+        XCTAssertFalse(EndgameScenarios.isTrainable(try row("win", verified: 100), startEvalCp: 400))
+        XCTAssertFalse(EndgameScenarios.isTrainable(try row("win", verified: nil), startEvalCp: 100))
+        XCTAssertTrue(EndgameScenarios.isTrainable(try row("win", verified: nil), startEvalCp: nil))
+
+        XCTAssertEqual(try row("draw", verified: 20).rules, .practiceHold)
+        XCTAssertEqual(try row("draw", verified: 180).rules, .finish)
+        XCTAssertEqual(try row("win", verified: 400).rules, .finish)
     }
 
     func testFirstQualifyingBlunderWins() throws {
@@ -42,7 +75,8 @@ final class EndgameScenariosTests: XCTestCase {
 
     func testKeepVerdict() {
         XCTAssertTrue(EndgameScenarios.keep(deserved: "draw", userCp: 120))
-        XCTAssertFalse(EndgameScenarios.keep(deserved: "draw", userCp: 100))
+        for cp in [100, 0, -50] { XCTAssertTrue(EndgameScenarios.keep(deserved: "draw", userCp: cp)) }
+        for cp in [-51, -160] { XCTAssertFalse(EndgameScenarios.keep(deserved: "draw", userCp: cp)) }
         XCTAssertTrue(EndgameScenarios.keep(deserved: "win", userCp: 300))
         XCTAssertFalse(EndgameScenarios.keep(deserved: "win", userCp: 250))
     }

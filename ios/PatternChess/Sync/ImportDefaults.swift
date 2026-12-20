@@ -23,10 +23,14 @@ enum ImportDefaults {
     }
 
     /// What a guest's profile starts with (GuestTrainingRoot).
-    static var guestPatch: [ProfileField: RPCValue?] {
+    static var guestPatch: [ProfileField: RPCValue?] { onboardingPatch(timeControls: timeControls) }
+
+    /// The onboarding's time-control step (the web's `startGuestSession`):
+    /// rated games in the picked time controls; none picked keeps the defaults.
+    static func onboardingPatch(timeControls picked: [TimeControlCategory]) -> [ProfileField: RPCValue?] {
         [
             .preferredRatedOnly: .bool(true),
-            .preferredTimeControls: .array(timeControls.map { .string($0.rawValue) }),
+            .preferredTimeControls: .array((picked.isEmpty ? timeControls : picked).map { .string($0.rawValue) }),
         ]
     }
 }

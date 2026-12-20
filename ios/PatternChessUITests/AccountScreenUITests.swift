@@ -24,6 +24,9 @@ final class AccountScreenUITests: XCTestCase {
             }
         }
 
+        // A newly earned reward opens over Today first.
+        let later = app.buttons["reward-later"]
+        if later.waitForExistence(timeout: 8) { later.tap(); sleep(1) }
         let account = app.descendants(matching: .any).matching(identifier: "account-button")
             .allElementsBoundByIndex.first { $0.exists && $0.isHittable }
         let button = account ?? app.buttons["account-button"].firstMatch

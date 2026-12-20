@@ -77,8 +77,12 @@ final class GuestOnboardingUITests: XCTestCase {
         wait(app.buttons["start-begin"], 30)
         sleep(2)
         shot("68-welcome")
-        app.buttons["start-begin"].tap()
         let field = app.textFields["username-field"]
+        // A tap can land mid-animation on the welcome board; try again if nothing moved.
+        for _ in 0..<3 where !field.exists {
+            app.buttons["start-begin"].tap()
+            _ = field.waitForExistence(timeout: 5)
+        }
         wait(field, 30)
         // A name nobody has says so, and offers no way on.
         app.buttons["platform-lichess"].tap()
@@ -94,26 +98,37 @@ final class GuestOnboardingUITests: XCTestCase {
         shot("70-username-found")
         app.buttons["username-continue"].tap()
 
-        // The scan (games analyze on the phone), then what it found.
-        wait(any("import-progress"), 60)
-        sleep(6)
-        shot("71-scan")
-        let done = app.buttons["scan-continue"]
-        wait(done, 300)
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: done)
-        _ = XCTWaiter().wait(for: [enabled], timeout: 300)
-        if done.exists {
-            shot("71b-scan-ready")
-            done.tap()
+        // Time controls, then the questions while the games load, then the plan.
+        wait(app.buttons["onb-tc-next"], 20)
+        shot("71-time-controls")
+        app.buttons["onb-tc-next"].tap()
+        if app.buttons["onb-target-next"].waitForExistence(timeout: 10) {
+            shot("71a-target")
+            app.buttons["onb-target-next"].tap()
         }
-        wait(app.buttons["results-start"], 30)
+        wait(app.buttons["onb-minutes-next"], 20)
+        shot("71b-minutes")
+        app.buttons["onb-minutes-next"].tap()
+        wait(app.buttons["onb-focus-next"], 10)
+        app.buttons["onb-focus-endgames"].tap()
+        shot("71c-focus")
+        app.buttons["onb-focus-next"].tap()
+        wait(app.buttons["onb-plan-start"], 120)
         // Store screenshots wait for the scan to get through more games.
         sleep(env["PC_RESULTS_WAIT"].flatMap(UInt32.init) ?? 1)
-        shot("72-results")
-        app.buttons["results-start"].tap()
+        shot("72-plan")
+        app.buttons["onb-plan-start"].tap()
+        // With no position in yet, the scan screen opens training on its own.
         wait(app.otherElements["drill-board"].firstMatch, 60)
         sleep(1)
         shot("72b-guest-first-position")
+
+        // The first drill after onboarding opens with four tips over the page.
+        let tipNext = app.buttons["drill-walkthrough-next"]
+        wait(tipNext, 20)
+        shot("72c-walkthrough")
+        for _ in 0..<4 { tipNext.tap() }
+        XCTAssertFalse(tipNext.waitForExistence(timeout: 2))
 
         // Five positions, then the wall (no way past it but signing up).
         for i in 0..<5 {
@@ -130,7 +145,7 @@ final class GuestOnboardingUITests: XCTestCase {
 
         // Sign up (test-mode email) from the wall.
         let email = "guest-ios-\(Int(Date().timeIntervalSince1970))@patternchess.test"
-        let more = app.buttons["email-continue"]
+        let more = app.buttons["guest-wall-email"]
         wait(more, 10)
         for _ in 0..<5 where !more.isHittable { app.swipeUp() }
         more.tap()
@@ -141,10 +156,20 @@ final class GuestOnboardingUITests: XCTestCase {
         devEmail.typeText(email)
         let secure = app.secureTextFields["dev-password"]
         secure.tap()
-        secure.typeText("guest-ios-password-1")
-        // The wall's email form starts on "Create account".
-        XCTAssertEqual(any("dev-create").value as? String, "1")
+        secure.typeText("g")
+        // iOS may offer a strong password over the keyboard, which eats the rest.
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 3) {
+            app.buttons["xmark"].firstMatch.tap()
+            secure.tap()
+        }
+        secure.typeText("uest-ios-password-1")
         app.buttons["dev-submit"].tap()
+        // With email confirmation on (AUTH_EMAIL_VERIFY=1) the wall shows only "Check your inbox".
+        if app.buttons["email-confirmed"].waitForExistence(timeout: 10) {
+            shot("74b-check-inbox")
+            XCTAssertFalse(app.buttons["Continue with Google"].exists)
+            return
+        }
 
         // On the real account: the wall is gone, and the next stop is the app itself.
         let gone = NSPredicate(format: "exists == false")
@@ -154,7 +179,7 @@ final class GuestOnboardingUITests: XCTestCase {
         sleep(2)
         shot("75-after-sign-up")
 
-        // The rest of today's plan, then the summary: pick a plan, land on Today.
+        // The rest of today's blunders, then the summary, then Today.
         let summary = any("complete-title")
         for _ in 0..<10 where !summary.exists {
             solve()
@@ -165,16 +190,15 @@ final class GuestOnboardingUITests: XCTestCase {
         wait(summary, 20)
         sleep(2)
         shot("76-first-summary")
-        wait(any("first-day-commitment"), 5)
-        // The free plans fit on screen with the button that saves them.
-        XCTAssertTrue(app.buttons["commitment-serious"].isHittable)
-        app.buttons["commitment-serious"].tap()
-        sleep(1)
+        // The plan was picked during onboarding: the summary asks nothing, it hands off.
+        XCTAssertFalse(any("first-day-commitment").exists)
         let finish = app.buttons["complete-done"].firstMatch
-        for _ in 0..<4 where !finish.isHittable { app.swipeUp() }
-        shot("77-first-summary-picked")
-        finish.tap()
-        wait(any("plan-card"), 30)
+        if finish.waitForExistence(timeout: 5) {
+            for _ in 0..<4 where !finish.isHittable { app.swipeUp() }
+            finish.tap()
+        }
+        // Today: the plan card, or "Today's plan is done" when the games had no more to drill.
+        XCTAssertTrue(any("plan-card").waitForExistence(timeout: 30) || any("plan-done-toggle").exists)
         sleep(2)
         shot("78-today")
     }

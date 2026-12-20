@@ -38,51 +38,169 @@ Debug-only launch hooks for screenshots and UI tests (also as `TEST_RUNNER_…`)
 `PC_RESET_SESSION=1` forgets the saved session (start signed out),
 `PC_DEBUG_THEME=<theme id>` shows a theme without writing the profile,
 `PC_DEBUG_TAB=<today|train|play|insights|games>` opens a tab and
-`PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery` opens a screen (`DebugLaunch` in
-`App/PatternChessApp.swift`; Release builds ignore them).
+`PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|openings|gallery` opens a screen (`DebugLaunch` in
+`App/PatternChessApp.swift`; Release builds ignore them). `PC_DEBUG_SHEET=drillfixture` opens the
+drill on seeded positions with no account, and `PC_DEBUG_DRILL=miss|reveal|answer|solved|opening|openingmiss|walk|end`
+plays the moves to that state for screenshots (`PC_DEBUG_WALK_STEP=1…4` with `walk`; `PC_DEBUG_SIZE=375x581` for an iPhone SE's room; `Features/Drill/DrillFixture.swift`).
+`PC_DEBUG_FIXTURE=today|today-done|today-change|reward|rewards` shows Today
+(plan in progress, done, Change my plan open) or the reward
+popup on made-up numbers with no backend (`Features/Today/TodayFixtures.swift`).
+`PC_DEBUG_ROW=tactics|openings|endgames|winning|time|progress|tournaments|recommended`
+opens that row and scrolls to it. `TodayUITests` drives Change my plan and the rows
+against a local backend (`TEST_RUNNER_PC_API_BASE_URL`, `_PC_DEV_EMAIL`, `_PC_DEV_PASSWORD`):
+
+```sh
+SIMCTL_CHILD_PC_DEBUG_FIXTURE=today-done xcrun simctl launch booted com.patternchess.app
+```
+
+`PC_ENDGAMES_FIXTURE=1` shows the Endgames screen on seeded scenarios with no backend
+(`Features/Endgames/EndgamesFixture.swift`; `PC_RESET_ENDGAMES_INTRO=1` brings back the
+first play-out's bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
+`EndgamesLiveUITests` walks the list and a plan run against a local backend (skipped without `PC_DEV_EMAIL`).
+
+`PC_DEBUG_PLAY=story|city|<bot id>` (with `PC_DEBUG_TAB=play`) opens a pathway or an
+opponent's intro, `PC_DEBUG_WON=<bot id>` shows the map as you come back from that first
+win, and `PC_DEBUG_BOT_GIFT=1` has White walk into fool's mate when you play Black.
+
+## Today and the plan
+
+Today is the web's "Rows" dashboard: the goal line, fresh blunders, today's
+workout (`TodayPlanCard`: goals in the player's order, one button for the next,
+Play never locked), "Your game" in rows (`YourGame`, fed once by the pure
+`GameFacts.from` in `Core/GameStats.swift`), `Recommended` once the workout is
+done, then `Explore` with tournaments in place (`EventsList`). A finished plan
+folds to `PlanDoneSummary` and stays done for the day (`PlanDoneLatch`) until
+Change my plan saves. `ChangePlanPanel` takes the screen's place; its rules are
+`Core/PlanEdit.swift` and it writes `daily_plan`. Free limits are the same for
+everyone (`DailyLimit.free`: 20 blunders, 5 openings, 2 endgames).
+`PlanHandoff.after` decides what the end of a session offers. Insights keeps the
+rating chart, results, openings and leaderboard; the rest lives in "Your game".
+New rewards pop up once
+(`RewardRevealView`, seen-set `pc:rewards-seen:<uid>`, first launch only seeds)
+with "Use it now" and "Later", never navigating away.
+
+## Endgames
+
+`Features/Endgames/EndgamesView.swift` always opens on the list, never in a game; from
+the plan it says "Choose an ending", and the pick starts as many play-outs as the step
+still needs. Every endgame belongs to one theme (`Core/EndgameThemes.swift`): its lesson,
+the practice positions, your own games, your record (`Core/EndgameRecord.swift`, from
+`games.endgame`, stamped at import and by `Sync/EndgameRecordBackfill.swift`).
+`practiceEndgames.json` and `endgame-lessons/` are bundled from the web's
+`src/generated` (project.yml). A practice position is an `EndgameScenarioRow` with
+`practice` set and climbs the same ladder. Level endings play by
+`Adjudication.practiceHoldRules`. `EndgameOpponent` offers Stockfish and every Play bot.
+
+## Drills and openings
+
+`DrillSession` mirrors trainingStore: three tries, the answer to play, and a position
+missed on its first try comes back until it's solved (`withReturn`; after ten others in
+a long session). Returns never touch the score, the counts or the ladder, and a daily
+limit never blocks them. `DrillLine` stops once the position is won. The panel
+(`DrillPanel`) never scrolls: it picks the roomiest of three densities that fits under
+the board. The game move stays hidden unless `reveal_before_solve` is on; the panel says
+whose game it is instead. Mastery boxes are per position, so openings have none.
+A tap on a finished board is Next.
+
+`router.openOpenings(key?)` opens "Your openings" (`Features/Openings/`, rules in
+`Core/OpeningReport|Table|Picks|Focus`), also from Choose a focus. It reads
+`openings.list`; the scan that fills it runs on the web. "Leave out of my plan" writes
+`profiles.opening_focus`. `DrillFocus.opening` drills one opening; after a session
+"Keep going" stays on it and "Choose another opening" lists the rest.
+Debug: `PC_DEBUG_SHEET=openings` with `PC_DEBUG_OPENING="French Defense|b"`.
 
 ## Onboarding
 
 One flow in `Features/Onboarding/`, with a step bar on top, for guests and for
-signed-in players with no games yet (`SignedInRoot.needsOnboarding`):
+signed-in players with no games yet (`SignedInRoot.needsOnboarding`). It mirrors
+the web's /start (2026-12-16): one question per screen, asked while the games load.
 
 1. **Welcome** (`WelcomeView`): a board that plays a blunder and then the move
-   that was missed. Get started, I have an account, Just play a bot.
+   that was missed. Get started, I have an account, Just play a bot. On a phone
+   that has signed in before (`ReturningPlayer`) it says "Welcome back", Sign in first.
 2. **Username** (`UsernameStep`, `PlayerLookup`): Chess.com or Lichess, looked up
    live into a player card. Only a 404 says there's no such player; a timeout or
-   rate limit says we couldn't check. Continuing signs a signed-out player in as a
-   better-auth **anonymous guest** (`AuthStore.startGuest`,
-   `POST /api/auth/sign-in/anonymous`; 10 an hour per IP).
-3. **Scan** (`ScanStep`, `FirstScan`): the first import runs on the phone, pipelined
-   like the web (`SyncCoordinator`: the newest 20 games are analyzed while the rest
-   of 100 download; the server hands back lost games first; up to 4 analysis
-   rounds). Tiles count blunders by phase and missed mates (`ScanTally`). It can go
-   on once there's a position worth showing (`Core/FirstPosition.swift`: 3 games
-   analyzed, a 30% swing, 20 s after the first position, or the import done).
-   No games, no blunders and a failed import each get their own screen.
-4. **Results** (`ResultsStep`): what was found so far, the first position on a board,
-   where the blunders happen, today's plan. **Fix my first blunder**.
+   rate limit says we couldn't check. The lookup also brings each time control's
+   rating and game count (`PlayerLookup.timeControls`). One answer is kept per name
+   (`PlayerLookup.find`). A signed-in player is asked "Where do you play?", or goes
+   straight to the time controls when the account has a username (Lichess sign-in).
+   Accounts get the same questions until `AccountQuestions.done`.
+3. **Time controls** (`TimeControlStep`): one or more, with the player's ratings,
+   the most played one picked (`OnboardingPicks`; Chess.com's rapid tile imports
+   its classical-length games too). Continuing starts the import: a signed-out
+   player becomes a better-auth **anonymous guest** (`AuthStore.startGuest`,
+   `POST /api/auth/sign-in/anonymous`; 10 an hour per IP), and the profile gets
+   the username plus rated games in those time controls (`ImportDefaults.onboardingPatch`).
+4. **Target rating** (`TargetStep`): a slider from now to +700 in the most played
+   pick, over a rating curve with "About the top N% of Lichess blitz players"
+   when Lichess gives a percentile (`RatingTargetMath`), or our own estimate for
+   Chess.com. Skipped with no rating there.
+5. **Minutes a day** (`MinutesStep`): 5 / 10 / 15 / 20 = Consistent / Improver /
+   Serious / Prodigy.
+6. **Focus** (`FocusStep`): up to 3 areas. "See my plan" saves the plan numbers and
+   `onboarding_answers` (`{ v: 1, target, focus }`) through `profile.update`.
+7. **Plan** (`PlanStep`): "Your plan to 1870", the steps in focus order
+   (`PlanBuild.rows`), then one thing at the bottom: "Finding your first
+   position" (`PlanBuild.percent`), replaced by **Start training** once one is in
+   (after 25 s without progress it names the slow part, offers Retry and lets the
+   player go on). It marks the first drill's walkthrough (`UserDefaults`
+   `pc:drill-walkthrough` = `pending`) and opens the first position; with none in
+   yet, the scan screen (`ScanStep`, `FirstScan`, `FirstScanFlow(autoStart:)`)
+   opens it as soon as there is one (`Core/FirstPosition.swift`). With nothing to
+   train it offers "Check all my games" (casual games, every time control); a
+   failed import has its own screen.
+
+The import under the questions is the same pipeline as before (`SyncCoordinator`:
+the newest 20 games are analyzed while the rest of 100 download; lost games first;
+up to 4 analysis rounds). The answers in progress live in `OnboardingStore`
+(UserDefaults `pc:onboarding`), so a relaunch stays on the same question.
 
 Guests then train in `DrillView(guest:)`: showcase order with the easy-find bonus, new
 positions join the session every 4 s (`DrillSession.mergeQueue`), five boxes fill
 up, and **Not you?** (`AuthStore.endGuest`) deletes the guest. After
-`DailyLimit.guestFreePositions` (5) comes `GuestSignupWall`: the score, what's
-waiting, then Apple / Google / Lichess or email, with no way past it. Any sign-in
-there carries the guest session — Apple and the test-mode email send its
-bearer, Google and Lichess trade it for a one-time code first
+`DailyLimit.guestFreePositions` (5) comes `GuestSignupWall`: "Save your plan",
+"You're 5 blunders into your plan to 1870 blitz. 12 more blunders are waiting in
+your games.", then Apple / Google / Lichess or **Use email**, with no way past it.
+Once the email link is sent the wall shows only "Check your inbox" (with "I've
+confirmed it", which logs in). Any sign-in there carries the guest session — Apple
+and email send its bearer, Google and Lichess trade it for a one-time code first
 (`POST /api/auth/mobile/guest` → `mobile/start?guest=`) — so the server moves the
-guest's games and positions onto the account (functions/_shared/guestMerge.ts)
-and the app carries on training. The first summary asks for a daily plan
-(`DrillCompleteView`) and lands on Today.
+guest's games, positions and answers onto the account
+(functions/_shared/guestMerge.ts) and the app goes straight back into training
+with "Saved. 5 of 10 blunders done today." (`ResumedToast`).
 
-Events: `guest_started`, `guest_first_position_ready`, `guest_results_shown`,
-`guest_results_started`, `signup_wall_shown`.
+Events: `onboarding_step_viewed`, `onboarding_answered` (`flow: ios`),
+`guest_started`, `guest_first_position_ready`, `guest_results_shown`,
+`guest_results_started`, `signup_wall_shown`, `signup_wall_clicked`.
 
 **Just play a bot** opens the old signed-out tab shell (`App/GuestRoot.swift`):
 the first two villains run on the phone through Maia and nothing is recorded;
 Today, Train, Insights and Games show `AccountWallView`, whose "Find my
 blunders" goes back to the username screen. No RPC fires there
 (`AppModel(signedOut:)`, and `RPCClient.call` refuses non-public RPCs without a token).
+
+**Loading the account** (`Core/AccountLoad.swift`): a failed read is tried again
+after 1.2 s and 3 s (8 s each), then "We couldn't load your account" with Try
+again and Sign out; it also retries when the connection comes back. A session
+whose account is gone signs out.
+
+## Courses
+
+`Features/Courses/` (cover: list → course → day), `Core/Learn/` and
+`Core/Courses.swift`, from the web's /courses. `LessonDrill` is
+`learnDrillStore`'s lesson mode: notes never stop play, two hints (piece, then
+move), the third miss shows the move, other good moves count. Nothing scrolls
+but the notes under the board. `LessonPlayerView(model:)` + `LessonActionBar`
+also run lessons with no video (`video: nil`) and other notes (`ownNotes: true`).
+
+- **Video** (`YouTubePlayerView`): the YouTube embed takes the board's place; the
+  timeline is marked with the lesson's moments.
+- **Place**: saved with `courses.savePlace` (debounced, flushed on leaving) and
+  opened again from `courses.progress.places`.
+- **Plan**: finishing a lesson never adds the course; the done card asks once
+  (`CoursePlanAsk`), and the course screen has the switch (`courses.setFocus`).
+- `CoursesUITests` plays day 1 to the end (an account that has games, day 1 not
+  done), and checks hints, misses, chapters and the video.
 
 ## Email sign-in
 
@@ -123,7 +241,7 @@ are identified by their user id (never guests); no replay, no usernames or email
   Insights); `GuestOnboardingUITests` types a Lichess name
   (`PC_LICHESS_USER`, e.g. `maia1`), trains 5 positions as a guest, signs up
   from the wall, picks a daily plan and lands on Today; `OnboardingUITests` does the
-  same for a fresh account (`PC_NEW_EMAIL`, `PC_NEW_PASSWORD`, `PC_CHESSCOM_USER`); `AccountScreenUITests` checks the account sheet's top bar and
+  same for a fresh account (`PC_NEW_EMAIL`, `PC_NEW_PASSWORD`, `PC_CHESSCOM_USER`; without the last, the account's own username); `AccountScreenUITests` checks the account sheet's top bar and
   daily-plan presets:
 
 ```bash
@@ -175,6 +293,23 @@ StoreKit 2 products `patternchess_supporter_annual` and
 App Store subscription. `APPLE_IAP_ALLOW_XCODE=1` (local `.dev.vars` only)
 accepts Xcode's local test signatures.
 
+## Play
+
+`PlayHubView` has two doors: **Checkham City** (`BotLadderView`, a comic page) and
+**The Lord of the Board** (`StoryMapView`, one painted journey). Both share
+`Pathway.swift`: the route line, "You are here", and `PathwayScroller`, which opens the
+page where you are (`PathwayArrival` in `Core/PlayWorlds.swift`) and, after a first win
+(`AppRouter.justWon`), moves on to the place that win opened.
+
+- **Art:** `node ios/scripts/export-play-art.mjs` draws the landmarks, clues, signal and
+  board skins from the web's own sources (`CityArt.tsx`, `public/boards`) into the asset
+  catalog; run it again when those change. The skylines are drawn in `CityArt.swift`.
+- **Story music** (`Core/StoryMusic.swift`): `src/bots/storyMusic.json` and the two tracks
+  in `public/audio/story` are bundled through `project.yml`, so a new track needs a line
+  there. It follows Play sounds, the silent switch, the music button and other audio.
+- **Board skins** (`Design/BoardSkins.swift`): `profiles.board_skin`, drawn by
+  `ChessBoardView` on every board through `LookModel`.
+
 ## Profile (Account sheet)
 
 The account sheet mirrors the web's /profile: a header with your pixel avatar
@@ -193,7 +328,7 @@ but story items). Linking a sign-in method stays on the web.
 
 ## Not on iOS yet
 
-Courses and lessons, the path page, share images, translations, push
+The path page, share images, translations, push
 notifications, the Learn library (and its achievements), motif tagging for
 iOS-analyzed games (the web's background deepening fills it), and the
 opening-deviation scan.

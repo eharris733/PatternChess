@@ -23,7 +23,9 @@ struct GamesView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            // A plain VStack: the list shows 50 rows at a time, and a lazy stack
+            // re-estimates rows above the fold while scrolling, which made it jump.
+            VStack(alignment: .leading, spacing: 12) {
                 TopBar(title: "Games")
                 accounts
                 PCSegmented(options: Filter.allCases, selection: $filter) { $0.rawValue }
@@ -72,7 +74,10 @@ struct GamesView: View {
             }
         }
         .onChange(of: filter) { limit = Self.pageSize }
-        .refreshable { await load() }
+        .refreshable {
+            if app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
+            await load()
+        }
         .task(id: "\(sync.finishedRuns)|\(router.botGame == nil)") { await load() }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
@@ -95,12 +100,16 @@ struct GamesView: View {
                          message: "Brilliant and Great moves from your games land here as they're analyzed and reviewed.",
                          icon: .clean)
         } else {
-            ForEach(shown) { b in
+            ForEach(shown.prefix(limit)) { b in
                 NavigationLink(value: b) {
                     BrillianceRowView(row: b, opponent: games.first { $0.id == b.gameId }?.opponent)
                         .accessibilityIdentifier("brilliance-row")
                 }
                 .buttonStyle(PCListCardStyle())
+            }
+            if shown.count > limit {
+                Button("Show more (\(shown.count - limit) left)") { limit += Self.pageSize }
+                    .buttonStyle(.pc(.secondary))
             }
         }
     }

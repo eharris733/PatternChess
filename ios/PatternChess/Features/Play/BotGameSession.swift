@@ -145,7 +145,13 @@ final class BotGameSession {
         let think = Double.random(in: 0.55...1.5)
         let history = fens
         let played = sans
-        let choose = opponent.chooseMove
+        var choose = opponent.chooseMove
+        #if DEBUG
+        // `PC_DEBUG_BOT_GIFT=1`: White walks into fool's mate, for the first-win screens.
+        if ProcessInfo.processInfo.environment["PC_DEBUG_BOT_GIFT"] != nil, userColor == .black, played.count < 4 {
+            choose = { _, played in played.isEmpty ? "f2f3" : "g2g4" }
+        }
+        #endif
         Task {
             async let pause: Void = Task.sleep(nanoseconds: UInt64(think * 1_000_000_000))
             do {

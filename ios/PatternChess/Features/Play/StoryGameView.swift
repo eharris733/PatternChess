@@ -24,6 +24,7 @@ struct StoryGameView: View {
     @State private var confirmLeave = false
     @State private var applied: Set<String> = []
     @State private var savingRating = false
+    @State private var music = StoryMusic.shared
 
     private let story = Story.shared
 
@@ -35,10 +36,10 @@ struct StoryGameView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PCTopBar(title: bot.name, leading: .close) {
+            PCTopBar(title: session == nil ? story.title : bot.name, leading: .close, onLeading: {
                 // A duel under way isn't saved until it ends.
                 if let s = session, s.phase != .over, !s.moves.isEmpty { confirmLeave = true } else { dismiss() }
-            }
+            }) { MusicToggle(scene: bot.scene) }
             ZStack {
                 if let session {
                     duel(session)
@@ -76,6 +77,11 @@ struct StoryGameView: View {
             await model?.load()
             refreshElo()
         }
+        // The scene's music, from the intro on; not over the review.
+        .onAppear { music.play(bot.scene) }
+        .onDisappear { music.stop() }
+        .onChange(of: bot.id) { _, _ in music.play(bot.scene) }
+        .onChange(of: reviewGameId) { _, id in if id == nil { music.play(bot.scene) } else { music.stop() } }
     }
 
     /// The rating this duel plays at: the player's rating plus the offset (a
@@ -90,79 +96,79 @@ struct StoryGameView: View {
     // MARK: Intro
 
     private var intro: some View {
-        let chapter = story.chapter(of: bot.id)
-        let index = (story.index(bot.id) ?? 0) + 1
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .bottom, spacing: 14) {
-                    StoryPortraitImage(id: bot.id, expression: "smug", size: 120)
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let chapter { Pill(text: "Chapter \(chapter.number)") }
-                        Pill(text: "Challenger \(index) of \(story.bots.count)")
-                        if let elo {
-                            Text(StoryCopy.playsLike(elo, offset: bot.offset))
-                                .font(PCFont.mono(16, .semibold))
-                                .foregroundStyle(.white)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("story-intro-elo")
-                        }
+        // One screen: on a small phone the greeting gives way (the duel opens with one anyway).
+        ViewThatFits(in: .vertical) {
+            introContent(greeting: true, text: PCFont.body)
+            introContent(greeting: false, text: PCFont.body)
+            introContent(greeting: false, text: Self.smallText)
+            introContent(greeting: false, text: Self.smallText, rewardNames: false)
+            ScrollView { introContent(greeting: false, text: PCFont.small) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private static let smallText = PCFont.inter(13, .regular, relativeTo: .footnote)
+
+    private func introContent(greeting: Bool, text: Font, rewardNames: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(bot.name).font(PCFont.serif(36, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
+                Text(bot.epithet).font(PCFont.body)
+            }
+            .foregroundStyle(.white)
+            .fixedSize(horizontal: false, vertical: true)
+            StoryText(text: bot.intro, font: text, color: Self.night)
+                .padding(12)
+                .background(Color(PC.rgb(246, 236, 210)))
+                .overlay(Rectangle().strokeBorder(Self.night, lineWidth: PC.border))
+                .accessibilityIdentifier("story-intro-text")
+            if greeting {
+                HStack(spacing: 4) {
+                    StoryPortraitImage(id: bot.id, expression: "smug", size: 88)
+                    SpeechBubble {
+                        Text(bot.quotes[QuoteKind.greet.rawValue]?.first ?? "")
+                            .italic(bot.isSilent)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(bot.name).font(PCFont.display)
-                    Text(bot.epithet).font(PCFont.bodyStrong)
-                    StoryText(text: bot.intro)
-                        .accessibilityIdentifier("story-intro-text")
-                }
-                .foregroundStyle(PC.ink)
-                .pcCard()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(bot.rewardText).font(PCFont.label).foregroundStyle(PC.ink).fixedSize(horizontal: false, vertical: true)
-                    ForEach(StoryReward.forBot(bot.id)) { StoryRewardChip(reward: $0, compact: false) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .pcCard(padding: 14)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("story-intro-rewards")
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 10) {
+                FlowRewards(rewards: StoryReward.forBot(bot.id), names: rewardNames)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("story-intro-rewards")
                 if let model, model.ready, model.rating == nil {
                     // No rated games and no pick yet: ask before the first duel.
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("How strong are you?").font(PCFont.label)
-                        Text("Every challenger plays relative to you, from far below your level to far above it.")
-                            .font(PCFont.small)
-                            .fixedSize(horizontal: false, vertical: true)
-                        SelfRatingPicker(value: model.selfRating, busy: savingRating) { r in
-                            savingRating = true
-                            Task {
-                                try? await model.setSelfRating(r)
-                                Analytics.capture("story_rating_set", ["rating": r])
-                                refreshElo()
-                                savingRating = false
-                            }
+                    Text("How strong are you?").font(PCFont.headingMD)
+                    SelfRatingPicker(value: model.selfRating, busy: savingRating) { r in
+                        savingRating = true
+                        Task {
+                            try? await model.setSelfRating(r)
+                            Analytics.capture("story_rating_set", ["rating": r])
+                            refreshElo()
+                            savingRating = false
                         }
                     }
-                    .foregroundStyle(PC.ink)
-                    .pcCard(padding: 14)
                 } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Play as").font(PCFont.label).foregroundStyle(PC.ink)
-                        PCSegmented(options: BotGameView.ColorPick.allCases, selection: $pick) { $0.rawValue }
-                    }
-                    .pcCard(padding: 14)
+                    Text(StoryCopy.playsLike(elo, offset: bot.offset))
+                        .font(PCFont.mono(14))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("story-intro-elo")
+                    PCSegmented(options: BotGameView.ColorPick.allCases, selection: $pick) { $0.rawValue }
+                    Button(beatenBefore ? "Rematch" : "Start the duel") { start() }
+                        .buttonStyle(.pcPrimary)
+                        .disabled(elo == nil)
+                        .accessibilityIdentifier("story-start")
                 }
             }
-            .padding(16)
+            .foregroundStyle(PC.ink)
+            .pcCard(padding: 14)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            PCBottomBar {
-                Button(beatenBefore ? "Rematch" : "Duel \(bot.name)") { start() }
-                    .buttonStyle(.pcPrimary)
-                    .disabled(elo == nil)
-                    .accessibilityIdentifier("story-start")
-            }
-        }
+        .padding(16)
     }
+
+    private static let night = Color(PC.rgb(27, 22, 32))
 
     private func start() {
         refreshElo()
@@ -232,17 +238,20 @@ struct StoryGameView: View {
             .layoutPriority(-1)
             .accessibilityIdentifier("story-board")
 
-            Text(s.sans.isEmpty ? " " : ChessLogic.numbered(s.sans, from: Position.standard.fen))
-                .font(PCFont.mono(13))
-                .foregroundStyle(PC.ink)
-                .lineLimit(2, reservesSpace: true)
-                .truncationMode(.head)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(PC.surface)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
-                .accessibilityIdentifier("story-moves")
+            VStack(alignment: .leading, spacing: 3) {
+                GameStatusLine(session: s, over: "Duel over")
+                Text(s.sans.isEmpty ? " " : ChessLogic.numbered(s.sans, from: Position.standard.fen))
+                    .font(PCFont.mono(13))
+                    .foregroundStyle(PC.ink)
+                    .lineLimit(1, reservesSpace: true)
+                    .truncationMode(.head)
+                    .accessibilityIdentifier("story-moves")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(PC.surface)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
             Spacer(minLength: 0).layoutPriority(-2)
             if s.phase == .over {
                 HStack(spacing: 10) {
@@ -283,6 +292,11 @@ struct StoryGameView: View {
             if s.recorded?.firstWin == true {
                 Analytics.capture("story_beaten", ["bot": bot.id, "elo": s.opponent.elo ?? 0])
                 Haptics.unlock()
+                // The map lights up the next place when you get back; these rewards are shown here.
+                router.justWon = bot.id
+                if let uid = app.profile?.id {
+                    RewardRevealModel.shared.markSeen(StoryReward.forBot(bot.id).map(\.id), uid: uid)
+                }
             }
             Task { await model?.load() }
         }
@@ -342,15 +356,18 @@ struct StoryGameView: View {
                     .buttonStyle(nextBot == nil ? .pcPrimary : .pcSecondary)
                     .accessibilityIdentifier("story-review")
             }
-            Button("Rematch") { start() }
-                .buttonStyle(.pcSecondary)
-                .accessibilityIdentifier("story-rematch")
+            if !firstWin || nextBot == nil {
+                Button("Rematch") { start() }
+                    .buttonStyle(.pcSecondary)
+                    .accessibilityIdentifier("story-rematch")
+            }
             HStack(spacing: 10) {
                 Button("See the board") { showResult = false }
                     .buttonStyle(.pc(.secondary))
                     .accessibilityIdentifier("story-see-board")
                 Button("The map") { dismiss() }
                     .buttonStyle(.pc(.secondary))
+                    .accessibilityIdentifier("story-to-map")
             }
         }
         .pcCard(shadow: true)
@@ -361,7 +378,8 @@ struct StoryGameView: View {
             Text(bot.rewardText).font(PCFont.label).foregroundStyle(PC.ink).fixedSize(horizontal: false, vertical: true)
             ForEach(earned) { reward in
                 HStack(spacing: 10) {
-                    StoryRewardChip(reward: reward, compact: false)
+                    StoryRewardPicture(reward: reward)
+                    Text(reward.title).font(PCFont.small).foregroundStyle(PC.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if let field = reward.profileField {
                         let on = applied.contains(reward.id)

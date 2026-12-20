@@ -164,8 +164,11 @@ struct ChessBoardView: View {
 
     private func squares(sq: CGFloat, pos: Position?) -> some View {
         let checkSquare = pos.flatMap { kingInCheckSquare($0) }
+        _ = LookModel.shared.key // a new board redraws in place
+        let skin = Appearance.boardSkin.map { Image($0.imageName) }
         return Canvas { ctx, _ in
-            for row in 0..<8 {
+            if let skin { ctx.draw(skin, in: CGRect(x: 0, y: 0, width: sq * 8, height: sq * 8)) }
+            for row in 0..<(skin == nil ? 8 : 0) {
                 for col in 0..<8 {
                     let rect = CGRect(x: CGFloat(col) * sq, y: CGFloat(row) * sq, width: sq, height: sq)
                     ctx.fill(Path(rect), with: .color((row + col) % 2 == 0 ? PC.boardLight : PC.boardDark))

@@ -79,9 +79,13 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     var commitmentLevel: String?
     var dailyPositionsGoal: Int?
     var dailyGamesGoal: Int?
+    /// The player's own goals and order (0028); nil = the default plan.
+    @Lenient var dailyPlan: PlanPrefs?
     // training prefs
     var showEngineEvals: Bool?
     var revealBeforeSolve: Bool?
+    /// Openings left out of the plan (0026; nil on older servers = none).
+    @Lenient var openingFocus: OpeningFocus?
     var autoplayRefutation: Bool?
     var showAnswerOnMiss: Bool?
     var soundsEnabled: Bool?
@@ -91,10 +95,14 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     var boardTheme: String?
     var theme: String?
     var pieceSet: String?
+    /// Board skin over any theme (0032, src/lib/boardSkins.ts); nil = the theme's own board.
+    var boardSkin: String?
     @Lenient var avatar: AvatarParts?
     var flair: String?
     @Lenient var pathRewardsClaimed: [Int]?
     // community
+    /// NM, CM…: read from Lichess or Chess.com by the server (0028).
+    var chessTitle: String?
     var leaderboardOptOut: Bool?
     var followedInstagram: Bool?
     var sharesCount: Int?
@@ -127,6 +135,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     // OTB events
     var eventsState: String?
     var eventsCountry: String?
+    // onboarding (src/lib/onboardingQuestions.ts): kept whole, so a save never drops a field
+    @Lenient var onboardingAnswers: [String: JSONValue]?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -148,8 +158,10 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case commitmentLevel = "commitment_level"
         case dailyPositionsGoal = "daily_positions_goal"
         case dailyGamesGoal = "daily_games_goal"
+        case dailyPlan = "daily_plan"
         case showEngineEvals = "show_engine_evals"
         case revealBeforeSolve = "reveal_before_solve"
+        case openingFocus = "opening_focus"
         case autoplayRefutation = "autoplay_refutation"
         case showAnswerOnMiss = "show_answer_on_miss"
         case soundsEnabled = "sounds_enabled"
@@ -157,6 +169,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case boardTheme = "board_theme"
         case theme
         case pieceSet = "piece_set"
+        case boardSkin = "board_skin"
+        case chessTitle = "chess_title"
         case avatar, flair
         case pathRewardsClaimed = "path_rewards_claimed"
         case leaderboardOptOut = "leaderboard_opt_out"
@@ -185,6 +199,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case supporterPromptCount = "supporter_prompt_count"
         case eventsState = "events_state"
         case eventsCountry = "events_country"
+        case onboardingAnswers = "onboarding_answers"
     }
 
     /// The profile's zone for "today" (web: `profile?.timezone ?? detectTimezone()`).
@@ -211,10 +226,14 @@ enum ProfileField: String, CaseIterable, Sendable {
     case boardTheme = "board_theme"
     case theme
     case pieceSet = "piece_set"
+    /// `PCBoardSkin` id or null.
+    case boardSkin = "board_skin"
     /// `AvatarParts` (pass `.of(parts)`) or null.
     case avatar
     case showEngineEvals = "show_engine_evals"
     case revealBeforeSolve = "reveal_before_solve"
+    /// `OpeningFocus` object.
+    case openingFocus = "opening_focus"
     case autoplayRefutation = "autoplay_refutation"
     case showAnswerOnMiss = "show_answer_on_miss"
     case soundsEnabled = "sounds_enabled"
@@ -231,6 +250,8 @@ enum ProfileField: String, CaseIterable, Sendable {
     case streakFreezes = "streak_freezes"
     /// casual | regular | serious | obsessed | custom. Obsessed needs perks (403 `supporter_plan`).
     case commitmentLevel = "commitment_level"
+    /// The player's own goals and order (`PlanPrefs`, pass `.of(prefs)`) or null for the suggested plan.
+    case dailyPlan = "daily_plan"
     /// 1...100; above 20 needs perks (403 `supporter_plan`).
     case dailyPositionsGoal = "daily_positions_goal"
     /// 0...10
@@ -272,8 +293,15 @@ extension ProfileRow {
             case .commitmentLevel: row.commitmentLevel = string
             case .dailyPositionsGoal: row.dailyPositionsGoal = int
             case .dailyGamesGoal: row.dailyGamesGoal = int
+            case .dailyPlan:
+                if case .encodable(let e)? = value, let data = try? JSONEncoder().encode(e) {
+                    row.dailyPlan = try? JSONDecoder().decode(PlanPrefs.self, from: data)
+                } else {
+                    row.dailyPlan = nil
+                }
             case .showEngineEvals: row.showEngineEvals = bool
             case .revealBeforeSolve: row.revealBeforeSolve = bool
+            case .openingFocus: row.openingFocus = OpeningFocus(rpc: value)
             case .autoplayRefutation: row.autoplayRefutation = bool
             case .showAnswerOnMiss: row.showAnswerOnMiss = bool
             case .soundsEnabled: row.soundsEnabled = bool
@@ -284,10 +312,17 @@ extension ProfileRow {
             case .flair: row.flair = string
             case .theme: row.theme = string
             case .pieceSet: row.pieceSet = string
+            case .boardSkin: row.boardSkin = string
             case .emailOptIn: row.emailOptIn = bool
             case .emailHour: row.emailHour = int
             case .eventsCountry: row.eventsCountry = string
             case .eventsState: row.eventsState = string
+            case .onboardingAnswers:
+                if let value, let data = try? JSONEncoder().encode(value) {
+                    row.onboardingAnswers = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+                } else {
+                    row.onboardingAnswers = nil
+                }
             case .avatar:
                 // `.of(parts)` round-trips through JSON; nil = back to the default.
                 if case .encodable(let e)? = value, let data = try? JSONEncoder().encode(e) {

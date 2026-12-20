@@ -134,7 +134,7 @@ struct AchievementsView: View {
             Task {
                 // Let the account sheet go before the endgames screen covers it.
                 try? await Task.sleep(for: .milliseconds(450))
-                router.showEndgames = true
+                router.openEndgames()
             }
         case .invite:
             let url = AchievementShare.inviteURL(app.profile)

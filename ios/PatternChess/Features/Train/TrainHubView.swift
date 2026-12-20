@@ -1,12 +1,68 @@
 import SwiftUI
 
-/// The Train tab: Chessigma's grid of tools with a status line each, holding
-/// PatternChess's activities (due queue, openings, endgames, practice ahead),
-/// then "Mixed / Themes" (the woodpecker split) by motif.
+/// The Blunders tab (renamed from Train, 2026-12-16 review): opens straight
+/// into today's queue, a drill embedded in the tab. The picker is behind
+/// "Choose a focus".
 struct TrainHubView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
-    @Environment(\.openURL) private var openURL
+    /// The drill loads the first time the tab is shown, not at launch.
+    @State private var opened = false
+    @State private var focus: DrillFocus = .due
+    @State private var run = UUID()
+    @State private var picking = false
+
+    var body: some View {
+        Group {
+            if opened {
+                DrillView(focus: focus, embedded: true, onChooseFocus: { picking = true })
+                    .id(run)
+            } else {
+                Color.clear.pcScreen()
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: router.tab, initial: true) { _, tab in
+            if tab == .train { opened = true }
+        }
+        .sheet(isPresented: $picking) {
+            FocusPickerView(onPick: pick)
+                .environment(app)
+                .environment(router)
+        }
+    }
+
+    /// A focus from the picker runs here in the tab; Openings and Endgames have their own screens.
+    private func pick(_ choice: FocusPickerView.Choice) {
+        picking = false
+        Task { @MainActor in
+            // Let the sheet go before anything else presents.
+            try? await Task.sleep(for: .milliseconds(350))
+            switch choice {
+            case .endgames:
+                if app.quota.endgames.locked { router.paywall = .dailyLimit(.endgames) } else { router.openEndgames() }
+            case .openings: router.openOpenings()
+            case .drill(let next):
+                let kind = next.quotaKind
+                if !app.quota.unlimited, app.quota[kind].locked {
+                    router.paywall = .dailyLimit(kind)
+                    return
+                }
+                focus = next
+                run = UUID()
+            }
+        }
+    }
+}
+
+/// "Choose a focus": PatternChess's activities (the due queue, openings,
+/// endgames, practice ahead) and the positions by theme.
+struct FocusPickerView: View {
+    enum Choice { case drill(DrillFocus), openings, endgames }
+
+    var onPick: (Choice) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @State private var motifs: MotifCounts?
     @State private var motifsFailed = false
     @State private var segment: Segment = .mixed
@@ -16,50 +72,52 @@ struct TrainHubView: View {
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                TopBar(title: "Train")
-                PCSegmented(options: Segment.allCases, selection: $segment) { $0.rawValue }
-
-                if segment == .mixed {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ToolCard(icon: .train, title: "Your positions", subtitle: "Mistakes from your games, on a schedule",
-                                 status: dueStatus, statusDone: app.counts.map { $0.dueTrain == 0 && $0.positionsToday > 0 } ?? false,
-                                 locked: app.quota.positions.locked) {
-                            router.startDrill((app.counts?.dueTrain ?? 0) > 0 ? .due : .practiceAhead, app: app)
-                        }
-                        .accessibilityIdentifier("tool-due")
-                        ToolCard(icon: .openings, title: "Openings", subtitle: "Where you left theory",
-                                 status: openingsStatus, statusDone: app.counts.map { $0.dueOpenings == 0 && $0.openingReviewsToday > 0 } ?? false,
-                                 locked: app.quota.openings.locked) {
-                            router.startDrill(.openings, app: app)
-                        }
-                        .accessibilityIdentifier("tool-openings")
-                        ToolCard(icon: .endgames, title: "Endgames", subtitle: "Hold the points you dropped",
-                                 status: endgamesStatus, statusDone: (app.counts?.dueEndgames ?? 0) == 0 && (app.counts?.endgamePlayoutsToday ?? 0) > 0,
-                                 locked: app.quota.endgames.locked) {
-                            router.openEndgames()
-                        }
-                        .accessibilityIdentifier("tool-endgames")
-                        ToolCard(icon: .ahead, title: "Practice ahead", subtitle: "Positions due soon",
-                                 status: upcomingStatus, statusDone: false,
-                                 locked: app.quota.positions.locked) {
-                            router.startDrill(.practiceAhead, app: app)
-                        }
-                        .accessibilityIdentifier("tool-practice")
-                    }
-                    howItWorks
-                } else {
-                    themes
+        VStack(spacing: 0) {
+            PCTopBar(title: "Choose a focus", leading: .close, onLeading: { dismiss() })
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    PCSegmented(options: Segment.allCases, selection: $segment) { $0.rawValue }
+                    if segment == .mixed {
+                        grid
+                        if !app.courses.courses.isEmpty { CoursesCard() }
+                    } else { themes }
                 }
+                .padding(16)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
         }
+        .pcScreen()
         .refreshable { await reload() }
         .task { await reload() }
-        .pcScreen()
-        .toolbar(.hidden, for: .navigationBar)
+        .accessibilityIdentifier("focus-picker")
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+            ToolCard(icon: .train, title: "Blunders", subtitle: "Mistakes from your games, on a schedule",
+                     status: dueStatus, statusDone: app.counts.map { $0.dueTrain == 0 && $0.positionsToday > 0 } ?? false,
+                     locked: app.quota.positions.locked) {
+                onPick(.drill((app.counts?.dueTrain ?? 0) > 0 ? .due : .practiceAhead))
+            }
+            .accessibilityIdentifier("tool-due")
+            ToolCard(icon: .openings, title: "Openings", subtitle: "Where you left theory",
+                     status: openingsStatus, statusDone: app.counts.map { $0.dueOpenings == 0 && $0.openingReviewsToday > 0 } ?? false,
+                     locked: false) {
+                onPick(.openings)
+            }
+            .accessibilityIdentifier("tool-openings")
+            ToolCard(icon: .endgames, title: "Endgames", subtitle: "Hold the points you dropped",
+                     status: endgamesStatus, statusDone: (app.counts?.dueEndgames ?? 0) == 0 && (app.counts?.endgamePlayoutsToday ?? 0) > 0,
+                     locked: app.quota.endgames.locked) {
+                onPick(.endgames)
+            }
+            .accessibilityIdentifier("tool-endgames")
+            ToolCard(icon: .ahead, title: "Practice ahead", subtitle: "Positions due soon",
+                     status: upcomingStatus, statusDone: false,
+                     locked: app.quota.positions.locked) {
+                onPick(.drill(.practiceAhead))
+            }
+            .accessibilityIdentifier("tool-practice")
+        }
     }
 
     private func reload() async {
@@ -78,7 +136,8 @@ struct TrainHubView: View {
     private var openingsStatus: String {
         guard let c = app.counts else { return " " }
         if c.openingDrillCount == 0 { return "None yet" }
-        return c.dueOpenings > 0 ? "\(c.dueOpenings) due" : "Trained today".onlyIf(c.openingReviewsToday > 0) ?? "None due"
+        if c.dueOpenings > 0 { return "\(c.dueOpenings) due" }
+        return c.openingReviewsToday > 0 ? "Trained today" : "None due"
     }
 
     private var endgamesStatus: String {
@@ -93,16 +152,6 @@ struct TrainHubView: View {
         return c.dueTrain > 0 ? "After your queue" : " "
     }
 
-    private var howItWorks: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("How training works").font(PCFont.headingMD)
-            Text("Every position is a mistake from one of your games. Solve it on the first try and it comes back after 1, 3, 7 and 21 days, then every 8 weeks. Miss it and it starts over tomorrow.")
-                .font(PCFont.body)
-        }
-        .foregroundStyle(PC.ink)
-        .pcCard()
-    }
-
     @ViewBuilder private var themes: some View {
         if let motifs {
             let sorted = motifs.counts.filter { $0.value > 0 }.sorted { $0.value > $1.value }
@@ -112,7 +161,7 @@ struct TrainHubView: View {
                 VStack(spacing: 10) {
                     ForEach(sorted, id: \.key) { motif, count in
                         Button {
-                            router.startDrill(.motif(motif), app: app)
+                            onPick(.drill(.motif(motif)))
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -138,10 +187,6 @@ struct TrainHubView: View {
             SkeletonCards()
         }
     }
-}
-
-private extension String {
-    func onlyIf(_ condition: Bool) -> String? { condition ? self : nil }
 }
 
 /// One tool in the grid: icon, title, one-line subtitle, status line.
@@ -176,3 +221,42 @@ struct ToolCard: View {
         .buttonStyle(.pcCard(padding: 14))
     }
 }
+
+/// Courses on the Train tab: your course (its next lesson), else an invitation.
+private struct CoursesCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let store = app.courses
+        let focus = store.focus ?? store.lastPlayed
+        let next = focus.flatMap { CoursePacing.nextDay(total: $0.days.count, done: store.done($0.slug)) }
+        Button {
+            if let focus { router.openCourses(slug: focus.slug, day: next?.day) } else { router.openCourses() }
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                if let course = focus ?? store.courses.first {
+                    CourseThumbnail(course: course, compact: true)
+                        .frame(width: 104)
+                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Courses").font(PCFont.headingMD)
+                    if let focus {
+                        Text(focus.title).font(PCFont.small).lineLimit(2)
+                        Text(next.map { "Next: day \($0.day)" } ?? "Finished").font(PCFont.mono(13, .semibold))
+                    } else {
+                        Text("Video lessons from chess creators, matched to your games").font(PCFont.small).lineLimit(3)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Glyph(.forward, size: 14)
+            }
+            .foregroundStyle(PC.ink)
+        }
+        .buttonStyle(.pcCard(padding: 14))
+        .accessibilityIdentifier("tool-courses")
+    }
+}
+

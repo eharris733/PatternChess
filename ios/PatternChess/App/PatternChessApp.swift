@@ -29,7 +29,17 @@ struct RootView: View {
 
     var body: some View {
         #if DEBUG
-        if DebugLaunch.gallery { GalleryView() } else { root }
+        if let fixture = DebugLaunch.fixture {
+            TodayFixtureRoot(mode: fixture).environment(router)
+        } else if DebugLaunch.gallery {
+            GalleryView()
+        } else if DebugLaunch.drillFixture {
+            DrillFixtureView()
+        } else if EndgamesFixture.active {
+            EndgamesFixtureRoot()
+        } else {
+            root
+        }
         #else
         root
         #endif
@@ -129,8 +139,10 @@ struct WindowStyleSetter: UIViewRepresentable {
 /// Debug-only launch hooks for simulator screenshots and UI tests (launch
 /// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
 /// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
-/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery`
-/// opens a screen, and
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|courses|gallery|drillfixture`
+/// opens a screen (`courses`, with `PC_DEBUG_COURSE=<slug>[/<day>]` for a
+/// course or one of its days), `PC_DEBUG_SYNC_INTERVAL=<seconds>` shortens
+/// the foreground auto-sync gap, and
 /// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
 /// Release builds ignore all of it.
 enum DebugLaunch {
@@ -138,10 +150,19 @@ enum DebugLaunch {
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var theme: String? { env["PC_DEBUG_THEME"] }
     static var gallery: Bool { env["PC_DEBUG_SHEET"] == "gallery" }
+    /// `PC_DEBUG_SHEET=drillfixture`: the drill on seeded positions, no account (`DrillFixture`).
+    static var drillFixture: Bool { env["PC_DEBUG_SHEET"] == "drillfixture" }
     static var resetSession: Bool { env["PC_RESET_SESSION"] == "1" }
+    /// `PC_DEBUG_FIXTURE=today|today-done|today-change|reward|rewards`:
+    /// Today on made-up data, no backend needed.
+    static var fixture: String? { env["PC_DEBUG_FIXTURE"] }
+    /// `PC_DEBUG_ROW=tactics|openings|endgames|winning|time|progress|tournaments`: that row of Today starts open and in view (`recommended` only scrolls there).
+    static var todayRow: String? { env["PC_DEBUG_ROW"] }
+    static var syncInterval: TimeInterval? { env["PC_DEBUG_SYNC_INTERVAL"].flatMap(TimeInterval.init) }
     #else
     static let theme: String? = nil
     static let resetSession = false
+    static let syncInterval: TimeInterval? = nil
     #endif
 
     @MainActor
@@ -154,6 +175,10 @@ enum DebugLaunch {
         case "signin": router.askToSignIn()
         case "paywall": router.paywall = .general
         case "endgames": router.openEndgames()
+        case "openings": router.openOpenings(env["PC_DEBUG_OPENING"])
+        case "courses":
+            let parts = (env["PC_DEBUG_COURSE"] ?? "").split(separator: "/").map(String.init)
+            router.openCourses(slug: parts.first, day: parts.count > 1 ? Int(parts[1]) : nil)
         default: break
         }
         #endif

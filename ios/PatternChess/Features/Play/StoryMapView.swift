@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The Lord of the Board (the web's StoryMapRoute): James the Outsider duels
-/// ten challengers across two chapters, each playing relative to the
-/// player's own rating and giving story-only rewards. Strictly in order for
+/// The Lord of the Board (the web's StoryMapRoute) as one painted journey,
+/// from the portal through ten scenes to home: James the Outsider duels ten
+/// challengers across two chapters, each playing relative to the player's
+/// own rating and giving story-only rewards. Strictly in order for
 /// everyone; Chapter 2 is for supporters; Apollyon's rewards can also come
 /// from his deal. A guest may duel the first challenger.
 struct StoryMapView: View {
@@ -19,99 +20,138 @@ struct StoryMapView: View {
     @State private var askRatingFor: StoryBot?
     @State private var dealBusy = false
     @State private var dealError: String?
+    @State private var goHere = 0
+    /// Back from a first win: the next place lights up.
+    @State private var won: String?
 
     private let story = Story.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            PCTopBar(title: story.title, leading: .back) { dismiss() }
+            PCTopBar(title: "Play", leading: .back, onLeading: { dismiss() }) {
+                if let model, !pending(model), model.next != nil, model.rating != nil {
+                    Button("Where am I?") { goHere += 1 }
+                        .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                        .accessibilityIdentifier("story-where")
+                }
+            }
             if let model {
                 content(model)
             } else {
                 Spacer()
             }
         }
-        .background { StorySceneBackdrop(scene: scene, scrim: 0.25) }
+        .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .task {
             if model == nil { model = StoryModel(signedOut: app.isSignedOut) }
-            await model?.load()
+            await load()
         }
         .onAppear { Pathways.remember(.lordOfTheBoard) }
-        .onChange(of: router.botGame == nil) { _, closed in if closed { Task { await model?.load() } } }
+        .onChange(of: router.botGame == nil) { _, closed in if closed { Task { await load() } } }
         .sheet(item: $askRatingFor) { bot in ratingSheet(for: bot) }
     }
 
-    private var scene: String {
-        guard let model, model.ready else { return story.prologue.scene }
-        guard let next = model.next else { return "home" }
-        return model.beaten.isEmpty ? story.prologue.scene : next.scene
+    private func load() async {
+        await model?.load()
+        if let id = router.justWon, router.botGame == nil, story.bot(id) != nil, model?.beaten.contains(id) == true {
+            router.justWon = nil
+            won = id
+        }
     }
 
     private var guest: Bool { app.isSignedOut }
     private var isSupporter: Bool { !guest && app.isSupporter }
 
+    private func pending(_ m: StoryModel) -> Bool { !m.ready || (!guest && !app.supporterLoaded) }
+
     // MARK: Page
 
     private func content(_ m: StoryModel) -> some View {
-        let pending = !m.ready || (!guest && !app.supporterLoaded)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                hero(m, pending: pending)
-                prologue(m, pending: pending)
-                if let error = m.loadError, !m.ready {
-                    PCErrorCard(title: "Couldn't load the story", error: error) { Task { await m.load() } }
-                } else if pending {
-                    SkeletonCards(count: 3, height: 110)
-                } else {
-                    ForEach(story.chapters) { chapter in
-                        chapterBlock(chapter, m)
-                        if chapter.id == story.interlude.afterChapter { interlude }
+        let pending = pending(m)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    // One painting from the portal to home: no gaps between the scenes.
+                    hero(m, pending: pending)
+                    if let error = m.loadError, !m.ready {
+                        PCErrorCard(title: "Couldn't load the story", error: error) { Task { await load() } }.padding(16)
+                    } else if pending {
+                        SkeletonCards(count: 3, height: 200).padding(16)
+                    } else {
+                        ratingSection(m)
+                        ForEach(story.chapters) { chapter in
+                            chapterCard(chapter)
+                            ForEach(chapter.botIds, id: \.self) { id in
+                                if let bot = story.bot(id) { stop(bot, m).id(id) }
+                            }
+                            if chapter.id == story.interlude.afterChapter { interlude(reached: m.beaten.contains(chapter.botIds.last ?? "")) }
+                        }
+                        home(finished: m.next == nil)
+                        deal(m).padding(16)
                     }
-                    deal(m)
-                    if m.next == nil { epilogue }
+                    Text("Every challenger adapts to your rating: Maia, a neural net trained on human games (CSSLab, GPL-3.0), with Stockfish checking its moves at the top end.")
+                        .font(PCFont.small)
+                        .foregroundStyle(PC.ink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(16)
                 }
-                Text("Every challenger adapts to your rating: Maia, a neural net trained on human games (CSSLab, GPL-3.0), with Stockfish checking its moves at the top end.")
-                    .font(PCFont.small)
-                    .foregroundStyle(PC.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pcCard(padding: 12)
             }
-            .padding(16)
-            .padding(.bottom, 12)
+            .refreshable { await load() }
+            // A new story opens on its prologue (and the rating question), never past it.
+            .modifier(PathwayScroller(
+                pathway: .lordOfTheBoard, ready: !pending && !m.beaten.isEmpty && m.rating != nil,
+                won: won, here: m.next?.id, goHere: goHere, proxy: proxy))
         }
-        .refreshable { await m.load() }
     }
 
     // MARK: Hero
 
     private func hero(_ m: StoryModel, pending: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                StoryPortraitImage(id: story.hero.id, expression: m.next == nil && m.ready ? "smug" : "neutral", size: 96)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(story.title).font(PCFont.headingXL).fixedSize(horizontal: false, vertical: true)
-                    Text(story.byline).font(PCFont.small)
-                    Text(pending ? "…" : "\(story.beatenCount(m.beaten)) of \(story.bots.count) challengers beaten")
-                        .font(PCFont.mono(14, .semibold))
-                        .accessibilityIdentifier("story-progress")
-                }
-                .foregroundStyle(PC.ink)
-            }
-            Text("You are \(story.hero.name). \(story.hero.tagline)")
-                .font(PCFont.body)
-                .foregroundStyle(PC.ink)
+        let open = showPrologue ?? (!pending && m.beaten.isEmpty)
+        return VStack(alignment: .leading, spacing: 12) {
+            StoryPortraitImage(id: story.hero.id, expression: m.next == nil && m.ready ? "smug" : "neutral", size: 96)
+            Text(story.title)
+                .font(PCFont.serif(38, relativeTo: .largeTitle))
                 .fixedSize(horizontal: false, vertical: true)
-            if !pending { ratingSection(m) }
+                .accessibilityAddTraits(.isHeader)
+            Text(story.byline).font(PCFont.body)
+            VStack(alignment: .leading, spacing: 8) {
+                if open {
+                    StoryText(text: story.prologue.text, color: .white)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("story-prologue-text")
+                }
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { showPrologue = !open }
+                } label: {
+                    Text(open ? "Close the prologue" : "Read the prologue")
+                        .font(PCFont.body)
+                        .underline()
+                        .frame(minHeight: PC.tap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PCRowButtonStyle())
+                .accessibilityIdentifier("story-prologue-toggle")
+            }
             if guest {
                 Button("Sign up to follow the story") {
                     router.askToSignIn("Sign up free to follow the story.", create: true)
                 }
-                .buttonStyle(.pcPrimary)
+                .buttonStyle(.pc(.primary, fullWidth: false))
                 .accessibilityIdentifier("story-guest-signup")
             }
         }
-        .pcCard()
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, minHeight: 336, alignment: .bottomLeading)
+        .background {
+            ZStack {
+                StorySceneArt(scene: story.prologue.scene, alive: true)
+                LinearGradient(colors: [.black.opacity(0.8), .black.opacity(0.45), .black.opacity(0.1)], startPoint: .leading, endPoint: .trailing)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("story-hero")
     }
@@ -119,7 +159,6 @@ struct StoryMapView: View {
     @ViewBuilder
     private func ratingSection(_ m: StoryModel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Rectangle().fill(PC.ink.opacity(0.15)).frame(height: PC.border)
             if m.rating == nil || ratingOpen {
                 Text("How strong are you?").font(PCFont.label).foregroundStyle(PC.ink)
                 Text("Every challenger plays relative to you, from far below your level to far above it.")
@@ -143,6 +182,11 @@ struct StoryMapView: View {
                 }
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PC.surface)
+        .overlay(alignment: .top) { Rectangle().fill(PC.ink).frame(height: PC.border) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("story-rating")
     }
@@ -196,58 +240,33 @@ struct StoryMapView: View {
         .presentationDetents([.medium, .large])
     }
 
-    // MARK: Prologue
-
-    private func prologue(_ m: StoryModel, pending: Bool) -> some View {
-        let open = showPrologue ?? (!pending && m.beaten.isEmpty)
-        return VStack(alignment: .leading, spacing: 12) {
-            Button {
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { showPrologue = !open }
-            } label: {
-                HStack {
-                    Text(story.prologue.title).font(PCFont.headingMD)
-                    Spacer()
-                    Text(open ? "Hide" : "Read").font(PCFont.mono(13, .semibold))
-                }
-                .foregroundStyle(PC.ink)
-                .frame(minHeight: PC.tap)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PCRowButtonStyle())
-            .accessibilityIdentifier("story-prologue-toggle")
-            if open {
-                StoryText(text: story.prologue.text)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("story-prologue-text")
-            }
-        }
-        .pcCard(padding: 14)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("story-prologue")
-    }
-
     // MARK: Chapters
 
-    private func chapterBlock(_ chapter: StoryChapter, _ m: StoryModel) -> some View {
-        let locked = chapter.needsSupporter && !isSupporter
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Chapter \(chapter.number)").font(PCFont.pill).textCase(.uppercase).foregroundStyle(PC.ink)
-                    Text(chapter.title).font(PCFont.headingLG).foregroundStyle(PC.ink)
-                    Text(chapter.place).font(PCFont.small).foregroundStyle(PC.ink)
+    private static let night = Color(PC.rgb(27, 22, 32))
+    private static let parchment = Color(PC.rgb(246, 236, 210))
+
+    private func chapterCard(_ chapter: StoryChapter) -> some View {
+        VStack(spacing: 5) {
+            Text("Chapter \(chapter.number)").font(PCFont.small)
+            Text(chapter.title).font(PCFont.serif(30)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            Text(chapter.place).font(PCFont.body).multilineTextAlignment(.center)
+            if chapter.needsSupporter {
+                HStack(spacing: 6) {
+                    if !isSupporter { Glyph(.lock, size: 13) }
+                    Text("Supporter chapter").font(PCFont.small)
                 }
-                Spacer(minLength: 0)
-                if chapter.needsSupporter {
-                    if locked { LockBadge(text: "Supporter chapter") } else { Pill(text: "Supporter chapter", fill: PC.action, fg: PC.onAction) }
-                }
-            }
-            .pcCard(padding: 14)
-            ForEach(chapter.botIds, id: \.self) { id in
-                if let bot = story.bot(id) { challengerRow(bot, m) }
+                .foregroundStyle(CityArt.gold)
+                .padding(.top, 2)
             }
         }
-        .accessibilityElement(children: .contain)
+        .foregroundStyle(Self.parchment)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity)
+        .background(Self.night)
+        .overlay(alignment: .top) { Rectangle().fill(PC.goldLight).frame(height: PC.border) }
+        .overlay(alignment: .bottom) { Rectangle().fill(PC.goldLight).frame(height: PC.border) }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("story-chapter-\(chapter.id)")
     }
 
@@ -262,61 +281,105 @@ struct StoryMapView: View {
         }
     }
 
-    private func challengerRow(_ bot: StoryBot, _ m: StoryModel) -> some View {
+    /// One place on the road: its scene, and the challenger's card. The whole scene is the button.
+    private func stop(_ bot: StoryBot, _ m: StoryModel) -> some View {
         let lock = rowLock(bot, m)
         let isBeaten = m.beaten.contains(bot.id)
+        // The next place when Chapter 2 is locked is still where you stand.
         let isNext = m.next?.id == bot.id
-        let record = m.records[bot.id]
+        let state: StopState = isBeaten ? .beaten : lock != nil ? .ahead : isNext ? .here : .open
         let i = story.index(bot.id) ?? 0
-        let previous = i > 0 ? story.bots[i - 1] : nil
-        let plays = m.rating.map { StoryStrength.targetElo(rating: $0, offset: bot.offset) }
-        let rewards = StoryReward.forBot(bot.id)
+        let left = i % 2 == 1
+        let place = PlayWorlds.storyPlaces[bot.id] ?? ""
+        let plays = StoryCopy.playsLike(m.rating.map { StoryStrength.targetElo(rating: $0, offset: bot.offset) }, offset: bot.offset)
+        let lockLine = lockText(lock, after: i > 0 ? story.bots[i - 1].name : nil)
         return Button { open(bot, lock: lock, m) } label: {
-            HStack(alignment: .top, spacing: 12) {
-                StoryPortraitImage(id: bot.id, expression: isBeaten ? "shocked" : isNext ? "smug" : "neutral", size: 80, grayscale: lock != nil)
-                    .opacity(lock == nil ? 1 : 0.75)
-                    .overlay(alignment: .bottomTrailing) {
-                        if isBeaten { Icon(.correct, size: 30).offset(x: 6, y: 6) }
-                        else if lock != nil { Icon(.lock, size: 32).offset(x: 6, y: 6) }
-                    }
-                VStack(alignment: .leading, spacing: 4) {
-                    if isNext && lock == nil {
-                        Pill(text: bot.id == story.deal.botId ? "Final duel" : "Up next", fill: PC.action, fg: PC.onAction)
-                    } else if bot.id == story.deal.botId {
-                        Pill(text: "Final duel", fill: PC.incorrect, fg: .white)
-                    }
-                    Text(bot.name).font(PCFont.headingMD).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(bot.epithet).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) {
-                        Text(StoryCopy.playsLike(plays, offset: bot.offset))
-                            .accessibilityIdentifier("story-bot-\(bot.id)-elo")
-                        if let r = record, r.wins + r.losses + r.draws > 0 {
-                            Text(verbatim: "\(r.wins)W \(r.losses)L \(r.draws)D")
-                        }
-                    }
-                    .font(PCFont.mono(13, .semibold))
-                    switch lock {
-                    case .previous: if let previous { Text("Beat \(StoryCopy.midSentence(previous.name)) to continue").font(PCFont.label) }
-                    case .supporter: Text("Chapter 2 is for supporters").font(PCFont.label)
-                    case .guest: Text("Sign up to continue the story").font(PCFont.label)
-                    case nil: EmptyView()
-                    }
-                    if !rewards.isEmpty {
-                        FlowRewards(rewards: rewards).padding(.top, 2).opacity(isBeaten ? 1 : 0.85)
+            VStack(alignment: .leading, spacing: 12) {
+                Spacer(minLength: 100)
+                Text(place)
+                    .font(PCFont.serif(24))
+                    .foregroundStyle(Self.parchment)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Self.night)
+                stopCard(bot, m, state: state, plays: plays, lockLine: lockLine)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 34)
+            .frame(maxWidth: .infinity, minHeight: 448, alignment: .bottomLeading)
+            .background {
+                ZStack {
+                    StorySceneArt(scene: bot.scene, alive: isNext)
+                        .aheadArt(state == .ahead, brightness: 0.66, saturation: 0.75)
+                    RouteLine(left: left, state: state)
+                    if state == .ahead { fog }
+                    VStack {
+                        LinearGradient(colors: [Self.night, Self.night.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 64)
+                        Spacer(minLength: 0)
+                        LinearGradient(colors: [Self.night, Self.night.opacity(0)], startPoint: .bottom, endPoint: .top).frame(height: 64)
                     }
                 }
-                .foregroundStyle(PC.ink)
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
             }
-            .padding(12)
-            .padding(.leading, 6)
-            // The challenger's own colour down the side, like the city's villains.
-            .overlay(alignment: .leading) { Color(hex: lock == nil ? bot.color : "#8a8579").frame(width: 6) }
+            .overlay(alignment: .topLeading) {
+                if isNext { YouAreHere(image: "story-portrait-james-neutral").padding(.leading, 46).padding(.top, 36) }
+            }
+            .clipped()
         }
-        .buttonStyle(.pcCard(padding: 0))
-        .accessibilityIdentifier("story-bot-\(bot.id)")
+        .buttonStyle(PCRowButtonStyle())
+        .wakes(won != nil && isNext && lock == nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel([place, bot.name, bot.epithet, plays, lockLine ?? (isBeaten ? "Rematch" : "Duel")].joined(separator: ". "))
         .accessibilityValue(isBeaten ? "beaten" : lock == nil ? "open" : "locked")
+        .accessibilityAction(.default) { open(bot, lock: lock, m) }
+        .accessibilityIdentifier("story-bot-\(bot.id)")
+    }
+
+    private func stopCard(_ bot: StoryBot, _ m: StoryModel, state: StopState, plays: String, lockLine: String?) -> some View {
+        let record = m.records[bot.id]
+        return HStack(alignment: .top, spacing: 16) {
+            StoryPortraitImage(id: bot.id, expression: state == .beaten ? "shocked" : "smug", size: 80)
+                .aheadArt(state == .ahead, brightness: 0.3, saturation: 0.6)
+                .overlay(alignment: .topTrailing) { if state == .beaten { BeatenTick().offset(x: 9, y: -9) } }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(bot.name).font(PCFont.headingMD).fixedSize(horizontal: false, vertical: true)
+                Text(bot.epithet).font(PCFont.small).fixedSize(horizontal: false, vertical: true)
+                Text(plays).font(PCFont.mono(12, relativeTo: .caption)).fixedSize(horizontal: false, vertical: true)
+                if let r = record, r.wins + r.losses + r.draws > 0 {
+                    Text(verbatim: "\(r.wins)W \(r.losses)L \(r.draws)D").font(PCFont.mono(12, relativeTo: .caption))
+                }
+                FlowRewards(rewards: StoryReward.forBot(bot.id)).padding(.top, 3)
+                if let lockLine {
+                    StopLock(text: lockLine).padding(.top, 3)
+                } else {
+                    CardAction(title: state == .beaten ? "Rematch" : "Duel", primary: state == .here).padding(.top, 4)
+                }
+            }
+            .foregroundStyle(PC.ink)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(PC.surface)
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+    }
+
+    private func lockText(_ lock: RowLock?, after previous: String?) -> String? {
+        switch lock {
+        case .previous: previous.map { "Beat \(StoryCopy.midSentence($0)) to continue" }
+        case .supporter: "Chapter 2 is for supporters"
+        case .guest: "Sign up to continue the story"
+        case nil: nil
+        }
+    }
+
+    /// Mist over the places ahead (`.world-fog`).
+    private var fog: some View {
+        ZStack {
+            EllipticalGradient(colors: [Color(PC.rgb(200, 205, 225)).opacity(0.22), .clear], center: UnitPoint(x: 0.2, y: 0.3), endRadiusFraction: 0.45)
+            EllipticalGradient(colors: [Color(PC.rgb(200, 205, 225)).opacity(0.18), .clear], center: UnitPoint(x: 0.8, y: 0.7), endRadiusFraction: 0.42)
+        }
+        .allowsHitTesting(false)
     }
 
     private func open(_ bot: StoryBot, lock: RowLock?, _ m: StoryModel) {
@@ -336,18 +399,41 @@ struct StoryMapView: View {
         }
     }
 
-    private var interlude: some View {
-        HStack(spacing: 10) {
-            Text(story.interlude.title).font(PCFont.headingMD).foregroundStyle(PC.ink)
-            Spacer(minLength: 0)
-            Pill(text: story.interlude.status.uppercased())
+    private func interlude(reached: Bool) -> some View {
+        VStack(spacing: 5) {
+            Text(story.interlude.title).font(PCFont.serif(24)).multilineTextAlignment(.center)
+            Text(story.interlude.status).font(PCFont.body)
         }
-        .pcCard(padding: 14)
+        .foregroundStyle(.white)
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 192)
+        .background {
+            StorySceneArt(scene: "sanctuary").aheadArt(!reached, brightness: 0.7, saturation: 0.8)
+            Color.black.opacity(0.35)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("story-interlude")
     }
 
-    // MARK: Deal and epilogue
+    /// The end of the road, with the epilogue once you get there.
+    private func home(finished: Bool) -> some View {
+        VStack(spacing: 10) {
+            Text("Home").font(PCFont.serif(36, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
+            if finished { StoryText(text: story.epilogue.home, color: .white) }
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, minHeight: 256)
+        .background {
+            StorySceneArt(scene: "home", alive: finished).aheadArt(!finished, brightness: 0.8, saturation: 0.8)
+            Color.black.opacity(finished ? 0.6 : 0.35)
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(PC.ink).frame(height: PC.border) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(finished ? "story-epilogue" : "story-home")
+    }
+
+    // MARK: Deal
 
     @ViewBuilder
     private func deal(_ m: StoryModel) -> some View {
@@ -406,25 +492,16 @@ struct StoryMapView: View {
             }
         }
     }
-
-    private var epilogue: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Epilogue").font(PCFont.headingLG).foregroundStyle(PC.ink)
-            StoryText(text: story.epilogue.home)
-        }
-        .pcCard()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("story-epilogue")
-    }
 }
 
 /// A challenger's rewards, wrapped onto as many lines as they need.
 struct FlowRewards: View {
     let rewards: [StoryReward]
+    var names = true
 
     var body: some View {
         FlowLayout(spacing: 6) {
-            ForEach(rewards) { StoryRewardChip(reward: $0) }
+            ForEach(rewards) { StoryRewardTag(reward: $0, named: names) }
         }
     }
 }
