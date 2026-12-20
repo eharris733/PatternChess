@@ -267,7 +267,7 @@ struct EndgamesView: View {
 
     private var noGamesCard: some View {
         PCEmptyState(title: "No games yet", message: EGCopy.noGames, icon: .games, actionTitle: "Connect an account") {
-            router.showEndgames = false
+            router.endgames = nil
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(450))
                 router.showAccount = true

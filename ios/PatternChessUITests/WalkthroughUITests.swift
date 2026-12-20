@@ -15,7 +15,7 @@ final class WalkthroughUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         let env = ProcessInfo.processInfo.environment
-        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD"] {
+        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD", "PC_RESET_SESSION"] {
             if let v = env[key] { app.launchEnvironment[key] = v }
         }
         app.launch()

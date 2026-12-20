@@ -15,7 +15,7 @@ final class EndgamesLiveUITests: XCTestCase {
         continueAfterFailure = false
         try XCTSkipIf(env["PC_DEV_EMAIL"] == nil, "needs a local backend and a test account")
         app = XCUIApplication()
-        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD", "PC_DEBUG_THEME"] {
+        for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD", "PC_DEBUG_THEME", "PC_RESET_SESSION"] {
             if let v = env[key] { app.launchEnvironment[key] = v }
         }
         app.launchEnvironment.merge(extra) { _, new in new }

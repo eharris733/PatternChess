@@ -197,7 +197,7 @@ struct EndgamePlayoutView: View {
         }
         let step = runNext
         close()
-        router.showEndgames = false
+        router.endgames = nil
         guard let step else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
