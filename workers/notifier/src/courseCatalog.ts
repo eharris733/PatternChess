@@ -677,7 +677,7 @@ export const COURSE_CATALOG: WorkerCatalog = {
         "name": "Metal Eagle Chess",
         "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
       },
-      "permission": "pending",
+      "permission": "granted",
       "interactive": true,
       "topic": {
         "type": "phase",
