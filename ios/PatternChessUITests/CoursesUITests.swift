@@ -24,6 +24,7 @@ final class CoursesUITests: XCTestCase {
         for key in ["PC_API_BASE_URL", "PC_DEV_EMAIL", "PC_DEV_PASSWORD"] {
             if let v = env[key] { app.launchEnvironment[key] = v }
         }
+        app.launchEnvironment["PC_RESET_SESSION"] = "1"
         app.launchEnvironment["PC_DEBUG_SHEET"] = "courses"
         app.launchEnvironment["PC_DEBUG_COURSE"] = course
         app.launch()
