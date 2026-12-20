@@ -47,7 +47,8 @@ final class AppModel {
         DailyGoal.dailyGoalsFromJson(
             commitmentLevel: profile?.commitmentLevel,
             dailyPositionsGoal: profile?.dailyPositionsGoal,
-            dailyGamesGoal: profile?.dailyGamesGoal
+            dailyGamesGoal: profile?.dailyGamesGoal,
+            dailyPlan: profile?.dailyPlan
         )
     }
 
@@ -58,8 +59,7 @@ final class AppModel {
         input.supporterPending = !supporterLoaded
         input.guest = isGuestAccount
         input.hasPlayTarget = hasLinkedAccount
-        // The next opponent in the pathway played last (the web's nextOpponent).
-        input.nextVillain = Pathways.nextOpponent(beaten: botsBeaten, pathway: Pathways.last())?.name
+        input.prefs = profile?.dailyPlan
         input.focus = profile?.onboardingFocus
         input.doneLatched = PlanDoneLatch.isLatched(uid: profile?.id, today: input.today)
         if let c = counts {
@@ -68,8 +68,9 @@ final class AppModel {
             input.upcomingCount = c.upcomingTrain ?? 0
             input.openingDrillCount = c.openingDrillCount
             input.openingsToday = c.openingReviewsToday
+            input.openingsReviewedToday = c.openingsReviewedToday
             input.openingsDue = c.dueOpenings
-            input.scenarioCount = c.endgameScenarioCount
+            input.scenarioCount = c.endgameScenarioCount + c.practiceEndgameCount
             input.playoutsToday = c.endgamePlayoutsToday
             input.playoutsDue = c.dueEndgames
             input.gamesToday = c.gamesPlayedToday
@@ -84,7 +85,7 @@ final class AppModel {
         // Guests and signed-out players have no courses; otherwise wait for the first load.
         if !isSignedOut && !isGuestAccount {
             input.lesson = courses.planLesson
-            input.lessonPending = !courses.loaded
+            input.lessonPending = !courses.loaded && !fixture
         }
         let plan = DailyPlanner.compute(input)
         if plan.computedDone { PlanDoneLatch.record(uid: profile?.id, today: plan.today) }
@@ -137,7 +138,7 @@ final class AppModel {
         async let coursesTask: Void = loadCourses()
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
-            counts = try await API.todayCounts(tz: tz)
+            counts = try await API.todayCounts(tz: tz, openingFocus: profile?.openingFocus)
             countsFailure = nil
         } catch {
             if counts == nil { countsFailure = error }
@@ -173,8 +174,11 @@ final class AppModel {
         self.totals = totals
         self.gameCount = gameCount
         supporterLoaded = true
+        fixture = true
     }
     #endif
+    /// Made-up data on screen: nothing more will load.
+    private var fixture = false
 
     /// Re-reads the profile, unless a local change happened while it was in flight.
     func reloadProfile() async {

@@ -1,20 +1,17 @@
 import Charts
 import SwiftUI
 
-/// Insights: Chessigma's chapter tabs over our own analysis — rating and
-/// results, why and when you blunder (motifs, phases), where you leave opening
-/// theory, and endgame points dropped. Every number is a share of the
-/// player's own data.
+/// Insights: rating and results, where you leave opening theory, and the
+/// leaderboards. Tactics, endgames, winning positions and the clock are rows of
+/// "Your game" on Today. Every number is a share of the player's own data.
 struct InsightsView: View {
     enum Chapter: String, CaseIterable, Identifiable {
-        case overview = "Overview", blunders = "Blunders", openings = "Openings", endgames = "Endgames", leaderboard = "Leaderboard"
+        case overview = "Overview", openings = "Openings", leaderboard = "Leaderboard"
         var id: String { rawValue }
         var icon: PCIcon {
             switch self {
             case .overview: .insights
-            case .blunders: .blunder
             case .openings: .openings
-            case .endgames: .endgames
             case .leaderboard: .leaderboard
             }
         }
@@ -37,9 +34,7 @@ struct InsightsView: View {
                     // Lifetime numbers moved here from Today ("Your stats").
                     StatsStrip()
                     OverviewChapter(data: data)
-                case .blunders: BlundersChapter(data: data)
                 case .openings: OpeningsChapter(data: data)
-                case .endgames: EndgamesChapter(data: data)
                 case .leaderboard: LeaderboardChapter()
                 }
             }
@@ -47,7 +42,7 @@ struct InsightsView: View {
             .padding(.bottom, 24)
         }
         .refreshable { await data.load(force: true) }
-        // Today's Explore tiles open a chapter ("See openings").
+        // Today's rows open a chapter ("See openings").
         .onChange(of: request.chapter, initial: true) { _, requested in
             guard let requested else { return }
             chapter = requested
@@ -106,9 +101,7 @@ struct InsightsView: View {
 final class InsightsData {
     private(set) var games: [GameRow] = []
     private(set) var blunders: [BlunderStatRow] = []
-    private(set) var motifs: MotifCounts?
     private(set) var deviations: [OpeningDeviationRow] = []
-    private(set) var scenarios: [EndgameScenarioRow] = []
     private(set) var loaded = false
     private(set) var error: Error?
 
@@ -117,14 +110,10 @@ final class InsightsData {
         do {
             async let g = API.games()
             async let b = API.allBlunderStatRows()
-            async let m = try? API.motifCounts()
             async let d = try? API.openingDeviations()
-            async let s = try? API.endgameScenarios()
             games = try await g
             blunders = try await b
-            motifs = await m
             deviations = await d ?? []
-            scenarios = EndgameScenarioStore.shared.trainable(await s ?? [])
             loaded = true
             error = nil
         } catch {
@@ -299,87 +288,9 @@ private struct OverviewChapter: View {
         let analyzed = data.analyzedGames.count
         let tactics = data.tacticRows.count
         return VStack(alignment: .leading, spacing: 6) {
-            Text("Mistakes per game").font(PCFont.headingMD)
+            Text("Blunders per game").font(PCFont.headingMD)
             Text(analyzed > 0 ? String(format: "%.1f", Double(tactics) / Double(analyzed)) : "–").font(PCFont.mono(40, .semibold))
-            Text("\(counted(tactics, "mistake")) to train from \(counted(analyzed, "game")).").font(PCFont.small)
-        }
-        .foregroundStyle(PC.ink)
-        .pcCard()
-    }
-}
-
-// MARK: Blunders
-
-private struct BlundersChapter: View {
-    let data: InsightsData
-    @Environment(AppModel.self) private var app
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        if !data.loaded {
-            LoadingOrError(data: data)
-        } else if data.tacticRows.isEmpty {
-            EmptyChapter(title: "No mistakes yet", text: "They show up here as your games are checked.", icon: .clean)
-        } else {
-            VStack(alignment: .leading, spacing: 14) {
-                whyCard
-                whenCard
-            }
-        }
-    }
-
-    private var whyCard: some View {
-        let motifs = data.motifs
-        let rows = (motifs?.counts ?? [:]).filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(6)
-        let denom = max(1, motifs?.tagged ?? 0)
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Why you blunder").font(PCFont.headingMD)
-            ForEach(Array(rows), id: \.key) { motif, count in
-                Button {
-                    router.startDrill(.motif(motif), app: app)
-                } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text(Labels.motif[motif] ?? motif).font(PCFont.body)
-                            Spacer()
-                            Text("\(Int((Double(count) / Double(denom) * 100).rounded()))%").font(PCFont.mono(13, .semibold))
-                            Glyph(.forward, size: 13)
-                        }
-                        PCProgressBar(value: Double(count) / Double(denom))
-                    }
-                    .foregroundStyle(PC.ink)
-                    .frame(minHeight: PC.tap)
-                }
-                .buttonStyle(PCRowButtonStyle())
-            }
-            if rows.isEmpty { Text("Forks, pins and the rest show up once your games get a deeper check.").font(PCFont.small) }
-        }
-        .foregroundStyle(PC.ink)
-        .pcCard()
-    }
-
-    private var whenCard: some View {
-        let rows = data.tacticRows
-        let total = max(1, rows.count)
-        let phases = ["opening", "middlegame", "endgame"]
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("When they happen").font(PCFont.headingMD)
-            HStack(alignment: .bottom, spacing: 12) {
-                ForEach(phases, id: \.self) { p in
-                    let n = rows.filter { ($0.phase ?? "middlegame") == p }.count
-                    let share = Double(n) / Double(total)
-                    VStack(spacing: 6) {
-                        Text("\(Int((share * 100).rounded()))%").font(PCFont.mono(13, .semibold))
-                        Rectangle().fill(PC.action)
-                            .frame(height: max(4, 110 * share))
-                            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                        Icon(p == "opening" ? .openings : p == "endgame" ? .endgames : .middlegame, size: 30)
-                        Text(Labels.phase[p] ?? p).font(PCFont.small)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 200, alignment: .bottom)
+            Text("\(counted(tactics, "blunder")) to train from \(counted(analyzed, "game")).").font(PCFont.small)
         }
         .foregroundStyle(PC.ink)
         .pcCard()
@@ -445,40 +356,6 @@ private struct OpeningsChapter: View {
                     .foregroundStyle(PC.ink)
                     .pcCard(padding: 14)
                 }
-            }
-        }
-    }
-}
-
-// MARK: Endgames
-
-private struct EndgamesChapter: View {
-    let data: InsightsData
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        if !data.loaded {
-            LoadingOrError(data: data)
-        } else if data.scenarios.isEmpty {
-            EmptyChapter(title: "No dropped endgames", text: "When a won or drawn endgame slips away, it shows up here.", icon: .endgames)
-        } else {
-            let wins = data.scenarios.filter { $0.deservedResult == "win" }.count
-            let draws = data.scenarios.count - wins
-            let passed = data.scenarios.filter { $0.status == "passed" }.count
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Points dropped in endgames").font(PCFont.headingMD)
-                    HStack(spacing: 8) {
-                        StatTile(icon: .medal, value: "\(wins)", label: wins == 1 ? "Win dropped" : "Wins dropped")
-                        StatTile(icon: .endgames, value: "\(draws)", label: draws == 1 ? "Draw dropped" : "Draws dropped")
-                        StatTile(icon: .correct, value: "\(passed)", label: "Won back")
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Button("Play them out") { router.openEndgames() }
-                        .buttonStyle(.pcSecondary)
-                }
-                .foregroundStyle(PC.ink)
-                .pcCard()
             }
         }
     }

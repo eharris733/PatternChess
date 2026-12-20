@@ -84,6 +84,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     // training prefs
     var showEngineEvals: Bool?
     var revealBeforeSolve: Bool?
+    /// Openings left out of the plan (0026; nil on older servers = none).
+    @Lenient var openingFocus: OpeningFocus?
     var autoplayRefutation: Bool?
     var showAnswerOnMiss: Bool?
     var soundsEnabled: Bool?
@@ -159,6 +161,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case dailyPlan = "daily_plan"
         case showEngineEvals = "show_engine_evals"
         case revealBeforeSolve = "reveal_before_solve"
+        case openingFocus = "opening_focus"
         case autoplayRefutation = "autoplay_refutation"
         case showAnswerOnMiss = "show_answer_on_miss"
         case soundsEnabled = "sounds_enabled"
@@ -227,6 +230,8 @@ enum ProfileField: String, CaseIterable, Sendable {
     case avatar
     case showEngineEvals = "show_engine_evals"
     case revealBeforeSolve = "reveal_before_solve"
+    /// `OpeningFocus` object.
+    case openingFocus = "opening_focus"
     case autoplayRefutation = "autoplay_refutation"
     case showAnswerOnMiss = "show_answer_on_miss"
     case soundsEnabled = "sounds_enabled"
@@ -243,6 +248,8 @@ enum ProfileField: String, CaseIterable, Sendable {
     case streakFreezes = "streak_freezes"
     /// casual | regular | serious | obsessed | custom. Obsessed needs perks (403 `supporter_plan`).
     case commitmentLevel = "commitment_level"
+    /// The player's own goals and order (`PlanPrefs`, pass `.of(prefs)`) or null for the suggested plan.
+    case dailyPlan = "daily_plan"
     /// 1...100; above 20 needs perks (403 `supporter_plan`).
     case dailyPositionsGoal = "daily_positions_goal"
     /// 0...10
@@ -284,8 +291,15 @@ extension ProfileRow {
             case .commitmentLevel: row.commitmentLevel = string
             case .dailyPositionsGoal: row.dailyPositionsGoal = int
             case .dailyGamesGoal: row.dailyGamesGoal = int
+            case .dailyPlan:
+                if case .encodable(let e)? = value, let data = try? JSONEncoder().encode(e) {
+                    row.dailyPlan = try? JSONDecoder().decode(PlanPrefs.self, from: data)
+                } else {
+                    row.dailyPlan = nil
+                }
             case .showEngineEvals: row.showEngineEvals = bool
             case .revealBeforeSolve: row.revealBeforeSolve = bool
+            case .openingFocus: row.openingFocus = OpeningFocus(rpc: value)
             case .autoplayRefutation: row.autoplayRefutation = bool
             case .showAnswerOnMiss: row.showAnswerOnMiss = bool
             case .soundsEnabled: row.soundsEnabled = bool

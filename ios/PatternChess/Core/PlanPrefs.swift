@@ -42,4 +42,38 @@ struct PlanPrefs: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey { case order, openings, endgames, base }
+
+    private static func unique(_ ids: [PlanStepId]) -> [PlanStepId] {
+        var seen = Set<PlanStepId>()
+        return ids.filter { seen.insert($0).inserted }
+    }
+
+    /// `defaultPlanOrder`: the onboarding focus picks first, in the order they
+    /// were picked. Tactics, converting and defending are all trained in Blunders.
+    static func defaultPlanOrder(_ focus: [String]?) -> [PlanStepId] {
+        let picked = (focus ?? []).map { f -> PlanStepId in
+            switch f {
+            case "openings": .openings
+            case "endgames": .endgames
+            default: .train
+            }
+        }
+        return unique(picked + defaultOrder)
+    }
+
+    /// `planOrder`: the player's own order, else the default for their focus.
+    /// A course followed after the plan was saved still shows, before Play.
+    static func planOrder(_ prefs: PlanPrefs?, focus: [String]?) -> [PlanStepId] {
+        guard let prefs else { return defaultPlanOrder(focus) }
+        if prefs.order.contains(.lesson) { return prefs.order }
+        var order = prefs.order
+        order.insert(.lesson, at: order.firstIndex(of: .play) ?? order.endIndex)
+        return order
+    }
+
+    /// `stepRemoved`: the player took this goal out of the plan.
+    static func stepRemoved(_ prefs: PlanPrefs?, _ step: PlanStepId) -> Bool {
+        guard let prefs else { return false }
+        return step != .lesson && !prefs.order.contains(step)
+    }
 }

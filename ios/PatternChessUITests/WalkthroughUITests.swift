@@ -360,13 +360,10 @@ final class WalkthroughUITests: XCTestCase {
         app.buttons["tab-insights"].tap()
         sleep(4)
         shot("08-insights-overview")
-        app.buttons["chapter-blunders"].tap()
-        sleep(1)
-        shot("09-insights-blunders")
         app.buttons["chapter-openings"].tap()
         sleep(1)
         shot("10-insights-openings")
-        if let lb = hittable("chapter-leaderboard") ?? { hittable("chapter-blunders")?.swipeLeft(); sleep(1); return hittable("chapter-leaderboard") }() {
+        if let lb = hittable("chapter-leaderboard") {
             lb.tap()
             sleep(3)
             shot("10b-insights-leaderboard")

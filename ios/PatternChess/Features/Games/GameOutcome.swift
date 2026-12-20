@@ -7,12 +7,14 @@ enum GameOutcome {
     static let losses: Set<String> = ["checkmated", "resigned", "timeout", "abandoned", "lose", "loss"]
     static let draws: Set<String> = ["agreed", "repetition", "stalemate", "insufficient", "50move", "timevsinsufficient", "draw", "1/2-1/2"]
 
-    static func of(_ g: GameRow) -> String? {
-        guard let r = g.result?.lowercased() else { return nil }
+    static func of(_ g: GameRow) -> String? { of(result: g.result, userColor: g.userColor) }
+
+    static func of(result: String?, userColor: String?) -> String? {
+        guard let r = result?.lowercased() else { return nil }
         if r == "win" { return "win" }
         if losses.contains(r) { return "loss" }
         if draws.contains(r) { return "draw" }
-        if r == "1-0" || r == "0-1", let color = g.userColor {
+        if r == "1-0" || r == "0-1", let color = userColor {
             return (r == "1-0") == (color == "white") ? "win" : "loss"
         }
         return nil
