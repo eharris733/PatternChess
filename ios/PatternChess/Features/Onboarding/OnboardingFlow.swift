@@ -56,7 +56,7 @@ struct OnboardingFlow: View {
             } else {
                 VStack(spacing: 0) {
                     OnboardingHeader(step: 1, trailing: ("Sign out", "onboarding-sign-out", { confirmSignOut = true }))
-                    UsernameStep(title: "Where do you play?", cta: "Continue", initial: router.typedUsername, onSubmit: pick)
+                    UsernameStep(title: "Where do you play?", subtitle: nil, cta: "Continue", initial: router.typedUsername, onSubmit: pick)
                 }
             }
         }
