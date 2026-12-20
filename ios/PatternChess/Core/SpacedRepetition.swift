@@ -109,7 +109,7 @@ struct EndgameScenarioUpdateSrArgs: Codable, Equatable, Sendable {
 /// DST-safe); pass `calendar` to pin it in tests.
 enum SpacedRepetition {
     /// `SPACED_REPETITION_DAYS`: expanding ladder; index 0 = new / just failed.
-    static let spacedRepetitionDays: [Int] = [1, 3, 7, 21]
+    static let spacedRepetitionDays: [Int] = [1, 3, 5, 7]
     /// `MASTERED_REVIEW_DAYS`: maintenance interval once mastered.
     static let masteredReviewDays = 56
     /// Ladder length = the mastered cycle (4).

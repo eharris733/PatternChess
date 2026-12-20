@@ -76,7 +76,10 @@ struct FocusPickerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     PCSegmented(options: Segment.allCases, selection: $segment) { $0.rawValue }
-                    if segment == .mixed { grid } else { themes }
+                    if segment == .mixed {
+                        grid
+                        if !app.courses.courses.isEmpty { CoursesCard() }
+                    } else { themes }
                 }
                 .padding(16)
             }
@@ -217,3 +220,42 @@ struct ToolCard: View {
         .buttonStyle(.pcCard(padding: 14))
     }
 }
+
+/// Courses on the Train tab: the course you follow (its next lesson), else an invitation.
+private struct CoursesCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let store = app.courses
+        let focus = store.focus
+        let next = focus.flatMap { CoursePacing.nextDay(total: $0.days.count, done: store.done($0.slug)) }
+        Button {
+            if let focus { router.openCourses(slug: focus.slug, day: next?.day) } else { router.openCourses() }
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                if let course = focus ?? store.courses.first {
+                    CourseThumbnail(course: course, compact: true)
+                        .frame(width: 104)
+                        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Courses").font(PCFont.headingMD)
+                    if let focus {
+                        Text(focus.title).font(PCFont.small).lineLimit(2)
+                        Text(next.map { "Next: day \($0.day)" } ?? "Finished").font(PCFont.mono(13, .semibold))
+                    } else {
+                        Text("Video lessons from chess creators, matched to your games").font(PCFont.small).lineLimit(3)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Glyph(.forward, size: 14)
+            }
+            .foregroundStyle(PC.ink)
+        }
+        .buttonStyle(.pcCard(padding: 14))
+        .accessibilityIdentifier("tool-courses")
+    }
+}
+

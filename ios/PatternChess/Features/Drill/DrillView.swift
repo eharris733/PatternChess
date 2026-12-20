@@ -255,7 +255,7 @@ struct DrillView: View {
     }
 
     /// The plan run moves on: Train and Openings restart this screen in place,
-    /// Endgames hands over to its own screen, Play and lessons link out.
+    /// Endgames and lessons hand over to their own screens.
     private func goToPlanStep(_ step: PlanStepId) {
         let plan = app.plan
         switch step {
@@ -267,7 +267,8 @@ struct DrillView: View {
         case .play:
             router.openPlanStep(.play, app: app)
         case .lesson:
-            openURL(APIConfig.siteURL.appendingPathComponent("courses"))
+            Task { await recorder?.finish() }
+            router.openPlanStep(.lesson, app: app)
         }
     }
 

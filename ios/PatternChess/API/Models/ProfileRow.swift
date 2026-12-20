@@ -79,6 +79,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     var commitmentLevel: String?
     var dailyPositionsGoal: Int?
     var dailyGamesGoal: Int?
+    /// The player's own goals and order (0028); nil = the default plan.
+    @Lenient var dailyPlan: PlanPrefs?
     // training prefs
     var showEngineEvals: Bool?
     var revealBeforeSolve: Bool?
@@ -91,10 +93,14 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     var boardTheme: String?
     var theme: String?
     var pieceSet: String?
+    /// Board skin over any theme (0032, src/lib/boardSkins.ts); nil = the theme's own board.
+    var boardSkin: String?
     @Lenient var avatar: AvatarParts?
     var flair: String?
     @Lenient var pathRewardsClaimed: [Int]?
     // community
+    /// NM, CM…: read from Lichess or Chess.com by the server (0028).
+    var chessTitle: String?
     var leaderboardOptOut: Bool?
     var followedInstagram: Bool?
     var sharesCount: Int?
@@ -150,6 +156,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case commitmentLevel = "commitment_level"
         case dailyPositionsGoal = "daily_positions_goal"
         case dailyGamesGoal = "daily_games_goal"
+        case dailyPlan = "daily_plan"
         case showEngineEvals = "show_engine_evals"
         case revealBeforeSolve = "reveal_before_solve"
         case autoplayRefutation = "autoplay_refutation"
@@ -159,6 +166,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case boardTheme = "board_theme"
         case theme
         case pieceSet = "piece_set"
+        case boardSkin = "board_skin"
+        case chessTitle = "chess_title"
         case avatar, flair
         case pathRewardsClaimed = "path_rewards_claimed"
         case leaderboardOptOut = "leaderboard_opt_out"

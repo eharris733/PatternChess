@@ -139,8 +139,10 @@ struct WindowStyleSetter: UIViewRepresentable {
 /// Debug-only launch hooks for simulator screenshots and UI tests (launch
 /// environment, `SIMCTL_CHILD_…` / `TEST_RUNNER_…`): `PC_DEBUG_THEME=<id>`
 /// shows a theme without writing it to the profile, `PC_DEBUG_TAB=<tab>`
-/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|gallery|drillfixture`
-/// opens a screen, and
+/// opens a tab, `PC_DEBUG_SHEET=account|drill|signin|paywall|endgames|courses|gallery|drillfixture`
+/// opens a screen (`courses`, with `PC_DEBUG_COURSE=<slug>[/<day>]` for a
+/// course or one of its days), `PC_DEBUG_SYNC_INTERVAL=<seconds>` shortens
+/// the foreground auto-sync gap, and
 /// `PC_RESET_SESSION=1` forgets the saved session (start signed out).
 /// Release builds ignore all of it.
 enum DebugLaunch {
@@ -154,9 +156,11 @@ enum DebugLaunch {
     /// `PC_DEBUG_FIXTURE=today|today-done|today-change|handoff|reward|rewards`:
     /// Today and the plan hand-off on made-up data, no backend needed.
     static var fixture: String? { env["PC_DEBUG_FIXTURE"] }
+    static var syncInterval: TimeInterval? { env["PC_DEBUG_SYNC_INTERVAL"].flatMap(TimeInterval.init) }
     #else
     static let theme: String? = nil
     static let resetSession = false
+    static let syncInterval: TimeInterval? = nil
     #endif
 
     @MainActor
@@ -169,6 +173,9 @@ enum DebugLaunch {
         case "signin": router.askToSignIn()
         case "paywall": router.paywall = .general
         case "endgames": router.openEndgames()
+        case "courses":
+            let parts = (env["PC_DEBUG_COURSE"] ?? "").split(separator: "/").map(String.init)
+            router.openCourses(slug: parts.first, day: parts.count > 1 ? Int(parts[1]) : nil)
         default: break
         }
         #endif

@@ -30,6 +30,8 @@ final class AppModel {
     /// a username and trains before signing up. RPCs work; the sign-up wall
     /// comes after `DailyLimit.guestFreePositions`. Set by SignedInRoot.
     var isGuestAccount = false
+    /// Courses: catalog, progress and the followed course (the plan's lesson step).
+    let courses = CourseStore()
 
     init(signedOut: Bool = false) {
         isSignedOut = signedOut
@@ -79,6 +81,11 @@ final class AppModel {
             input.scenariosPending = true
             input.gamesTodayPending = true
         }
+        // Guests and signed-out players have no courses; otherwise wait for the first load.
+        if !isSignedOut && !isGuestAccount {
+            input.lesson = courses.planLesson
+            input.lessonPending = !courses.loaded
+        }
         let plan = DailyPlanner.compute(input)
         if plan.computedDone { PlanDoneLatch.record(uid: profile?.id, today: plan.today) }
         return plan
@@ -127,6 +134,7 @@ final class AppModel {
 
     func refreshCounts() async {
         guard !isSignedOut else { return }
+        async let coursesTask: Void = loadCourses()
         if let p = try? await API.botProgress() { botsBeaten = Set(p.beaten) }
         do {
             counts = try await API.todayCounts(tz: tz)
@@ -134,6 +142,11 @@ final class AppModel {
         } catch {
             if counts == nil { countsFailure = error }
         }
+        await coursesTask
+    }
+
+    private func loadCourses() async {
+        if !isGuestAccount { await courses.load() }
     }
 
     func refresh() async {

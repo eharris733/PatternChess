@@ -755,8 +755,8 @@ struct EndgamePlayoutView: View {
                 onGo: {
                     switch step {
                     case .lesson:
-                        openURL(APIConfig.siteURL.appendingPathComponent("courses"))
                         close()
+                        router.openPlanStep(.lesson, app: app)
                     default:
                         close()
                         router.showEndgames = false

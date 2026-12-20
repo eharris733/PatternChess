@@ -34,6 +34,7 @@ struct PaywallView: View {
         (.train, "Unlimited training", "No daily limit on blunders, opening reviews or endgames."),
         (.today, "Bigger daily plans", "The Obsessed plan: 30 blunders a day."),
         (.play, "Every villain", "Play any of them now, in any order."),
+        (.lesson, "Every course lesson", "Every day of every course, past the free ones."),
         (.theme, "Every look", "All board themes and piece sets."),
         (.supporter, "Supporter heart", "Next to your name on the leaderboards."),
     ]

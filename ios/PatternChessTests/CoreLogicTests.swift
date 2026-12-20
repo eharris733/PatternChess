@@ -108,9 +108,9 @@ final class CoreLogicTests: XCTestCase {
     // MARK: - Spaced repetition
 
     func testLadderAndBuckets() {
-        XCTAssertEqual(SpacedRepetition.spacedRepetitionDays, [1, 3, 7, 21])
+        XCTAssertEqual(SpacedRepetition.spacedRepetitionDays, [1, 3, 5, 7])
         XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(0), 1)
-        XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(3), 21)
+        XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(3), 7)
         XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(4), 56)
         XCTAssertEqual(SpacedRepetition.intervalDaysForCycle(-1), 1)
         XCTAssertEqual(SpacedRepetition.srBucket(timesAttempted: 0, lastDrillFailed: true, cycleNumber: 4), .new)
@@ -202,7 +202,7 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(patch, BlunderDrillPatch(
             cycleNumber: 3,
             lastDrilledAt: "2026-11-23T12:00:00.123Z",
-            nextDrillAt: "2026-12-14T12:00:00.123Z", // cycle 3 → 21 days
+            nextDrillAt: "2026-11-30T12:00:00.123Z", // cycle 3 → 7 days
             timesCorrect: 5,
             timesAttempted: 5,
             lastDrillFailed: false

@@ -38,6 +38,16 @@ final class AppRouter {
     /// The endgames screen opened as a plan-run step.
     var endgamesPlanRun = false
 
+    struct CoursesRequest: Identifiable {
+        let id = UUID()
+        /// Open on this course (and day), else the list.
+        var slug: String?
+        var day: Int?
+    }
+
+    /// The Courses screens (list → course → day), full screen.
+    var courses: CoursesRequest?
+
     /// Signed out: the bot tab shell instead of the username screen ("Just play a bot").
     var browseBots = false
     /// StartFlow opens on the username step (from a bot tab's account wall).
@@ -85,8 +95,34 @@ final class AppRouter {
         showEndgames = true
     }
 
+    /// Opens Courses, on a course or one of its days. Anything full screen
+    /// closes first: one cover at a time.
+    func openCourses(slug: String? = nil, day: Int? = nil) {
+        let covered = drill != nil || showEndgames || botGame != nil || showAccount
+        drill = nil
+        showEndgames = false
+        botGame = nil
+        showAccount = false
+        let request = CoursesRequest(slug: slug, day: day)
+        guard covered else {
+            courses = request
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            courses = request
+        }
+    }
+
+    /// `plan.lessonTarget` ("/courses/<slug>/<day>") as a slug and day.
+    static func lessonTarget(_ target: String?) -> (slug: String, day: Int)? {
+        let parts = (target ?? "").split(separator: "/").map(String.init)
+        guard parts.count == 3, parts[0] == "courses", let day = Int(parts[2]) else { return nil }
+        return (parts[1], day)
+    }
+
     /// Opens a plan step as part of a plan run (the web's `goToPlanStep`).
-    /// Returns false when the step isn't an in-app screen (Play, a lesson).
+    /// Returns false when the step can't open.
     @discardableResult
     func openPlanStep(_ step: PlanStepId, app: AppModel) -> Bool {
         let plan = app.plan
@@ -111,7 +147,10 @@ final class AppRouter {
             tab = .play
             return true
         case .lesson:
-            return false
+            // The followed course's next lesson (or today's, once done).
+            let target = Self.lessonTarget(plan.lessonTarget)
+            openCourses(slug: target?.slug, day: target?.day)
+            return true
         }
     }
 
@@ -137,6 +176,7 @@ struct SignedInRoot: View {
     @Environment(AppRouter.self) private var router
     @State private var store = SupporterStore()
     @State private var sync = SyncCoordinator()
+    @Environment(\.scenePhase) private var scenePhase
     /// Latched when the profile first loads with no games (the web's
     /// useOnboardingGate): stays until the player leaves the results screen.
     @State private var onboarding: Bool?
@@ -197,8 +237,16 @@ struct SignedInRoot: View {
             LookModel.shared.apply(theme: DebugLaunch.theme ?? app.profile?.theme, pieceSet: app.profile?.pieceSet)
         }
         .onChange(of: app.profile?.soundsEnabled ?? true, initial: true) { _, on in Sounds.enabled = on }
+        // Back from the background (say, after a game on Lichess): pick up new
+        // games like the web does on each visit, and today's counts.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, onboarding == false, !auth.isGuest, app.profile != nil else { return }
+            if app.hasLinkedAccount { sync.startIfStale(app: app) }
+            Task { await app.refreshCounts() }
+        }
         // Inside the environment below: the sheet reads `app` and `store`.
-        .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount)
+        .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount
+                       && router.courses == nil)
         .environment(app)
         .environment(router)
         .environment(store)
@@ -242,6 +290,15 @@ struct SignedInRoot: View {
                 .environment(router)
                 .environment(store)
                 .environment(auth)
+        }
+        .fullScreenCover(item: $router.courses) { request in
+            CoursesRoot(request: request)
+                .environment(app)
+                .environment(router)
+                .environment(store)
+                .environment(auth)
+                .environment(sync)
+                .onDisappear { Task { await app.refreshCounts() } }
         }
         .fullScreenCover(isPresented: $router.showEndgames) {
             VStack(spacing: 0) {

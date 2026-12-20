@@ -71,6 +71,22 @@ final class SyncCoordinator {
         }
     }
 
+    /// The web syncs on every visit (at most every 5 minutes per tab); the app
+    /// does the same each time it comes back to the foreground.
+    nonisolated static var autoSyncInterval: TimeInterval { DebugLaunch.syncInterval ?? 5 * 60 }
+
+    /// True when the last run started long enough ago (or there was none).
+    nonisolated static func isStale(lastStart: Date?, now: Date, interval: TimeInterval = autoSyncInterval) -> Bool {
+        guard let lastStart else { return true }
+        return now.timeIntervalSince(lastStart) >= interval
+    }
+
+    /// Starts a quiet sync unless one ran in the last `autoSyncInterval`.
+    func startIfStale(app: AppModel, now: Date = Date()) {
+        guard Self.isStale(lastStart: startedAt, now: now) else { return }
+        start(app: app, analyzeLimit: 20)
+    }
+
     /// Games this run has to check; nil while a first import still downloads.
     var expectedGames: Int? { backlogPending || newGames == 0 ? nil : max(newGames, gamesAnalyzed) }
 
