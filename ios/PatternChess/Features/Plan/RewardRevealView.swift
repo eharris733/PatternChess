@@ -20,6 +20,15 @@ final class RewardRevealModel {
 
     func clear() { queue = [] }
 
+    /// `markRewardsSeen`: shown somewhere else (the duel's own result), so never revealed again.
+    func markSeen(_ ids: [String], uid: String) {
+        let key = RewardReveal.seenKey(uid)
+        guard let data = UserDefaults.standard.data(forKey: key),
+              var rec = try? JSONDecoder().decode(RewardSeenRecord.self, from: data) else { return }
+        rec.ids += ids.filter { !rec.ids.contains($0) }
+        if let out = try? JSONEncoder().encode(rec) { UserDefaults.standard.set(out, forKey: key) }
+    }
+
     /// Diffs what the player has earned against the seen-set and queues the new ones.
     func evaluate(_ app: AppModel) {
         guard !app.isSignedOut, !app.isGuestAccount, let uid = app.profile?.id, let trained = app.totals?.positions else { return }
@@ -193,6 +202,8 @@ struct RewardRevealCard: View {
                 await app.update(patch)
             case .pieceSet(let id):
                 await app.update([.pieceSet: .string(id)])
+            case .board(let id):
+                await app.update([.boardSkin: .string(id)])
             case .avatar(let part, let id):
                 var parts = Avatar.resolve(app.profile?.avatar, seed: app.profile?.id ?? "player")
                 parts[part] = id
@@ -237,6 +248,8 @@ struct RewardPreview: View {
                 .frame(width: 64, height: 40)
                 .background(PC.boardLight)
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline))
+            case .board(let id):
+                BoardSkinStrip(skin: PCBoardSkin(rawValue: id) ?? .roughWooden, width: 80)
             case .avatar(let part, let id):
                 PixelAvatar(parts: preview(part, id), size: 48, bordered: true)
             case .flair(let id):

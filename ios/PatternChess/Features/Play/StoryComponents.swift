@@ -65,13 +65,14 @@ struct StorySceneBackdrop: View {
 struct StoryText: View {
     let text: String
     var font: Font = PCFont.body
+    var color: Color = PC.ink
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(Self.paragraphs(text).enumerated()), id: \.offset) { _, para in
                 Self.styled(para)
                     .font(font)
-                    .foregroundStyle(PC.ink)
+                    .foregroundStyle(color)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -175,29 +176,6 @@ struct SelfRatingPicker: View {
     }
 }
 
-/// One story reward: its icon and the title `rewardTitle` gives it.
-struct StoryRewardChip: View {
-    let reward: StoryReward
-    var compact = true
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Icon(reward.icon, size: compact ? 20 : 28)
-            Text(reward.title)
-                .font(compact ? PCFont.inter(12, .regular, relativeTo: .caption) : PCFont.small)
-                .foregroundStyle(PC.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-        }
-        .padding(.horizontal, compact ? 6 : 0)
-        .padding(.vertical, compact ? 4 : 0)
-        .background(compact ? PC.surface : .clear)
-        .overlay {
-            if compact { Rectangle().strokeBorder(PC.ink.opacity(0.3), lineWidth: 1) }
-        }
-    }
-}
-
 /// "Plays like 1100 (you −400)", or just the offset before a rating is known.
 enum StoryCopy {
     static func offsetLabel(_ offset: Int) -> String {
@@ -214,4 +192,138 @@ enum StoryCopy {
     }
 
     static let chapter2Item = "Chapter 2 of \(Story.shared.title)"
+}
+
+/// The picture of a scene filling its frame, with its drifting particles when
+/// `alive` (only where you are: ten scenes of them is a lot of motion).
+struct StorySceneArt: View {
+    let scene: String
+    var alive = false
+
+    var body: some View {
+        Color.clear
+            .overlay { Image("story-scene-\(scene)").resizable().scaledToFill() }
+            .overlay { if alive { SceneParticles(scene: scene) } }
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Dust, fireflies, embers and stars (`ParticleLayer` in StoryScene.tsx), from
+/// fixed positions. Still under Reduce Motion.
+struct SceneParticles: View {
+    let scene: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum Kind { case stars, dust, motes, fireflies, sparks, embers }
+
+    private static let kinds: [String: (Kind, String)] = [
+        "portal": (.sparks, "#D8B8FF"), "village": (.motes, "#FFE3B0"), "forest": (.fireflies, "#F4F7A0"),
+        "classroom": (.dust, "#FFF6E0"), "night-woods": (.fireflies, "#E8D44A"), "sanctuary": (.embers, "#FF9A4A"),
+        "keep": (.motes, "#FFFFFF"), "citadel": (.embers, "#FF7A4A"), "radiance": (.motes, "#FFFFFF"),
+        "starfield": (.stars, "#FFFFFF"), "chaos": (.sparks, "#C88CFF"), "ninth-gate": (.embers, "#FFC24A"),
+        "home": (.motes, "#FFFFFF"),
+    ]
+
+    var body: some View {
+        if let (kind, hex) = Self.kinds[scene] {
+            let color = Color(hex: hex)
+            TimelineView(.animation(minimumInterval: 1 / 24, paused: reduceMotion)) { time in
+                Canvas { ctx, size in
+                    let t = reduceMotion ? 2 : time.date.timeIntervalSinceReferenceDate
+                    for i in 0..<(kind == .stars ? 70 : kind == .dust ? 40 : 28) {
+                        let period = Double(7 + i % 6)
+                        let k = (t / period + Double(i) * 0.73 / period).truncatingRemainder(dividingBy: 1)
+                        let wave = sin(k * .pi) // out and back
+                        var x = Double(i * 61 % 100) / 100 * size.width, y = Double((i * 37 + 11) % 100) / 100 * size.height
+                        var d = Double(4 + i % 4), alpha = 0.55 * wave
+                        switch kind {
+                        case .stars: d = Double(1 + i % 3); alpha = 0.25 + 0.75 * wave
+                        case .fireflies: x += 24 * wave; y -= 30 * wave; alpha = 0.9 * wave
+                        case .embers, .sparks:
+                            d = Double(3 + i % 3)
+                            x -= 20 * k; y += 40 - 200 * k
+                            alpha = k < 0.2 ? 4.5 * k : 0.9 * (1 - k) / 0.8
+                        case .dust, .motes: x += 30 * wave; y += 16 * wave
+                        }
+                        let dot = Path(ellipseIn: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
+                        if kind == .fireflies || kind == .sparks {
+                            ctx.fill(Path(ellipseIn: CGRect(x: x - d, y: y - d, width: 2 * d, height: 2 * d)), with: .color(color.opacity(alpha * 0.25)))
+                        }
+                        ctx.fill(dot, with: .color(color.opacity(alpha)))
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// What a challenger gives, with its picture (`RewardPreview size="sm"`).
+struct StoryRewardTag: View {
+    let reward: StoryReward
+    /// False: the picture alone.
+    var named = true
+
+    var body: some View {
+        if reward.kind == .flair {
+            FlairBadge(flair: reward.item, compact: true)
+                .accessibilityLabel(reward.title)
+        } else if !named {
+            StoryRewardPicture(reward: reward)
+                .accessibilityElement()
+                .accessibilityLabel(reward.title)
+        } else {
+            HStack(spacing: 6) {
+                StoryRewardPicture(reward: reward)
+                Text(reward.title)
+                    .font(PCFont.inter(12, .regular, relativeTo: .caption))
+                    .foregroundStyle(PC.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .overlay(Rectangle().strokeBorder(PC.ink.opacity(0.3), lineWidth: 1))
+        }
+    }
+}
+
+/// The pieces, the board or your avatar wearing it, small enough for a row.
+struct StoryRewardPicture: View {
+    let reward: StoryReward
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Group {
+            switch reward.rewardItem {
+            case .pieceSet(let id):
+                let set = PCPieceSet(rawValue: id) ?? .cburnett
+                HStack(spacing: 0) {
+                    ForEach(["wB", "wN", "bQ", "bK"], id: \.self) { code in
+                        Image(set.imageName(code)).resizable().scaledToFit()
+                            .frame(width: 14, height: 18)
+                    }
+                }
+                .background(Color((PCBoardSkin(rawValue: id)?.light ?? RGBA(240, 217, 181)).ui))
+            case .board(let id):
+                BoardSkinStrip(skin: PCBoardSkin(rawValue: id) ?? .roughWooden, width: 44)
+            case .avatar(let part, let id):
+                PixelAvatar(parts: wearing(part, id), size: 26, bordered: true)
+            case .flair(let id):
+                FlairBadge(flair: id, compact: true)
+            default:
+                Icon(reward.icon, size: 26)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func wearing(_ part: AvatarPart, _ id: String) -> AvatarParts {
+        var parts = Avatar.resolve(app.profile?.avatar, seed: app.profile?.id ?? "player")
+        parts[part] = id
+        return parts
+    }
 }

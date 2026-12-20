@@ -58,6 +58,10 @@ SIMCTL_CHILD_PC_DEBUG_FIXTURE=today-done xcrun simctl launch booted com.patternc
 first play-out's bubble); `EndgamesFixtureUITests` drives it and saves screenshots to `PC_SHOT_DIR`.
 `EndgamesLiveUITests` walks the list and a plan run against a local backend (skipped without `PC_DEV_EMAIL`).
 
+`PC_DEBUG_PLAY=story|city|<bot id>` (with `PC_DEBUG_TAB=play`) opens a pathway or an
+opponent's intro, `PC_DEBUG_WON=<bot id>` shows the map as you come back from that first
+win, and `PC_DEBUG_BOT_GIFT=1` has White walk into fool's mate when you play Black.
+
 ## Today and the plan
 
 Today is the web's "Rows" dashboard: the goal line, fresh blunders, today's
@@ -258,6 +262,23 @@ StoreKit 2 products `patternchess_supporter_annual` and
 `/api/iap/apple/notifications`. Perks everywhere = Stripe OR referral grant OR
 App Store subscription. `APPLE_IAP_ALLOW_XCODE=1` (local `.dev.vars` only)
 accepts Xcode's local test signatures.
+
+## Play
+
+`PlayHubView` has two doors: **Checkham City** (`BotLadderView`, a comic page) and
+**The Lord of the Board** (`StoryMapView`, one painted journey). Both share
+`Pathway.swift`: the route line, "You are here", and `PathwayScroller`, which opens the
+page where you are (`PathwayArrival` in `Core/PlayWorlds.swift`) and, after a first win
+(`AppRouter.justWon`), moves on to the place that win opened.
+
+- **Art:** `node ios/scripts/export-play-art.mjs` draws the landmarks, clues, signal and
+  board skins from the web's own sources (`CityArt.tsx`, `public/boards`) into the asset
+  catalog; run it again when those change. The skylines are drawn in `CityArt.swift`.
+- **Story music** (`Core/StoryMusic.swift`): `src/bots/storyMusic.json` and the two tracks
+  in `public/audio/story` are bundled through `project.yml`, so a new track needs a line
+  there. It follows Play sounds, the silent switch, the music button and other audio.
+- **Board skins** (`Design/BoardSkins.swift`): `profiles.board_skin`, drawn by
+  `ChessBoardView` on every board through `LookModel`.
 
 ## Profile (Account sheet)
 

@@ -226,6 +226,8 @@ enum ProfileField: String, CaseIterable, Sendable {
     case boardTheme = "board_theme"
     case theme
     case pieceSet = "piece_set"
+    /// `PCBoardSkin` id or null.
+    case boardSkin = "board_skin"
     /// `AvatarParts` (pass `.of(parts)`) or null.
     case avatar
     case showEngineEvals = "show_engine_evals"
@@ -310,6 +312,7 @@ extension ProfileRow {
             case .flair: row.flair = string
             case .theme: row.theme = string
             case .pieceSet: row.pieceSet = string
+            case .boardSkin: row.boardSkin = string
             case .emailOptIn: row.emailOptIn = bool
             case .emailHour: row.emailHour = int
             case .eventsCountry: row.eventsCountry = string

@@ -68,7 +68,7 @@ final class GuestModeUITests: XCTestCase {
         let pawnguin = app.buttons["bot-pawnguin"]
         wait(pawnguin, 20)
         XCTAssertEqual(pawnguin.value as? String, "open")
-        wait(app.descendants(matching: .any)["play-guest-note"].firstMatch)
+        wait(app.buttons["play-guest-sign-up"])
         sleep(1)
         shot("61-guest-play")
         pawnguin.tap()

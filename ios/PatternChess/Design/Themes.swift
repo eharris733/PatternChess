@@ -198,17 +198,19 @@ enum PCPieceSet: String, CaseIterable, Identifiable {
 @Observable
 final class LookModel {
     static let shared = LookModel()
-    private(set) var key = "default|cburnett"
+    private(set) var key = "default|cburnett|"
     var forcedScheme: ColorScheme? { _ = key; return Appearance.forcedScheme }
 
-    /// From the profile (`theme`, `piece_set`); unknown ids fall back to the defaults.
-    func apply(theme: String?, pieceSet: String?) {
+    /// From the profile (`theme`, `piece_set`, `board_skin`); unknown ids fall back to the defaults.
+    func apply(theme: String?, pieceSet: String?, boardSkin: String? = nil) {
         let t = theme.flatMap(PCTheme.init(rawValue:)) ?? .default
         let p = pieceSet.flatMap(PCPieceSet.init(rawValue:)) ?? .cburnett
-        let next = "\(t.rawValue)|\(p.rawValue)"
+        let b = boardSkin.flatMap(PCBoardSkin.init(rawValue:))
+        let next = "\(t.rawValue)|\(p.rawValue)|\(b?.rawValue ?? "")"
         guard next != key else { return }
         Appearance.theme = t
         Appearance.pieceSet = p
+        Appearance.boardSkin = b
         key = next
     }
 }
@@ -217,6 +219,8 @@ final class LookModel {
 enum Appearance {
     static var theme: PCTheme = .default
     static var pieceSet: PCPieceSet = .cburnett
+    /// nil = the theme's own squares.
+    static var boardSkin: PCBoardSkin?
 
     /// A token in the current theme; the default theme follows light/dark.
     static func color(_ token: KeyPath<PCPalette, RGBA>) -> Color {
@@ -246,6 +250,10 @@ enum Appearance {
 
     static func unlocked(_ s: PCPieceSet, rewards: RewardState, current: String?) -> Bool {
         s == .cburnett || s.rawValue == current || Rewards.available(.pieceSet(s.rawValue), rewards)
+    }
+
+    static func unlocked(_ b: PCBoardSkin, rewards: RewardState, current: String?) -> Bool {
+        b.rawValue == current || Rewards.available(.board(b.rawValue), rewards)
     }
 }
 

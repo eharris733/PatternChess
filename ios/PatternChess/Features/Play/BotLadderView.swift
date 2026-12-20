@@ -1,64 +1,76 @@
 import SwiftUI
 
-/// Checkham City as a comic-book map (the web's /play/checkham-city), one of
-/// Play's two pathways (`PlayHubView`). You are Bishopman; each stop is a Maia
-/// villain. Beat one to open the next; the first two are open to everyone and
-/// supporters can face any.
+/// Checkham City as a comic-book page (the web's /play/checkham-city), one of
+/// Play's two pathways (`PlayHubView`). You are Bishopman; each panel is a
+/// villain's corner of the city. Beating one lights their district, stamps
+/// the case closed, adds their clue to the evidence and opens the next (the
+/// first two are open to everyone; supporters can face any).
 struct BotLadderView: View {
-    /// Opened from the Play hub: a back bar in place of the tab's title.
-    var pushed = false
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress: BotProgress?
     @State private var loadError: Error?
+    @State private var goHere = 0
+    /// Back from a first win: stamp it, show the clue, light up the next place.
+    @State private var won: String?
+    @State private var clueOpen = false
 
     private let roster = BotRoster.shared
 
+    private var beaten: Set<String> { Set(progress?.beaten ?? []) }
+    private var next: Bot? { progress == nil ? nil : roster.next(beaten: beaten) }
+
     var body: some View {
         VStack(spacing: 0) {
-            if pushed { PCTopBar(title: roster.city, leading: .back) { dismiss() } }
-            ladderScroll
+            PCTopBar(title: "Play", leading: .back, onLeading: { dismiss() }) {
+                if next != nil {
+                    Button("Where am I?") { goHere += 1 }
+                        .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                        .accessibilityIdentifier("play-where")
+                }
+            }
+            page
         }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { Pathways.remember(.checkhamCity) }
+        .overlay(alignment: .bottom) {
+            if clueOpen, let won, let bot = roster.bot(won) {
+                clueFound(bot).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.35), value: clueOpen)
     }
 
-    private var ladderScroll: some View {
+    private var page: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if !pushed { TopBar(title: "Play") }
+                VStack(spacing: 16) {
                     hero
-                    if app.isSignedOut { guestNote }
-                    if let progress {
-                        ladder(progress)
+                    evidence
+                    if progress != nil {
+                        panels
                     } else if let loadError {
                         PCErrorCard(title: "Couldn't load your villains", error: loadError) { Task { await load() } }
                     } else {
-                        SkeletonCards(count: 5, height: 76)
+                        SkeletonCards(count: 3, height: 300)
                     }
-                    Text("The villains play like real people at their rating. They run on Maia (CSSLab, GPL-3.0), a neural net trained on millions of human games.")
+                    Text("The villains play like real people at their rating: they run on Maia (CSSLab, GPL-3.0), a neural net trained on millions of human games.")
                         .font(PCFont.small)
+                        .multilineTextAlignment(.center)
                         .foregroundStyle(PC.ink)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
                 .padding(.bottom, 24)
             }
             .refreshable { await load() }
-            // Open on the villain you're up against, once they're past the first screen.
-            .onChange(of: nextIndex) { _, i in
-                guard let i, i >= 3 else { return }
-                withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(roster.bots[i].id, anchor: .center) }
-            }
+            .modifier(PathwayScroller(pathway: .checkhamCity, ready: progress != nil, won: won, here: next?.id, goHere: goHere, proxy: proxy))
         }
         .task { await load() }
         .onChange(of: router.botGame == nil) { _, closed in if closed { Task { await load() } } }
-    }
-
-    private var nextIndex: Int? {
-        progress.flatMap { roster.next(beaten: Set($0.beaten)) }.flatMap { roster.index($0.id) }
     }
 
     private func load() async {
@@ -68,152 +80,297 @@ struct BotLadderView: View {
             return
         }
         do {
-            progress = try await API.botProgress()
+            let p = try await API.botProgress()
+            let justWon = router.justWon.flatMap { id in roster.bot(id) != nil && p.beaten.contains(id) ? id : nil }
+            if justWon != nil, router.botGame == nil {
+                router.justWon = nil
+                won = justWon
+                clueOpen = true
+            }
+            progress = p
             loadError = nil
         } catch {
             if progress == nil { loadError = error }
         }
     }
 
-    /// Guests play the first two villains; wins are saved once you sign up.
-    private var guestNote: some View {
-        HStack(spacing: 12) {
-            Text("Playing as a guest. Sign up free to save your wins and unlock the rest of the city.")
-                .font(PCFont.small)
-                .fixedSize(horizontal: false, vertical: true)
+    // MARK: Cover and evidence
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 8) {
             Spacer(minLength: 0)
-            Button("Sign up") {
-                router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).", create: true)
+            Text(roster.city).font(PCFont.inter(36, .bold, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
+            Text("You are \(roster.hero.name), \(StoryCopy.midSentence(roster.hero.tagline))")
+                .font(PCFont.body)
+                .fixedSize(horizontal: false, vertical: true)
+            if app.isSignedOut {
+                Button("Sign up to save the city") {
+                    router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).", create: true)
+                }
+                .buttonStyle(.pc(.primary, fullWidth: false))
+                .padding(.top, 4)
+                .accessibilityIdentifier("play-guest-sign-up")
             }
-            .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-            .accessibilityIdentifier("play-guest-sign-up")
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 272, alignment: .bottomLeading)
+        .background {
+            ZStack {
+                Skyline(i: 0, lit: progress != nil && next == nil)
+                CitySignal(box: CGRect(x: 640, y: 20, width: 420, height: 300))
+                CityRain()
+                LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.3), .clear], startPoint: .leading, endPoint: .trailing)
+                // The words run the full width on a phone, over the lit windows.
+                LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .center, endPoint: .bottom)
+            }
+        }
+        .clipped()
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("play-hero")
+    }
+
+    private var evidence: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Evidence").font(PCFont.headingMD).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 4), spacing: 10) {
+                // Keyed by place: the panels below own the villains' ids (scrollTo).
+                ForEach(Array(roster.bots.enumerated()), id: \.offset) { i, bot in
+                    let found = beaten.contains(bot.id)
+                    VStack(spacing: 4) {
+                        ZStack {
+                            if found {
+                                Color(PC.rgb(243, 231, 198))
+                                Image("city-clue-\(i)").resizable().scaledToFit().padding(8)
+                                Rectangle().strokeBorder(PC.ink, lineWidth: PC.border)
+                            } else {
+                                Rectangle().strokeBorder(PC.ink.opacity(0.4), style: StrokeStyle(lineWidth: PC.border, dash: [6, 4]))
+                                Text("?").font(PCFont.mono(18))
+                            }
+                        }
+                        .frame(width: 56, height: 56)
+                        if found, let clue = PlayWorlds.cityPlaces[bot.id]?.clue {
+                            Text(clue).font(PCFont.inter(12, .regular, relativeTo: .caption))
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement()
+                    .accessibilityLabel(found ? PlayWorlds.cityPlaces[bot.id]?.clue ?? "" : "Not found yet")
+                    .accessibilityIdentifier("clue-\(bot.id)")
+                }
+            }
         }
         .foregroundStyle(PC.ink)
         .pcCard(padding: 12)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("play-guest-note")
+        .accessibilityIdentifier("play-evidence")
     }
 
-    private var hero: some View {
-        // bot_progress holds both pathways: count this city's villains only.
-        let beaten = roster.bots.filter { progress?.beaten.contains($0.id) ?? false }.count
-        return HStack(spacing: 14) {
-            Image(beaten > 0 ? "portrait-bishopman-smug" : "portrait-bishopman-neutral")
-                .resizable()
-                .frame(width: 100, height: 100)
-                .overlay(Rectangle().strokeBorder(PC.inkFixed, lineWidth: PC.border))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(roster.city).font(PCFont.label)
-                Text("You are \(roster.hero.name)").font(PCFont.headingLG)
-                Text("Clean up the city, one villain at a time.").font(PCFont.small)
-                Text("\(beaten) of \(roster.bots.count) villains beaten")
-                    .font(PCFont.mono(14, .semibold))
-                    .accessibilityIdentifier("play-progress")
+    private func clueFound(_ bot: Bot) -> some View {
+        HStack(spacing: 14) {
+            Image("city-clue-\(roster.index(bot.id) ?? 0)").resizable().scaledToFit()
+                .padding(6)
+                .frame(width: 60, height: 60)
+                .background(Color(PC.rgb(243, 231, 198)))
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Found: \((PlayWorlds.cityPlaces[bot.id]?.clue ?? "").lowercased())").font(PCFont.bodyStrong)
+                Text(PlayWorlds.clueLine(bot.defeat)).font(PCFont.small)
             }
-            .foregroundStyle(PC.inkFixed)
+            .foregroundStyle(PC.ink)
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            Button("Got it") { clueOpen = false }
+                .buttonStyle(.pc(.primary, fullWidth: false, compact: true))
+                .accessibilityIdentifier("clue-got-it")
         }
-        .padding(14)
-        .background {
-            // Gold and halftone: the comic cover. Fixed colours, so fixed ink.
-            PC.goldLight
-            Halftone(color: PC.inkFixed.opacity(0.22))
-        }
-        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+        .pcCard(padding: 12, shadow: true)
+        .padding(12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("clue-found")
     }
 
-    private func ladder(_ progress: BotProgress) -> some View {
-        let beaten = Set(progress.beaten)
-        let next = roster.next(beaten: beaten)
-        let records = Dictionary(uniqueKeysWithValues: progress.progress.map { ($0.botId, $0) })
-        return VStack(spacing: 14) {
+    // MARK: The page
+
+    private var panels: some View {
+        let records = Dictionary((progress?.progress ?? []).map { ($0.botId, $0) }, uniquingKeysWith: { a, _ in a })
+        return VStack(spacing: -ComicPanel.overlap) {
             ForEach(Array(roster.bots.enumerated()), id: \.element.id) { i, bot in
                 let unlocked = roster.isUnlocked(bot.id, beaten: beaten, supporter: app.isSupporter)
-                VillainCard(
-                    bot: bot,
-                    index: i,
-                    unlocked: unlocked,
-                    beaten: beaten.contains(bot.id),
-                    isNext: next?.id == bot.id,
-                    record: records[bot.id],
-                    previous: i > 0 ? roster.bots[i - 1].name : nil
-                ) {
-                    if unlocked {
-                        router.botGame = AppRouter.BotGameRequest(botId: bot.id)
-                    } else if app.isSignedOut {
-                        router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).", create: true)
-                    } else {
-                        router.paywall = .villain(bot.name)
-                    }
-                }
+                let state: StopState = beaten.contains(bot.id) ? .beaten : next?.id == bot.id ? .here : unlocked ? .open : .ahead
+                ComicPanel(
+                    bot: bot, i: i, count: roster.bots.count, state: state, record: records[bot.id],
+                    lockText: app.isSignedOut ? "Sign up to unlock" : i > 0 ? "Beat \(StoryCopy.midSentence(roster.bots[i - 1].name)) to unlock" : "",
+                    justWon: won == bot.id
+                ) { open(bot, unlocked: unlocked) }
+                .wakes(won != nil && state == .here)
                 .id(bot.id)
-                .padding(.leading, i % 2 == 0 ? 0 : 20)
-                .padding(.trailing, i % 2 == 0 ? 20 : 0)
             }
         }
-        .background(alignment: .center) {
-            Rectangle()
-                .fill(PC.ink.opacity(0.2))
-                .frame(width: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("play-ladder")
+    }
+
+    private func open(_ bot: Bot, unlocked: Bool) {
+        if unlocked {
+            router.botGame = AppRouter.BotGameRequest(botId: bot.id)
+        } else if app.isSignedOut {
+            router.askToSignIn("Sign up free to save your wins and unlock the rest of \(roster.city).", create: true)
+        } else {
+            router.paywall = .villain(bot.name)
         }
     }
 }
 
-private struct VillainCard: View {
+/// One comic panel: the villain's place, a caption from their intro, and the
+/// card that opens the game. The whole panel is the button.
+private struct ComicPanel: View {
+    static let overlap: CGFloat = 14
     let bot: Bot
-    let index: Int
-    let unlocked: Bool
-    let beaten: Bool
-    let isNext: Bool
+    let i: Int
+    let count: Int
+    let state: StopState
     let record: BotRecord?
-    let previous: String?
+    let lockText: String
+    let justWon: Bool
     let action: () -> Void
+    @State private var stamped = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let shape = Slant(i: i, count: count)
+        let ahead = state == .ahead
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image("portrait-\(bot.id)-\(beaten ? "shocked" : isNext ? "smug" : "neutral")")
-                    .resizable()
-                    .frame(width: 84, height: 84)
-                    .saturation(unlocked ? 1 : 0)
-                    .opacity(unlocked ? 1 : 0.7)
-                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-                    .overlay(alignment: .bottomTrailing) {
-                        if beaten { Icon(.correct, size: 32).offset(x: 8, y: 6) }
-                        else if !unlocked { Icon(.lock, size: 34).offset(x: 8, y: 6) }
-                    }
-                VStack(alignment: .leading, spacing: 4) {
-                    if isNext || final {
-                        Pill(text: isNext ? (final ? "Final boss" : "Up next") : "Final boss",
-                             fill: isNext ? PC.action : PC.incorrect, fg: isNext ? PC.onAction : .white)
-                    }
-                    Text(bot.name).font(PCFont.headingMD).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(bot.tagline).font(PCFont.small).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    if !unlocked, let previous {
-                        Text("Beat \(previous) to unlock").font(PCFont.label).multilineTextAlignment(.leading)
-                    } else {
-                        HStack(spacing: 10) {
-                            Text(verbatim: "\(bot.elo) Elo")
-                            if let r = record, r.wins + r.losses + r.draws > 0 {
-                                Text(verbatim: "\(r.wins)W \(r.losses)L \(r.draws)D")
-                            }
-                        }
-                        .font(PCFont.mono(13, .semibold))
-                    }
-                }
-                .foregroundStyle(PC.ink)
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 8) {
+                Spacer(minLength: 264)
+                Text(PlayWorlds.caption(bot.intro))
+                    .font(PCFont.small)
+                    .foregroundStyle(CityArt.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(CityArt.caption)
+                    .overlay(Rectangle().strokeBorder(CityArt.ink, lineWidth: PC.border))
+                card
             }
-            .padding(12)
-            // Each villain's own colour down the side.
-            .overlay(alignment: .leading) {
-                Color(hex: unlocked ? bot.color : "#8a8579").frame(width: 6)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 38)
+            .frame(maxWidth: .infinity, minHeight: 464, alignment: .bottomLeading)
+            .background {
+                ZStack(alignment: .top) {
+                    Skyline(i: i, lit: state == .beaten)
+                    RouteLine(left: i % 2 == 1, state: state)
+                    Image("city-landmark-\(i)").resizable()
+                        .frame(width: 245, height: 232)
+                        .padding(.top, 36)
+                    if state == .here { CityRain() }
+                }
+                .aheadArt(ahead, brightness: 0.62, saturation: 0.7)
+            }
+            .overlay(alignment: .topLeading) {
+                if state == .here { YouAreHere(image: "portrait-bishopman-smug").padding(.leading, 44).padding(.top, 42) }
+            }
+            .overlay(alignment: .topTrailing) { if state == .beaten { stamp } }
+            .clipShape(shape)
+            .padding(3)
+            .background(PC.ink)
+            .clipShape(shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(PCRowButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(label)
+        .accessibilityValue(state == .beaten ? "beaten" : ahead ? "locked" : "open")
+        .accessibilityAction(.default, action)
+        .accessibilityIdentifier("bot-\(bot.id)")
+        .onChange(of: justWon, initial: true) { _, now in
+            guard now, !reduceMotion else { return }
+            stamped = false
+            withAnimation(.easeIn(duration: 0.35).delay(0.5)) { stamped = true }
+            Task {
+                try? await Task.sleep(for: .milliseconds(850))
+                Haptics.success()
             }
         }
-        .buttonStyle(.pcCard(padding: 0))
-        .accessibilityIdentifier("bot-\(bot.id)")
-        .accessibilityValue(beaten ? "beaten" : unlocked ? "open" : "locked")
     }
 
-    private var final: Bool { index == BotRoster.shared.bots.count - 1 }
+    private var place: String { PlayWorlds.cityPlaces[bot.id]?.place ?? "" }
+    private var label: String {
+        [bot.name, "\(place), \(bot.elo)", state == .ahead ? lockText : state == .beaten ? "Rematch" : "Play"].joined(separator: ". ")
+    }
+
+    private var card: some View {
+        HStack(spacing: 14) {
+            Image("portrait-\(bot.id)-\(state == .beaten ? "shocked" : "smug")")
+                .resizable()
+                .frame(width: 80, height: 80)
+                .aheadArt(state == .ahead, brightness: 0.3, saturation: 0.6)
+                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                .overlay(alignment: .topTrailing) { if state == .beaten { BeatenTick().offset(x: 9, y: -9) } }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(bot.name).font(PCFont.headingMD).fixedSize(horizontal: false, vertical: true)
+                (Text("\(place) · ").font(PCFont.small) + Text(verbatim: "\(bot.elo)").font(PCFont.mono(14)))
+                if let r = record, r.wins + r.losses + r.draws > 0 {
+                    Text(verbatim: "\(r.wins)W \(r.losses)L \(r.draws)D").font(PCFont.mono(12, relativeTo: .caption))
+                }
+                if state == .ahead {
+                    StopLock(text: lockText)
+                } else {
+                    CardAction(title: state == .beaten ? "Rematch" : "Play", primary: state == .here).padding(.top, 2)
+                }
+            }
+            .foregroundStyle(PC.ink)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(PC.surface)
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+    }
+
+    private var stamp: some View {
+        Text("Case closed")
+            .font(PCFont.mono(14, .bold))
+            .textCase(.uppercase)
+            .foregroundStyle(CityArt.stamp)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Color(PC.rgb(244, 244, 240)))
+            .overlay(Rectangle().strokeBorder(CityArt.stamp, lineWidth: 4))
+            .rotationEffect(.degrees(stamped ? -7 : -16))
+            .scaleEffect(stamped ? 1 : 2.6)
+            .opacity(stamped ? 1 : 0)
+            .padding(.trailing, 14)
+            .padding(.top, 38)
+    }
+}
+
+/// Comic gutters: each panel's edges slant against its neighbour's (`slant`).
+struct Slant: Shape {
+    let i: Int
+    let count: Int
+
+    /// Insets of the four corners: top left, top right, bottom right, bottom left.
+    static func corners(_ i: Int, of count: Int) -> [CGFloat] {
+        let top: [CGFloat] = i == 0 ? [0, 0] : i % 2 == 0 ? [26, 0] : [0, 26]
+        let bottom: [CGFloat] = i == count - 1 ? [0, 0] : i % 2 == 0 ? [0, 26] : [26, 0]
+        return top + bottom
+    }
+
+    func path(in r: CGRect) -> Path {
+        let c = Self.corners(i, of: count)
+        return Path { p in
+            p.move(to: CGPoint(x: r.minX, y: r.minY + c[0]))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + c[1]))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - c[2]))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY - c[3]))
+            p.closeSubpath()
+        }
+    }
 }
