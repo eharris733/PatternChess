@@ -709,9 +709,9 @@
         "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
       },
       "permission": {
-        "status": "pending",
-        "date": null,
-        "note": ""
+        "status": "granted",
+        "date": "2026-12-20",
+        "note": "Metal Eagle (slom) agreed in writing to these four videos; confirmed by Elliot 2026-12-20."
       },
       "days": [
         {

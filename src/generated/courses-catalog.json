@@ -820,8 +820,8 @@
         "channelUrl": "https://www.youtube.com/@MetalEagleChessCenter"
       },
       "permission": {
-        "status": "pending",
-        "date": null
+        "status": "granted",
+        "date": "2026-12-20"
       },
       "interactive": true,
       "days": [
