@@ -1,0 +1,29 @@
+# Marks each merged PR on PostHog charts (project 779455), so the Retention KPIs
+# dashboard shows what shipped when. Needs the repo secret POSTHOG_PERSONAL_API_KEY
+# (a PostHog personal API key with the annotation:write scope); without it the job skips.
+name: PostHog release annotation
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  annotate:
+    runs-on: ubuntu-latest
+    if: startsWith(github.event.head_commit.message, 'Merge pull request')
+    steps:
+      - name: Post annotation
+        env:
+          POSTHOG_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          WHEN: ${{ github.event.head_commit.timestamp }}
+        run: |
+          if [ -z "$POSTHOG_KEY" ]; then echo "POSTHOG_PERSONAL_API_KEY not set; skipping"; exit 0; fi
+          pr=$(printf '%s\n' "$MESSAGE" | head -1 | grep -oE '#[0-9]+' || true)
+          title=$(printf '%s\n' "$MESSAGE" | sed -n '3p')
+          [ -n "$title" ] || title=$(printf '%s\n' "$MESSAGE" | head -1)
+          body=$(jq -n --arg c "Release: $title ($pr)" --arg d "$WHEN" \
+            '{content: $c, date_marker: $d, scope: "project"}')
+          curl -sf -X POST "https://us.posthog.com/api/projects/779455/annotations/" \
+            -H "Authorization: Bearer $POSTHOG_KEY" -H "Content-Type: application/json" \
+            -d "$body" > /dev/null

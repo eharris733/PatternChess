@@ -1,4 +1,5 @@
 import { rpc } from '../../lib/api';
+import { track } from '../../lib/analytics';
 
 // Server side: functions/_shared/rpc/bots.ts (`bots.*`).
 
@@ -48,6 +49,7 @@ export function recordBotGame(args: {
   /** Story challengers: the rating it played at. */
   botElo?: number;
 }): Promise<RecordedBotGame> {
+  track('bot_game_finished', { bot: args.botId, result: args.result, story: args.botElo != null });
   return rpc<RecordedBotGame>('bots.recordGame', args);
 }
 

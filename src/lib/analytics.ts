@@ -46,6 +46,11 @@ export type AnalyticsEvent =
   | 'course_day_completed'
   | 'course_subscribe_clicked'
   | 'app_opened'
+  // Retention KPIs (2026-12-21): the other things a player can do on day 0.
+  | 'daily_plan_completed'
+  | 'endgame_playout_finished'
+  | 'bot_game_finished'
+  | 'game_review_completed'
   // Landing funnel, mirrored live from funnelService (same names as the D1 backfill).
   | 'landing_viewed'
   | 'demo_submitted'
