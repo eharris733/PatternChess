@@ -28,6 +28,8 @@ function makeProfile(usedTrainingFilter: boolean, extra: Record<string, unknown>
     sounds_enabled: true,
     leaderboard_opt_out: false,
     followed_instagram: false,
+    followed_tiktok: false,
+    followed_youtube: false,
     shares_count: 0,
     opening_reviews_opened: 0,
     learn_chapters_done: [],

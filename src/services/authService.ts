@@ -116,9 +116,12 @@ export const authService = {
     await updateOwnProfile({ used_training_filter: true });
   },
 
-  /** Same shape as markUsedTrainingFilter — set when the user clicks through to Instagram. */
-  async markFollowedInstagram(_userId: string): Promise<void> {
-    await updateOwnProfile({ followed_instagram: true });
+  /**
+   * Same shape as markUsedTrainingFilter — set when the user clicks through
+   * to one of our channels (`FOLLOW_ACHIEVEMENT_COLUMN` in src/lib/achievements.ts).
+   */
+  async markFollowed(column: 'followed_instagram' | 'followed_tiktok' | 'followed_youtube'): Promise<void> {
+    await updateOwnProfile({ [column]: true });
   },
 
   /** Selected flair id, or null to clear. Unlock is checked by the caller (cosmetic). */

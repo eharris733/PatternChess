@@ -40,6 +40,8 @@ export const TABLES: Record<string, TableSpec> = {
       'sounds_enabled',
       'leaderboard_opt_out',
       'followed_instagram',
+      'followed_tiktok',
+      'followed_youtube',
       'show_answer_on_miss',
       'email_opt_in',
     ],

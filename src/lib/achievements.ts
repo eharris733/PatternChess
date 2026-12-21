@@ -62,6 +62,8 @@ export interface AchievementMetrics {
   endgamesRescued: number; // /endgames scenarios rescued (status: passed)
   usedTrainingFilter: number; // 1 if a /training focus (opening/motif/phase/situation) has ever been picked
   followedInstagram: number; // 1 once the user has clicked through to the PatternChess Instagram
+  followedTiktok: number; // 1 once the user has clicked through to the PatternChess TikTok
+  followedYoutube: number; // 1 once the user has clicked through to the PatternChess YouTube channel
   sharesCount: number; // shares from PatternChess (links, images, GIFs)
   referralsCount: number; // friends who joined through your invite link
   minutesTrained: number; // lifetime training minutes (sessions capped at 120 min each)
@@ -89,6 +91,8 @@ export const EMPTY_METRICS: AchievementMetrics = {
   endgamesRescued: 0,
   usedTrainingFilter: 0,
   followedInstagram: 0,
+  followedTiktok: 0,
+  followedYoutube: 0,
   sharesCount: 0,
   referralsCount: 0,
   minutesTrained: 0,
@@ -104,6 +108,19 @@ export const EMPTY_METRICS: AchievementMetrics = {
 };
 
 export const INSTAGRAM_URL = 'https://www.instagram.com/patternchess/';
+export const TIKTOK_URL = 'https://www.tiktok.com/@patternchess';
+export const YOUTUBE_URL = 'https://www.youtube.com/channel/UC8FcImbyL8bp-lxk-g_C3hQ';
+
+/**
+ * The "follow" achievements: unlocked on the first click-through from the
+ * tile, which sets this profile column (profile.update). The only tile
+ * actions that write anything.
+ */
+export const FOLLOW_ACHIEVEMENT_COLUMN: Readonly<Record<string, 'followed_instagram' | 'followed_tiktok' | 'followed_youtube'>> = {
+  'follow-instagram': 'followed_instagram',
+  'follow-tiktok': 'followed_tiktok',
+  'follow-youtube': 'followed_youtube',
+};
 
 export interface AchievementDef {
   id: string;
@@ -126,6 +143,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'connect-lichess', title: 'Lichess Linked', description: 'Connect your Lichess account.', category: 'setup', metric: 'connectedLichess', threshold: 1 },
   { id: 'connect-chesscom', title: 'Chess.com Linked', description: 'Connect your Chess.com account.', category: 'setup', metric: 'connectedChesscom', threshold: 1 },
   { id: 'follow-instagram', title: 'Follow Along', description: 'Follow @patternchess on Instagram for puzzles and updates.', category: 'setup', metric: 'followedInstagram', threshold: 1, action: { label: 'Follow @patternchess', href: INSTAGRAM_URL } },
+  { id: 'follow-tiktok', title: 'Follow on TikTok', description: 'Follow @patternchess on TikTok for daily puzzles.', category: 'setup', metric: 'followedTiktok', threshold: 1, action: { label: 'Follow @patternchess', href: TIKTOK_URL } },
+  { id: 'follow-youtube', title: 'Subscribe on YouTube', description: 'Subscribe to PatternChess on YouTube for daily puzzles.', category: 'setup', metric: 'followedYoutube', threshold: 1, action: { label: 'Subscribe on YouTube', href: YOUTUBE_URL } },
 
   // Consistency — measured against the longest streak so an earned badge sticks.
   { id: 'streak-3', title: 'Getting Started', description: 'Reach a 3-day training streak.', category: 'consistency', metric: 'longestStreakDays', threshold: 3 },

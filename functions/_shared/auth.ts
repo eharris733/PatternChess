@@ -181,6 +181,8 @@ export function defaultProfileRow(user: NewAuthUser): Record<string, unknown> {
     // setting when a guest signs up (guestMerge doesn't copy it).
     leaderboard_opt_out: isGuestEmail(user.email),
     followed_instagram: false,
+    followed_tiktok: false,
+    followed_youtube: false,
     shares_count: 0,
     show_answer_on_miss: false,
     opening_reviews_opened: 0,

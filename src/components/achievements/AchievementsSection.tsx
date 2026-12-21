@@ -9,6 +9,7 @@ import {
   ACHIEVEMENT_CATEGORY_LABEL,
   ACHIEVEMENT_CATEGORY_ORDER,
   achievementProgressLabel,
+  FOLLOW_ACHIEVEMENT_COLUMN,
   type AchievementIcon,
   type EvaluatedAchievement,
 } from '../../lib/achievements';
@@ -145,14 +146,15 @@ export function AchievementsSection({ id }: { id?: string }) {
   const playerLabel =
     profile?.lichessUsername ?? profile?.chesscomUsername ?? profile?.displayName?.split(/\s+/)[0] ?? null;
 
-  // The only tile action today is the Instagram follow: the click opens the
+  // The follow tiles (Instagram, TikTok, YouTube): the click opens the
   // link (new tab) and flags the profile so the achievement unlocks.
   const onTileAction = (a: EvaluatedAchievement) => {
-    if (!profile || a.id !== 'follow-instagram') return;
+    const column = FOLLOW_ACHIEVEMENT_COLUMN[a.id];
+    if (!profile || !column) return;
     void authService
-      .markFollowedInstagram(profile.id)
+      .markFollowed(column)
       .then(() => refreshProfile())
-      .catch((err) => console.warn('[achievements] persist followed_instagram failed', err));
+      .catch((err) => console.warn(`[achievements] persist ${column} failed`, err));
   };
 
   return (

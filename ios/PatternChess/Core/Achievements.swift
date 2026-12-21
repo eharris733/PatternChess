@@ -26,7 +26,7 @@ enum AchievementCategory: String, CaseIterable, Sendable {
 enum AchievementMetric: String, CaseIterable, Sendable {
     case reviewed, mastered, totalBlunders, gamesAnalyzed, currentStreakDays, longestStreakDays
     case connectedLichess, connectedChesscom, ratingGained, endgamesRescued, usedTrainingFilter
-    case followedInstagram, sharesCount, referralsCount, minutesTrained, activeDays
+    case followedInstagram, followedTiktok, followedYoutube, sharesCount, referralsCount, minutesTrained, activeDays
     case openingReviewsOpened, openingSolved, openingMastered, bookDepthGames, learnChapters
     case endgamePlayouts, endgameSolved, endgameMastered
 }
@@ -75,6 +75,16 @@ struct AchievementMetrics: Hashable, Sendable {
 
 enum Achievements {
     static let instagramURL = "https://www.instagram.com/patternchess/"
+    static let tiktokURL = "https://www.tiktok.com/@patternchess"
+    static let youtubeURL = "https://www.youtube.com/channel/UC8FcImbyL8bp-lxk-g_C3hQ"
+
+    /// `FOLLOW_ACHIEVEMENT_COLUMN`: the follow achievements unlock on the first
+    /// click-through, which sets this profile column.
+    static let followField: [AchievementMetric: ProfileField] = [
+        .followedInstagram: .followedInstagram,
+        .followedTiktok: .followedTiktok,
+        .followedYoutube: .followedYoutube,
+    ]
 
     private static func a(_ id: String, _ title: String, _ description: String, _ category: AchievementCategory,
                           _ metric: AchievementMetric, _ threshold: Int, icon: AchievementIcon = .trophy,
@@ -90,6 +100,10 @@ enum Achievements {
         a("connect-chesscom", "Chess.com Linked", "Connect your Chess.com account.", .setup, .connectedChesscom, 1),
         a("follow-instagram", "Follow Along", "Follow @patternchess on Instagram for puzzles and updates.", .setup, .followedInstagram, 1,
           action: .init(label: "Follow @patternchess", href: instagramURL)),
+        a("follow-tiktok", "Follow on TikTok", "Follow @patternchess on TikTok for daily puzzles.", .setup, .followedTiktok, 1,
+          action: .init(label: "Follow @patternchess", href: tiktokURL)),
+        a("follow-youtube", "Subscribe on YouTube", "Subscribe to PatternChess on YouTube for daily puzzles.", .setup, .followedYoutube, 1,
+          action: .init(label: "Subscribe on YouTube", href: youtubeURL)),
         // Consistency
         a("streak-3", "Getting Started", "Reach a 3-day training streak.", .consistency, .longestStreakDays, 3),
         a("streak-7", "Weekly Habit", "Reach a 7-day training streak.", .consistency, .longestStreakDays, 7),
@@ -339,6 +353,8 @@ enum AchievementMetricsBuilder {
             m[.connectedChesscom] = (p.chesscomUsername ?? "").isEmpty ? 0 : 1
             m[.usedTrainingFilter] = p.usedTrainingFilter == true ? 1 : 0
             m[.followedInstagram] = p.followedInstagram == true ? 1 : 0
+            m[.followedTiktok] = p.followedTiktok == true ? 1 : 0
+            m[.followedYoutube] = p.followedYoutube == true ? 1 : 0
             m[.sharesCount] = p.sharesCount ?? 0
             m[.referralsCount] = p.referralsCount ?? 0
             m[.openingReviewsOpened] = p.openingReviewsOpened ?? 0
