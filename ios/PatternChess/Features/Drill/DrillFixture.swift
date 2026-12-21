@@ -45,6 +45,40 @@ enum DrillFixture {
         """#),
     ]
 
+    /// `PC_DEBUG_DRILL_SEED=lines`: positions whose answer takes several moves
+    /// (the opponent's replies play in between), from real games.
+    static let lineSeed: [BlunderRow] = [
+        row(#"""
+        {"id":"fx-line-mate","game_id":"fx-game-3","fen":"1b2r2r/pp3k1p/2p2p1n/3p1N2/8/1P1P1BP1/P1PK4/4R3 w - - 0 25",
+         "move_number":25,"played_move":"f5h6","side_to_move":"white","kind":"tactic","phase":"middlegame",
+         "eval_before":9998,"eval_after":200,"eval_swing":50,
+         "correct_moves":[{"move":"f3h5","eval":9998}],
+         "solution_line":{"pv":["f3h5","f7g8","e1e8"],"playedPv":["f7g6","e1h1"]}}
+        """#),
+        row(#"""
+        {"id":"fx-line-black","game_id":"fx-game-4","fen":"6k1/pp3ppp/1b4q1/1Q6/3N4/N1Pn2P1/1P2r2P/5RK1 b - - 0 30",
+         "move_number":30,"played_move":"d3f2","side_to_move":"black","kind":"tactic","phase":"middlegame",
+         "eval_before":1150,"eval_after":0,"eval_swing":40,
+         "correct_moves":[{"move":"g6e4","eval":1150}],
+         "solution_line":{"pv":["g6e4","b5c6","b7c6"]}}
+        """#),
+        row(#"""
+        {"id":"fx-line-long","game_id":"fx-game-5","fen":"3r2r1/1p4k1/5p2/p2Rp2Q/P3q3/2PR1n1P/1P6/5N1K w - - 0 35",
+         "move_number":35,"played_move":"h5h6","side_to_move":"white","kind":"tactic","phase":"middlegame",
+         "eval_before":9997,"eval_after":-900,"eval_swing":90,
+         "correct_moves":[{"move":"d5d7","eval":9997}],
+         "solution_line":{"pv":["d5d7","d8d7","d3d7","g7f8","h5f7"]}}
+        """#),
+        // Two stored answers: Re8+ starts the line, Qh5+ is the other one.
+        row(#"""
+        {"id":"fx-line-alt","game_id":"fx-game-6","fen":"2b2r1k/p5p1/1qn2p2/3Q4/8/2P1R3/P4PPP/3R2K1 w - - 5 25",
+         "move_number":25,"played_move":"e3e1","side_to_move":"white","kind":"tactic","phase":"middlegame",
+         "eval_before":517,"eval_after":0,"eval_swing":35,
+         "correct_moves":[{"move":"e3e8","eval":517},{"move":"d5h5","eval":500}],
+         "solution_line":{"pv":["e3e8","f8e8","d5h5","h8g8","h5e8"]}}
+        """#),
+    ]
+
     /// Plays the moves for `state` once the session is up.
     @MainActor
     static func script(_ s: DrillSession, walkthrough: WalkthroughState) async {
@@ -116,7 +150,7 @@ struct DrillFixtureView: View {
     }()
 
     init() {
-        DrillFixture.items = DrillFixture.seed
+        DrillFixture.items = DebugLaunch.env["PC_DEBUG_DRILL_SEED"] == "lines" ? DrillFixture.lineSeed : DrillFixture.seed
         if DrillFixture.state == "walk" { DrillWalkthrough.markPending() }
     }
 
