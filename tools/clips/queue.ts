@@ -39,7 +39,7 @@ function note(platform: Platform, full: string): string {
 
 function caption(c: Clip, platform: Platform, full: string): string {
   const { title, story } = c.post;
-  if (platform === 'tiktok') return `${title}. ${story} ${PITCH} (link in bio)\n\n${TAGS.tiktok}`;
+  if (platform === 'tiktok') return `${title.replace(/[.!?]*$/, '.')} ${story} ${PITCH} (link in bio)\n\n${TAGS.tiktok}`;
   if (platform === 'youtube') return `${story}\n\nFull game and analysis: ${full}\n\n${PITCH} Start free: https://patternchess.com\n\n${TAGS.youtube}`;
   return `${title}\n\n${story}\n\n${PITCH} Link in bio.\n\n${TAGS.instagram}`;
 }
