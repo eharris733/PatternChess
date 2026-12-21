@@ -54,6 +54,7 @@ import { startEndgameRecordBackfill } from '../services/endgameRecordBackfill';
 import { useEndgameOpponent } from '../hooks/useEndgameOpponent';
 import { endgameBotMover, preloadEndgameBot } from '../services/endgameBot';
 import { endgamesIntroPending, finishEndgamesIntro } from '../lib/endgamesIntro';
+import { track } from '../lib/analytics';
 
 /** A dropped win the engine scores below this (user's view, centipawns) reads "Lost", not "Draw". */
 const LOST_AFTER_SLIP_CP = 150;
@@ -276,6 +277,12 @@ export function EndgamesRoute() {
           });
         }
         const result = applyScenarioResult(scenario, { success: r.success, isFirstAttempt, tookBack: r.tookBack });
+        track('endgame_playout_finished', {
+          success: r.success,
+          first_attempt: isFirstAttempt,
+          took_back: r.tookBack,
+          practice: Boolean(scenario.practice),
+        });
         const days = Math.round(((scenario.nextDrillAt?.getTime() ?? Date.now()) - Date.now()) / DAY_MS);
         setResultNote(
           r.tookBack && r.success

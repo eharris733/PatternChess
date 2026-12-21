@@ -1,4 +1,5 @@
 import { rpc } from '../../lib/api';
+import { track } from '../../lib/analytics';
 import type { ReviewClass } from '../../review/reviewLogic';
 
 // Server side: functions/_shared/rpc/reviews.ts (`reviews.*`).
@@ -27,6 +28,7 @@ export interface ReviewCandidate {
 }
 
 export function saveReview(gameId: string, answers: ReviewAnswer[], score: number, maxScore: number): Promise<{ ok: true }> {
+  track('game_review_completed', { score, max_score: maxScore });
   return rpc('reviews.save', { gameId, answers, score, maxScore });
 }
 

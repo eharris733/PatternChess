@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { track } from '../lib/analytics';
 import { planOrder, stepRemoved, type PlanStepId } from '../lib/planPrefs';
 import { useAuth } from '../auth/useAuth';
 import { useDrillsToday } from './useTrainingActivity';
@@ -203,7 +204,12 @@ export function useDailyPlan() {
   const latched = !pending && readDoneLatch(profile?.id) === today;
   if (latched) for (const s of counted) s.done = true;
   useEffect(() => {
-    if (computedDone && profile?.id) writeDoneLatch(profile.id, today);
+    if (!computedDone || !profile?.id) return;
+    // First time today: the retention KPI "finished the daily plan" (once per day,
+    // whichever mount sees it first; the latch is written synchronously).
+    if (readDoneLatch(profile.id) !== today) track('daily_plan_completed', { steps: counted.length });
+    writeDoneLatch(profile.id, today);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [computedDone, profile?.id, today]);
   const stepsTotal = counted.length;
   const stepsDone = counted.filter((s) => s.done).length;
