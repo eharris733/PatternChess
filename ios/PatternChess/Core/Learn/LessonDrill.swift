@@ -79,8 +79,9 @@ final class LessonDrill {
         /// `last`: the third miss here, so the answer comes next (no "Try again").
         case wrong(last: Bool)
         case covered(san: String, last: Bool)
-        /// Another good move: `main` is the author's, played next.
-        case good(san: String, main: String)
+        /// Another good move: `main` is the author's, played next. `mateIn`:
+        /// it mates as fast as the author's move, in this many.
+        case good(san: String, main: String, mateIn: Int? = nil)
         case hint(level: Int)
         /// After the third miss: the move, shown and then played.
         case answer(san: String)
@@ -442,10 +443,15 @@ final class LessonDrill {
         guard phase == .yourMove else { return }
         let options = childrenAt
         let main = options.first
-        let hit = options.first { $0.uci == uci }
+        let written = options.first { $0.uci == uci }
+        // Lesson mode: a mate the lesson didn't write down is the learner's own
+        // move. It stays on the board and ends the line (2026-12-20).
+        let ownMate = written == nil && refuteMode ? main.flatMap { Self.unwrittenMate(fen, uci, beside: $0.id) } : nil
+        let hit = written ?? ownMate
+        let isOwnMate = ownMate != nil
         let acceptable = hit.map { $0.id == main?.id || !LearnNAG.isBad($0) } ?? false
 
-        if refuteMode, let hit, acceptable, let main, hit.id != main.id {
+        if refuteMode, let hit, acceptable, let main, hit.id != main.id, !isOwnMate {
             // The author's other good move: show it, then play the main one.
             serial += 1
             phase = .refute
@@ -460,7 +466,7 @@ final class LessonDrill {
             return
         }
 
-        if let hit, acceptable, hit.id != main?.id, hit.children.isEmpty {
+        if let hit, acceptable, hit.id != main?.id, !isOwnMate, hit.children.isEmpty {
             // Sound, but the author only commented on it: find the main move.
             shapes = []
             message = hit.comment
@@ -531,7 +537,7 @@ final class LessonDrill {
         path.append(hit)
         shapes = hit.shapes ?? []
         message = hit.comment
-        aside = hit.id == main?.id ? nil : main.map { "Also good. The study's main move is \($0.san)." }
+        aside = hit.id == main?.id || isOwnMate ? nil : main.map { "Also good. The study's main move is \($0.san)." }
         refutation = nil
         messageTs = hit.ts
         messageFen = hit.fen
@@ -567,6 +573,8 @@ final class LessonDrill {
         let authored = hit.map { Self.authoredLine($0.children) } ?? []
         let before = authored.isEmpty ? analyse(fromFen) : nil
         let after = authored.isEmpty ? analyse(wrong.fen) : nil
+        // The lesson's move, to compare mates against (cached, usually warm).
+        let mainAfter = offTree && before != nil ? main.flatMap { analyse($0.fen) } : nil
         let ask = before != nil && after != nil
         serial += 1
         let r = Refutation(
@@ -592,11 +600,17 @@ final class LessonDrill {
                 let lost = WinningChances.winningChancesLost(evalBefore: Double(b.cp), evalAfter: Double(a.cp))
                 if offTree && lost <= Self.learnerAcceptLoss {
                     // Good too: show it, then the author's move (the player calls `retry`).
+                    // A mate as fast as the lesson's says so.
+                    let m = try? await mainAfter?.value
+                    guard self.refutation?.serial == r.serial else { return }
+                    let mine = Self.mateInAfter(a.cp)
+                    let theirs = m.flatMap { Self.mateInAfter($0.cp) }
+                    let mateIn = mine.flatMap { mine in theirs.flatMap { mine <= $0 ? mine : nil } }
                     var good = r
                     good.pending = false
                     good.good = true
                     self.refutation = good
-                    self.feedback = .good(san: wrong.san, main: main?.san ?? wrong.san)
+                    self.feedback = .good(san: wrong.san, main: main?.san ?? wrong.san, mateIn: mateIn)
                     return
                 }
                 let line = DescribeRefutation.lineFromUci(wrong.fen, Array(a.pv.prefix(Self.engineRefutationPlies)))
@@ -785,6 +799,20 @@ final class LessonDrill {
         case 1: [LearnShape(orig: String(uci.prefix(2)), brush: "yellow")]
         default: [arrow(uci, "yellow")]
         }
+    }
+
+    /// Moves to mate from the position before a move, given the engine score
+    /// after it (side to move = the side getting mated): mate in N maps to
+    /// ±(10000 − N), so a mated side to move at −(10000 − k) was mated in k + 1.
+    /// Nil when it's no mate. `mateInAfter` in src/state/learnDrillStore.ts.
+    static func mateInAfter(_ cpAfter: Int) -> Int? {
+        cpAfter <= -9000 ? 10000 + cpAfter + 1 : nil
+    }
+
+    /// A legal move off the tree that mates at once, as a node of its own.
+    static func unwrittenMate(_ fen: String, _ uci: String, beside id: String) -> LearnNode? {
+        guard let move = UCIMove(uci), let applied = ChessLogic.apply(move, to: fen), applied.isMate else { return nil }
+        return LearnNode(id: "\(id)~\(uci)", san: applied.san, uci: uci, fen: applied.fen)
     }
 
     /// Engine view of `fen`, cached; terminal positions are scored without a search.

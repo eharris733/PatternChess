@@ -512,3 +512,55 @@ describe('a note never gives the move away', () => {
     vi.useRealTimers();
   });
 });
+
+describe('learnDrillStore mates the lesson did not write down', () => {
+  // White learner, K+Q v K: the lesson plays 1.Qb7 Kf8 2.Qf7#. 1.Qa8# and
+  // 1.Qg7# mate at once; 1.Qe7 mates in 2 like 1.Qb7.
+  const MATE_PGN = `[Event "t"]
+[SetUp "1"]
+[FEN "6k1/Q7/6K1/8/8/8/8/8 w - - 0 1"]
+1. Qb7 Kf8 2. Qf7# *`;
+  const MATE1_PGN = `[Event "t"]
+[SetUp "1"]
+[FEN "6k1/Q7/6K1/8/8/8/8/8 w - - 0 1"]
+1. Qg7# *`;
+  const parseCh = (pgn: string) => chapterFromGame((parse(pgn, { startRule: 'games' }) as unknown as ParsedGame[])[0], 0);
+  /** Mate in 2 from the start; after 1.Qb7 Black is mated in 1; after 1.Qe7 as given. */
+  const engine = (afterQe7: number) => ({
+    analyse: async (fen: string) =>
+      fen.startsWith('6k1/Q7/') ? { cp: 9998, pv: [] } : fen.startsWith('6k1/1Q6/') ? { cp: -9999, pv: [] } : { cp: afterQe7, pv: [] },
+  });
+
+  afterEach(() => {
+    setLessonEngine(null);
+    s().reset();
+  });
+
+  it('keeps an unwritten mate in one on the board as the learner\u2019s own move', () => {
+    s().start(parseCh(MATE1_PGN), { runs: true, refute: true });
+    s().play('a7a8');
+    expect(s().phase).toBe('done');
+    expect(s().path.at(-1)?.san).toBe('Qa8#');
+    expect(s().totalMisses).toBe(0);
+    expect(s().decisionLog.map((d) => d.result)).toEqual(['ok']);
+  });
+
+  it('says so when an off-tree move mates as fast as the lesson\u2019s, then plays the lesson\u2019s move', async () => {
+    setLessonEngine(engine(-9999));
+    s().start(parseCh(MATE_PGN), { runs: true, refute: true });
+    s().play('a7e7');
+    await vi.waitFor(() => expect(s().refutation?.good).toBe(true));
+    expect(s().feedback).toEqual({ kind: 'good', san: 'Qe7', main: 'Qb7', mateIn: 2 });
+    expect(s().totalMisses).toBe(0);
+    s().retry();
+    expect(s().path[0].san).toBe('Qb7');
+  });
+
+  it('a slower mate is good too, without the mate wording', async () => {
+    setLessonEngine(engine(-9998));
+    s().start(parseCh(MATE_PGN), { runs: true, refute: true });
+    s().play('a7e7');
+    await vi.waitFor(() => expect(s().refutation?.good).toBe(true));
+    expect(s().feedback).toEqual({ kind: 'good', san: 'Qe7', main: 'Qb7' });
+  });
+});

@@ -35,7 +35,9 @@ enum LessonCopy {
         case .covered(let san, let last):
             "\(name ?? "The video") covers \(san)\(name == nil ? "" : " in the video") and doesn't recommend it." + (last ? "" : " Try again.")
         case .answer(let san): "The move is \(san)."
-        case .good(let san, let main): "\(san) is good too. \(name ?? "The video") plays \(main)."
+        case .good(let san, let main, let mateIn):
+            (mateIn.map { "\(san) also mates in \($0)." } ?? "\(san) works too.")
+                + (name.map { " Back to the lesson: \($0) plays \(main)." } ?? " Back to the lesson's move, \(main).")
         case .hint(let level): level == 1 ? "The marked piece moves." : "Play the marked move."
         }
     }
