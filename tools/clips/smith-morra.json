@@ -1,0 +1,162 @@
+{
+  "layouts": {
+    "eY-cYKVeKXg": {
+      "board": [
+        396,
+        153,
+        808,
+        808
+      ],
+      "cam": [
+        0,
+        748,
+        504,
+        284
+      ]
+    },
+    "rYVmLQ-glZw": {
+      "board": [
+        503,
+        150,
+        858,
+        858
+      ],
+      "cam": [
+        0,
+        748,
+        504,
+        284
+      ]
+    }
+  },
+  "fixes": {
+    "moa": "Morra",
+    "moira": "Morra",
+    "mora": "Morra",
+    "alpin": "Alapin",
+    "1510": "15+10"
+  },
+  "endCard": {
+    "line1": "Train your own mistakes",
+    "line2": "patternchess.com"
+  },
+  "clips": [
+    {
+      "id": "01-disgusting",
+      "video": "eY-cYKVeKXg",
+      "hook": "The engine found\na *DISGUSTING* move",
+      "segments": [
+        "15:31.0-15:44.4",
+        "15:46.1-16:19.6"
+      ],
+      "post": {
+        "title": "The engine found a disgusting move in the Smith-Morra",
+        "story": "Reviewing a Smith-Morra game, the engine finds Bxe6 and then a quiet Rc1 that leaves Black tied up. Would you have found it?"
+      }
+    },
+    {
+      "id": "02-heart-racing",
+      "video": "rYVmLQ-glZw",
+      "hook": "Totally winning.\nMy heart is *RACING*",
+      "segments": [
+        "27:27.2-27:32.6",
+        "27:36.6-27:43.6",
+        "28:18.2-28:22.3",
+        "29:00.5-29:05.6",
+        "29:10.4-29:13.9",
+        "29:18.9-29:32.6"
+      ],
+      "post": {
+        "title": "Totally winning. My heart is racing.",
+        "story": "Completely winning, a few loose moves in time trouble, and suddenly every check is scary. The rook gets trapped in the end. Has this happened to you?"
+      }
+    },
+    {
+      "id": "03-mystical-sacrifices",
+      "video": "eY-cYKVeKXg",
+      "hook": "The Smith-Morra's\n*MYSTICAL* sacrifices",
+      "segments": [
+        "23:38.4-23:55.4",
+        "24:07.1-24:24.3"
+      ],
+      "post": {
+        "title": "The Smith-Morra's mystical sacrifices",
+        "story": "The theory after e5 in the Smith-Morra is full of piece sacrifices only an engine would find. Would you play the bishop sac or just bring the rook?"
+      }
+    },
+    {
+      "id": "04-complete-destruction",
+      "video": "eY-cYKVeKXg",
+      "hook": "This is *COMPLETE*\n*DESTRUCTION*",
+      "segments": [
+        "3:49.4-4:02.9",
+        "4:03.6-4:19.3"
+      ],
+      "post": {
+        "title": "This is complete destruction",
+        "story": "One capture and Black can't castle anymore. Smith-Morra players live for positions like this. Would you have taken first?"
+      }
+    },
+    {
+      "id": "05-same-mistakes",
+      "video": "eY-cYKVeKXg",
+      "hook": "Why you keep making\nthe *SAME MISTAKES*",
+      "segments": [
+        "13:43.9-14:02.5",
+        "24:58.8-25:08.0"
+      ],
+      "post": {
+        "title": "Why you keep making the same mistakes",
+        "story": "Calling a move bad doesn't stop you from playing it again. Working the position out yourself does. How do you review your games?"
+      }
+    },
+    {
+      "id": "06-smith-morra-rule",
+      "video": "rYVmLQ-glZw",
+      "hook": "The Smith-Morra rule\n*NOBODY* tells you",
+      "segments": [
+        "9:59.1-10:17.9",
+        "12:08.3-12:21.9"
+      ],
+      "post": {
+        "title": "The Smith-Morra rule nobody tells you",
+        "story": "One pawn down in the Smith-Morra, you can play slowly. Two pawns down, you have to create something right now. Do you play the Morra?"
+      }
+    },
+    {
+      "id": "07-cake-and-eat-it",
+      "video": "rYVmLQ-glZw",
+      "hook": "Black tried to have\ntheir *CAKE* and eat it",
+      "segments": [
+        "14:07.3-14:17.3",
+        "14:30.0-14:43.8",
+        "14:53.5-14:59.3"
+      ],
+      "post": {
+        "title": "Black tried to have their cake and eat it",
+        "story": "Black grabbed two pawns and put off a6. In the Smith-Morra, that leaves the king stuck in the center for good. When should Black play a6?"
+      }
+    },
+    {
+      "id": "08-french-to-sicilian",
+      "video": "rYVmLQ-glZw",
+      "hook": "Turn their French\ninto *YOUR* Sicilian",
+      "segments": [
+        "1:05.5-1:23.2"
+      ],
+      "post": {
+        "title": "Turn their French into your Sicilian",
+        "story": "1.e4 e6 2.Nf3 c5 and the French is a Sicilian. Then d4 and c3, and it's a Smith-Morra. Do you use move orders to drag opponents into your lines?"
+      }
+    }
+  ],
+  "fullVideos": {
+    "eY-cYKVeKXg": "https://youtu.be/eY-cYKVeKXg",
+    "rYVmLQ-glZw": "https://youtu.be/rYVmLQ-glZw"
+  },
+  "queue": {
+    "start": "2026-12-22",
+    "youtubeStart": "2026-12-27",
+    "time": "12:30"
+  }
+}
