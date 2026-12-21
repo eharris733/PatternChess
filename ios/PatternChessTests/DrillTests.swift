@@ -231,6 +231,42 @@ final class DrillTests: XCTestCase {
         XCTAssertEqual(s.gameLine?.hasPrefix("4. h3"), true)
     }
 
+    /// White to move: 1.Rxd8+ (check) Qxd8 2.Qxd8#. A two-move line.
+    private static let twoMoveJSON = #"""
+    {"id":"b2","fen":"3r2k1/4qppp/8/8/8/8/3R1PPP/3Q2K1 w - - 0 1",
+     "move_number":1,"played_move":"h2h3","side_to_move":"white","kind":"tactic",
+     "eval_before":900,"eval_after":0,
+     "correct_moves":[{"move":"d2d8","eval":900}],
+     "solution_line":{"pv":["d2d8","e7d8","d1d8"],"playedPv":[]}}
+    """#
+
+    /// After a correct first move that gives check, the opponent's reply plays
+    /// and the next move is asked for.
+    func testTheOpponentRepliesAfterACheckingFirstMove() async throws {
+        let s = session([try row(Self.twoMoveJSON)])
+        XCTAssertEqual(s.plies, ["d2d8", "e7d8", "d1d8"])
+        s.play(UCIMove("d2d8")!)
+        XCTAssertEqual(s.phase, .stepCorrect)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(s.phase, .solving, "the reply played")
+        XCTAssertEqual(s.ply, 2)
+        XCTAssertEqual(s.lastMove?.uci, "e7d8")
+        s.play(UCIMove("d1d8")!)
+        XCTAssertEqual(s.phase, .correct)
+    }
+
+    /// Another stored answer than the line's first move solves the drill at
+    /// once: the line's replies belong to the other move.
+    func testAStoredAlternativeFirstMoveSolvesAtOnce() throws {
+        var r = try row(Self.twoMoveJSON)
+        r.correctMoves = [CorrectMove(move: "d2d8", eval: 900), CorrectMove(move: "d2d7", eval: 880)]
+        let s = session([r])
+        s.play(UCIMove("d2d7")!)
+        XCTAssertEqual(s.phase, .correct)
+        XCTAssertEqual(s.solvedSan, "Rd7")
+        XCTAssertEqual(s.sessionLog, [true])
+    }
+
     func testAMissOnTheGameMoveIsLabelledAsSuch() throws {
         let s = session([try row(Self.mateJSON)])
         s.play(UCIMove("h2h3")!)

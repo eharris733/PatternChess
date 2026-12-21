@@ -698,3 +698,36 @@ test('take back while the bot is thinking: the reply never lands, and the play-o
   const write = await rec.waitFor('endgameScenarios.updateSr');
   expect(write.args.patch).toMatchObject({ status: 'pending', cycle_number: 0, times_correct: 0 });
 });
+
+test("a mate the lesson didn't write down finishes the lesson as the player's own move", async ({ page }) => {
+  await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO] });
+  await page.goto('/endgames/lesson/queenMate');
+  await expect(page.getByTestId('course-message')).toBeVisible({ timeout: 30_000 });
+  const board = page.locator('cg-board');
+  const yourMove = page.locator('[data-your-move]');
+  /** Click-click move on a white-side board (file 0 = a). */
+  let solved = 0;
+  const play = async (from: [number, number], to: [number, number]) => {
+    await expect(page.getByRole('img', { name: new RegExp(`^${solved} solved`) })).toBeVisible({ timeout: 15_000 });
+    await expect(yourMove).toBeVisible({ timeout: 15_000 });
+    solved += 1;
+    await board.scrollIntoViewIfNeeded();
+    const box = (await board.boundingBox())!;
+    const sq = box.width / 8;
+    const at = ([f, r]: [number, number]) => ({ x: box.x + sq * f + sq / 2, y: box.y + sq * (8 - r) + sq / 2 });
+    await page.mouse.click(at(from).x, at(from).y);
+    await page.mouse.click(at(to).x, at(to).y);
+  };
+  // 1.Qd7 Ke4 2.Ke2 Ke5 3.Ke3 Kf6 4.Kf4 Kg6 5.Qe7 Kh6 6.Kf5 Kh5, then 7.Qg5# (the lesson plays 7.Qh7#).
+  await play([3, 1], [3, 7]);
+  await play([4, 1], [4, 2]);
+  await play([4, 2], [4, 3]);
+  await play([4, 3], [5, 4]);
+  await play([3, 7], [4, 7]);
+  await play([5, 4], [5, 5]);
+  await play([4, 7], [6, 5]);
+  await expect(page.getByRole('img', { name: /^7 solved, 0 missed/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('course-next')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Not this one')).toHaveCount(0);
+  await expect(page.locator('cg-board square.last-move')).toHaveCount(2);
+});

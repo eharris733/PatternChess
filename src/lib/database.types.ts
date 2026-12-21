@@ -662,6 +662,8 @@ export type Database = {
           events_country: string | null
           flair: string | null
           followed_instagram: boolean
+          followed_tiktok: boolean
+          followed_youtube: boolean
           id: string
           last_drill_local_date: string | null
           last_synced_chesscom_at: string | null
@@ -723,6 +725,8 @@ export type Database = {
           events_country?: string | null
           flair?: string | null
           followed_instagram?: boolean
+          followed_tiktok?: boolean
+          followed_youtube?: boolean
           id: string
           last_drill_local_date?: string | null
           last_synced_chesscom_at?: string | null
@@ -784,6 +788,8 @@ export type Database = {
           events_country?: string | null
           flair?: string | null
           followed_instagram?: boolean
+          followed_tiktok?: boolean
+          followed_youtube?: boolean
           id?: string
           last_drill_local_date?: string | null
           last_synced_chesscom_at?: string | null

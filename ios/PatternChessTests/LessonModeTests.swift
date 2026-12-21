@@ -227,7 +227,10 @@ final class LessonModeTests: XCTestCase {
     func testCopy() {
         XCTAssertEqual(LessonCopy.feedback(.covered(san: "f3", last: false), name: "Dr. Can"),
                        "Dr. Can covers f3 in the video and doesn't recommend it. Try again.")
-        XCTAssertEqual(LessonCopy.feedback(.good(san: "d4", main: "e4"), name: nil), "d4 is good too. The video plays e4.")
+        XCTAssertEqual(LessonCopy.feedback(.good(san: "d4", main: "e4"), name: nil), "d4 works too. Back to the lesson's move, e4.")
+        XCTAssertEqual(LessonCopy.feedback(.good(san: "d4", main: "e4"), name: "Dr. Can"), "d4 works too. Back to the lesson: Dr. Can plays e4.")
+        XCTAssertEqual(LessonCopy.feedback(.good(san: "Qe7", main: "Qb7", mateIn: 2), name: nil),
+                       "Qe7 also mates in 2. Back to the lesson's move, Qb7.")
         XCTAssertEqual(LessonCopy.feedback(.wrong(last: true), name: nil), "Not this one.")
         XCTAssertEqual(LessonCopy.plainNote("We go [Nf3] here"), "We go Nf3 here")
         XCTAssertEqual(LessonCopy.marks([lesson()]), [60])

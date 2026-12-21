@@ -180,6 +180,8 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   leaderboard_opt_out: bool,
   used_training_filter: bool,
   followed_instagram: bool,
+  followed_tiktok: bool,
+  followed_youtube: bool,
   flair: text(64),
   // sync bookkeeping
   last_synced_lichess_at: timestamp,

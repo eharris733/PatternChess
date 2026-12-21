@@ -68,6 +68,10 @@ export interface UserProfile {
   leaderboardOptOut: boolean;
   /** Clicked through to the PatternChess Instagram — backs the "Follow along" achievement. */
   followedInstagram: boolean;
+  /** Clicked through to the PatternChess TikTok — backs its follow achievement. */
+  followedTiktok: boolean;
+  /** Clicked through to the PatternChess YouTube channel — backs its follow achievement. */
+  followedYoutube: boolean;
   /** Shares from PatternChess (links, images, GIFs; increment_shares_count RPC) — backs the share achievements. */
   sharesCount: number;
   /** Public code for invite links (?ref=CODE); null until the referrals migration has run. */
@@ -169,6 +173,8 @@ export function userProfileFromJson(json: any): UserProfile {
     soundsEnabled: Boolean(json.sounds_enabled ?? true),
     leaderboardOptOut: Boolean(json.leaderboard_opt_out ?? false),
     followedInstagram: Boolean(json.followed_instagram ?? false),
+    followedTiktok: Boolean(json.followed_tiktok ?? false),
+    followedYoutube: Boolean(json.followed_youtube ?? false),
     sharesCount: (json.shares_count as number | null) ?? 0,
     referralCode: (json.referral_code as string | null) ?? null,
     referralsCount: (json.referrals_count as number | null) ?? 0,

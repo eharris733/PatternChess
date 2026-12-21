@@ -82,6 +82,39 @@ function analyse(fen: string): Promise<{ cp: number; pv: string[] }> | null {
   return p;
 }
 
+/**
+ * Moves to mate from the position before a move, given the engine score after
+ * it (side to move = the side getting mated): mate in N maps to ±(10000 − N),
+ * so a mated side to move at −(10000 − k) was mated in k + 1. Null when it's no mate.
+ */
+export function mateInAfter(cpAfter: number): number | null {
+  if (cpAfter > -MATE_SCORE_MIN) return null;
+  return 10000 + cpAfter + 1;
+}
+const MATE_SCORE_MIN = 9000;
+
+/** A legal move off the tree that mates at once, as a node of its own (else null). */
+function unwrittenMate(fen: string, uci: string, besideId: string): LearnNode | null {
+  const move = lineFromUci(fen, [uci])[0];
+  if (!move) return null;
+  try {
+    if (!new Chess(move.fen).isCheckmate()) return null;
+  } catch {
+    return null;
+  }
+  return { id: `${besideId}~${uci}`, san: move.san, uci: move.uci, fen: move.fen, children: [] };
+}
+
+/** The engine on the lesson's move, when an off-tree move gets an engine check. */
+function offTreeMain(
+  hit: LearnNode | undefined,
+  main: LearnNode | undefined,
+  before: Promise<{ cp: number; pv: string[] }> | null,
+): Promise<{ cp: number; pv: string[] }> | null {
+  if (hit || !main || !before) return null;
+  return analyse(main.fen);
+}
+
 /** A wrong move answered on the board. */
 export interface Refutation {
   /** Position the learner moved from. */
@@ -103,8 +136,8 @@ export type LessonFeedback =
   /** `last`: the third miss here, so the answer comes next (no "Try again"). */
   | { kind: 'wrong'; last?: boolean }
   | { kind: 'covered'; san: string; last?: boolean }
-  /** Another good move: `main` is the author's, played next. */
-  | { kind: 'good'; san: string; main: string }
+  /** Another good move: `main` is the author's, played next. `mateIn`: it mates as fast as the author's move, in this many. */
+  | { kind: 'good'; san: string; main: string; mateIn?: number }
   | { kind: 'hint'; level: 1 | 2 }
   /** Lesson mode, after the third miss: the move, shown and then played. */
   | { kind: 'answer'; san: string };
@@ -704,11 +737,15 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       if (s.phase !== 'yourMove') return;
       const options = childrenAt(s);
       const main = options[0];
-      const hit = options.find((n) => n.uci === uci);
+      const written = options.find((n) => n.uci === uci);
+      // Lesson mode: a mate the lesson didn't write down is the learner's own
+      // move. It stays on the board and ends the line (2026-12-20).
+      const ownMate = !written && s.refuteMode && main ? unwrittenMate(drillFen(s), uci, main.id) : null;
+      const hit = written ?? ownMate ?? undefined;
       const acceptable =
         hit && (hit === main || !(hit.nags ?? []).some((n) => BAD_MOVE_NAGS.has(n)));
 
-      if (s.refuteMode && hit && acceptable && hit !== main) {
+      if (s.refuteMode && hit && acceptable && hit !== main && hit !== ownMate) {
         // Lesson mode: the creator's other good move. Show it, then play the main one.
         set({
           phase: 'refute',
@@ -731,7 +768,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         return;
       }
 
-      if (hit && acceptable && hit !== main && hit.children.length === 0) {
+      if (hit && acceptable && hit !== main && hit !== ownMate && hit.children.length === 0) {
         // Sound, but the author only commented on it: find the main move.
         set({
           shapes: [],
@@ -768,6 +805,8 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         const authored = hit ? authoredLine(hit.children) : [];
         const before = authored.length ? null : analyse(fromFen);
         const after = authored.length ? null : analyse(wrong.fen);
+        // The lesson's move, to compare mates against (cached, usually warm).
+        const mainAfter = offTreeMain(hit, main, before);
         const ask = before && after;
         const miss = (st: LearnDrillState) => {
           const misses = st.missesHere + 1;
@@ -801,15 +840,21 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         });
         if (!ask) return;
         void Promise.all([before, after])
-          .then(([b, a]) => {
+          .then(async ([b, a]) => {
             const cur = get();
             if (cur.refutation !== refutation) return; // retried, or moved on
             const lost = winningChancesLost(b.cp, a.cp);
             if (offTree && lost <= LEARNER_ACCEPT_LOSS) {
               // Good too: show it, then the author's move (the player calls `retry`).
+              // A mate as fast as the lesson's says so.
+              const m = mainAfter ? await mainAfter.catch(() => null) : null;
+              const mineIn = mateInAfter(a.cp);
+              const theirsIn = m ? mateInAfter(m.cp) : null;
+              const mateIn = mineIn !== null && theirsIn !== null && mineIn <= theirsIn ? mineIn : undefined;
+              if (get().refutation !== refutation) return;
               set({
                 refutation: { ...refutation, pending: false, good: true },
-                feedback: { kind: 'good', san: wrong.san, main: main?.san ?? wrong.san },
+                feedback: { kind: 'good', san: wrong.san, main: main?.san ?? wrong.san, ...(mateIn ? { mateIn } : {}) },
               });
               return;
             }
@@ -870,7 +915,7 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
       }
 
       const message = hit.comment ?? null;
-      const aside = hit === main ? null : `Also good. The study's main move is ${main.san}.`;
+      const aside = hit === main || hit === ownMate ? null : `Also good. The study's main move is ${main.san}.`;
       // An accepted alternative has its own continuation: the moments left change.
       const adjust =
         hit === main || !s.chapter

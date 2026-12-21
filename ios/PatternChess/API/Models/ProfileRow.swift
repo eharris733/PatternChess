@@ -105,6 +105,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     var chessTitle: String?
     var leaderboardOptOut: Bool?
     var followedInstagram: Bool?
+    var followedTiktok: Bool?
+    var followedYoutube: Bool?
     var sharesCount: Int?
     var referralCode: String?
     var referredBy: String?
@@ -175,6 +177,8 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case pathRewardsClaimed = "path_rewards_claimed"
         case leaderboardOptOut = "leaderboard_opt_out"
         case followedInstagram = "followed_instagram"
+        case followedTiktok = "followed_tiktok"
+        case followedYoutube = "followed_youtube"
         case sharesCount = "shares_count"
         case referralCode = "referral_code"
         case referredBy = "referred_by"
@@ -240,6 +244,8 @@ enum ProfileField: String, CaseIterable, Sendable {
     case leaderboardOptOut = "leaderboard_opt_out"
     case usedTrainingFilter = "used_training_filter"
     case followedInstagram = "followed_instagram"
+    case followedTiktok = "followed_tiktok"
+    case followedYoutube = "followed_youtube"
     case flair
     case lastSyncedLichessAt = "last_synced_lichess_at"
     case lastSyncedChesscomAt = "last_synced_chesscom_at"
@@ -309,6 +315,8 @@ extension ProfileRow {
             case .preferredTimeControls: row.preferredTimeControls = strings ?? []
             case .leaderboardOptOut: row.leaderboardOptOut = bool
             case .followedInstagram: row.followedInstagram = bool
+            case .followedTiktok: row.followedTiktok = bool
+            case .followedYoutube: row.followedYoutube = bool
             case .flair: row.flair = string
             case .theme: row.theme = string
             case .pieceSet: row.pieceSet = string

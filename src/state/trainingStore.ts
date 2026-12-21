@@ -1375,7 +1375,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
     let livePlayedEval: { before: number; after: number; san?: string } | null = null;
     // An engine-approved deviation from the stored line completes the drill
     // early — its continuation is unknown, so there is nothing left to solve.
-    let acceptedDeviation = false;
+    // Another stored answer than the line's first move: the line's replies
+    // belong to the other move, so it completes the drill like a deviation.
+    let acceptedDeviation = isCorrect && !matchesExpected;
 
     // On-the-fly engine verification for non-stored moves. The reference eval
     // works at any step: a PV nominally preserves the root eval, so
@@ -1475,7 +1477,13 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         if (cur.sequenceToken !== sequenceToken || cur.phase !== 'solving') return;
         const replyRaw = drillPlies[drillPly + 1];
         const replyFen = replayFen(blunder.fen, drillPlies.slice(0, drillPly + 2));
-        if (!replyFen) return;
+        if (!replyFen) {
+          // The stored line doesn't replay: the move was right, so finish the
+          // drill rather than leave it waiting on a reply.
+          set({ drillPlies: drillPlies.slice(0, drillPly + 1), stepFeedback: null, fen: stepFen, movableFor: playerSide });
+          void get().processMove(move);
+          return;
+        }
         const reply = parseUciMove(CASTLING_NORMALIZE[replyRaw] ?? replyRaw);
         set({
           fen: replyFen,

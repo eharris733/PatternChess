@@ -28,4 +28,13 @@
 /reset-password   /app-shell   200
 /p                /app-shell   200
 /c/*              /app-shell   200
+# Short links for social bios and spoken/on-screen mentions (2026-12-20):
+# patternchess.com/tiktok lands on the landing page with UTM tags, so a typed
+# visit still counts for its channel (signupSource.ts → admin.signupChannels).
+/tiktok           /?utm_source=tiktok&utm_medium=social      302
+/tt               /?utm_source=tiktok&utm_medium=social      302
+/youtube          /?utm_source=youtube&utm_medium=social     302
+/yt               /?utm_source=youtube&utm_medium=social     302
+/instagram        /?utm_source=instagram&utm_medium=social   302
+/ig               /?utm_source=instagram&utm_medium=social   302
 /*                /index.html  200

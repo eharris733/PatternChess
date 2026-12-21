@@ -66,11 +66,30 @@ final class AchievementTests: XCTestCase {
     }
 
     func testCatalogMatchesTheWeb() {
-        XCTAssertEqual(Achievements.all.count, 61)
+        XCTAssertEqual(Achievements.all.count, 63)
         XCTAssertEqual(Set(Achievements.all.map(\.id)).count, Achievements.all.count)
         // Learn isn't released on any surface, so its achievements stay hidden.
         XCTAssertFalse(Achievements.shown.contains { $0.metric == .learnChapters })
         XCTAssertEqual(Achievements.def("time-10h")?.threshold, 600)
+    }
+
+    /// Each follow achievement opens its channel and writes its own column.
+    func testFollowAchievementsUnlockFromTheirOwnColumn() throws {
+        let ids = ["follow-instagram", "follow-tiktok", "follow-youtube"]
+        let setup = Achievements.all.filter { $0.category == .setup }.map(\.id)
+        XCTAssertEqual(Array(setup.drop { !ids.contains($0) }.prefix(3)), ids)
+        for id in ids {
+            let def = try XCTUnwrap(Achievements.def(id))
+            XCTAssertNotNil(Achievements.followField[def.metric])
+            XCTAssertTrue(def.action?.href.hasPrefix("https://") == true)
+        }
+        var profile = try JSONDecoder().decode(ProfileRow.self, from: Data(#"{"id":"u","followed_tiktok":true}"#.utf8))
+        var m = AchievementMetricsBuilder.metrics(.init(profile: profile))
+        XCTAssertEqual(m[.followedTiktok], 1)
+        XCTAssertEqual(m[.followedYoutube], 0)
+        profile = profile.applying([.followedYoutube: .bool(true)])
+        m = AchievementMetricsBuilder.metrics(.init(profile: profile))
+        XCTAssertEqual(m[.followedYoutube], 1)
     }
 
     func testUnknownMetricsAreNeverEarned() {

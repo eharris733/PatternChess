@@ -121,9 +121,9 @@ struct AchievementsView: View {
         switch link {
         case .external(let url):
             openURL(url)
-            if def.metric == .followedInstagram {
+            if let field = Achievements.followField[def.metric] {
                 Task {
-                    await app.update([.followedInstagram: .bool(true)])
+                    await app.update([field: .bool(true)])
                     if let p = app.profile { model.refreshProfileMetrics(p) }
                 }
             }

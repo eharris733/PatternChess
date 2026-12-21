@@ -103,6 +103,12 @@ function feedbackText(t: Translator, f: LessonFeedback, name: string | null): st
     case 'answer':
       return t('lesson.answer', { san: f.san });
     case 'good':
+      if (f.mateIn) {
+        const n = String(f.mateIn);
+        return name
+          ? t('lesson.goodMate', { name, san: f.san, main: f.main, n })
+          : t('lesson.goodMateAnon', { san: f.san, main: f.main, n });
+      }
       return name ? t('lesson.good', { name, san: f.san, main: f.main }) : t('lesson.goodAnon', { san: f.san, main: f.main });
     case 'hint':
       return f.level === 1 ? t('lesson.hint1') : t('lesson.hint2');

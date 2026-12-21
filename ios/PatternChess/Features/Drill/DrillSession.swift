@@ -481,8 +481,12 @@ final class DrillSession {
 
         let expected = plies[safe: ply]
         var isCorrect = expected.map { DrillLine.sameUci($0, uci) } ?? false
+        /// Another stored answer than the line's first move: the line's replies
+        /// don't fit it, so it solves the drill at once (the web's accepted deviation).
+        var offLine = false
         if !isCorrect && isStep0 {
             isCorrect = (item.correctMoves ?? []).contains { DrillLine.sameUci($0.move, uci) }
+            offLine = isCorrect
         }
 
         fen = applied.fen
@@ -517,7 +521,7 @@ final class DrillSession {
             }
             return
         }
-        resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: isCorrect, accepted: false, chancesLost: nil, stepFen: stepFen)
+        resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: isCorrect, accepted: offLine, chancesLost: nil, stepFen: stepFen)
     }
 
     /// "Good move, but keep looking for the best one": no try, no SR. On the
@@ -552,9 +556,16 @@ final class DrillSession {
             let replyRaw = plies[ply + 1]
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 450_000_000)
-                guard self.sequenceToken == token, self.phase == .stepCorrect,
-                      let reply = UCIMove(DrillLine.normalize(replyRaw)),
-                      let after = ChessLogic.apply(reply, to: self.fen) else { return }
+                guard self.sequenceToken == token, self.phase == .stepCorrect else { return }
+                guard let reply = UCIMove(DrillLine.normalize(replyRaw)),
+                      let after = ChessLogic.apply(reply, to: self.fen) else {
+                    // The stored reply doesn't fit the board: the move was right,
+                    // so it's solved rather than left waiting on a reply.
+                    self.phase = .solving
+                    self.resolve(item: item, move: move, applied: applied, isStep0: isStep0, isCorrect: true,
+                                 accepted: true, chancesLost: nil, stepFen: stepFen)
+                    return
+                }
                 self.fen = after.fen
                 self.lastMove = reply
                 self.arrows = []
