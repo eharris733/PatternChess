@@ -62,9 +62,15 @@ export type AnalyticsEvent =
   | 'signup_wall_shown'
   | 'signup_wall_clicked'
   | 'guest_linked'
-  | 'user_signed_up';
+  | 'user_signed_up'
+  | 'supporter_started';
 
 export type Props = Record<string, unknown>;
+/** posthog-js capture options this module passes through. */
+export interface CaptureOptions {
+  /** When it happened, if not now (a payment the app learns about later). */
+  timestamp?: Date;
+}
 
 export const REPLAY_MAX_ACCOUNT_DAYS = 14;
 const DAY_MS = 86_400_000;
@@ -73,7 +79,7 @@ const MAX_QUEUE = 200;
 
 /** The slice of the posthog-js client this module uses. */
 export interface AnalyticsClient {
-  capture(event: string, props?: Props): void;
+  capture(event: string, props?: Props, options?: CaptureOptions): void;
   captureException(error: unknown, props?: Props): void;
   identify(id: string, props?: Props): void;
   get_distinct_id(): string;
@@ -181,8 +187,8 @@ export function createAnalytics(opts: {
         else c.stopSessionRecording();
       });
     },
-    capture(event: string, props?: Props) {
-      run((c) => c.capture(event, props));
+    capture(event: string, props?: Props, options?: CaptureOptions) {
+      run((c) => (options ? c.capture(event, props, options) : c.capture(event, props)));
     },
     captureException(error: unknown, props?: Props) {
       run((c) => c.captureException(error, props));
@@ -258,8 +264,8 @@ export function setPersonProps(props: Props): void {
 }
 
 /** A typed day-1 event (see AnalyticsEvent). */
-export function track(event: AnalyticsEvent, props?: Props): void {
-  analytics.capture(event, props);
+export function track(event: AnalyticsEvent, props?: Props, options?: CaptureOptions): void {
+  analytics.capture(event, props, options);
 }
 
 /** An error the app caught itself (ErrorBoundary): reported as a PostHog exception. */

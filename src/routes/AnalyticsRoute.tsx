@@ -21,6 +21,7 @@ import { RetentionCard } from '../components/admin/RetentionCard';
 import { EmailStatsCard } from '../components/admin/EmailStatsCard';
 import { SocialQueueCard } from '../components/admin/SocialQueueCard';
 import { SupportersCard } from '../components/admin/SupportersCard';
+import { UpgradeCard } from '../components/admin/UpgradeCard';
 import {
   chesscomProfileUrl,
   lichessProfileUrl,
@@ -46,7 +47,7 @@ function AnalyticsContent() {
         <span className="label">Admin</span>
         <h1 className="heading-xl">Analytics</h1>
         <p className="text-text-secondary text-sm">
-          Landing funnel, signups, and activity across all users.
+          The two goals first: new accounts paying within 14 days (target 4%) and players coming back.
         </p>
       </header>
 
@@ -68,7 +69,10 @@ function AnalyticsContent() {
 
       {data && (
         <>
+          <UpgradeCard />
+          <RetentionCard />
           <TotalsTiles data={data} onDrilldown={setDrilldown} />
+          <EmailStatsCard />
 
           {data.landingFunnel && <LandingFunnelCard funnel={data.landingFunnel} />}
           <LandingCtasCard />
@@ -86,8 +90,6 @@ function AnalyticsContent() {
 
           <FunnelCard data={data} onDrilldown={setDrilldown} />
           <ActivityCard data={data} onDrilldown={setDrilldown} />
-          <RetentionCard />
-          <EmailStatsCard />
           <SupportersCard />
           {data.trainingAnalytics && (
             <TrainingAnalyticsCard

@@ -76,6 +76,17 @@ describe('createAnalytics', () => {
     });
   });
 
+  it('passes a capture timestamp through (a payment the app learns about later), and leaves plain captures alone', async () => {
+    const { client } = fakeClient();
+    const a = createAnalytics({ enabled: true, loader: async () => client, now: () => NOW });
+    await a.load();
+    const paidAt = new Date('2026-12-20T10:00:00.000Z');
+    a.capture('supporter_started', { source: 'stripe' }, { timestamp: paidAt });
+    a.capture('app_opened');
+    expect(client.capture).toHaveBeenNthCalledWith(1, 'supporter_started', { source: 'stripe' }, { timestamp: paidAt });
+    expect(client.capture).toHaveBeenNthCalledWith(2, 'app_opened', undefined);
+  });
+
   it('identifies once per account and resets only after an identify', async () => {
     const { client } = fakeClient();
     const a = createAnalytics({ enabled: true, loader: async () => client, now: () => NOW });

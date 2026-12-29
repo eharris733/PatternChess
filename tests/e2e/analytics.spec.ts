@@ -105,17 +105,73 @@ const EMAIL_STATS = {
   confirmPending: 2,
   unsubscribed30d: 1,
   returnRate: { reachable: { accounts: 10, trained: 4 }, other: { accounts: 160, trained: 8 } },
-  kinds: [{ kind: 'daily_plan', sent: 20, returned: 5, clicked: 6, clicks: 9, clickRate: 0.3 }],
+  kinds: [
+    {
+      kind: 'daily_plan',
+      sent: 20,
+      returned: 5,
+      clicked: 6,
+      clicks: 9,
+      clickRate: 0.3,
+      people: 8,
+      peopleReturned: 3,
+      peopleReturnRate: 3 / 8,
+    },
+    { kind: 'welcome', sent: 30, returned: 12, clicked: 2, clicks: 2, clickRate: 2 / 30, people: 30, peopleReturned: 12, peopleReturnRate: null },
+  ],
   variants: [
     { kind: 'daily_plan', variant: 'daily_plan:s1.p1.o1.c1', sent: 12, returned: 4, clicked: 5, clickRate: 5 / 12, returnRate: 4 / 12 },
     { kind: 'daily_plan', variant: 'daily_plan:s2.p1.o2.c1', sent: 8, returned: 1, clicked: 1, clickRate: 1 / 8, returnRate: 1 / 8 },
   ],
   holdout: [
-    { kind: 'daily_plan', treated: 20, treatedReturned: 5, treatedReturnRate: 0.25, held: 2, heldReturned: 0, heldReturnRate: 0 },
+    {
+      kind: 'daily_plan',
+      treated: 20,
+      treatedReturned: 5,
+      treatedReturnRate: 0.25,
+      held: 6,
+      heldReturned: 0,
+      heldReturnRate: 0,
+      treatedPeople: 8,
+      treatedPeopleReturned: 3,
+      treatedPeopleRate: 3 / 8,
+      heldPeople: 2,
+      heldPeopleReturned: 0,
+      heldPeopleRate: 0,
+      lift: null,
+      liftMargin: null,
+    },
   ],
+  allReminders: {
+    treatedPeople: 137,
+    treatedPeopleReturned: 31,
+    treatedPeopleRate: 31 / 137,
+    heldPeople: 20,
+    heldPeopleReturned: 3,
+    heldPeopleRate: 3 / 20,
+    lift: 31 / 137 - 3 / 20,
+    liftMargin: 0.17,
+  },
   links: [
     { kind: 'daily_plan', link: 'train', clicks: 7, sends: 5 },
     { kind: 'daily_plan', link: 'drill', clicks: 2, sends: 2 },
+  ],
+};
+
+const UPGRADES = {
+  target: 0.04,
+  windowDays: 14,
+  cohortDays: 60,
+  rolling: { signups: 150, checkout: 5, paid: 2, from: '2026-10-16', to: '2026-12-15' },
+  months: [
+    { cohort: '2026-12', signups: 90, matured: 40, checkout: 3, paid: 1, paidEver: 1 },
+    { cohort: '2026-11', signups: 95, matured: 95, checkout: 2, paid: 1, paidEver: 1 },
+  ],
+  payingNow: 1,
+  paidEver: 2,
+  payers: [
+    { cohort: '2026-12', daysToPay: 0, source: 'stripe' },
+    { cohort: '2026-11', daysToPay: 3, source: 'stripe' },
   ],
 };
 
@@ -142,6 +198,7 @@ async function stub(
       'admin.kpis': () => kpis,
       'admin.retention': () => retention,
       'admin.emailStats': () => EMAIL_STATS,
+      'admin.upgrades': () => UPGRADES,
       'admin.outreachLeads': () => outreach,
       'admin.userList': () => userList ?? [],
       'admin.socialQueue': () => socialQueue,
@@ -588,13 +645,37 @@ test('admin sees email reach and return rates at /analytics', async ({ page }) =
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText('10 reachable');
   await expect(card).toContainText('70 with no address');
-  await expect(card).toContainText('reachable 40% (4/10) vs everyone else 5% (8/160)');
-  await expect(card.getByTestId('email-kinds').getByRole('cell', { name: 'Daily plan' })).toBeVisible();
-  // Email v2: click rate, holdout comparison and the per-variant table.
-  await expect(card.getByTestId('email-kinds')).toContainText('30%');
-  await expect(card.getByTestId('email-kinds')).toContainText('0% of 2');
+  // Reminders pooled by player: mailed vs held back, with the lift and its margin.
+  await expect(card.getByTestId('email-lift')).toContainText('mailed 23% (31 of 137)');
+  await expect(card.getByTestId('email-lift')).toContainText('held back 15% (3 of 20)');
+  await expect(card.getByTestId('email-lift-value')).toHaveText('+8 pts ± 17');
+  const kinds = card.getByTestId('email-kinds');
+  await expect(kinds.getByRole('cell', { name: 'Daily plan' })).toBeVisible();
+  // Per kind: players, click rate, players who came back, held-back players.
+  const plan = kinds.getByRole('row', { name: /Daily plan/ });
+  await expect(plan).toContainText('30%');
+  await expect(plan).toContainText('38% (3)');
+  await expect(plan).toContainText('0% of 2');
+  // Welcome goes out at sign-up: no return rate.
+  await expect(kinds.getByRole('row', { name: /Welcome/ }).getByRole('cell').nth(4)).toHaveText('–');
   await expect(card.getByTestId('email-variants')).toContainText('daily_plan:s1.p1.o1.c1');
   await expect(card.getByTestId('email-links')).toContainText('Daily plan train');
+});
+
+test('admin sees paid conversion against the 4% goal first on /analytics', async ({ page }) => {
+  await stub(page, ADMIN_EMAIL, { kpis: KPIS, retention: RETENTION });
+  await page.goto('/analytics');
+  const card = page.getByTestId('upgrade-card');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByTestId('upgrade-rate')).toHaveText('1.3%');
+  await expect(card).toContainText('2 of 150 · target 4%');
+  await expect(card).toContainText('4 more payers in this cohort would reach it.');
+  await expect(card).toContainText('Opened checkout: 5 (3.3%)');
+  await expect(card.getByTestId('upgrade-months')).toContainText('1 (2.5%)');
+  await expect(card.getByTestId('upgrade-payers')).toContainText('0, 3');
+  // The goals lead the page: upgrades, then retention.
+  const first = await page.locator('[data-testid="upgrade-card"], [data-testid="retention-card"]').first().getAttribute('data-testid');
+  expect(first).toBe('upgrade-card');
 });
 
 test('admin sees sign-ups by channel and switches the window', async ({ page }) => {
