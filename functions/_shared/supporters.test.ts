@@ -8,6 +8,7 @@ import {
   pricingCountry,
   supporterBy,
   supporterPriceIds,
+  bandOfPrice,
   syncSubscription,
   type StripeEnv,
 } from './supporters';
@@ -131,11 +132,13 @@ describe('price bands', () => {
     STRIPE_PRICE_ID_MONTHLY_B: 'price_b_m',
     STRIPE_PRICE_ID_ANNUAL_C: 'price_c_y',
     STRIPE_PRICE_ID_MONTHLY_C: 'price_c_m',
+    STRIPE_PRICE_ID_ANNUAL_D: 'price_d_y',
+    STRIPE_PRICE_ID_MONTHLY_D: 'price_d_m',
   };
 
   it('knows every configured price, so the webhook accepts band subscriptions', () => {
     expect([...supporterPriceIds(priced)].sort()).toEqual(
-      ['price_a_m', 'price_a_y', 'price_b_m', 'price_b_y', 'price_c_m', 'price_c_y', 'price_legacy'].sort(),
+      ['price_a_m', 'price_a_y', 'price_b_m', 'price_b_y', 'price_c_m', 'price_c_y', 'price_d_m', 'price_d_y', 'price_legacy'].sort(),
     );
     expect([...supporterPriceIds({ STRIPE_PRICE_ID: 'price_legacy' })]).toEqual(['price_legacy']);
   });
@@ -143,6 +146,8 @@ describe('price bands', () => {
   it('charges the band price, or band A when a band is not fully configured', () => {
     expect(checkoutPriceId(priced, 'monthly', 'C')).toBe('price_c_m');
     expect(checkoutPriceId(priced, 'annual', 'B')).toBe('price_b_y');
+    expect(checkoutPriceId(priced, 'annual', 'D')).toBe('price_d_y');
+    expect(bandOfPrice(priced, 'price_d_m')).toBe('D');
     expect(checkoutPriceId(priced, 'monthly')).toBe('price_a_m');
     const half = { ...priced, STRIPE_PRICE_ID_ANNUAL_C: undefined };
     expect(effectiveBand(half, 'C')).toBe('A');
