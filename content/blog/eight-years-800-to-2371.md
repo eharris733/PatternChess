@@ -16,7 +16,7 @@ I also made a video of this journey where I go through these games on the board:
 
 ## Year 0: hooked
 
-I started playing chess right around the time I turned 17 (I was a junior in high school, or college if you’re from the UK). I was utterly hooked, and in the first six months, I went from roughly 600 to 1400 Elo. I wrote a little bit about that at the time, which started as “Chapter 1: The Theory of it all” (eye roll at my former 17 yo self).  Looking back on the writing, it’s clear I thought I was good, I thought I knew something. Oh, if only little me knew. After ebbing and flowing, and starting my school's own chess team, I took a big step into making chess content. I started a cringe-worthy twitch channel, [popchess](https://www.twitch.tv/popchess), and began streaming out of my college dorm (university if the people in the UK are confused).
+I started playing chess right around the time I turned 17 (I was a junior in high school, or college if you’re from the UK). I was utterly hooked, and in the first six months, I went from roughly 800 to 1400 Elo. I wrote a little bit about that at the time, which started as “Chapter 1: The Theory of it all” (eye roll at my former 17 yo self).  Looking back on the writing, it’s clear I thought I was good, I thought I knew something. Oh, if only little me knew. After ebbing and flowing, and starting my school's own chess team, I took a big step into making chess content. I started a cringe-worthy twitch channel, [popchess](https://www.twitch.tv/popchess), and began streaming out of my college dorm (university if the people in the UK are confused).
 
 ## My first game, eight years later
 
@@ -132,13 +132,13 @@ Beating [NM LMHometeam](https://www.chess.com/game/live/173700929468), August 20
 
 ### The epic fails:
 
-![Missing mate in one with Bh5](/blog/eight-years/07-fail-missed-bh5-mate.gif)
+![Missing mate in two with Bh5](/blog/eight-years/07-fail-missed-bh5-mate.gif)
 
-[Bh5 was mate in one.](https://www.chess.com/game/live/171990379224) I played Nxh6+ and resigned a few moves later. July 2026.
+[Bh5 was mate in two.](https://www.chess.com/game/live/171990379224) I played Nxh6+ and resigned a few moves later. July 2026.
 
-![Missing mate with ...Be5 and getting mated](/blog/eight-years/08-fail-had-mate-got-mated.gif)
+![Missing mate with ...Bxe5 and getting mated](/blog/eight-years/08-fail-had-mate-got-mated.gif)
 
-[I had mate with ...Be5.](https://www.chess.com/game/live/173150761942) I played ...Rxe2?? and got mated in two. August 2026.
+[I had mate with ...Bxe5.](https://www.chess.com/game/live/173150761942) I played ...Rxe2?? and got mated in two. August 2026.
 
 Both of those misses are now positions I drill on PatternChess.
 
