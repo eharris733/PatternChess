@@ -1,7 +1,7 @@
 import Stripe from 'stripe';
 import { first, insertStmt, nowIso, updateStmt } from './db';
 import type { SupporterPlan } from '../../src/lib/supporterPricing';
-import { priceEnvName, type PriceBand } from '../../src/lib/regionalPricing';
+import { PRICE_BANDS, priceEnvName, type PriceBand } from '../../src/lib/regionalPricing';
 
 /**
  * Shared server code for the supporter tier ($60/year or $12/month; the
@@ -132,7 +132,7 @@ function bandPrice(env: PriceEnv, plan: SupporterPlan, band: PriceBand): string 
 /** Every supporter price this deployment knows: the legacy monthly, and annual + monthly in every band. */
 export function supporterPriceIds(env: PriceEnv): Set<string> {
   const ids = [env.STRIPE_PRICE_ID];
-  for (const band of ['A', 'B', 'C'] as const) {
+  for (const band of PRICE_BANDS) {
     for (const plan of ['annual', 'monthly'] as const) ids.push(bandPrice(env, plan, band) ?? '');
   }
   return new Set(ids.filter((id): id is string => !!id));
@@ -155,7 +155,7 @@ export function checkoutPriceId(env: PriceEnv, plan: SupporterPlan, band: PriceB
 
 /** The band a price id belongs to (for the webhook's card-country check), or null for the legacy price / unknown ids. */
 export function bandOfPrice(env: PriceEnv, priceId: string): PriceBand | null {
-  for (const band of ['A', 'B', 'C'] as const) {
+  for (const band of PRICE_BANDS) {
     for (const plan of ['annual', 'monthly'] as const) if (bandPrice(env, plan, band) === priceId) return band;
   }
   return null;
