@@ -7,6 +7,7 @@ import {
   isLiveStripeKey,
   lifetimeTaken,
   markLifetimePaid,
+  holdLifetimeUntil,
   releaseLifetime,
   reserveLifetime,
   revokeLifetimeByPaymentIntent,
@@ -80,6 +81,17 @@ describe('Lifetime places', () => {
     await releaseLifetime(db, 'a');
     expect(await reserveLifetime(db, { userId: 'a', live: true, reservedUntil: LATER, now: NOW })).toBe(false);
     expect(await lifetimeTaken(db, true, NOW)).toBe(1);
+  });
+
+  it('keeps a bank payment's place until it settles', async () => {
+    addUser('a');
+    await reserveLifetime(db, { userId: 'a', live: true, reservedUntil: LATER, now: NOW });
+    await holdLifetimeUntil(db, 'a', '2027-01-05T12:00:00.000Z');
+    // Long after the checkout's own expiry, the place is still held.
+    expect(await lifetimeTaken(db, true, '2027-01-02T12:00:00.000Z')).toBe(1);
+    // A failed bank payment lets it go.
+    await releaseLifetime(db, 'a');
+    expect(await lifetimeTaken(db, true, '2027-01-02T12:00:00.000Z')).toBe(0);
   });
 
   it('gives perks and the Baron mark until a dispute revokes them', async () => {

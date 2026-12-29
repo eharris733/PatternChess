@@ -58,7 +58,15 @@ export async function attachLifetimeSession(db: D1Database, userId: string, sess
   await run(db, `UPDATE lifetime_barons SET checkout_session_id = ? WHERE user_id = ? AND status = 'pending'`, [sessionId, userId]);
 }
 
-/** Lets a place go at once (the Checkout Session couldn't be created). */
+/**
+ * A bank payment (ACH and the like) completes Checkout unpaid and settles days
+ * later: keep the buyer's place until then, so the 26th can't take it.
+ */
+export async function holdLifetimeUntil(db: D1Database, userId: string, until: string): Promise<void> {
+  await run(db, `UPDATE lifetime_barons SET reserved_until = ? WHERE user_id = ? AND status = 'pending'`, [until, userId]);
+}
+
+/** Lets a place go at once (the Checkout Session couldn't be created, or a bank payment failed). */
 export async function releaseLifetime(db: D1Database, userId: string): Promise<void> {
   await run(db, `DELETE FROM lifetime_barons WHERE user_id = ? AND status = 'pending'`, [userId]);
 }

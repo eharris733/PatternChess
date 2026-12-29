@@ -1,9 +1,9 @@
 import Stripe from 'stripe';
 import type { NotifierRpc } from '../../_shared/db';
-import { json, stripeClient, supporterBy, syncSubscriptionFor, type StripeEnv, type SyncResult } from '../../_shared/supporters';
+import { PERK_STATUSES, json, stripeClient, supporterBy, syncSubscriptionFor, type StripeEnv, type SyncResult } from '../../_shared/supporters';
 import { requestSupporterThanks } from '../../_shared/supporterThanks';
 import { bandMismatch } from '../../_shared/checkoutParams';
-import { claimFounderSeat, markLifetimePaid, revokeLifetimeByPaymentIntent } from '../../_shared/baronOffers';
+import { claimFounderSeat, holdLifetimeUntil, markLifetimePaid, releaseLifetime, revokeLifetimeByPaymentIntent } from '../../_shared/baronOffers';
 
 type WebhookEnv = StripeEnv & { NOTIFIER?: NotifierRpc };
 
@@ -54,35 +54,59 @@ export const onRequestPost: PagesFunction<WebhookEnv> = async ({ request, env, w
     synced = await syncSubscriptionFor(env, stripe, subscriptionId);
     return synced.outcome;
   };
+  /** A paid Lifetime checkout: record it once, and stop any subscription at the end of its paid period. */
+  const lifetimePaid = async (
+    session: Stripe.Checkout.Session,
+    userId: string,
+    live: boolean,
+  ): Promise<{ outcome: string; started: { userId: string; source: 'lifetime' } }> => {
+    const fresh = await markLifetimePaid(env.DB, {
+      userId,
+      live,
+      sessionId: session.id,
+      paymentIntentId: idOf(session.payment_intent),
+      amountCents: session.amount_total ?? null,
+      currency: session.currency ?? null,
+    });
+    let note = fresh ? `lifetime paid for ${userId}` : `lifetime already recorded for ${userId}`;
+    const row = await supporterBy(env, 'stripe_customer_id', idOf(session.customer) ?? '');
+    if (fresh && row?.stripe_subscription_id && row.user_id === userId && PERK_STATUSES.has(row.status)) {
+      await stripe.subscriptions.update(row.stripe_subscription_id, { cancel_at_period_end: true });
+      note += `; ${row.stripe_subscription_id} ends at period end`;
+    }
+    return { outcome: note, started: { userId, source: 'lifetime' } };
+  };
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object;
       const subId = session.mode === 'subscription' ? idOf(session.subscription) : null;
       if (subId) outcome = await sync(subId);
-      if (session.mode === 'payment' && session.metadata?.kind === 'lifetime' && session.payment_status === 'paid') {
+      if (session.mode === 'payment' && session.metadata?.kind === 'lifetime') {
         const userId = session.metadata.user_id ?? session.client_reference_id;
-        if (userId) {
-          const fresh = await markLifetimePaid(env.DB, {
-            userId,
-            live: event.livemode,
-            sessionId: session.id,
-            paymentIntentId: idOf(session.payment_intent),
-            amountCents: session.amount_total ?? null,
-            currency: session.currency ?? null,
-          });
-          started = { userId, source: 'lifetime' };
-          outcome = fresh ? `lifetime paid for ${userId}` : `lifetime already recorded for ${userId}`;
-          // A subscriber who went Lifetime stops paying monthly at the end of what they've paid for.
-          const row = await supporterBy(env, 'stripe_customer_id', idOf(session.customer) ?? '');
-          if (fresh && row?.stripe_subscription_id && row.user_id === userId) {
-            await stripe.subscriptions.update(row.stripe_subscription_id, { cancel_at_period_end: true });
-            outcome += `; ${row.stripe_subscription_id} ends at period end`;
-          }
+        if (userId && session.payment_status === 'paid') {
+          ({ outcome, started } = await lifetimePaid(session, userId, event.livemode));
+        } else if (userId) {
+          // A bank payment settles later (checkout.session.async_payment_succeeded): hold the place a week.
+          await holdLifetimeUntil(env.DB, userId, new Date(Date.now() + 7 * 86_400_000).toISOString());
+          outcome = `lifetime awaiting payment for ${userId}`;
         }
       }
       const mismatch = bandMismatch(session);
       // Logged, never blocked: a VPN discount is an acceptable leak at this scale.
       if (mismatch) console.warn(`[stripe] price band mismatch on ${session.id}: ${mismatch}`);
+      break;
+    }
+    case 'checkout.session.async_payment_succeeded':
+    case 'checkout.session.async_payment_failed': {
+      const session = event.data.object;
+      const userId = session.metadata?.kind === 'lifetime' ? (session.metadata.user_id ?? session.client_reference_id) : null;
+      if (!userId) break;
+      if (event.type === 'checkout.session.async_payment_succeeded') {
+        ({ outcome, started } = await lifetimePaid(session, userId, event.livemode));
+      } else {
+        await releaseLifetime(env.DB, userId);
+        outcome = `lifetime bank payment failed for ${userId}; place released`;
+      }
       break;
     }
     case 'customer.subscription.created':
