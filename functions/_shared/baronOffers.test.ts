@@ -83,7 +83,7 @@ describe('Lifetime places', () => {
     expect(await lifetimeTaken(db, true, NOW)).toBe(1);
   });
 
-  it('keeps a bank payment's place until it settles', async () => {
+  it('keeps the place of a bank payment until it settles', async () => {
     addUser('a');
     await reserveLifetime(db, { userId: 'a', live: true, reservedUntil: LATER, now: NOW });
     await holdLifetimeUntil(db, 'a', '2027-01-05T12:00:00.000Z');
