@@ -14,6 +14,9 @@ import { DEFAULT_SUPPORTER_PLAN, SUPPORTER_PRICING, type SupporterPlan } from '.
 
 export type PriceBand = 'A' | 'B' | 'C' | 'D';
 
+/** Every band, cheapest last. Loop over this, never a hand-written list (one missed band D once). */
+export const PRICE_BANDS: readonly PriceBand[] = ['A', 'B', 'C', 'D'];
+
 export interface BandPricing {
   annual: { perMonth: number; perYear: number };
   monthly: { perMonth: number };
