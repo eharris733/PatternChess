@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { BackLink } from '../components/BackLink';
 import { Skeleton } from '../components/Skeleton';
 import { CheckIcon } from '../components/icons/CheckIcon';
-import { HeartIcon } from '../components/icons/HeartIcon';
+import { CoinIcon } from '../components/icons/CoinIcon';
 import { LockIcon } from '../components/icons/LockIcon';
 import { LessonPlayer } from '../components/courses/LessonPlayer';
 import {
@@ -77,7 +77,7 @@ function DayList({
               </span>
               <span className="flex-1 min-w-0 text-text-primary">{d.title}</span>
               {gated ? (
-                <HeartIcon className="h-3.5 w-3.5 shrink-0" title="For supporters" />
+                <CoinIcon className="h-3.5 w-3.5 shrink-0" title="For Barons" />
               ) : status === 'locked' ? (
                 <LockIcon className="h-3.5 w-3.5 shrink-0 text-text-primary" />
               ) : null}
@@ -297,15 +297,15 @@ export function CourseDayRoute() {
     lessonStep = (
       <section className="card flex flex-col gap-3 border-gold-dark" data-testid="course-supporter-gate">
         <p className="flex items-center gap-2 font-semibold">
-          <HeartIcon className="h-4 w-4" />
-          Day {day} onward is for supporters.
+          <CoinIcon className="h-4 w-4" />
+          Day {day} onward is for Barons.
         </p>
         <p className="text-sm text-text-primary">
-          From $5 a month (billed annually), supporters keep PatternChess running and get every lesson in every course.
+          Barons get every lesson in every course and train without a daily limit.
         </p>
         <div>
           <Link to="/supporter" className="btn-primary">
-            Become a supporter
+            Become a Baron
           </Link>
         </div>
       </section>

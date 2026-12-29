@@ -198,9 +198,9 @@ struct CourseDayScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Icon(.supporter, size: 28)
-                    Text("Day \(day) onward is for supporters.").font(PCFont.headingMD)
+                    Text("Day \(day) onward is for Barons.").font(PCFont.headingMD)
                 }
-                Text("Supporters keep PatternChess running and get every lesson in every course.")
+                Text("Barons get every lesson in every course and train without a daily limit.")
                     .font(PCFont.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -347,7 +347,7 @@ struct CourseDayScreen: View {
             }
         } else if gated {
             PCBottomBar {
-                Button("Become a supporter") { router.paywall = .item("Every course lesson") }
+                Button("Become a Baron") { router.paywall = .item("Every course lesson") }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("course-become-supporter")
             }

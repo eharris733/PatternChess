@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { BoardPanel } from '../BoardPanel';
 import { CloseIcon } from '../icons/CloseIcon';
 import { CheckIcon } from '../icons/CheckIcon';
-import { HeartIcon } from '../icons/HeartIcon';
+import { CoinIcon } from '../icons/CoinIcon';
 import { REFERRAL_REWARD_POSITIONS } from '../../hooks/useShareReferral';
 import { Blunder } from '../../models/blunder';
 import { ImageShareActions } from '../share/ImageShareActions';
@@ -172,9 +172,9 @@ export function TrainingShareModal({
             className="flex items-start gap-2 border-2 border-accent bg-accent/10 px-3 py-2 text-xs sm:text-sm text-text-primary"
             data-testid="share-referral-reward"
           >
-            <HeartIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+            <CoinIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <span>
-              <strong>3 months of Supporter free</strong> for each friend who joins from your link and trains{' '}
+              <strong>3 months as a Baron, free,</strong> for each friend who joins from your link and trains{' '}
               {REFERRAL_REWARD_POSITIONS} positions. They get a month too.
             </span>
           </p>

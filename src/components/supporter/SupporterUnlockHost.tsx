@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useSupporterUnlockStore, type DailyLimitInfo } from '../../state/supporterUnlockStore';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
 import { useCountdown } from '../../hooks/useCountdown';
 import { formatCountdown } from '../../lib/dailyLimit';
-import { DEFAULT_SUPPORTER_PLAN, type SupporterPlan } from '../../lib/supporterPricing';
 import { SupporterPlanChoice } from './SupporterPlanChoice';
-import { HeartIcon } from '../icons/HeartIcon';
+import { CoinIcon } from '../icons/CoinIcon';
 import { LockIcon } from '../icons/LockIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { LANDING_STATS_SNAPSHOT, useLandingStats } from '../../hooks/useLandingStats';
@@ -15,6 +14,8 @@ import { useT } from '../../i18n/useT';
 import { OtherWaysToUnlock } from './OtherWaysToUnlock';
 import { KeepPlayingFree } from './KeepPlayingFree';
 import { track } from '../../lib/analytics';
+import { useCycleDistribution } from '../../hooks/useCycleDistribution';
+import { usePlanChoice, useSupporterPricing } from '../../hooks/useSupporterPricing';
 import type { MessageKey, TKey } from '../../i18n/i18n';
 
 const LIMIT_TITLE: Record<DailyLimitInfo['kind'], MessageKey> = {
@@ -28,19 +29,33 @@ const LIMIT_BODY: Record<DailyLimitInfo['kind'], TKey> = {
   endgames: 'limit.body.endgames',
 };
 
-/** The daily-limit header: what's done for today and the live countdown to the reset. */
+/**
+ * The daily-limit header. For positions it leads with the player's backlog
+ * (positions from their games never trained, `srBucket` 'new') and how long
+ * the free plan takes to reach them; otherwise what today's free share was.
+ * Then the live countdown to the reset.
+ */
 function DailyLimitHeader({ limit }: { limit: DailyLimitInfo }) {
   const t = useT();
   const left = useCountdown(limit.resetsAt);
+  // Opening drills have their own daily limit, so the backlog is every other kind.
+  const backlog = useCycleDistribution().data?.newPositions ?? 0;
+  const showBacklog = limit.kind === 'positions' && backlog > 0;
+  const days = Math.ceil(backlog / Math.max(1, limit.limit));
   return (
     <>
       <h2 className="heading-md flex items-center gap-2 pr-8">
         <LockIcon className="h-5 w-5" />
-        {t(LIMIT_TITLE[limit.kind])}
+        {showBacklog ? t('limit.backlog.title', { count: backlog }) : t(LIMIT_TITLE[limit.kind])}
       </h2>
       <p className="text-text-primary" data-testid="daily-limit-body">
-        {t(LIMIT_BODY[limit.kind], { count: limit.limit })}
+        {showBacklog ? t('limit.backlog.body', { count: backlog }) : t(LIMIT_BODY[limit.kind], { count: limit.limit })}
       </p>
+      {showBacklog && days >= 2 && (
+        <p className="text-text-primary" data-testid="daily-limit-pace">
+          {t('limit.backlog.pace', { limit: limit.limit, days })}
+        </p>
+      )}
       <div className="border-2 border-text-primary/20 bg-surface-3 px-3 py-2 flex flex-col items-center">
         <span className="label">{t('limit.unlocksInLabel')}</span>
         <span className="font-mono text-2xl font-semibold text-text-primary tabular-nums" data-testid="daily-limit-timer">
@@ -68,7 +83,7 @@ function SocialProof() {
 }
 
 /**
- * The one "Unlock with Supporter" sheet: names what the player tried to use
+ * The one "Unlock as a Baron" sheet: names what the player tried to use
  * (or which daily limit they reached, with the countdown to its reset), how to
  * earn it for free when that's possible, the annual/monthly choice and a
  * checkout button (Stripe returns to this page; see checkoutParams.ts).
@@ -77,12 +92,18 @@ export function SupporterUnlockHost() {
   const request = useSupporterUnlockStore((s) => s.request);
   const close = useSupporterUnlockStore((s) => s.close);
   const { checkout, pending, error } = useSupporterCheckout();
-  const [plan, setPlan] = useState<SupporterPlan>(DEFAULT_SUPPORTER_PLAN);
+  const [plan, setPlan] = usePlanChoice();
+  const { band, ready: bandReady } = useSupporterPricing();
   const t = useT();
 
+  // One event per opening, once the band is the server's.
+  const logged = useRef<object | null>(null);
   useEffect(() => {
-    if (request?.limit) track('daily_cap_hit', { kind: request.limit.kind, source: 'sheet' });
-  }, [request]);
+    if (!request || !bandReady || logged.current === request) return;
+    logged.current = request;
+    if (request.limit) track('daily_cap_hit', { kind: request.limit.kind, source: 'sheet', band });
+    else track('paywall_viewed', { surface: 'unlock_sheet', band });
+  }, [request, bandReady, band]);
 
   useEffect(() => {
     if (!request) return;
@@ -123,7 +144,7 @@ export function SupporterUnlockHost() {
         ) : (
           <>
             <h2 className="heading-md flex items-center gap-2 pr-8">
-              <HeartIcon className="h-5 w-5" />
+              <CoinIcon className="h-5 w-5" />
               {title}
             </h2>
             <p className="text-text-primary font-semibold" data-testid="supporter-unlock-item">
@@ -144,6 +165,9 @@ export function SupporterUnlockHost() {
         >
           {pending === 'checkout' ? t('supporterUnlock.opening') : limit ? t('limit.cta') : t('supporterUnlock.cta')}
         </button>
+        <p className="-mt-1 text-center text-xs text-text-primary" data-testid="supporter-unlock-terms">
+          {t('supporterPlan.cancel')}
+        </p>
         <OtherWaysToUnlock />
         {limit && (
           <button type="button" className="btn-outline" onClick={close} data-testid="daily-limit-dismiss">

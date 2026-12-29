@@ -108,7 +108,7 @@ struct CourseScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if gated {
-                    Icon(.supporter, size: 22).accessibilityLabel("For supporters")
+                    Icon(.supporter, size: 22).accessibilityLabel("For Barons")
                 } else if status == .locked {
                     Glyph(.lock, size: 14)
                 }

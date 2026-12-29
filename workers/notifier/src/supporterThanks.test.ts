@@ -87,12 +87,12 @@ describe('sendSupporterThanks', () => {
     const out = await sendSupporterThanks(env(), U1, { now: NOW });
     expect(out).toMatchObject({ sent: true, source: 'stripe', to: `${U1.slice(0, 4)}@x.io` });
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toBe('Thank you for supporting PatternChess');
+    expect(sent[0].subject).toBe('Welcome, Baron. Thank you for backing PatternChess');
     expect(sent[0].replyTo).toBe('elliot@patternchess.com');
     expect(sent[0].text).toContain('Hi Ada,');
     expect(sent[0].text).toContain('just reply to this email. We read everything');
     expect(sent[0].text).toMatch(/\/profile\?[^ ]*#supporter/);
-    expect(sent[0].text).toContain("You're getting this because you became a PatternChess Supporter.");
+    expect(sent[0].text).toContain("You're getting this because you became a PatternChess Baron.");
     expect(thanksRows()).toEqual([{ user_id: U1, source: 'stripe', to_email: `${U1.slice(0, 4)}@x.io`, provider_id: 'm1' }]);
 
     // Every later trigger (webhook retries, the sweep) is a no-op.
@@ -157,7 +157,7 @@ describe('sendSupporterThanks', () => {
     stripeSupporter(U1, 'trialing', ago(0));
 
     await sendSupporterThanks(env(), U1, { now: NOW });
-    expect(sent[0].subject).toBe('Gracias por apoyar PatternChess');
+    expect(sent[0].subject).toBe('Bienvenido, Barón. Gracias por apoyar PatternChess');
     expect(sent[0].text).toContain('Leemos todo');
   });
 });

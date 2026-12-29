@@ -184,7 +184,7 @@ enum FlairTrack: String, CaseIterable, Sendable {
         case .consistency: "Consistency"
         case .time: "Time put in"
         case .skill: "Skill"
-        case .supporter: "Supporter"
+        case .supporter: "Baron"
         case .story: "The Lord of the Board"
         }
     }
@@ -229,8 +229,8 @@ enum Flair {
         FlairDef(id: "theorist", title: "Theorist", track: .skill, icon: .opening, tone: .correct, unlockedBy: "opening-master-10"),
         FlairDef(id: "endgame-medic", title: "Endgame Medic", track: .skill, icon: .endgame, tone: .inaccuracy, unlockedBy: "endgame-rescue-5"),
         FlairDef(id: "pattern-master", title: "Pattern Master", track: .skill, icon: .trophy, tone: .gold, unlockedBy: "master-50"),
-        FlairDef(id: "early-supporter", title: "Early Supporter", track: .supporter, icon: .heart, tone: .gold, unlockedBy: supporterEarly),
-        FlairDef(id: "patron", title: "Patron", track: .supporter, icon: .heart, tone: .accent, unlockedBy: supporterActive),
+        FlairDef(id: "early-supporter", title: "Founding Baron", track: .supporter, icon: .heart, tone: .gold, unlockedBy: supporterEarly),
+        FlairDef(id: "patron", title: "Baron", track: .supporter, icon: .heart, tone: .accent, unlockedBy: supporterActive),
         FlairDef(id: "adept", title: "Adept", track: .story, icon: .portal, tone: .correct, unlockedBy: "story:loche"),
         FlairDef(id: "class-clown", title: "Class Clown", track: .story, icon: .portal, tone: .inaccuracy, unlockedBy: "story:ida-valaris"),
         FlairDef(id: "hunter", title: "Hunter", track: .story, icon: .portal, tone: .mistake, unlockedBy: "story:graegan"),

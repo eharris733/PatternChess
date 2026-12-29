@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_USER, rpcError, stubApp, type RpcHandlers } from './helpers/api';
 
-// Supporter tier ($5/month billed annually, or $12 monthly): /supporter hands off to Stripe Checkout through
+// Baron (supporter) tier ($12 monthly by default, or $5/month billed annually, in the visitor's price
+// band): /supporter hands off to Stripe Checkout through
 // /api/stripe/checkout, shows the thank-you state for active supporters,
 // /profile carries "Manage subscription", and the dashboard ask appears from
 // the 4th open after a finished session.
@@ -70,13 +71,13 @@ const ACTIVE = {
 test('signed out, /supporter sends sign-in back to checkout', async ({ page }) => {
   await stub(page, { signedIn: false });
   await page.goto('/supporter');
-  await expect(page.getByRole('heading', { name: "Back the thing that's backing your chess." })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No daily limit on your own blunders.' })).toBeVisible();
   await expect(page.getByText('First in line for the beta when it opens.')).toBeVisible();
-  // Annual is preselected; picking monthly carries through sign-in.
-  await expect(page.getByTestId('supporter-plan-annual')).toHaveAttribute('aria-checked', 'true');
-  await page.getByTestId('supporter-plan-monthly').click();
-  const link = page.getByTestId('supporter-cta').getByRole('link', { name: 'Sign in to support' });
-  await expect(link).toHaveAttribute('href', '/login?next=%2Fsupporter%3Fcheckout%3Dmonthly');
+  // Monthly is preselected; picking annual carries through sign-in.
+  await expect(page.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('supporter-plan-annual').click();
+  const link = page.getByTestId('supporter-cta').getByRole('link', { name: 'Sign in to become a Baron' });
+  await expect(link).toHaveAttribute('href', '/login?next=%2Fsupporter%3Fcheckout%3Dannual');
   await link.click();
   await expect(page).toHaveURL(/\/login\?next=/);
   await expect(page.getByTestId('login-lede')).toHaveText("Sign in and we'll take you straight to checkout.");
@@ -88,9 +89,9 @@ test('signed out, /supporter sends sign-in back to checkout', async ({ page }) =
     await route.fulfill({ json: { url: '/__oauth-stub', redirect: false } });
   });
   await page.getByRole('button', { name: /Continue with Google/i }).click();
-  await expect.poll(() => body?.callbackURL ?? null).toMatch(/^http:\/\/localhost:\d+\/supporter\?checkout=monthly$/);
+  await expect.poll(() => body?.callbackURL ?? null).toMatch(/^http:\/\/localhost:\d+\/supporter\?checkout=annual$/);
   expect(body!.provider).toBe('google');
-  expect(String(body!.errorCallbackURL)).toContain('/login?next=%2Fsupporter%3Fcheckout%3Dmonthly');
+  expect(String(body!.errorCallbackURL)).toContain('/login?next=%2Fsupporter%3Fcheckout%3Dannual');
 });
 
 test('back from sign-in, /supporter?checkout=1 starts checkout by itself', async ({ page }) => {
@@ -107,7 +108,7 @@ test('back from sign-in, /supporter?checkout=1 starts checkout by itself', async
   await page.waitForURL('https://checkout.stripe.com/**');
   expect(posts).toBe(1);
   // Older `checkout=1` links mean the default plan.
-  expect(plan).toBe('annual');
+  expect(plan).toBe('monthly');
 });
 
 test('an active supporter coming back with ?checkout=1 is not sent to Stripe', async ({ page }) => {
@@ -118,12 +119,12 @@ test('an active supporter coming back with ?checkout=1 is not sent to Stripe', a
     await route.fulfill({ json: { url: 'https://checkout.stripe.com/c/pay/cs_test_resume' } });
   });
   await page.goto('/supporter?checkout=1');
-  await expect(page.getByText("You're a supporter. Thank you.")).toBeVisible();
+  await expect(page.getByText("You're a Baron. Thank you.")).toBeVisible();
   await expect.poll(() => new URL(page.url()).search).toBe('');
   expect(posts).toBe(0);
 });
 
-test('"Become a supporter" posts to /api/stripe/checkout and goes to Stripe', async ({ page }) => {
+test('"Become a Baron" posts to /api/stripe/checkout and goes to Stripe', async ({ page }) => {
   await stub(page);
   // Same-origin POST: the better-auth session cookie authenticates it.
   let method: string | null = null;
@@ -133,6 +134,7 @@ test('"Become a supporter" posts to /api/stripe/checkout and goes to Stripe', as
   });
   await page.route('https://checkout.stripe.com/**', (route) => route.fulfill({ body: '<h1>Stripe Checkout</h1>', contentType: 'text/html' }));
   await page.goto('/supporter');
+  await expect(page.getByTestId('supporter-checkout')).toHaveText('Become a Baron');
   await page.getByTestId('supporter-checkout').click();
   await page.waitForURL('https://checkout.stripe.com/**');
   expect(method).toBe('POST');
@@ -141,10 +143,10 @@ test('"Become a supporter" posts to /api/stripe/checkout and goes to Stripe', as
 test('an active supporter sees thanks, and /profile offers "Manage subscription"', async ({ page }) => {
   await stub(page, { supporter: ACTIVE });
   await page.goto('/supporter');
-  await expect(page.getByText("You're a supporter. Thank you.")).toBeVisible();
+  await expect(page.getByText("You're a Baron. Thank you.")).toBeVisible();
   await page.goto('/profile');
   const section = page.getByTestId('supporter-setting');
-  await expect(section.getByText(/Thank you for supporting PatternChess/)).toBeVisible();
+  await expect(section.getByText(/You're a Baron\. Thank you!/)).toBeVisible();
   await expect(section.getByRole('button', { name: 'Manage subscription' })).toBeVisible();
 });
 
@@ -157,7 +159,7 @@ test('the dashboard asks for support from the 4th open after a finished session'
   });
   await page.goto('/dashboard');
   const card = page.getByTestId('supporter-ask');
-  await expect(card.getByText('Enjoying the plan? Help keep it running.')).toBeVisible();
+  await expect(card.getByText('Train past the daily limit.')).toBeVisible();
   await card.getByRole('button', { name: 'Maybe later' }).first().click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => rec.callsTo('profile.markAskPrompted')[0]?.args).toEqual({ ask: 'supporter' });
@@ -188,4 +190,37 @@ test('supporters are never asked for support', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page.getByTestId('plan-step-train')).toBeVisible();
   await expect(page.getByTestId('supporter-ask')).toHaveCount(0);
+});
+
+test('the page shows the price band the server picks, and /baron leads to it', async ({ page }) => {
+  await stub(page);
+  await page.route('**/api/stripe/pricing*', (route) =>
+    route.fulfill({ json: { band: 'C', pricing: { annual: { perMonth: 2, perYear: 24 }, monthly: { perMonth: 5 } } } }),
+  );
+  await page.goto('/baron');
+  await expect(page).toHaveURL(/\/supporter$/);
+  await expect(page.getByTestId('supporter-plan-monthly')).toContainText('$5/month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$2/month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$24/year');
+});
+
+test('band D (India) shows cents, starts on annual and checks out annual', async ({ page }) => {
+  await stub(page);
+  await page.route('**/api/stripe/pricing*', (route) =>
+    route.fulfill({ json: { band: 'D', pricing: { annual: { perMonth: 1.5, perYear: 18 }, monthly: { perMonth: 3 } } } }),
+  );
+  let body: { plan?: string } | null = null;
+  await page.route('**/api/stripe/checkout', async (route) => {
+    body = route.request().postDataJSON();
+    await route.fulfill({ json: { url: 'https://checkout.stripe.com/c/pay/cs_test_e2e' } });
+  });
+  await page.route('https://checkout.stripe.com/**', (route) => route.fulfill({ body: '<h1>Stripe Checkout</h1>', contentType: 'text/html' }));
+  await page.goto('/supporter');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$1.50/month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$18/year');
+  await expect(page.getByTestId('supporter-plan-monthly')).toContainText('$3/month');
+  await expect(page.getByTestId('supporter-plan-annual')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('supporter-checkout').click();
+  await page.waitForURL('https://checkout.stripe.com/**');
+  expect(body).toMatchObject({ plan: 'annual' });
 });

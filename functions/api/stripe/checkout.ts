@@ -1,13 +1,16 @@
 import { getSessionUser } from '../../_shared/auth';
 import type { AppEnv } from '../../_shared/db';
 import { checkoutReturnPath, supporterCheckoutParams } from '../../_shared/checkoutParams';
-import { DEFAULT_SUPPORTER_PLAN, isSupporterPlan } from '../../../src/lib/supporterPricing';
+import { isSupporterPlan } from '../../../src/lib/supporterPricing';
+import { BAND_PRICING, bandForCountry, defaultPlanForBand } from '../../../src/lib/regionalPricing';
 import {
   PERK_STATUSES,
   checkoutPriceId,
   crossSite,
+  effectiveBand,
   json,
   linkCustomer,
+  pricingCountry,
   stripeClient,
   supporterBy,
   type StripeEnv,
@@ -19,8 +22,10 @@ function randomLetters(n: number): string {
 }
 
 /**
- * POST → { url } of a Stripe Checkout Session for the supporter subscription:
- * `plan` 'annual' ($60/year, the default) or 'monthly' ($12/month). The player's Stripe customer is created (or reused) and linked
+ * POST → { url, band } of a Stripe Checkout Session for the Baron
+ * (supporter) subscription: `plan` 'monthly' (the default) or 'annual', at the
+ * price band of the request's country (src/lib/regionalPricing.ts; `country`
+ * in the body overrides it only with Stripe test keys).
  * in `supporters` first, so every later webhook maps back through the customer.
  * Perks start from the webhook, never from the success page. The page carries
  * PatternChess branding and copy (supporterCheckoutParams). Body (optional):
@@ -34,9 +39,11 @@ export const onRequestPost: PagesFunction<StripeEnv & AppEnv> = async ({ request
   // A landing guest has no real account to attach a subscription to.
   if (user.isGuest) return json({ error: 'sign_in_required' }, 401);
 
-  const body = (await request.json().catch(() => ({}))) as { returnTo?: unknown; plan?: unknown };
-  const plan = isSupporterPlan(body.plan) ? body.plan : DEFAULT_SUPPORTER_PLAN;
-  const priceId = checkoutPriceId(env, plan);
+  const body = (await request.json().catch(() => ({}))) as { returnTo?: unknown; plan?: unknown; country?: unknown };
+  // The price band comes from where the request is (test keys may override it).
+  const band = effectiveBand(env, bandForCountry(pricingCountry(request, env, body.country)));
+  const plan = isSupporterPlan(body.plan) ? body.plan : defaultPlanForBand(band);
+  const priceId = checkoutPriceId(env, plan, band);
   if (!priceId) {
     console.error(`[checkout] no Stripe price configured for the ${plan} plan`);
     return json({ error: 'plan_unavailable' }, 503);
@@ -62,8 +69,10 @@ export const onRequestPost: PagesFunction<StripeEnv & AppEnv> = async ({ request
       priceId,
       plan,
       integrationSuffix: randomLetters(8),
+      band,
+      pricing: BAND_PRICING[band],
     }),
   );
   if (!session.url) return json({ error: 'no_checkout_url' }, 502);
-  return json({ url: session.url });
+  return json({ url: session.url, band });
 };

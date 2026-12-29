@@ -47,7 +47,7 @@ export function PrivacyRoute() {
             make one.
           </li>
           <li>
-            <strong>Supporter purchases:</strong> which plan you bought, its status and renewal date,
+            <strong>Baron purchases:</strong> which plan you bought, its status and renewal date,
             and the Stripe or App Store ID that identifies it.
           </li>
         </ul>
@@ -94,12 +94,12 @@ export function PrivacyRoute() {
             game history from their APIs when you sync.
           </li>
           <li>
-            <strong>Stripe</strong> — processes supporter payments on the website. If you pay there, Stripe
+            <strong>Stripe</strong> — processes Baron payments on the website. If you pay there, Stripe
             receives your email address and payment details; we store only your Stripe customer ID and
             subscription status, never your card number.
           </li>
           <li>
-            <strong>Apple</strong> — processes supporter payments in the iOS app. Apple tells us which
+            <strong>Apple</strong> — processes Baron payments in the iOS app. Apple tells us which
             plan you bought and when it renews or ends, never your payment details.
           </li>
           <li>

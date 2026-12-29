@@ -414,20 +414,24 @@ test('a free player stops at 20 blunders a day, whatever the plan says: the lock
   await page.goto('/training');
   // Blunders opens straight into today's queue, which is already used up.
   const done = page.getByTestId('training-complete');
-  await expect(done.getByTestId('complete-headline')).toHaveText("Today's blunders: done");
+  await expect(done.getByTestId('complete-headline')).toHaveText("Today's free blunders are used");
   await expect(done.getByTestId('training-capped')).toContainText('You fixed your 20 blunders for today.');
   await expect(done.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
-  await done.getByTestId('training-capped-upsell').click();
+  // One tap to checkout on monthly; "See plans" opens the sheet.
+  await expect(done.getByTestId('training-capped-upsell')).toHaveText('Keep training as a Baron');
+  await expect(done.getByTestId('training-capped-terms')).toContainText('$12/month');
+  await done.getByTestId('training-capped-plans').click();
 
   const sheet = page.getByTestId('daily-limit');
   await expect(sheet).toContainText('You fixed your 20 blunders for today.');
   await expect(sheet.getByTestId('daily-limit-timer')).toHaveText(/^(\d+h \d\dm|\d+m \d\ds|\d+s)$/);
-  // Annual is preselected: $5/month, billed annually; monthly is $12.
-  await expect(sheet.getByTestId('supporter-plan-annual')).toHaveAttribute('aria-checked', 'true');
+  // Monthly is preselected: $12/month; annual is $5/month, billed annually.
+  await expect(sheet.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
+  await expect(sheet.getByTestId('supporter-plan-monthly')).toContainText('$12/month');
   await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('$5/month');
   await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('Billed annually ($60/year)');
-  await expect(sheet.getByTestId('supporter-plan-monthly')).toContainText('$12/month');
-  await expect(sheet.getByTestId('supporter-unlock-checkout')).toHaveText('Train unlimited');
+  await expect(sheet.getByTestId('supporter-unlock-checkout')).toHaveText('Keep training as a Baron');
+  await expect(sheet.getByTestId('supporter-unlock-terms')).toHaveText('Cancel any time.');
   // No session started: the board never showed and nothing was written.
   await expect(page.locator('cg-board')).toHaveCount(0);
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(0);
@@ -445,8 +449,24 @@ test('a used-up step just says Done; tapping it shows the countdown', async ({ p
   await expect(step.getByTestId('plan-step-train-count')).toHaveText('Done');
   await expect(step.getByTestId('plan-step-train-unlocks')).toHaveCount(0);
   await page.getByTestId('plan-step-train-open').click();
-  await expect(page.getByTestId('daily-limit')).toContainText("Today's blunders: done");
+  await expect(page.getByTestId('daily-limit')).toContainText("Today's free blunders are used");
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('the limit sheet leads with the blunders never trained, and how long the free plan takes', async ({ page }) => {
+  const fresh = Array.from({ length: 45 }, (_, i) =>
+    tactic({ id: `n${String(i).padStart(2, '0')}`, cycle_number: 0, times_attempted: 0, last_drilled_at: null }),
+  );
+  await stub(page, [tactic(), ...fresh], {
+    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
+    sessions: goalMetToday(20),
+  });
+  await page.goto('/dashboard');
+  await page.getByTestId('plan-step-train-open').click();
+  const sheet = page.getByTestId('daily-limit');
+  await expect(sheet.getByRole('heading')).toHaveText('45 blunders still waiting');
+  await expect(sheet.getByTestId('daily-limit-body')).toHaveText("You have 45 blunders from your own games you've never trained.");
+  await expect(sheet.getByTestId('daily-limit-pace')).toHaveText('At 20 a day, that takes 3 days. Barons can clear them today.');
 });
 
 test('supporters keep training past the goal with no lock', async ({ page }) => {

@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
 import { openTestD1, type TestD1 } from './rpc/testD1';
-import { linkCustomer, supporterBy, syncSubscription, type StripeEnv } from './supporters';
+import {
+  checkoutPriceId,
+  effectiveBand,
+  linkCustomer,
+  pricingCountry,
+  supporterBy,
+  supporterPriceIds,
+  syncSubscription,
+  type StripeEnv,
+} from './supporters';
 
 // syncSubscription / linkCustomer against the real D1 schema (node:sqlite shim).
 
@@ -110,5 +119,42 @@ describe('syncSubscription', () => {
     seedSupporter({ status: 'active', stripe_subscription_id: 'sub_new' });
     expect(await syncSubscription(env, stripeWith(sub({ id: 'sub_old', status: 'canceled' })), 'sub_old')).toMatch(/superseded/);
     expect(await rowOf()).toMatchObject({ status: 'active', stripe_subscription_id: 'sub_new' });
+  });
+});
+
+describe('price bands', () => {
+  const priced = {
+    STRIPE_PRICE_ID: 'price_legacy',
+    STRIPE_PRICE_ID_ANNUAL: 'price_a_y',
+    STRIPE_PRICE_ID_MONTHLY: 'price_a_m',
+    STRIPE_PRICE_ID_ANNUAL_B: 'price_b_y',
+    STRIPE_PRICE_ID_MONTHLY_B: 'price_b_m',
+    STRIPE_PRICE_ID_ANNUAL_C: 'price_c_y',
+    STRIPE_PRICE_ID_MONTHLY_C: 'price_c_m',
+  };
+
+  it('knows every configured price, so the webhook accepts band subscriptions', () => {
+    expect([...supporterPriceIds(priced)].sort()).toEqual(
+      ['price_a_m', 'price_a_y', 'price_b_m', 'price_b_y', 'price_c_m', 'price_c_y', 'price_legacy'].sort(),
+    );
+    expect([...supporterPriceIds({ STRIPE_PRICE_ID: 'price_legacy' })]).toEqual(['price_legacy']);
+  });
+
+  it('charges the band price, or band A when a band is not fully configured', () => {
+    expect(checkoutPriceId(priced, 'monthly', 'C')).toBe('price_c_m');
+    expect(checkoutPriceId(priced, 'annual', 'B')).toBe('price_b_y');
+    expect(checkoutPriceId(priced, 'monthly')).toBe('price_a_m');
+    const half = { ...priced, STRIPE_PRICE_ID_ANNUAL_C: undefined };
+    expect(effectiveBand(half, 'C')).toBe('A');
+    expect(checkoutPriceId(half, 'monthly', 'C')).toBe('price_a_m');
+  });
+
+  it('reads the country from Cloudflare, with an override only on test keys', () => {
+    const req = (country?: string) => Object.assign(new Request('https://x.test/'), { cf: country ? { country } : undefined });
+    expect(pricingCountry(req('in'), { STRIPE_SECRET_KEY: 'rk_live_x' })).toBe('IN');
+    expect(pricingCountry(req(), { STRIPE_SECRET_KEY: 'rk_live_x' })).toBeNull();
+    expect(pricingCountry(req('US'), { STRIPE_SECRET_KEY: 'rk_live_x' }, 'IN')).toBe('US');
+    expect(pricingCountry(req('US'), { STRIPE_SECRET_KEY: 'sk_test_x' }, 'in')).toBe('IN');
+    expect(pricingCountry(req('US'), { STRIPE_SECRET_KEY: 'sk_test_x' }, 'India')).toBe('US');
   });
 });

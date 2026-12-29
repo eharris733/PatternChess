@@ -43,6 +43,8 @@ export type AnalyticsEvent =
   | 'onboarding_connection_completed'
   | 'pgn_import_completed'
   | 'supporter_checkout_started'
+  // Baron paywall seen outside a daily limit (2026-12-29; a limit logs daily_cap_hit): { surface, band }.
+  | 'paywall_viewed'
   | 'course_day_completed'
   | 'course_subscribe_clicked'
   | 'app_opened'

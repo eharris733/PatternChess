@@ -79,12 +79,12 @@ test('challengers adapt to your rating from games; Apollyon is +600', async ({ p
   await expect(page.getByTestId('story-bot-radomir-rewards')).toContainText('Rough Wooden pieces');
 });
 
-test('Chapter 2 is for supporters: a free player who finished Chapter 1 gets the supporter sheet', async ({ page }) => {
+test('Chapter 2 is for Barons: a free player who finished Chapter 1 gets the Baron sheet', async ({ page }) => {
   await stub(page, { rating: 1500, beaten: CH1 });
   await page.goto('/play/lord-of-the-board');
   await expect(page.getByTestId('story-bot-graegan')).toHaveAttribute('data-state', 'beaten');
   await expect(page.getByTestId('story-bot-aeryn')).toHaveAttribute('data-state', 'locked');
-  await expect(page.getByTestId('story-bot-aeryn')).toContainText('Chapter 2 is for supporters');
+  await expect(page.getByTestId('story-bot-aeryn')).toContainText('Chapter 2 is for Barons');
   await page.getByTestId('story-bot-aeryn').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page).toHaveURL(/\/play\/lord-of-the-board$/);

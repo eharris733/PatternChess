@@ -95,6 +95,12 @@ function Gated({ feature, children }: { feature: Feature; children: ReactNode })
   return useFeature(feature) ? <>{children}</> : <Navigate to="/dashboard" replace />;
 }
 
+/** /baron is the Baron page's short name; keeps ?checkout= and friends. */
+function BaronRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/supporter${search}`} replace />;
+}
+
 /** Old /learn/:slug/:chapter? links: the studies are courses now (/courses/study/...). */
 function LearnStudyRedirect() {
   const { slug = '', chapter } = useParams();
@@ -180,6 +186,7 @@ export default function App() {
       <Route path="/moments" element={<MomentsRoute />} />
       <Route path="/watch" element={<WatchRoute />} />
       <Route path="/supporter" element={<SupporterRoute />} />
+      <Route path="/baron" element={<BaronRedirect />} />
       <Route path="/blog" element={<BlogIndex />} />
       <Route path="/blog/:slug" element={<BlogPost />} />
       <Route

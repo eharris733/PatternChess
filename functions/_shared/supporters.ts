@@ -1,5 +1,7 @@
 import Stripe from 'stripe';
 import { first, insertStmt, nowIso, updateStmt } from './db';
+import type { SupporterPlan } from '../../src/lib/supporterPricing';
+import { priceEnvName, type PriceBand } from '../../src/lib/regionalPricing';
 
 /**
  * Shared server code for the supporter tier ($60/year or $12/month; the
@@ -27,6 +29,13 @@ export interface StripeEnv extends SupporterDbEnv {
   STRIPE_PRICE_ID_ANNUAL?: string;
   /** $12/month. */
   STRIPE_PRICE_ID_MONTHLY?: string;
+  /** Regional bands (src/lib/regionalPricing.ts): band B / C annual and monthly. Optional: a band without both falls back to A. */
+  STRIPE_PRICE_ID_ANNUAL_B?: string;
+  STRIPE_PRICE_ID_MONTHLY_B?: string;
+  STRIPE_PRICE_ID_ANNUAL_C?: string;
+  STRIPE_PRICE_ID_MONTHLY_C?: string;
+  STRIPE_PRICE_ID_ANNUAL_D?: string;
+  STRIPE_PRICE_ID_MONTHLY_D?: string;
   /** The PatternChess Customer Portal configuration (bpc_…). */
   STRIPE_PORTAL_CONFIG_ID: string;
 }
@@ -103,18 +112,66 @@ async function patchSupporter(env: SupporterDbEnv, userId: string, patch: Partia
   await updateStmt(env.DB, 'supporters', { ...patch, updated_at: nowIso() }, 'user_id = ?', [userId]).run();
 }
 
-type PriceEnv = Pick<StripeEnv, 'STRIPE_PRICE_ID' | 'STRIPE_PRICE_ID_ANNUAL' | 'STRIPE_PRICE_ID_MONTHLY'>;
+type PriceEnv = Pick<
+  StripeEnv,
+  | 'STRIPE_PRICE_ID'
+  | 'STRIPE_PRICE_ID_ANNUAL'
+  | 'STRIPE_PRICE_ID_MONTHLY'
+  | 'STRIPE_PRICE_ID_ANNUAL_B'
+  | 'STRIPE_PRICE_ID_MONTHLY_B'
+  | 'STRIPE_PRICE_ID_ANNUAL_C'
+  | 'STRIPE_PRICE_ID_MONTHLY_C'
+  | 'STRIPE_PRICE_ID_ANNUAL_D'
+  | 'STRIPE_PRICE_ID_MONTHLY_D'
+>;
 
-/** Every supporter price this deployment knows: the legacy monthly, annual and monthly. */
-export function supporterPriceIds(env: PriceEnv): Set<string> {
-  return new Set(
-    [env.STRIPE_PRICE_ID, env.STRIPE_PRICE_ID_ANNUAL, env.STRIPE_PRICE_ID_MONTHLY].filter((id): id is string => !!id),
-  );
+function bandPrice(env: PriceEnv, plan: SupporterPlan, band: PriceBand): string | null {
+  return (env[priceEnvName(plan, band) as keyof PriceEnv] as string | undefined) || null;
 }
 
-/** The Stripe price for a new checkout on `plan`, or null when this deployment lacks it. */
-export function checkoutPriceId(env: PriceEnv, plan: 'annual' | 'monthly'): string | null {
-  return (plan === 'annual' ? env.STRIPE_PRICE_ID_ANNUAL : env.STRIPE_PRICE_ID_MONTHLY) || null;
+/** Every supporter price this deployment knows: the legacy monthly, and annual + monthly in every band. */
+export function supporterPriceIds(env: PriceEnv): Set<string> {
+  const ids = [env.STRIPE_PRICE_ID];
+  for (const band of ['A', 'B', 'C'] as const) {
+    for (const plan of ['annual', 'monthly'] as const) ids.push(bandPrice(env, plan, band) ?? '');
+  }
+  return new Set(ids.filter((id): id is string => !!id));
+}
+
+/**
+ * The band this deployment can actually charge: a discounted band counts only
+ * when both of its prices are configured, else the player gets band A (so the
+ * price shown always matches the price charged).
+ */
+export function effectiveBand(env: PriceEnv, band: PriceBand): PriceBand {
+  if (band === 'A') return 'A';
+  return bandPrice(env, 'annual', band) && bandPrice(env, 'monthly', band) ? band : 'A';
+}
+
+/** The Stripe price for a new checkout on `plan` in `band` (band A by default), or null when this deployment lacks it. */
+export function checkoutPriceId(env: PriceEnv, plan: SupporterPlan, band: PriceBand = 'A'): string | null {
+  return bandPrice(env, plan, effectiveBand(env, band));
+}
+
+/** The band a price id belongs to (for the webhook's card-country check), or null for the legacy price / unknown ids. */
+export function bandOfPrice(env: PriceEnv, priceId: string): PriceBand | null {
+  for (const band of ['A', 'B', 'C'] as const) {
+    for (const plan of ['annual', 'monthly'] as const) if (bandPrice(env, plan, band) === priceId) return band;
+  }
+  return null;
+}
+
+/**
+ * The country the player's price band comes from: Cloudflare's geolocation,
+ * or, only with Stripe test keys (local dev + preview), a `country` override
+ * so the bands can be tried from anywhere.
+ */
+export function pricingCountry(request: Request, env: Pick<StripeEnv, 'STRIPE_SECRET_KEY'>, override?: unknown): string | null {
+  if (typeof override === 'string' && /^[A-Za-z]{2}$/.test(override) && /_test_/.test(env.STRIPE_SECRET_KEY ?? '')) {
+    return override.toUpperCase();
+  }
+  const cf = (request as Request & { cf?: { country?: unknown } }).cf;
+  return typeof cf?.country === 'string' && cf.country ? cf.country.toUpperCase() : null;
 }
 
 function hasPrice(sub: Stripe.Subscription, priceIds: Set<string>): boolean {

@@ -537,6 +537,8 @@ export async function getLandingStats(): Promise<LandingStats | null> {
 export interface CycleDistribution {
   total: number;
   newCount: number;
+  /** New positions that count toward the daily positions limit (every kind but openings). */
+  newPositions: number;
   tryAgain: number;
   mastered: number;
   /** Learning positions by ladder rung (cycle 1..SPACED_REPETITION_DAYS.length-1). */
@@ -555,6 +557,7 @@ export async function getCycleDistribution(): Promise<CycleDistribution> {
   const empty: CycleDistribution = {
     total: 0,
     newCount: 0,
+    newPositions: 0,
     tryAgain: 0,
     mastered: 0,
     learningByCycle: Array.from({ length: maxCycle - 1 }, (_, i) => ({ cycle: i + 1, count: 0 })),
@@ -569,7 +572,10 @@ export async function getCycleDistribution(): Promise<CycleDistribution> {
     const lastDrillFailed = row.last_drill_failed ?? false;
     empty.total++;
     const bucket = srBucket({ cycleNumber, timesAttempted, lastDrillFailed });
-    if (bucket === 'new') empty.newCount++;
+    if (bucket === 'new') {
+      empty.newCount++;
+      if (row.kind !== 'opening') empty.newPositions++;
+    }
     else if (bucket === 'tryAgain') empty.tryAgain++;
     else if (bucket === 'mastered') empty.mastered++;
     else {

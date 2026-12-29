@@ -4,7 +4,7 @@ import { CalendarIcon } from './icons/CalendarIcon';
 import { ClockIcon } from './icons/ClockIcon';
 import { EndgameIcon } from './icons/EndgameIcon';
 import { FlameIcon } from './icons/FlameIcon';
-import { HeartIcon } from './icons/HeartIcon';
+import { CoinIcon } from './icons/CoinIcon';
 import { OpeningIcon } from './icons/OpeningIcon';
 import { TrophyIcon } from './icons/TrophyIcon';
 import { PortalIcon } from './icons/PortalIcon';
@@ -16,7 +16,7 @@ const ICON: Record<FlairIcon, (p: { className?: string }) => JSX.Element> = {
   opening: OpeningIcon,
   endgame: EndgameIcon,
   trophy: TrophyIcon,
-  heart: HeartIcon,
+  coin: CoinIcon,
   portal: PortalIcon,
 };
 

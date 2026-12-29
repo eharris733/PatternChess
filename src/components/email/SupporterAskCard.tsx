@@ -1,11 +1,15 @@
 import { supabaseService } from '../../services/supabaseService';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
+import { useSupporterPricing } from '../../hooks/useSupporterPricing';
+import { defaultPlanForBand } from '../../lib/regionalPricing';
 import { CloseIcon } from '../icons/CloseIcon';
-import { HeartIcon } from '../icons/HeartIcon';
+import { CoinIcon } from '../icons/CoinIcon';
 
-/** The dashboard's supporter ask (src/lib/asks.ts: open 4+, after a finished session). */
+/** The dashboard's Baron (supporter) ask (src/lib/asks.ts: open 4+, after a finished session). */
 export function SupporterAskCard({ onClose }: { onClose: () => void }) {
   const { checkout, pending, error } = useSupporterCheckout();
+  const { band } = useSupporterPricing();
+  const annual = defaultPlanForBand(band) === 'annual';
 
   const record = () =>
     void supabaseService.markAskPrompted('supporter').catch((err) => console.warn('[ask] record failed', err));
@@ -16,18 +20,16 @@ export function SupporterAskCard({ onClose }: { onClose: () => void }) {
 
   return (
     <section className="card flex items-start gap-3 border-gold-dark" data-testid="supporter-ask">
-      <HeartIcon className="mt-1 h-5 w-5 shrink-0" />
+      <CoinIcon className="mt-1 h-5 w-5 shrink-0" />
       <div className="flex flex-1 flex-col gap-3">
-        <span className="label">Support PatternChess</span>
-        <h2 className="heading-md">Enjoying the plan? Help keep it running.</h2>
+        <span className="label">Become a Baron</span>
+        <h2 className="heading-md">Train past the daily limit.</h2>
         <p className="text-sm text-text-primary">
-          Your daily training on PatternChess is free, for you and for everyone else, and it stays that
-          way. If it's helping your chess, $5 a month (billed annually) keeps the site running and new
-          features coming.
+          Your daily plan stays free. Barons train as many of their own blunders as they want, open every
+          course lesson and look, and wear the Baron coin next to their name.
         </p>
         <p className="text-sm text-text-primary">
-          Supporters train without a daily limit, get flair next to their name, early access to the mobile app beta, and our thanks.
-          Having a stake in your training is one more reason to show up for it.
+          {annual ? 'Billed once a year' : 'Monthly'}, and you can cancel any time from your profile.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <button
@@ -36,10 +38,10 @@ export function SupporterAskCard({ onClose }: { onClose: () => void }) {
             disabled={pending != null}
             onClick={() => {
               record();
-              checkout();
+              checkout(defaultPlanForBand(band), 'dashboard_ask');
             }}
           >
-            {pending === 'checkout' ? 'Opening checkout…' : 'Become a supporter'}
+            {pending === 'checkout' ? 'Opening checkout…' : 'Become a Baron'}
           </button>
           <button type="button" className="btn-ghost" onClick={dismiss}>
             Maybe later

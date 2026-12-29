@@ -80,7 +80,7 @@ test('the Look section picks unlocked themes and pieces, and locks the rest', as
   await look.getByTestId('theme-option-tournament').click();
   const sheet = page.getByTestId('supporter-unlock');
   await expect(sheet).toContainText('Tournament theme');
-  await expect(sheet).toContainText('Unlocks at 100 positions trained, or unlock it now with Supporter.');
+  await expect(sheet).toContainText('Unlocks at 100 positions trained, or unlock it now as a Baron.');
   await expect(sheet.getByTestId('supporter-unlock-checkout')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
@@ -218,7 +218,7 @@ test('training settings show a preview that follows the switch', async ({ page }
   }
 });
 
-test('the invite card states the referral reward, and a grant shows as Supporter perks', async ({ page }) => {
+test('the invite card states the referral reward, and a grant shows as Baron perks', async ({ page }) => {
   const until = new Date(Date.now() + 80 * 86_400_000).toISOString();
   await stub(page, {
     rpc: {
@@ -233,8 +233,8 @@ test('the invite card states the referral reward, and a grant shows as Supporter
     },
   });
   await page.goto('/leaderboards');
-  await expect(page.getByTestId('invite-reward')).toContainText('trains their first 20 positions, you get 3 months of Supporter perks');
-  await expect(page.getByTestId('invite-earned')).toContainText('Supporter perks until');
+  await expect(page.getByTestId('invite-reward')).toContainText("trains their first 20 positions, you're a Baron for 3 months");
+  await expect(page.getByTestId('invite-earned')).toContainText('made you a Baron until');
 
   await page.goto('/profile#supporter');
   await expect(page.getByTestId('supporter-setting')).toContainText('thanks to the friends you invited');

@@ -68,11 +68,11 @@ struct CoursesListView: View {
                 .font(PCFont.body)
             if app.supporterLoaded && !app.isSupporter {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("The first \(store.freeDays) lessons of every course are free. Supporters get the rest.")
+                    Text("The first \(store.freeDays) lessons of every course are free. Barons get the rest.")
                         .font(PCFont.small)
                     Spacer(minLength: 0)
                 }
-                Button("Become a supporter") { router.paywall = .item("Every course lesson") }
+                Button("Become a Baron") { router.paywall = .item("Every course lesson") }
                     .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                     .accessibilityIdentifier("courses-supporter")
             }

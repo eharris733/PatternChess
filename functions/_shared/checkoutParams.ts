@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import { SUPPORTER_PRICING, type SupporterPlan } from '../../src/lib/supporterPricing';
+import { bandForCountry, isPriceBand, type BandPricing, type PriceBand, formatUsd } from '../../src/lib/regionalPricing';
 
 /**
  * PatternChess look for the hosted Checkout page: each session carries its own
@@ -16,11 +17,40 @@ export const CHECKOUT_BRANDING = {
   font_family: 'inter',
 } as const satisfies Stripe.Checkout.SessionCreateParams.BrandingSettings;
 
-/** Shown above the pay button, per plan (prices from src/lib/supporterPricing.ts). */
+/**
+ * Shown above the pay button, per plan, in the player's price band
+ * (src/lib/regionalPricing.ts). Adaptive Pricing may show the charge in local
+ * currency, so amounts say US$.
+ */
+export function checkoutSubmitMessage(plan: SupporterPlan, pricing: BandPricing = SUPPORTER_PRICING): string {
+  const price =
+    plan === 'annual'
+      ? `US$${formatUsd(pricing.annual.perYear)} a year (US$${formatUsd(pricing.annual.perMonth)} a month, billed annually)`
+      : `US$${formatUsd(pricing.monthly.perMonth)} a month`;
+  return `PatternChess Baron: ${price}. Unlimited training for you, and daily training stays free for everyone. Cancel any time from your profile.`;
+}
+
+/** Band A copy per plan, no trial. */
 export const CHECKOUT_SUBMIT_MESSAGE: Record<SupporterPlan, string> = {
-  annual: `PatternChess Supporter: $${SUPPORTER_PRICING.annual.perYear} a year ($${SUPPORTER_PRICING.annual.perMonth} a month, billed annually). Unlimited training for you, and daily training stays free for everyone. Cancel any time from your profile.`,
-  monthly: `PatternChess Supporter: $${SUPPORTER_PRICING.monthly.perMonth} a month. Unlimited training for you, and daily training stays free for everyone. Cancel any time from your profile.`,
+  annual: checkoutSubmitMessage('annual'),
+  monthly: checkoutSubmitMessage('monthly'),
 };
+
+/**
+ * A discounted-band checkout (session metadata.band) paid with a billing
+ * address in a dearer band, e.g. a VPN from India and a US card: "band C,
+ * billing US (band A)". Null when it matches or the country is unknown. The
+ * webhook logs it and never blocks the payment.
+ */
+export function bandMismatch(session: Pick<Stripe.Checkout.Session, 'metadata' | 'customer_details'>): string | null {
+  const charged = session.metadata?.band;
+  if (!isPriceBand(charged) || charged === 'A') return null;
+  const country = session.customer_details?.address?.country;
+  if (!country) return null;
+  const home = bandForCountry(country);
+  // Bands are letters in price order: A (full) < B < C (cheapest).
+  return home < charged ? `band ${charged}, billing ${country} (band ${home})` : null;
+}
 
 /** Shown under the pay button, before payment. */
 export const CHECKOUT_AFTER_SUBMIT_MESSAGE =
@@ -77,6 +107,10 @@ export interface CheckoutInput {
   plan: SupporterPlan;
   /** Suffix for Stripe's integration_identifier. */
   integrationSuffix: string;
+  /** The price band charged (session metadata, for the webhook's country check). */
+  band?: PriceBand;
+  /** The band's prices, for the copy (band A when absent). */
+  pricing?: BandPricing;
 }
 
 /** The supporter subscription's Checkout Session, branded as PatternChess. */
@@ -86,8 +120,11 @@ export function supporterCheckoutParams(input: CheckoutInput): Stripe.Checkout.S
     mode: 'subscription',
     customer: input.customerId,
     client_reference_id: input.userId,
+    metadata: { band: input.band ?? 'A' },
     line_items: [{ price: input.priceId, quantity: 1 }],
     subscription_data: { metadata: { user_id: input.userId, app: 'patternchess' } },
+    // Shows the band's USD price in the customer's local currency; Stripe converts.
+    adaptive_pricing: { enabled: true },
     success_url: `${input.origin}${withThanks(input.returnPath)}`,
     cancel_url: `${input.origin}${input.returnPath}`,
     integration_identifier: `patternchess_supporter_${input.integrationSuffix}`,
@@ -96,7 +133,7 @@ export function supporterCheckoutParams(input: CheckoutInput): Stripe.Checkout.S
       ...(icon ? { icon: { type: 'url', url: icon } } : {}),
     },
     custom_text: {
-      submit: { message: CHECKOUT_SUBMIT_MESSAGE[input.plan] },
+      submit: { message: checkoutSubmitMessage(input.plan, input.pricing) },
       after_submit: { message: CHECKOUT_AFTER_SUBMIT_MESSAGE },
     },
   };

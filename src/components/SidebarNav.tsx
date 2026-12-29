@@ -19,7 +19,7 @@ import { CourseIcon } from './icons/CourseIcon';
 import { AVAILABLE_COURSES } from '../lib/courses';
 import { SettingsLink } from './SettingsLink';
 import { MyAvatar } from './avatar/PixelAvatar';
-import { HeartIcon } from './icons/HeartIcon';
+import { CoinIcon } from './icons/CoinIcon';
 import { useSupporter } from '../hooks/useSupporter';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
@@ -144,7 +144,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
             {!collapsed && <span className="truncate">{firstName}</span>}
             {!collapsed && isSupporter && (
               <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
-                <HeartIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />
+                <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />
               </span>
             )}
           </NavLink>

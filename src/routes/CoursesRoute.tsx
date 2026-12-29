@@ -67,9 +67,9 @@ export function CoursesRoute() {
         </p>
         {!supporter.isPending && !supporter.isSupporter && (
           <p className="text-sm text-text-primary">
-            The first {FREE_COURSE_DAYS} lessons of every course are free. Supporters get the rest.{' '}
+            The first {FREE_COURSE_DAYS} lessons of every course are free. Barons get the rest.{' '}
             <Link to="/supporter" className="underline">
-              Become a supporter
+              Become a Baron
             </Link>
           </p>
         )}

@@ -1,11 +1,13 @@
 import clsx from 'clsx';
-import { ANNUAL_SAVING_PCT, SUPPORTER_PRICING, type SupporterPlan } from '../../lib/supporterPricing';
+import type { SupporterPlan } from '../../lib/supporterPricing';
+import { annualSavingPct, formatUsd } from '../../lib/regionalPricing';
+import { useSupporterPricing } from '../../hooks/useSupporterPricing';
 import { useT } from '../../i18n/useT';
 
 /**
- * Annual or monthly, side by side: annual (preselected) shows its monthly
- * equivalent with "Billed annually" and the saving, monthly its own price.
- * Prices come only from SUPPORTER_PRICING.
+ * Monthly or annual, side by side: monthly shows its price,
+ * annual its monthly equivalent with "Billed annually" and the saving. Prices
+ * are the visitor's band (useSupporterPricing, src/lib/regionalPricing.ts).
  */
 export function SupporterPlanChoice({
   value,
@@ -17,17 +19,18 @@ export function SupporterPlanChoice({
   className?: string;
 }) {
   const t = useT();
+  const { pricing } = useSupporterPricing();
   const options: { plan: SupporterPlan; price: string; billed: string; badge?: string }[] = [
     {
-      plan: 'annual',
-      price: t('supporterPlan.perMonth', { amount: String(SUPPORTER_PRICING.annual.perMonth) }),
-      billed: t('supporterPlan.billedAnnually', { amount: String(SUPPORTER_PRICING.annual.perYear) }),
-      badge: t('supporterPlan.save', { pct: String(ANNUAL_SAVING_PCT) }),
+      plan: 'monthly',
+      price: t('supporterPlan.perMonth', { amount: formatUsd(pricing.monthly.perMonth) }),
+      billed: t('supporterPlan.billedMonthly'),
     },
     {
-      plan: 'monthly',
-      price: t('supporterPlan.perMonth', { amount: String(SUPPORTER_PRICING.monthly.perMonth) }),
-      billed: t('supporterPlan.billedMonthly'),
+      plan: 'annual',
+      price: t('supporterPlan.perMonth', { amount: formatUsd(pricing.annual.perMonth) }),
+      billed: t('supporterPlan.billedAnnually', { amount: formatUsd(pricing.annual.perYear) }),
+      badge: t('supporterPlan.save', { pct: String(annualSavingPct(pricing)) }),
     },
   ];
   return (
