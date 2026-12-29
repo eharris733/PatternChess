@@ -355,6 +355,32 @@ function pageArgs(args: { afterId?: unknown; limit?: unknown }): { afterId: stri
 // handlers
 // ---------------------------------------------------------------------------
 
+/**
+ * Lifetime training totals (profile.trainingTotals; also the rank check in
+ * gold.ts): minutes (sessions capped at 120), distinct days with a solve, and
+ * first-attempt positions (sum of blunders_attempted, openings excluded).
+ */
+export async function trainingTotalsFor(
+  db: D1Database,
+  userId: string,
+): Promise<{ minutes: number; activeDays: number; positions: number }> {
+  const row = await first<{ minutes: number | null; activeDays: number | null; positions: number | null }>(
+    db,
+    `SELECT
+       (SELECT CAST(round(sum(min((julianday(ended_at) - julianday(started_at)) * 1440.0, 120))) AS INTEGER)
+          FROM training_sessions
+         WHERE user_id = ?1 AND ended_at IS NOT NULL AND ended_at > started_at) AS minutes,
+       (SELECT count(DISTINCT local_date)
+          FROM training_sessions
+         WHERE user_id = ?1 AND blunders_correct > 0) AS activeDays,
+       (SELECT coalesce(sum(blunders_attempted), 0)
+          FROM training_sessions
+         WHERE user_id = ?1) AS positions`,
+    [userId],
+  );
+  return { minutes: row?.minutes ?? 0, activeDays: row?.activeDays ?? 0, positions: row?.positions ?? 0 };
+}
+
 export const handlers: RpcRegistry = {
   // --- profiles --------------------------------------------------------------
 
@@ -535,23 +561,7 @@ export const handlers: RpcRegistry = {
    * daily goal's count summed over every session (openings excluded, like the
    * goal) — the /path metric.
    */
-  'profile.trainingTotals': userRpc(async (ctx) => {
-    const row = await first<{ minutes: number | null; activeDays: number | null; positions: number | null }>(
-      ctx.db,
-      `SELECT
-         (SELECT CAST(round(sum(min((julianday(ended_at) - julianday(started_at)) * 1440.0, 120))) AS INTEGER)
-            FROM training_sessions
-           WHERE user_id = ?1 AND ended_at IS NOT NULL AND ended_at > started_at) AS minutes,
-         (SELECT count(DISTINCT local_date)
-            FROM training_sessions
-           WHERE user_id = ?1 AND blunders_correct > 0) AS activeDays,
-         (SELECT coalesce(sum(blunders_attempted), 0)
-            FROM training_sessions
-           WHERE user_id = ?1) AS positions`,
-      [ctx.user.id],
-    );
-    return { minutes: row?.minutes ?? 0, activeDays: row?.activeDays ?? 0, positions: row?.positions ?? 0 };
-  }),
+  'profile.trainingTotals': userRpc(async (ctx) => trainingTotalsFor(ctx.db, ctx.user.id)),
 
   /**
    * Banks the streak freeze a /path rung awards (src/lib/rewards.ts

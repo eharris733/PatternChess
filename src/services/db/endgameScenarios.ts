@@ -74,9 +74,10 @@ export async function snoozeEndgameScenario(id: string, days: 7 | 30): Promise<D
   return until ? new Date(until) : null;
 }
 
-export async function updateEndgameScenarioSr(s: EndgameScenario): Promise<void> {
+export async function updateEndgameScenarioSr(s: EndgameScenario, opts: { solved?: boolean } = {}): Promise<void> {
   await rpc('endgameScenarios.updateSr', {
     id: s.id,
+    solved: opts.solved === true,
     patch: {
       status: s.status,
       attempts: s.attempts,

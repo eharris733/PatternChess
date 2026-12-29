@@ -58,10 +58,11 @@ export function practiceOrder(list: readonly EndgameScenario[], now: Date = new 
 }
 
 /** Persist a practice result on the SR ladder (see applyScenarioResult). */
-export async function updatePracticeSr(s: EndgameScenario): Promise<void> {
+export async function updatePracticeSr(s: EndgameScenario, opts: { solved?: boolean } = {}): Promise<void> {
   if (!s.practice) return;
   await rpc('endgamePractice.updateSr', {
     positionId: s.practice.positionId,
+    solved: opts.solved === true,
     patch: {
       status: s.status,
       attempts: s.attempts,

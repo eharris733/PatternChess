@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import clsx from 'clsx';
 import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
 import { useSyncStore } from '../../state/syncStore';
@@ -69,6 +70,7 @@ export function DailyHabitCard({ onChangePlan }: { onChangePlan?: () => void } =
   const navigate = useNavigate();
   const { profile } = useAuth();
   const plan = useDailyPlan();
+  useDailyGoldClaim(plan.allDone);
   const { quota, guard } = useQuotaGuard();
   const syncing = useSyncStore((s) =>
     Object.values(s.providers).some((p) => p.phase === 'fetching' || p.phase === 'inserting' || p.phase === 'analyzing'),

@@ -6,6 +6,7 @@ import {
   computeLandingStats,
   computePublicLeaderboard,
   isoWeekStart,
+  knightRanks,
   handlers,
   mainCategoryRating,
   monotonicLandingStats,
@@ -156,6 +157,18 @@ describe('leaderboard (SQLite)', () => {
     expect((await computePublicLeaderboard(db, NOW)).rows.map((r) => r.title)).toEqual(['NM']);
   });
 
+  it('knight ranks: lifetime positions plus days with a solve, batched per player', async () => {
+    addUser('u1', { lichess_username: 'Alpha' });
+    addUser('u2', { lichess_username: 'Beta' });
+    addSession('u1', '2026-11-16T10:00:00.000Z', 20);
+    addSession('u1', '2026-11-17T10:00:00.000Z', 10);
+    addSession('u2', '2026-11-17T10:00:00.000Z', 300); // one day: positions alone never climb
+    const ranks = await knightRanks(db, ['u1', 'u2', 'u3']);
+    expect(ranks.get('u1')).toBe(2); // Page: 25 positions, 2 days
+    expect(ranks.get('u2')).toBe(1);
+    expect(ranks.has('u3')).toBe(false);
+  });
+
   it('solved: lifetime sums times_correct, week sums sessions since Monday; opt-outs excluded', async () => {
     addUser('u1', { lichess_username: 'Alpha', flair: 'f1' });
     addUser('u2', { chesscom_username: 'beta' });
@@ -171,8 +184,8 @@ describe('leaderboard (SQLite)', () => {
     const all = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
     expect(all.since).toBeNull();
     expect(all.rows).toEqual([
-      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object) },
-      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object) },
+      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object), knightRank: 1 },
+      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object), knightRank: 1 },
     ]);
     expect(all.me).toMatchObject({ rank: 2, value: 7, isMe: true });
 

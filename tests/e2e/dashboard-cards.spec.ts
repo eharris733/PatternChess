@@ -94,10 +94,10 @@ test('the dashboard is the workout, then your game in rows, then Explore', async
   await page.getByTestId('row-progress-toggle').click();
   const progress = page.getByTestId('row-progress-detail');
   await expect(progress.getByTestId('path-trained')).toBeVisible();
-  // The mastery ladder uses the shared labels, with the piece rank under it.
+  // The mastery ladder uses the shared labels, with the knight rank (src/lib/ranks.ts) under it.
   await expect(progress.getByTestId('ladder-bars')).toContainText('New');
   await expect(progress.getByTestId('ladder-bars')).toContainText('Mastered');
-  await expect(progress.getByTestId('rank-line')).toHaveText('Pawn · 10 to Knight');
+  await expect(progress.getByTestId('rank-line')).toHaveText('Peasant · Next: Page · 25 more positions · 2 more days trained');
   await page.getByTestId('row-progress-toggle').click();
   await expect(progress).toHaveCount(0);
 });

@@ -11,6 +11,7 @@
  * concurrent misses both recompute and the last upsert wins (harmless).
  */
 import { badRequest, publicRpc, userRpc, type RpcRegistry } from './core';
+import { rankFor } from '../../../src/lib/ranks';
 import { all, chunk, first, nowIso, placeholders, run } from '../db';
 import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
@@ -238,6 +239,29 @@ async function metricValues(
 
 // --- ranking -------------------------------------------------------------------
 
+/**
+ * Each player's knight rank (src/lib/ranks.ts: lifetime positions and days
+ * trained, the same totals as profile.trainingTotals), batched. Decoration:
+ * the caller catches a failure.
+ */
+export async function knightRanks(db: D1Database, userIds: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const ids of chunk([...new Set(userIds)], 90)) {
+    const rows = await all<{ user_id: string; positions: number | null; activeDays: number | null }>(
+      db,
+      `SELECT user_id,
+              coalesce(sum(blunders_attempted), 0) AS positions,
+              count(DISTINCT CASE WHEN blunders_correct > 0 THEN local_date END) AS activeDays
+         FROM training_sessions
+        WHERE user_id IN (${placeholders(ids.length)})
+        GROUP BY user_id`,
+      ids,
+    );
+    for (const r of rows) out.set(r.user_id, rankFor({ positions: r.positions ?? 0, activeDays: r.activeDays ?? 0 }).number);
+  }
+  return out;
+}
+
 export interface LeaderboardRowOut {
   rank: number;
   label: string;
@@ -249,6 +273,8 @@ export interface LeaderboardRowOut {
   avatar: AvatarParts;
   /** Chess title read from Lichess or Chess.com (functions/_shared/chessTitle.ts); null when none. */
   title: string | null;
+  /** Knight rank number (src/lib/ranks.ts); null when the lookup failed. */
+  knightRank: number | null;
 }
 
 export interface RankedPlayer {
@@ -430,6 +456,12 @@ async function leaderboard(
   } catch (e) {
     console.warn('[leaderboard] supporter badges failed', e instanceof Error ? e.message : e);
   }
+  let knights = new Map<string, number>();
+  try {
+    knights = await knightRanks(db, [...top.map((p) => p.user_id), ...(mine ? [me] : [])]);
+  } catch (e) {
+    console.warn('[leaderboard] knight ranks failed', e instanceof Error ? e.message : e);
+  }
   const out = (p: RankedPlayer, isMe: boolean): LeaderboardRowOut => ({
     rank: p.rank,
     label: p.label,
@@ -439,6 +471,7 @@ async function leaderboard(
     supporter: badges.get(p.user_id) ?? null,
     avatar: resolveAvatar(parseJson(p.avatar), p.user_id),
     title: p.title ?? null,
+    knightRank: knights.get(p.user_id) ?? 1,
   });
   return {
     metric,

@@ -256,7 +256,11 @@ export function defaultRpcValue(name: string, _args: Record<string, any> = {}): 
     case 'blunders.causeCounts':
       return { total: 0, byCause: { hangingPieces: 0, missedTactics: 0, walkedIntoTactics: 0, openings: 0, endgames: 0 } };
     case 'profile.trainingTotals':
-      return { minutes: 0, activeDays: 0 };
+      return { minutes: 0, activeDays: 0, positions: 0 };
+    case 'gold.state':
+      return { balance: 0, rank: 1, paid: [] };
+    case 'gold.claimDaily':
+      return { gold: 0, balance: 0 };
     case 'leaderboard.get':
       return { since: null, rows: [], me: null };
     case 'leaderboard.public':

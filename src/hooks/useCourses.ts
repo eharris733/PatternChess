@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { awardGold } from '../state/goldStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { supabaseService, type CourseProgress, type LessonPlace } from '../services/supabaseService';
@@ -31,6 +32,9 @@ export function useCompleteCourseDay() {
       supabaseService.completeCourseDay(v.slug, v.day, v.localDate),
     onSuccess: async (days: DayDone[], v) => {
       const key = [...COURSE_PROGRESS_KEY, user?.id];
+      // A lesson finished for the first time paid its gold on the server; show the coin.
+      const before = qc.getQueryData<CourseProgress>(key)?.byCourse.get(v.slug) ?? [];
+      if (!before.some((d) => d.day === v.day)) awardGold('course');
       // A read that started before the save would put the old list back.
       await qc.cancelQueries({ queryKey: key });
       qc.setQueryData<CourseProgress>(key, (old) => {

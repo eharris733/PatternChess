@@ -413,3 +413,25 @@
 @media (prefers-reduced-motion: reduce) {
   .mastery-pop { animation: none; }
 }
+
+/* Gold (src/lib/gold.ts): the Baron avatar frame and leaderboard tint, the rank-up pop. */
+.baron-frame {
+  outline: 2px solid rgb(var(--gold-dark));
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgb(var(--gold-light) / 0.45), 0 0 10px 2px rgb(var(--gold-light) / 0.55);
+}
+.baron-row {
+  background: linear-gradient(90deg, rgb(var(--gold-light) / 0.22), rgb(var(--gold-light) / 0.06) 70%, transparent);
+  box-shadow: inset 3px 0 0 rgb(var(--gold-dark));
+}
+@keyframes rank-up-pop {
+  0% { transform: scale(0.7) translateY(12px); opacity: 0; }
+  60% { transform: scale(1.06) translateY(0); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.rank-up-pop {
+  animation: rank-up-pop 520ms cubic-bezier(.2,.9,.3,1.2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rank-up-pop { animation: none; }
+}

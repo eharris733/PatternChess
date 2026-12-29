@@ -1,5 +1,6 @@
 import { rpc } from '../../lib/api';
 import { track } from '../../lib/analytics';
+import { awardGold } from '../../state/goldStore';
 
 // Server side: functions/_shared/rpc/bots.ts (`bots.*`).
 
@@ -37,9 +38,11 @@ export interface RecordedBotGame {
   unlocked: string | null;
   /** On a first win, the next bot in the pathway (even if a Supporter chapter keeps it closed). */
   next?: string | null;
+  /** Gold a first win paid (src/lib/gold.ts bot_win). */
+  gold?: number;
 }
 
-export function recordBotGame(args: {
+export async function recordBotGame(args: {
   botId: string;
   userColor: 'white' | 'black';
   result: 'win' | 'loss' | 'draw';
@@ -50,7 +53,9 @@ export function recordBotGame(args: {
   botElo?: number;
 }): Promise<RecordedBotGame> {
   track('bot_game_finished', { bot: args.botId, result: args.result, story: args.botElo != null });
-  return rpc<RecordedBotGame>('bots.recordGame', args);
+  const recorded = await rpc<RecordedBotGame>('bots.recordGame', args);
+  if (recorded?.gold) awardGold('bot_win', recorded.gold);
+  return recorded;
 }
 
 export function setStorySelfRating(rating: number): Promise<{ selfRating: number }> {

@@ -4,6 +4,8 @@ import { SidebarNav } from './SidebarNav';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PgnUploadModal } from './PgnUploadModal';
 import { RewardRevealHost } from './rewards/RewardRevealHost';
+import { GoldHost } from './gold/GoldHost';
+import { GoldChip } from './gold/GoldChip';
 import { SupporterUnlockHost } from './supporter/SupporterUnlockHost';
 import { SupporterThanksNotice } from './supporter/SupporterThanksNotice';
 import { BrandLockup } from './BrandLogo';
@@ -81,6 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/dashboard" aria-label={t('nav.dashboard')}>
             <BrandLockup size="md" />
           </Link>
+          <GoldChip className="ml-auto mr-1 px-2" compact />
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
@@ -122,6 +125,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Every supporter lock opens this sheet (openSupporterUnlock). */}
       <SupporterUnlockHost />
       <SupporterThanksNotice />
+      {/* Coins flying to the chip, the session's gold, rank-ups (src/lib/gold.ts, src/lib/ranks.ts). */}
+      <GoldHost />
     </div>
   );
 }
