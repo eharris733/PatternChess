@@ -26,7 +26,7 @@ import {
   type PixelRun,
 } from '../../src/lib/armoryArt';
 import { ITEMS, PERK_SCALE, SLOT_ART, SLOT_LABEL, SLOTS, loadoutFor, perkLabel } from '../../src/lib/equipment';
-import { JOURNEY_MAPS, type Prize } from '../../src/lib/journey';
+import { JOURNEY_MAPS, MAP_LOOK, type Prize } from '../../src/lib/journey';
 import { RANKS } from '../../src/lib/ranks';
 import { rankPurse } from '../../src/lib/gold';
 
@@ -72,12 +72,6 @@ const base = { head: pack(layerPixels(bare, 'head')), torso: pack(layerPixels(ba
 const estateIcon = Object.fromEntries(ESTATES.map((e) => [e.id, svg(spritePixels(e.sprite, e.palette))]));
 const prizeIcon = Object.fromEntries(Object.entries(PRIZE_ICONS).map(([k, v]) => [k, svg(spritePixels(v.sprite, v.palette))]));
 
-const MAP_LOOK: Record<string, { light: string; dark: string; ground: string }> = {
-  hamlet: { light: '#D6E4A8', dark: '#A8C474', ground: '#EEF2DA' },
-  village: { light: '#EFDDB4', dark: '#CFA866', ground: '#F6EBD2' },
-  city: { light: '#DCDFE3', dark: '#A7AEB7', ground: '#ECEEF0' },
-  kingdom: { light: '#E9DFC3', dark: '#8A9BC8', ground: '#EEF0F7' },
-};
 
 const icons: Record<string, string> = {};
 const iconKey = (key: string, markup: string) => {

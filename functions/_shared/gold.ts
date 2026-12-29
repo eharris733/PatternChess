@@ -3,16 +3,47 @@
  * src/lib/gold.ts; this writes them to D1's `gold_ledger`. Every payout names
  * its event (`reason` + `ref`), and (user_id, reason, ref) is unique, so a
  * retried write never pays twice. Barons (`hasSupporterPerks`: a Stripe,
- * App Store or referral-grant subscription) get double. Equipment bonuses
- * arrive in phase 3 (`equipmentBonusPct`).
+ * App Store or referral-grant subscription) get double. Worn gear raises
+ * the payouts its perks name (`equipmentBonusPct`, src/lib/equipment.ts).
+ * Spending (map jumps, the blacksmith) is a negative row written by
+ * `spendGold`, guarded so the balance can never go below zero.
  */
-import { first, nowIso, scalar, uuid } from './db';
+import { all, first, nowIso, run, scalar, uuid } from './db';
 import { hasSupporterPerks } from './supporterGrants';
 import { GOLD_RATES, payout, type GoldReason } from '../../src/lib/gold';
+import { goldBonusFor, itemById, perkTotals, type Owned } from '../../src/lib/equipment';
 
-/** Equipment's gold bonus for a player (0..1). Phase 3 reads the equipped items. */
-export async function equipmentBonusPct(_db: D1Database, _userId: string): Promise<number> {
-  return 0;
+/** The gear a player wears, at its levels (unknown ids are skipped). */
+export async function wornItems(db: D1Database, userId: string): Promise<Owned[]> {
+  const rows = await all<{ item_id: string; level: number }>(db, 'SELECT item_id, level FROM armory_items WHERE user_id = ? AND equipped = 1', [userId]);
+  return rows.flatMap((r) => {
+    const item = itemById(r.item_id);
+    return item ? [{ item, level: Number(r.level) || 1 }] : [];
+  });
+}
+
+/** Worn gear's bonus on one kind of payout, as a fraction (0..1). */
+export async function equipmentBonusPct(db: D1Database, userId: string, reason: GoldReason): Promise<number> {
+  return goldBonusFor(reason, perkTotals(await wornItems(db, userId)));
+}
+
+/**
+ * Spends `cost` gold for one event, once, only if the balance covers it (one
+ * statement, so two jumps at once can't both spend the same coins). A cost of
+ * 0 still writes its row, so every claim has one. Returns whether it was paid
+ * now; false when the balance is short or this event was already paid.
+ */
+export async function spendGold(db: D1Database, userId: string, event: { reason: GoldReason; ref: string; cost: number }): Promise<boolean> {
+  const cost = Math.max(0, Math.round(event.cost));
+  const res = await run(
+    db,
+    `INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?
+     WHERE (SELECT coalesce(sum(amount), 0) FROM gold_ledger WHERE user_id = ?) >= ?
+     ON CONFLICT (user_id, reason, ref) DO NOTHING`,
+    [uuid(), userId, -cost, cost, event.reason, event.ref, nowIso(), userId, cost],
+  );
+  return (res.changes ?? 0) > 0;
 }
 
 export interface GoldPaid {
@@ -35,7 +66,7 @@ export async function awardGold(
   const amount =
     event.multiply === false
       ? base
-      : payout(base, { baron: await hasSupporterPerks(db, userId), bonusPct: await equipmentBonusPct(db, userId) });
+      : payout(base, { baron: await hasSupporterPerks(db, userId), bonusPct: await equipmentBonusPct(db, userId, event.reason) });
   const row = await first<{ amount: number }>(
     db,
     `INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at)

@@ -62,6 +62,7 @@ const CourseDayRoute = lazy(() =>
 const LeaderboardsRoute = lazy(() =>
   import('./routes/LeaderboardsRoute').then((m) => ({ default: m.LeaderboardsRoute })),
 );
+const JourneyRoute = lazy(() => import('./routes/JourneyRoute'));
 const GameReviewRoute = lazy(() => import('./routes/GameReviewRoute').then((m) => ({ default: m.GameReviewRoute })));
 const PlayRoute = lazy(() => import('./routes/PlayRoute').then((m) => ({ default: m.PlayRoute })));
 const PlayHubRoute = lazy(() => import('./routes/PlayHubRoute').then((m) => ({ default: m.PlayHubRoute })));
@@ -224,6 +225,8 @@ export default function App() {
         <Route path="/learn/:slug/:chapter?" element={<LearnStudyRedirect />} />
         <Route path="/profile" element={<ProfileRoute />} />
         <Route path="/leaderboards" element={<LeaderboardsRoute />} />
+        <Route path="/journey" element={<JourneyRoute />} />
+        <Route path="/rewards" element={<Navigate to="/journey" replace />} />
         {/* The path lives on the dashboard since 2026-12-19; emails still link here. */}
         <Route path="/path" element={<Navigate to="/dashboard#path" replace />} />
         <Route path="/path/:slug" element={<Gated feature="path"><ArticleRoute /></Gated>} />

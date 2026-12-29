@@ -21,7 +21,7 @@ export interface GoldPop {
 }
 
 /** Big events get the bigger burst and chime. */
-const BIG: ReadonlySet<GoldReason> = new Set(['mastery', 'endgame_mastery', 'daily_plan', 'course', 'bot_win', 'rank', 'backpay']);
+const BIG: ReadonlySet<GoldReason> = new Set(['mastery', 'endgame_mastery', 'daily_plan', 'course', 'bot_win', 'rank', 'backpay', 'treasure', 'baron_bonus']);
 
 interface GoldStoreState {
   /** Barons earn double (payout); set by GoldHost from useSupporter. */
@@ -46,6 +46,8 @@ interface GoldStoreState {
   resetSession: () => void;
   /** The server's balance (gold.state). */
   syncBalance: (balance: number) => void;
+  /** Gold just spent (a map jump, the blacksmith): the counter drops now, and the next sync is the truth. */
+  spend: (amount: number) => void;
 }
 
 let nextId = 1;
@@ -54,6 +56,9 @@ let onAward: (() => void) | null = null;
 export function setGoldAwardListener(fn: (() => void) | null): void {
   onAward = fn;
 }
+
+/** Payouts that aren't a solve, so they don't raise the clink's pitch. */
+const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade']);
 
 export const useGoldStore = create<GoldStoreState>((set, get) => ({
   baron: false,
@@ -68,7 +73,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
     const gold = amount ?? payout(GOLD_RATES[reason as keyof typeof GOLD_RATES] ?? 0, { baron });
     if (!(gold > 0)) return;
     const big = BIG.has(reason);
-    const solve = reason !== 'daily_plan' && reason !== 'rank' && reason !== 'backpay';
+    const solve = !NOT_SOLVES.has(reason);
     set((s) => ({
       pops: [...s.pops, { id: nextId++, amount: gold, reason, big, shower: baron }],
       session: { ...s.session, [reason]: (s.session[reason] ?? 0) + gold },
@@ -85,6 +90,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
       return { pops: s.pops.filter((p) => p.id !== id), display: (s.display ?? 0) + pop.amount, lastLandAt: Date.now() };
     }),
   miss: () => set((s) => (s.streak ? { streak: 0 } : s)),
+  spend: (amount) => set((s) => ({ display: Math.max(0, (s.display ?? 0) - Math.max(0, amount)), lastLandAt: 0 })),
   resetSession: () => set({ session: {}, streak: 0 }),
   syncBalance: (balance) =>
     set((s) => {

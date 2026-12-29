@@ -83,7 +83,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/dashboard" aria-label={t('nav.dashboard')}>
             <BrandLockup size="md" />
           </Link>
-          <GoldChip className="ml-auto mr-1 px-2" compact />
+          <Link to="/journey" className="ml-auto mr-1" data-testid="header-gold">
+            <GoldChip className="px-2" compact />
+          </Link>
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}

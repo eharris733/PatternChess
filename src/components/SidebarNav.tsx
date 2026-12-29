@@ -20,6 +20,7 @@ import { AVAILABLE_COURSES } from '../lib/courses';
 import { SettingsLink } from './SettingsLink';
 import { MyAvatar } from './avatar/PixelAvatar';
 import { CoinIcon } from './icons/CoinIcon';
+import { PathIcon } from './icons/PathIcon';
 import { GoldChip } from './gold/GoldChip';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
 import { rankFor } from '../lib/ranks';
@@ -37,6 +38,8 @@ const NAV_ITEMS = [
   { to: '/play', labelKey: 'nav.play' as MessageKey, Icon: BishopmanIcon },
   // Only once a course is live in this build (production: creator permission granted).
   ...(AVAILABLE_COURSES.length > 0 ? [{ to: '/courses', labelKey: 'nav.courses' as MessageKey, Icon: CourseIcon }] : []),
+  // The knight's journey: spend training gold on map jumps and gear (2026-12-29).
+  { to: '/journey', labelKey: 'nav.journey' as MessageKey, Icon: PathIcon },
   { to: '/leaderboards', labelKey: 'nav.leaderboards' as MessageKey, Icon: TrophyIcon },
   { to: '/vault', labelKey: 'nav.vault' as MessageKey, Icon: VaultIcon },
 ];
@@ -132,7 +135,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
       <div className="mx-2 mb-1 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30">
         <StreakBadge collapsed={collapsed} />
         <NavLink
-          to="/profile"
+          to="/journey"
           className={clsx('flex items-center py-2 hover:bg-accent/10', collapsed ? 'justify-center px-0' : 'px-3')}
           data-testid="nav-gold"
         >

@@ -1,3 +1,4 @@
+import { JourneyNudge } from '../components/journey/JourneyNudge';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { useGameCount } from '../hooks/useGameCount';
@@ -108,6 +109,7 @@ export function DashboardRoute() {
               <DailyHabitCard onChangePlan={() => setChanging(true)} />
               {/* The finished workout folds to one line, so its link sits under it. */}
               {plan.allDone && <ChangePlanLink onClick={() => setChanging(true)} />}
+              <JourneyNudge />
             </div>
             {!gamesLoading && gamesCount > 0 && (
               <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">

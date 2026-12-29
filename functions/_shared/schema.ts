@@ -121,6 +121,10 @@ export const TABLES: Record<string, TableSpec> = {
   rpc_errors: spec({}),
   // D1-native (0034_gold.sql): every coin earned or spent (src/lib/gold.ts).
   gold_ledger: spec({ ts: ['created_at'] }),
+  // D1-native (0035): the knight's journey and its armory.
+  journey_squares: spec({ ts: ['claimed_at'] }),
+  journey_state: spec({ json: ['positions'], ts: ['intro_at', 'updated_at'] }),
+  armory_items: spec({ bool: ['equipped'], ts: ['acquired_at'] }),
   // D1-native (0011_bots_reviews.sql): the bot ladder and question-led reviews.
   bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),
   bot_games: spec({ ts: ['created_at'] }),
@@ -164,6 +168,9 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'alert_state',
       'rpc_errors',
       'gold_ledger',
+      'journey_squares',
+      'journey_state',
+      'armory_items',
       'apple_subscriptions',
       'bot_progress',
       'bot_games',

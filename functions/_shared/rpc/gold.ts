@@ -48,7 +48,7 @@ async function lifetime(ctx: UserRpcContext) {
 }
 
 /** A YYYY-MM-DD within two days of the server's UTC date (any timezone's today). */
-function argToday(args: Record<string, unknown>): string {
+export function argToday(args: Record<string, unknown>): string {
   const v = args.localDate;
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw badRequest('localDate must be YYYY-MM-DD');
   const off = Math.abs(Date.parse(`${v}T12:00:00Z`) - Date.now());

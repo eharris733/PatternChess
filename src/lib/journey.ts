@@ -13,6 +13,7 @@
  *   squares hold the cheapest prizes, the far ones the best.
  */
 import { itemById, type Item } from './equipment';
+import { ESTATES } from './armoryArt';
 
 export type Prize =
   | { type: 'item'; id: string }
@@ -119,7 +120,8 @@ const estate = (id: 'mill' | 'farm' | 'market' | 'keep'): Prize => ({ type: 'est
 const purse: Prize = { type: 'gold', amount: 0 };
 const freeze: Prize = { type: 'freeze' };
 const hammer: Prize = { type: 'hammer' };
-const book: Prize = { type: 'book' };
+// Book squares will open path articles once some are approved; until then they hold a hammer.
+const book: Prize = hammer;
 const times = (n: number, p: Prize) => Array<Prize>(n).fill(p);
 
 const SPECS: MapSpec[] = [
@@ -316,6 +318,19 @@ function build(spec: MapSpec): JourneyMap {
 
 export const JOURNEY_MAPS: readonly JourneyMap[] = SPECS.map(build);
 
+/** Each map's board colours (light and dark squares, the ground around it). */
+export const MAP_LOOK: Record<JourneyMap['id'], { light: string; dark: string; ground: string }> = {
+  hamlet: { light: '#D6E4A8', dark: '#A8C474', ground: '#EEF2DA' },
+  village: { light: '#EFDDB4', dark: '#CFA866', ground: '#F6EBD2' },
+  city: { light: '#DCDFE3', dark: '#A7AEB7', ground: '#ECEEF0' },
+  kingdom: { light: '#E9DFC3', dark: '#8A9BC8', ground: '#EEF0F7' },
+};
+
+/** Map names by id, the English source for the `journeyMap` label family. */
+export const JOURNEY_MAP_NAME: Record<string, string> = Object.fromEntries(SPECS.map((s) => [s.id, s.name]));
+/** Estate names by id, the English source for the `estate` label family. */
+export const ESTATE_NAME: Record<string, string> = { mill: 'Mill', farm: 'Farm', market: 'Market', keep: 'Keep' };
+
 export function mapById(id: string): JourneyMap | undefined {
   return JOURNEY_MAPS.find((m) => m.id === id);
 }
@@ -347,4 +362,72 @@ export function checkJump(map: JourneyMap, state: JourneyState, sq: string): Cla
   if (square.crown && !state.baron) return { ok: false, reason: 'baron_only', cost };
   if (state.gold < cost) return { ok: false, reason: 'short', cost };
   return { ok: true, cost };
+}
+
+/** Rent per day of each estate (src/lib/armoryArt.ts ESTATES). */
+export const ESTATE_RENT: Record<string, number> = Object.fromEntries(ESTATES.map((e) => [e.id, e.rent]));
+
+/** Rent a set of claimed squares pays per training day, before perks. */
+export function rentPerDay(claimed: ReadonlyArray<{ map: string; square: string }>): number {
+  let sum = 0;
+  for (const c of claimed) {
+    const p = mapById(c.map)?.squares[c.square]?.prize;
+    if (p?.type === 'estate') sum += ESTATE_RENT[p.id] ?? 0;
+  }
+  return sum;
+}
+
+/** A map is open when it's the first, or the map before it has its gate claimed. */
+export function mapOpen(mapId: string, claimed: ReadonlyArray<{ map: string; square: string }>): boolean {
+  const i = JOURNEY_MAPS.findIndex((m) => m.id === mapId);
+  if (i < 0) return false;
+  if (i === 0) return true;
+  const prev = JOURNEY_MAPS[i - 1];
+  return claimed.some((c) => c.map === prev.id && c.square === prev.gate);
+}
+
+/** Days of rent owed: since the last collection, at most RENT_HOLD_DAYS (a first collection pays one day). */
+export const RENT_HOLD_DAYS = 7;
+export function rentDays(lastCollected: string | null, today: string): number {
+  if (!lastCollected) return 1;
+  const d = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${lastCollected}T12:00:00Z`)) / 86_400_000);
+  return Math.max(0, Math.min(RENT_HOLD_DAYS, d));
+}
+
+export type JumpOptionKind = 'go' | 'short' | 'locked' | 'closed' | 'travel';
+export interface JumpOption {
+  sq: string;
+  kind: JumpOptionKind;
+  cost: number;
+  square: Square;
+}
+
+/**
+ * Every square a knight's move from where the knight stands, and what the
+ * player can do with it now. The board's glow and the "Your next jumps" list
+ * both come from this, sorted: affordable first, cheapest first.
+ */
+export function jumpOptions(
+  map: JourneyMap,
+  view: { at: string; claimed: readonly string[]; open: boolean },
+  ctx: { gold: number; baron: boolean; discountPct: number; firstJump: boolean },
+): JumpOption[] {
+  const claimed = new Set(view.claimed);
+  const order: Record<JumpOptionKind, number> = { go: 0, short: 1, locked: 2, closed: 3, travel: 4 };
+  return knightMoves(view.at, map.size)
+    .map((sq): JumpOption => {
+      const square = map.squares[sq];
+      if (claimed.has(sq) || sq === map.start) return { sq, kind: 'travel', cost: 0, square };
+      const cost = jumpCost(square, ctx.discountPct, ctx.firstJump);
+      if (!view.open) return { sq, kind: 'closed', cost, square };
+      if (square.crown && !ctx.baron) return { sq, kind: 'locked', cost, square };
+      if (ctx.gold < cost) return { sq, kind: 'short', cost, square };
+      return { sq, kind: 'go', cost, square };
+    })
+    .sort((a, b) => order[a.kind] - order[b.kind] || a.cost - b.cost);
+}
+
+/** The cheapest unclaimed jump open to the player now (null when none): "N gold to your next jump". */
+export function cheapestJump(options: readonly JumpOption[]): JumpOption | null {
+  return options.filter((o) => o.kind === 'go' || o.kind === 'short').sort((a, b) => a.cost - b.cost)[0] ?? null;
 }

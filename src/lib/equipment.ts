@@ -13,6 +13,7 @@
  *   achievements.
  */
 import { RARITIES, type Loadout, type Rarity } from './armoryArt';
+import type { GoldReason } from './gold';
 
 export type Slot = 'helm' | 'armour' | 'weapon' | 'shield' | 'cloak' | 'boots' | 'aura' | 'banner';
 export const SLOTS: readonly Slot[] = ['helm', 'armour', 'weapon', 'shield', 'cloak', 'boots', 'aura', 'banner'];
@@ -38,6 +39,14 @@ export const SLOT_ART: Record<Slot, keyof Loadout> = {
   banner: 'banner',
 };
 
+export const RARITY_LABEL: Record<Rarity, string> = {
+  common: 'Common',
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  epic: 'Epic',
+  legendary: 'Legendary',
+};
+
 /**
  * What a perk boosts. The gold kinds are percentages on that kind of payout
  * (src/lib/gold.ts reasons); `rent` is a percentage on estate rent; `jumps`
@@ -56,12 +65,26 @@ export const PERK_SCALE: Record<PerkKind, readonly [number, number, number, numb
   jumps: [3, 5, 8, 12, 18],
 };
 
-export function perkValue(kind: PerkKind, rarity: Rarity): number {
-  return PERK_SCALE[kind][RARITIES.indexOf(rarity)];
+/** Blacksmith levels: I (as found) to V. Each level adds a fifth of the item's base perk. */
+export const MAX_LEVEL = 5;
+
+export function perkValue(kind: PerkKind, rarity: Rarity, level = 1): number {
+  const base = PERK_SCALE[kind][RARITIES.indexOf(rarity)];
+  const lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)));
+  return Math.round(base * (1 + 0.2 * (lv - 1)));
 }
 
-export function perkLabel(kind: PerkKind, rarity: Rarity): string {
-  const v = perkValue(kind, rarity);
+/** Gold to raise an item from `level` to `level + 1` (a hammer pays one instead). Doubles each level. */
+export const UPGRADE_BASE: Record<Rarity, number> = { common: 60, uncommon: 100, rare: 160, epic: 260, legendary: 400 } as Record<Rarity, number>;
+export function upgradeCost(rarity: Rarity, level: number): number | null {
+  if (level >= MAX_LEVEL) return null;
+  return UPGRADE_BASE[rarity] * 2 ** (Math.max(1, level) - 1);
+}
+
+export const LEVEL_NUMERAL = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
+
+export function perkLabel(kind: PerkKind, rarity: Rarity, level = 1): string {
+  const v = perkValue(kind, rarity, level);
   switch (kind) {
     case 'positions':
       return `+${v}% gold from positions`;
@@ -169,6 +192,9 @@ export const ITEMS: readonly Item[] = [
   bn('ember-banner', 'Ember Banner', 'legendary', 'ember', true),
 ];
 
+/** Item names by id, the English source for the `item` label family. */
+export const ITEM_NAME: Record<string, string> = Object.fromEntries(ITEMS.map((i) => [i.id, i.name]));
+
 const BY_ID = new Map(ITEMS.map((i) => [i.id, i]));
 export function itemById(id: string): Item | undefined {
   return BY_ID.get(id);
@@ -194,10 +220,37 @@ export function loadoutFor(equipped: readonly Item[]): Loadout {
 export const MAX_GOLD_BONUS_PCT = 100;
 export const MAX_JUMP_DISCOUNT_PCT = 50;
 
-/** Total perk per kind for what a knight wears. */
-export function perkTotals(equipped: readonly Item[]): Record<PerkKind, number> {
+/** An item a player owns, at its blacksmith level. */
+export interface Owned {
+  item: Item;
+  level: number;
+}
+
+/** Total perk per kind for what a knight wears (plain items count at level I). */
+export function perkTotals(equipped: ReadonlyArray<Item | Owned>): Record<PerkKind, number> {
   const t: Record<PerkKind, number> = { positions: 0, endgames: 0, openings: 0, mastery: 0, all: 0, rent: 0, jumps: 0 };
-  for (const i of equipped) t[i.perk] += perkValue(i.perk, i.rarity);
+  for (const e of equipped) {
+    const { item, level } = 'item' in e ? e : { item: e, level: 1 };
+    t[item.perk] += perkValue(item.perk, item.rarity, level);
+  }
   t.jumps = Math.min(t.jumps, MAX_JUMP_DISCOUNT_PCT);
   return t;
+}
+
+/** Which gear perks raise each kind of payout ('all' raises every payout). */
+const REASON_PERKS: Partial<Record<GoldReason, PerkKind[]>> = {
+  practice: ['positions'],
+  position: ['positions'],
+  redemption: ['positions'],
+  opening: ['openings'],
+  endgame: ['endgames'],
+  mastery: ['mastery'],
+  endgame_mastery: ['endgames', 'mastery'],
+};
+
+/** Gear's bonus on one payout, as a fraction (0.12 = +12%), capped at MAX_GOLD_BONUS_PCT. */
+export function goldBonusFor(reason: GoldReason, totals: Record<PerkKind, number>): number {
+  const kinds = REASON_PERKS[reason] ?? [];
+  const pct = totals.all + kinds.reduce((a, k) => a + totals[k], 0);
+  return Math.min(MAX_GOLD_BONUS_PCT, pct) / 100;
 }

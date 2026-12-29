@@ -18,10 +18,17 @@ export type GoldReason =
   | 'endgame_mastery'
   | 'bot_win'
   | 'rank'
-  | 'backpay';
+  | 'backpay'
+  // The knight's journey (src/lib/journey.ts): a purse found on a square,
+  // estate rent, the one-time Baron welcome, and spending on jumps and the blacksmith.
+  | 'treasure'
+  | 'rent'
+  | 'baron_bonus'
+  | 'jump'
+  | 'upgrade';
 
 /** Base gold per reason, before equipment and the Baron doubling. The one source. */
-export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay'>, number> = {
+export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade'>, number> = {
   practice: 1,
   opening: 3,
   position: 5,
@@ -76,6 +83,9 @@ export function payout(base: number, opts: { baron: boolean; bonusPct?: number }
 }
 
 /** The purse for reaching a rank (1-based rank number; Peasant, rank 1, pays nothing). */
+/** Gold a new Baron gets once, to spend on the map straight away. */
+export const BARON_WELCOME_GOLD = 500;
+
 export function rankPurse(rankNumber: number): number {
   return rankNumber <= 1 ? 0 : 100 * rankNumber;
 }
