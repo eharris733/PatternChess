@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RANKS } from '../../lib/ranks';
+import { RANKS, rankId } from '../../lib/ranks';
 import { useT } from '../../i18n/useT';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
@@ -13,6 +13,7 @@ import type {
 import { Skeleton } from '../Skeleton';
 import { SupporterMark } from '../SupporterMark';
 import { CoinIcon } from '../icons/CoinIcon';
+import { PixelFlameIcon } from '../icons/PixelFlameIcon';
 import { useSupporter } from '../../hooks/useSupporter';
 import { ChessTitle } from '../ChessTitle';
 import { FlairBadge } from '../FlairBadge';
@@ -20,6 +21,7 @@ import { FlairPickerModal } from '../FlairPicker';
 import { MyAvatar, PixelAvatar } from '../avatar/PixelAvatar';
 
 const METRICS: Array<{ id: LeaderboardMetric; label: string; hint: string }> = [
+  { id: 'gold', label: 'Richest', hint: '' },
   { id: 'solved', label: 'Solved', hint: 'Positions recalled correctly on the first try' },
   { id: 'mastered', label: 'Mastered', hint: 'Positions taken through the whole spaced-repetition ladder' },
   { id: 'openings', label: 'Openings', hint: 'Opening drills solved' },
@@ -52,7 +54,8 @@ function windowHint(metric: LeaderboardMetric, window: LeaderboardWindow): strin
 export function LeaderboardPanel() {
   const { profile } = useAuth();
   const { isSupporter } = useSupporter();
-  const [metric, setMetric] = useState<LeaderboardMetric>('solved');
+  const t = useT();
+  const [metric, setMetric] = useState<LeaderboardMetric>('gold');
   const [window, setWindow] = useState<LeaderboardWindow>('all');
   const query = useLeaderboard(metric, window);
   const board = query.data;
@@ -73,16 +76,19 @@ export function LeaderboardPanel() {
               type="button"
               role="tab"
               aria-selected={metric === m.id}
-              title={m.hint}
+              title={m.hint || undefined}
               onClick={() => setMetric(m.id)}
+              data-testid={`leaderboard-tab-${m.id}`}
               className={clsx(
-                'px-3 py-1.5 text-xs font-mono uppercase tracking-tight border-2 rounded-none transition-colors',
+                'inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-mono uppercase tracking-tight border-2 rounded-none transition-colors',
                 metric === m.id
                   ? 'bg-text-primary text-bg border-text-primary'
                   : 'bg-surface text-text-primary border-text-primary hover:bg-accent/15',
               )}
             >
-              {m.label}
+              {m.id === 'gold' && <CoinIcon className="h-3.5 w-3.5 shrink-0" />}
+              {m.id === 'streak' && <PixelFlameIcon className="h-3.5 w-3 shrink-0" />}
+              {m.id === 'gold' ? t('leaderboard.metric.gold') : m.label}
             </button>
           ))}
         </div>
@@ -107,10 +113,16 @@ export function LeaderboardPanel() {
         </div>
       </div>
 
+      {metric === 'gold' && (
+        <p className="whitespace-nowrap text-xs text-text-primary sm:text-sm" data-testid="leaderboard-gold-caption">
+          {t(window === 'week' ? 'leaderboard.gold.captionWeek' : 'leaderboard.gold.captionAll')}
+        </p>
+      )}
+
       <section className="card flex flex-col gap-3" data-testid="leaderboard">
         <header className="flex items-baseline justify-between">
-          <span className="label">{METRICS.find((m) => m.id === metric)?.label}</span>
-          <span className="text-text-secondary text-xs">{windowHint(metric, window)}</span>
+          <span className="label">{metric === 'gold' ? t('leaderboard.metric.gold') : METRICS.find((m) => m.id === metric)?.label}</span>
+          {metric !== 'gold' && <span className="text-text-secondary text-xs">{windowHint(metric, window)}</span>}
         </header>
 
         {query.isPending ? (
@@ -227,7 +239,7 @@ function Row({
           <span className="truncate">{row.label}</span>
           {knight && (
             <span className="truncate text-xs font-semibold text-gold-dark" data-testid="leaderboard-knight-rank">
-              {t.label('rank', knight.name, knight.name)}
+              {t.label('rank', rankId(knight), knight.name)}
             </span>
           )}
         </span>
@@ -239,7 +251,8 @@ function Row({
           </span>
         )}
       </span>
-      <span className="shrink-0 font-mono tabular-nums text-text-primary">
+      <span className="flex shrink-0 items-center gap-1.5 font-mono tabular-nums text-text-primary" data-testid="leaderboard-value">
+        {metric === 'gold' && <CoinIcon className="h-4 w-4 shrink-0" />}
         {formatValue(metric, row.value)}
       </span>
     </>

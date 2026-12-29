@@ -20,7 +20,7 @@ async function playE4(page: Page) {
   await expect(page.getByTestId('bot-moves')).toContainText(/1\. e4 \S+/, { timeout: 30_000 });
 }
 
-async function stub(page: Page, beaten: string[] = [], firstWin = false) {
+async function stub(page: Page, beaten: string[] = [], firstWin = false, paid: { gold?: number; repeatPaid?: boolean | null } = {}) {
   return stubApp(page, {
     profile: { lichess_username: 'tester', daily_games_goal: 1 },
     rpc: {
@@ -32,7 +32,7 @@ async function stub(page: Page, beaten: string[] = [], firstWin = false) {
       }),
       'bots.recordGame': (args) => {
         if (firstWin) beaten.push(args.botId as string);
-        return { gameId: 'g-bot-1', firstWin, unlocked: null };
+        return { gameId: 'g-bot-1', firstWin, unlocked: null, ...paid };
       },
       'games.get': () => null,
     },
@@ -47,6 +47,9 @@ test('free players have the first two villains open; a locked one opens the supp
   await expect(page.getByTestId('bot-poisoned-pawn')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('bot-en-purrsant')).toHaveAttribute('data-state', 'locked');
   await expect(page.getByTestId('bot-en-purrsant')).toContainText('Beat Poisoned Pawn to unlock');
+  // Every villain shows its purse before you play.
+  await expect(page.getByTestId('bot-purse-pawnguin')).toHaveText('+100 first win · +10 after');
+  await expect(page.getByTestId('bot-purse-en-purrsant')).toBeVisible();
   await page.getByTestId('bot-clown-with-the-crown').click();
   await expect(page).toHaveURL(/\/play\/checkham-city$/);
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -123,6 +126,24 @@ test('a game against Pawnguin: Maia replies, resigning records the loss', async 
   expect(call.args).toMatchObject({ botId: 'pawnguin', userColor: 'white', result: 'loss' });
   expect(String(call.args.moves)).toContain('1. e4');
   await expect(page.getByTestId('bot-review')).toHaveAttribute('href', '/review/g-bot-1');
+});
+
+test('the result says what a game paid: a rematch pays 10, until five a day are paid', async ({ page }) => {
+  await stub(page, ['pawnguin'], false, { gold: 10, repeatPaid: true });
+  await page.goto('/play/pawnguin');
+  await page.getByTestId('bot-start').click();
+  await playE4(page);
+  await page.getByTestId('bot-resign').click();
+  await expect(page.getByTestId('bot-gold-paid')).toHaveText('+10 gold for the rematch');
+});
+
+test("a rematch past today's five paid ones says so", async ({ page }) => {
+  await stub(page, ['pawnguin'], false, { gold: 0, repeatPaid: false });
+  await page.goto('/play/pawnguin');
+  await page.getByTestId('bot-start').click();
+  await playE4(page);
+  await page.getByTestId('bot-resign').click();
+  await expect(page.getByTestId('bot-gold-paid')).toHaveText("Today's 5 paid rematches are done");
 });
 
 test('a premove made while the villain thinks plays when its reply lands', async ({ page }) => {

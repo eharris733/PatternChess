@@ -71,8 +71,8 @@ const ACTIVE = {
 test('signed out, /supporter sends sign-in back to checkout', async ({ page }) => {
   await stub(page, { signedIn: false });
   await page.goto('/supporter');
-  await expect(page.getByRole('heading', { name: 'Train without limits. Wear the coin.' })).toBeVisible();
-  await expect(page.getByText('One barony on patternchess.com and in the iPhone app, with its higher limits.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Train without limits. Lord it over the leaderboards.' })).toBeVisible();
+  await expect(page.getByTestId('baron-compare')).toContainText('No daily limit');
   // Monthly is preselected; picking annual carries through sign-in.
   await expect(page.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('supporter-plan-annual').click();
@@ -199,9 +199,9 @@ test('the page shows the price band the server picks, and /baron leads to it', a
   );
   await page.goto('/baron');
   await expect(page).toHaveURL(/\/supporter$/);
-  await expect(page.getByTestId('supporter-plan-monthly')).toContainText('$5/month');
-  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$2/month');
-  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$24/year');
+  await expect(page.getByTestId('supporter-plan-monthly')).toContainText('$5 /month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$2 /month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('Billed $24 a year');
 });
 
 test('band D (India) shows cents, starts on annual and checks out annual', async ({ page }) => {
@@ -216,9 +216,9 @@ test('band D (India) shows cents, starts on annual and checks out annual', async
   });
   await page.route('https://checkout.stripe.com/**', (route) => route.fulfill({ body: '<h1>Stripe Checkout</h1>', contentType: 'text/html' }));
   await page.goto('/supporter');
-  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$1.50/month');
-  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$18/year');
-  await expect(page.getByTestId('supporter-plan-monthly')).toContainText('$3/month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('$1.50 /month');
+  await expect(page.getByTestId('supporter-plan-annual')).toContainText('Billed $18 a year');
+  await expect(page.getByTestId('supporter-plan-monthly')).toContainText('$3 /month');
   await expect(page.getByTestId('supporter-plan-annual')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('supporter-checkout').click();
   await page.waitForURL('https://checkout.stripe.com/**');
@@ -235,14 +235,22 @@ test('/supporter shows what a Baron is, the live founder seats and Lifetime plac
   await page.route('https://checkout.stripe.com/**', (route) => route.fulfill({ body: '<h1>Stripe Checkout</h1>', contentType: 'text/html' }));
   await page.goto('/supporter');
   const showcase = page.getByTestId('baron-showcase');
-  await expect(showcase).toContainText('You, as a Baron');
-  // The gold row carries the player's own name.
+  await expect(showcase.getByTestId('baron-portrait')).toBeVisible();
+  // The gold row carries the player's own name and their knight rank.
   await expect(showcase.getByTestId('baron-showcase-row')).toContainText('tester');
-  await expect(page.getByTestId('founder-offer')).toContainText('73 of 100 seats left');
-  await expect(page.getByTestId('founder-offer')).toContainText('A call with a founder and a full diagnosis of your games.');
+  await expect(showcase.getByTestId('baron-showcase-row')).toContainText(/Baron · \w/);
+  await expect(page.getByTestId('founder-offer')).toContainText('First 100 Barons: a founder call and a diagnosis of your games');
+  await expect(page.getByTestId('founder-offer-left')).toContainText('73 of 100 left');
   await expect(page.getByTestId('baron-compare')).toContainText('×2 on everything');
-  await expect(page.getByTestId('supporter-faq')).toContainText('What happens if I cancel?');
+  // The questions are folded below the fold; "Questions" scrolls to them.
+  const faq = page.getByTestId('supporter-faq');
+  await expect(faq).toContainText('What happens if I cancel?');
+  await expect(faq.getByText('Nothing is deleted.', { exact: false })).toBeHidden();
+  await page.getByRole('button', { name: 'Questions' }).click();
+  await faq.getByText('What happens if I cancel?').click();
+  await expect(faq.getByText('Nothing is deleted.', { exact: false })).toBeVisible();
   await expect(page.getByTestId('supporter-plan-lifetime-left')).toHaveText('4 of 25 left');
+  await expect(page.getByTestId('supporter-plan-lifetime')).toContainText('$250 once');
   await page.getByTestId('supporter-plan-lifetime').click();
   await expect(page.getByTestId('supporter-checkout')).toHaveText('Become a Lifetime Baron');
   await page.getByTestId('supporter-checkout').click();

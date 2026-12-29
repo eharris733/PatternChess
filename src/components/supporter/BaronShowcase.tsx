@@ -4,94 +4,111 @@ import { PixelKnight } from '../journey/pixels';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useBaronOffers } from '../../hooks/useBaronOffers';
 import { useSupporter } from '../../hooks/useSupporter';
+import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { FOUNDER_SEATS } from '../../lib/baronOffers';
+import { rankFor, rankId } from '../../lib/ranks';
 import { useT } from '../../i18n/useT';
-import type { MessageKey } from '../../i18n/i18n';
 
 /** The Baron-only legendaries (src/lib/equipment.ts, crown squares): what a Baron's knight can wear. */
-const BARON_LOADOUT = ['crown-helm', 'radiant-plate', 'flameblade', 'board-shield', 'flame-cloak', 'radiance', 'ember-banner'];
+export const BARON_LOADOUT = ['crown-helm', 'radiant-plate', 'flameblade', 'board-shield', 'flame-cloak', 'radiance', 'ember-banner'];
 
-const PERKS: MessageKey[] = ['baron.perk.unlimited', 'baron.perk.gold', 'baron.perk.crown', 'baron.perk.courses'];
+/** Where the coins sit around the knight, as fractions of the frame: [left, top, size]. */
+const COINS: readonly [number, number, number][] = [
+  [0.06, 0.1, 0.07],
+  [0.82, 0.06, 0.06],
+  [0.88, 0.5, 0.07],
+  [0.04, 0.62, 0.06],
+  [0.7, 0.84, 0.06],
+  [0.16, 0.86, 0.05],
+];
 
-/** Six coins falling past the knight on a loop (index.css .baron-rain; still under reduced motion). */
-function CoinRain() {
+/**
+ * The knight in the gold Baron frame with coins around it: a Baron's knight
+ * (`equipped`, the Baron gear by default) on a dark board. Size it with
+ * className; the coins scale with it.
+ */
+export function BaronPortrait({ equipped = BARON_LOADOUT, className, title }: { equipped?: readonly string[]; className?: string; title?: string }) {
   return (
-    <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      {[8, 26, 44, 62, 78, 92].map((left, i) => (
-        <span key={left} className="baron-rain absolute top-0" style={{ left: `${left}%`, animationDelay: `${i * 0.37}s` }}>
-          <CoinIcon className="h-3 w-3" />
+    <div
+      className={clsx('relative shrink-0 overflow-hidden border-4 border-gold-dark bg-[#2A1A12] shadow-card', className)}
+      data-testid="baron-portrait"
+    >
+      <PixelKnight equipped={equipped} className="absolute inset-[7%] h-[86%] w-[86%]" title={title} />
+      {COINS.map(([x, y, s], i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="baron-bob absolute"
+          style={{ left: `${x * 100}%`, top: `${y * 100}%`, width: `${s * 100}%`, height: `${s * 100}%`, animationDelay: `${i * 0.4}s` }}
+        >
+          <CoinIcon className="h-full w-full" />
         </span>
       ))}
-    </span>
+    </div>
   );
 }
 
-/**
- * "What's a Baron?" in one look: a knight in the Baron-only gear with coins
- * raining past, the gold-tinted leaderboard row with the coin by the player's
- * own name, and the four perks. Used by the paywall sheet and /supporter, so
- * someone who has never seen a Baron knows what they'd become.
- */
-export function BaronShowcase({ className, size = 'md' }: { className?: string; size?: 'md' | 'lg' }) {
+/** The name a player goes by on leaderboards (publicLabel's order), or "You". */
+export function useBaronName(): string {
   const t = useT();
   const { profile } = useAuth();
-  const name = profile?.lichessUsername || profile?.chesscomUsername || profile?.displayName || t('baron.you');
+  return profile?.lichessUsername || profile?.chesscomUsername || profile?.displayName || t('baron.you');
+}
+
+/**
+ * The player's own gold leaderboard row: name, the coin and "Baron · <rank>"
+ * (their knight rank, once known; `rank={false}` leaves it at "Baron").
+ */
+export function BaronNameRow({ className, rank = true, tag = true }: { className?: string; rank?: boolean | 'wide'; tag?: boolean }) {
+  const t = useT();
+  const name = useBaronName();
+  const totals = useTrainingTotals();
+  const held = totals.data ? rankFor(totals.data).current : null;
+  const rankName = held ? t.label('rank', rankId(held), held.name) : null;
   return (
-    <section
-      aria-label={t('baron.title')}
-      data-testid="baron-showcase"
-      className={clsx('border-2 border-text-primary bg-surface flex gap-3 p-3', size === 'lg' && 'sm:gap-5 sm:p-5', className)}
+    <div
+      className={clsx('flex min-w-0 items-center gap-2 border-2 border-gold-dark bg-gold-light/25 px-3', className)}
+      data-testid="baron-showcase-row"
     >
-      <div
-        className={clsx(
-          'relative shrink-0 baron-frame bg-surface-3 self-start',
-          size === 'lg' ? 'h-24 w-24 sm:h-32 sm:w-32' : 'h-20 w-20',
-        )}
-      >
-        <PixelKnight equipped={BARON_LOADOUT} className="h-full w-full" title={t('baron.knight')} />
-        <CoinRain />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <h3 className="label flex items-center gap-1.5">
-          <CoinIcon className="h-4 w-4" /> {t('baron.title')}
-        </h3>
-        <div className="baron-row flex items-center gap-2 px-2 py-1" data-testid="baron-showcase-row">
-          <span className="truncate font-semibold text-text-primary">{name}</span>
-          <CoinIcon className="h-3.5 w-3.5 shrink-0" title={t('baron.tag')} />
-          <span className="ml-auto shrink-0 font-mono text-xs font-semibold text-gold-dark">{t('baron.tag')}</span>
-        </div>
-        <ul className="flex flex-col gap-1 text-sm text-text-primary">
-          {PERKS.map((k) => (
-            <li key={k} className="flex items-start gap-1.5">
-              <span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-gold-dark" />
-              {t(k)}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+      <span className="truncate font-bold text-text-primary">{name}</span>
+      <CoinIcon className="h-4 w-4 shrink-0" title={t('baron.tag')} />
+      {tag && (
+        <span className="ml-auto shrink-0 whitespace-nowrap font-mono text-xs font-bold uppercase text-gold-dark">
+          {t('baron.tag')}
+          {rank && rankName && <span className={clsx(rank === 'wide' && 'hidden lg:inline')}> · {rankName}</span>}
+        </span>
+      )}
+    </div>
   );
 }
 
 /**
- * The founder offer while seats last: the first 100 Barons get a call with a
- * founder and a full diagnosis of their games. Hidden once they're gone and
- * for anyone already a Baron (they hold a seat or missed it).
+ * The founder offer while seats last, as one strip: the first 100 Barons get
+ * a call with a founder and a diagnosis of their games, and how many seats are
+ * left (live, `baron.offers`). Hidden once they're gone and for anyone already
+ * a Baron. `short` is the phone/sheet wording; `responsive` switches at lg.
  */
-export function FounderOffer({ className }: { className?: string }) {
+export function FounderOffer({ className, variant = 'responsive' }: { className?: string; variant?: 'short' | 'responsive' }) {
   const t = useT();
   const { founderSeatsLeft } = useBaronOffers();
   const { isSupporter } = useSupporter();
   if (founderSeatsLeft <= 0 || isSupporter) return null;
+  const left = String(founderSeatsLeft);
+  const total = String(FOUNDER_SEATS);
+  const wide = variant === 'responsive';
   return (
-    <div className={clsx('border-2 border-gold-dark bg-accent/15 px-3 py-2 flex flex-col gap-0.5', className)} data-testid="founder-offer">
-      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="label">{t('baron.founder.title', { count: String(FOUNDER_SEATS) })}</span>
-        <span className="font-mono text-xs font-semibold text-text-primary" data-testid="founder-offer-left">
-          {t('baron.founder.left', { left: String(founderSeatsLeft), total: String(FOUNDER_SEATS) })}
-        </span>
+    <div
+      className={clsx('flex h-10 items-center justify-between gap-3 border-2 border-gold-dark bg-surface-3 px-3.5', wide && 'lg:h-11', className)}
+      data-testid="founder-offer"
+    >
+      <span className="min-w-0 truncate text-[13px] font-semibold text-text-primary lg:text-sm">
+        {wide && <span className="hidden lg:inline">{t('baron.founder.strip', { count: total })}</span>}
+        <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.stripShort')}</span>
       </span>
-      <span className="text-sm text-text-primary">{t('baron.founder.body')}</span>
+      <span className="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold text-text-primary" data-testid="founder-offer-left">
+        {wide && <span className="hidden lg:inline">{t('baron.founder.left', { left, total })}</span>}
+        <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.leftShort', { left })}</span>
+      </span>
     </div>
   );
 }

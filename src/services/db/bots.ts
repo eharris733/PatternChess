@@ -38,8 +38,10 @@ export interface RecordedBotGame {
   unlocked: string | null;
   /** On a first win, the next bot in the pathway (even if a Supporter chapter keeps it closed). */
   next?: string | null;
-  /** Gold a first win paid (src/lib/gold.ts bot_win). */
+  /** Gold this game paid: a first win (bot_win) or a repeat win (bot_repeat). */
   gold?: number;
+  /** A repeat win: whether it paid (false once today's paid repeat wins are used up); null otherwise. */
+  repeatPaid?: boolean | null;
 }
 
 export async function recordBotGame(args: {
@@ -54,7 +56,7 @@ export async function recordBotGame(args: {
 }): Promise<RecordedBotGame> {
   track('bot_game_finished', { bot: args.botId, result: args.result, story: args.botElo != null });
   const recorded = await rpc<RecordedBotGame>('bots.recordGame', args);
-  if (recorded?.gold) awardGold('bot_win', recorded.gold);
+  if (recorded?.gold) awardGold(recorded.firstWin ? 'bot_win' : 'bot_repeat', recorded.gold);
   return recorded;
 }
 

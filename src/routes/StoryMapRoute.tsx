@@ -27,6 +27,7 @@ import { loginUrlWithNext } from '../lib/nextPath';
 import { rewardTitle, storyRewardsFor } from '../lib/rewards';
 import { captureEvent } from '../lib/analytics';
 import { StoryPortrait, type StoryPortraitId } from '../components/story/StoryPortrait';
+import { BotPurse } from '../components/bots/BotPurse';
 import { StoryText } from '../components/story/StoryText';
 import { SelfRatingPicker } from '../components/story/SelfRatingPicker';
 import { RewardPreview } from '../components/rewards/RewardPreview';
@@ -220,6 +221,7 @@ export function StoryMapRoute() {
                     rating={story.rating}
                     record={record.get(id)}
                     canPlay={lock === null && !needsRating}
+                    purse={!guest}
                     waking={!!won && next?.id === id && lock === null}
                     innerRef={won === id ? wonRef : next?.id === id ? here : undefined}
                     onOpen={() => open(bot)}
@@ -318,6 +320,7 @@ function Stop({
   rating,
   record: r,
   canPlay,
+  purse,
   waking,
   innerRef,
   onOpen,
@@ -330,6 +333,8 @@ function Stop({
   rating: number | null;
   record: { wins: number; losses: number; draws: number } | undefined;
   canPlay: boolean;
+  /** Show what a win pays (signed in only). */
+  purse: boolean;
   waking: boolean;
   innerRef: Ref<HTMLLIElement> | undefined;
   onOpen: () => void;
@@ -388,6 +393,7 @@ function Stop({
                   ))}
                 </span>
               )}
+              {purse && <BotPurse className="mt-1" testId={`story-purse-${bot.id}`} />}
               {lockText ? (
                 <span className="mt-1 flex items-center gap-1.5 text-sm">
                   <LockIcon className="h-3.5 w-3.5 shrink-0" />

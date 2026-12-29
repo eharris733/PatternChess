@@ -424,19 +424,14 @@
   background: linear-gradient(90deg, rgb(var(--gold-light) / 0.22), rgb(var(--gold-light) / 0.06) 70%, transparent);
   box-shadow: inset 3px 0 0 rgb(var(--gold-dark));
 }
-/* BaronShowcase: coins rain past the Baron knight. */
-@keyframes baron-rain {
-  0% { transform: translateY(-14px); opacity: 0; }
-  15% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateY(var(--baron-rain-fall, 120px)); opacity: 0; }
+/* BaronPortrait: the coins round the Baron knight bob gently. */
+@keyframes baron-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12%); }
 }
-.baron-rain {
-  animation: baron-rain 2.2s linear infinite;
-  opacity: 0;
-}
+.baron-bob { animation: baron-bob 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .baron-rain { animation: none; opacity: 0.85; transform: translateY(4px); }
+  .baron-bob { animation: none; }
 }
 @keyframes rank-up-pop {
   0% { transform: scale(0.7) translateY(12px); opacity: 0; }

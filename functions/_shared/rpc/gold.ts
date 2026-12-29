@@ -8,9 +8,11 @@
  *   `paid` lists what this call just paid, so the client can celebrate it.
  * - `gold.claimDaily({ localDate })`: the finished-plan bonus, checked
  *   against today's first-attempt positions and the player's goal.
+ * - `gold.multiplier`: today's multiplier, part by part (gear, the streak the
+ *   server counts, the combo it keeps), for the HUD chip and its popover.
  */
 import { first } from '../db';
-import { awardGold, goldBalance } from '../gold';
+import { awardGold, goldBalance, multiplierState } from '../gold';
 import { hasSupporterPerks } from '../supporterGrants';
 import { badRequest, userRpc, type RpcRegistry, type UserRpcContext } from './core';
 import { trainingTotalsFor } from './profile';
@@ -83,6 +85,8 @@ export const handlers: RpcRegistry = {
     const goal = (await hasSupporterPerks(ctx.db, ctx.user.id)) ? goalRaw : Math.min(goalRaw, FREE_MAX_POSITIONS);
     if (Number(row?.attempted ?? 0) < Math.max(1, goal)) return { gold: 0, balance: await goldBalance(ctx.db, ctx.user.id) };
     const paid = await awardGold(ctx.db, ctx.user.id, { reason: 'daily_plan', ref: localDate });
-    return { gold: paid.amount, balance: await goldBalance(ctx.db, ctx.user.id) };
+    return { gold: paid.amount, breakdown: paid.breakdown, balance: await goldBalance(ctx.db, ctx.user.id) };
   }),
+
+  'gold.multiplier': userRpc(async (ctx) => multiplierState(ctx.db, ctx.user.id)),
 };

@@ -1,4 +1,5 @@
 import { rpc } from '../../lib/api';
+import { drillGoldFrom, type DrillGold } from './gold';
 import type { Tables, TablesInsert } from '../../lib/database.types';
 import {
   Blunder,
@@ -182,14 +183,19 @@ export async function appendCorrectMove(
   await rpc('blunders.setCorrectMoves', { id: blunderId, correctMoves: updatedMoves });
 }
 
-/** `solved`: a first-try solve (pays practice ahead its gold; the server checks a due row itself). */
-export async function updateBlunderAfterDrill(blunder: Blunder, opts: { solved?: boolean } = {}): Promise<void> {
+/**
+ * `solved`: a first-try solve (pays practice ahead its gold; the server checks a due row itself).
+ * `missed`: a first-try miss (resets the combo; the server reads a due row's miss from the patch).
+ * Returns what the server paid (null from an older server).
+ */
+export async function updateBlunderAfterDrill(blunder: Blunder, opts: { solved?: boolean; missed?: boolean } = {}): Promise<DrillGold | null> {
   // advanceSr reschedules nextDrillAt only when the ladder moved; an early
   // (practice) drill keeps the stored date.
   const next = blunder.nextDrillAt ?? nextDrillDate(blunder);
-  await rpc('blunders.updateAfterDrill', {
+  const r = await rpc('blunders.updateAfterDrill', {
     id: blunder.id,
     solved: opts.solved === true,
+    missed: opts.missed === true,
     patch: {
       cycle_number: blunder.cycleNumber,
       last_drilled_at: new Date().toISOString(),
@@ -199,6 +205,7 @@ export async function updateBlunderAfterDrill(blunder: Blunder, opts: { solved?:
       last_drill_failed: blunder.lastDrillFailed,
     },
   });
+  return drillGoldFrom(r);
 }
 
 /** Candidate pool for the endgame scan: the user's endgame-phase analysis blunders. */

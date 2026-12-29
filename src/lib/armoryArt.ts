@@ -877,17 +877,17 @@ const MARKS: readonly Sprite[] = [
   sprite('m2', ['.eeeeee.', 'ewwwwwwe', '.ewwwwe.', '.ewwwwe.', '.ewwwwe.', '.ewwwwe.', 'ewwwwwwe', '.eeeeee.']),
   // 3 Squire: a buckler
   sprite('m3', ['..eeee..', '.ewwwwe.', 'ewweewwe', 'eweeeewe', 'eweeeewe', 'ewweewwe', '.ewwwwe.', '..eeee..']),
-  // 4 Hedge Knight: a sword through a sprig
+  // 4 Sellsword: a sword through a sprig
   sprite('m4', ['...e....', '...e..w.', '.w.e.ww.', '.wwe.w..', '..we....', '.eeeee..', '...e....', '...e....']),
-  // 5 Mercenary Knight: crossed swords
+  // 5 Knight: crossed swords
   sprite('m5', ['e......e', '.e....e.', '..e..e..', '...ee...', '...ee...', '..e..e..', '.w....w.', 'w......w']),
-  // 6 Knight: the knight's head
+  // 6 Vanguard: the knight's head
   sprite('m6', ['..eee...', '.eweee..', 'eeeeeee.', '...eeee.', '..eeeee.', '.eeeee..', '.eeeee..', 'eeeeeee.']),
-  // 7 Knight-Errant: the knight's head under a star
+  // 7 Banneret: the knight's head under a star
   sprite('m7', ['w..eee..', '.weweee.', 'w.eeeeee', '....eeee', '...eeeee', '..eeeee.', '..eeeee.', '.eeeeeee']),
-  // 8 Knight Banneret: a banner on a lance
+  // 8 Captain: a banner on a lance
   sprite('m8', ['e.......', 'ewwwww..', 'ewwwwww.', 'ewwwww..', 'ewww....', 'e.......', 'e.......', 'e.......']),
-  // 9 Exalted Knight: a winged knight
+  // 9 Warden: a winged knight
   sprite('m9', ['w.eee..w', 'wweweeew', '.weeeeew', '..weeee.', '..eeeee.', '.eeeee..', '.eeeee..', 'eeeeeee.']),
   // 10 Champion: a laurel round the knight
   sprite('m10', ['w.eee..w', 'w.eweew.', 'weeeeeew', 'w..eeeew', 'w.eeeeew', '.weeeew.', '..wwww..', '.eeeeee.']),

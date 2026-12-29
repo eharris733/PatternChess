@@ -75,7 +75,8 @@ export function perkValue(kind: PerkKind, rarity: Rarity, level = 1): number {
 }
 
 /** Gold to raise an item from `level` to `level + 1` (a hammer pays one instead). Doubles each level. */
-export const UPGRADE_BASE: Record<Rarity, number> = { common: 60, uncommon: 100, rare: 160, epic: 260, legendary: 400 } as Record<Rarity, number>;
+// Retuned ×1.35 on 2026-12-29 with the streak and combo multipliers (journey.test.ts pacing).
+export const UPGRADE_BASE: Record<Rarity, number> = { common: 80, uncommon: 135, rare: 215, epic: 350, legendary: 540 } as Record<Rarity, number>;
 export function upgradeCost(rarity: Rarity, level: number): number | null {
   if (level >= MAX_LEVEL) return null;
   return UPGRADE_BASE[rarity] * 2 ** (Math.max(1, level) - 1);
@@ -216,7 +217,7 @@ export function loadoutFor(equipped: readonly Item[]): Loadout {
   return l;
 }
 
-/** Cap on all gold perks together (src/lib/gold.ts applies its own +100% cap too). */
+/** Cap on all gold perks together; gear then stacks with the streak and combo bonuses under src/lib/gold.ts MAX_TOTAL_BONUS (+150%). */
 export const MAX_GOLD_BONUS_PCT = 100;
 export const MAX_JUMP_DISCOUNT_PCT = 50;
 

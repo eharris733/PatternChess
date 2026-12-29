@@ -6,6 +6,7 @@ import { PgnUploadModal } from './PgnUploadModal';
 import { RewardRevealHost } from './rewards/RewardRevealHost';
 import { GoldHost } from './gold/GoldHost';
 import { GoldChip } from './gold/GoldChip';
+import { GoldMultiplierChip } from './gold/GoldMultiplierChip';
 import { SupporterUnlockHost } from './supporter/SupporterUnlockHost';
 import { SupporterThanksNotice } from './supporter/SupporterThanksNotice';
 import { BrandLockup } from './BrandLogo';
@@ -22,7 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const { pathname } = useLocation();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   // Counts this tab session as one app open (the dashboard asks key on it).
   useAppOpens();
 
@@ -83,7 +84,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/dashboard" aria-label={t('nav.dashboard')}>
             <BrandLockup size="md" />
           </Link>
-          <Link to="/journey" className="ml-auto mr-1" data-testid="header-gold">
+          {!user?.isGuest && <GoldMultiplierChip className="ml-auto mr-1" compact />}
+          <Link to="/journey" className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
             <GoldChip className="px-2" compact />
           </Link>
           <button

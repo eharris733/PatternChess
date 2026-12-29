@@ -3,6 +3,7 @@ import type { SessionUser } from './auth';
 import type { AppEnv } from './db';
 import {
   baronOffers,
+  backfillFounderSeats,
   claimFounderSeat,
   isLiveStripeKey,
   lifetimeTaken,
@@ -152,5 +153,116 @@ describe('founder seats', () => {
     expect(isLiveStripeKey('rk_live_abc')).toBe(true);
     expect(isLiveStripeKey('sk_test_abc')).toBe(false);
     expect(isLiveStripeKey(undefined)).toBe(false);
+  });
+});
+
+describe('founder seat backfill', () => {
+  const T = (d: number) => `2026-12-${String(d).padStart(2, '0')}T10:00:00.000Z`;
+  const admin = { ...user('boss'), email: ADMIN_EMAILS[0] };
+
+  function stripe(id: string, status: string, firstSupported: string | null) {
+    db.sqlite
+      .prepare('INSERT INTO supporters (user_id, stripe_customer_id, status, first_supported_at, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, `cus_${id}`, status, firstSupported, T(1));
+  }
+  function grant(id: string, created: string, startsAt: string, endsAt: string) {
+    db.sqlite
+      .prepare('INSERT INTO supporter_grants (id, user_id, source, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(`g-${id}-${created}`, id, 'comp', startsAt, endsAt, created);
+  }
+  function apple(id: string, env: string, created: string, expires: string, revoked: string | null = null) {
+    db.sqlite
+      .prepare(
+        `INSERT INTO apple_subscriptions (original_transaction_id, user_id, product_id, environment, last_transaction_id, expires_at, revoked_at, created_at, updated_at)
+         VALUES (?, ?, 'baron', ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(`ot-${id}-${env}`, id, env, `t-${id}`, expires, revoked, created, created);
+  }
+  const seats = () =>
+    db.sqlite.prepare('SELECT user_id, seat, source, livemode FROM founder_seats ORDER BY livemode DESC, seat').all() as {
+      user_id: string;
+      seat: number;
+      source: string;
+      livemode: number;
+    }[];
+
+  it('seats every current Baron in the order they became one, once, after the seats already taken', async () => {
+    for (const id of ['paid', 'lapsed', 'life', 'iphone', 'iphoneTest', 'granted', 'oldGrant', 'seated', 'both', 'admin']) addUser(id);
+    db.sqlite.prepare("UPDATE user SET email = ? WHERE id = 'admin'").run(ADMIN_EMAILS[0]);
+    // Seat 1 is already taken by a payment after the seats launched.
+    expect(await claimFounderSeat(db, { userId: 'seated', live: true, source: 'stripe', now: T(28) })).toBe(1);
+    stripe('seated', 'active', T(27));
+    stripe('paid', 'active', T(5));
+    stripe('lapsed', 'canceled', T(2)); // not a Baron any more
+    stripe('admin', 'active', T(1)); // admins never take one
+    await markLifetimePaid(db, { userId: 'life', live: true, sessionId: 'cs_l', paymentIntentId: 'pi_l', amountCents: 25000, currency: 'usd', now: T(7) });
+    apple('iphone', 'Production', T(6), T(31));
+    apple('iphoneTest', 'Sandbox', T(3), T(31)); // a TestFlight purchase never takes a live seat
+    grant('granted', T(4), T(4), T(31));
+    grant('oldGrant', T(3), T(3), T(10)); // ended: not a Baron now
+    // Both a grant and a subscription: counts once, from the earlier.
+    stripe('both', 'active', T(8));
+    grant('both', T(2), T(2), T(31));
+
+    const now = T(29);
+    const dry = await backfillFounderSeats(db, { live: true, dryRun: true, now });
+    expect(dry.given.map((g) => [g.userId, g.seat, g.source])).toEqual([
+      ['both', 2, 'grant'],
+      ['granted', 3, 'grant'],
+      ['paid', 4, 'stripe'],
+      ['iphone', 5, 'apple'],
+      ['life', 6, 'lifetime'],
+    ]);
+    expect(seats()).toHaveLength(1); // a dry run writes nothing
+
+    const res = await backfillFounderSeats(db, { live: true, now });
+    expect(res.given).toEqual(dry.given);
+    expect(res.left).toBe(FOUNDER_SEATS - 6);
+    expect(seats().map((s) => [s.user_id, s.seat, s.source])).toEqual([
+      ['seated', 1, 'stripe'],
+      ['both', 2, 'grant'],
+      ['granted', 3, 'grant'],
+      ['paid', 4, 'stripe'],
+      ['iphone', 5, 'apple'],
+      ['life', 6, 'lifetime'],
+    ]);
+    // Idempotent.
+    expect((await backfillFounderSeats(db, { live: true, now })).given).toEqual([]);
+    // The test mode numbers its own seats: the sandbox subscriber and the Stripe rows (which carry no mode).
+    const test = await backfillFounderSeats(db, { live: false, dryRun: true, now });
+    expect(test.given.map((g) => g.userId)).toEqual(['iphoneTest']);
+  });
+
+  it('never goes past seat 100', async () => {
+    for (let i = 1; i <= FOUNDER_SEATS - 2; i++) {
+      addUser(`s${i}`);
+      await claimFounderSeat(db, { userId: `s${i}`, live: true, source: 'stripe' });
+    }
+    for (const [i, id] of ['x', 'y', 'z'].entries()) {
+      addUser(id);
+      stripe(id, 'active', T(i + 1));
+    }
+    const res = await backfillFounderSeats(db, { live: true, now: T(29) });
+    expect(res.given.map((g) => [g.userId, g.seat])).toEqual([
+      ['x', 99],
+      ['y', 100],
+    ]);
+    expect(res.unseated).toBe(1);
+    expect(res.left).toBe(0);
+    expect((await baronOffers(db, true)).founderSeatsLeft).toBe(0);
+  });
+
+  it('is admin-only, labels each seat and honours dryRun', async () => {
+    addUser('paid');
+    stripe('paid', 'active', T(5));
+    expect(baronHandlers['admin.backfillFounderSeats'].auth).toBe('admin');
+    const dry = (await baronHandlers['admin.backfillFounderSeats'].handler(ctx(admin), { dryRun: true })) as {
+      dryRun: boolean;
+      given: { label: string; seat: number }[];
+    };
+    expect(dry).toMatchObject({ dryRun: true, given: [{ seat: 1, label: 'paid-li', source: 'stripe' }] });
+    expect(seats()).toEqual([]);
+    await baronHandlers['admin.backfillFounderSeats'].handler(ctx(admin), {});
+    expect(seats()).toMatchObject([{ user_id: 'paid', seat: 1, source: 'stripe', livemode: 1 }]);
   });
 });

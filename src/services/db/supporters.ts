@@ -222,3 +222,15 @@ export async function getAdminFounderSeats(): Promise<AdminFounderSeat[]> {
 export async function markFounderPerk(userId: string, perk: 'call' | 'diagnosis', done: boolean): Promise<void> {
   await rpc('admin.markFounderPerk', { userId, perk, done });
 }
+
+export interface FounderSeatBackfill {
+  dryRun: boolean;
+  given: { seat: number; userId: string; label: string; source: string; since: string }[];
+  unseated: number;
+  left: number;
+}
+
+/** Seats every current Baron who has none, in the order they became one (admin only; `dryRun` writes nothing). */
+export async function backfillFounderSeats(dryRun: boolean): Promise<FounderSeatBackfill> {
+  return rpc<FounderSeatBackfill>('admin.backfillFounderSeats', { dryRun });
+}

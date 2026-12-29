@@ -41,8 +41,8 @@ const LABEL_FAMILIES: Record<string, Record<string, string>> = {
   color: COLOR_LABEL,
   bookTier: BOOK_TIER_LABEL,
   avatarPart: AVATAR_PART_LABEL,
-  // Rank names are their own ids.
-  rank: Object.fromEntries(RANKS.map((r) => [r.name, r.name])),
+  // Ranks key on their number (src/lib/ranks.ts rankId), so a rename never orphans a translation.
+  rank: Object.fromEntries(RANKS.map((r) => [String(r.n), r.name])),
 };
 
 const labelKeys = Object.entries(LABEL_FAMILIES).flatMap(([family, map]) =>

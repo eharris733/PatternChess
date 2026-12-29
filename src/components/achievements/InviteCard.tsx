@@ -21,7 +21,8 @@ export function InviteCard() {
   const needed = summary.data?.positionsNeeded ?? 20;
   const earned = summary.data?.rewardsEarned ?? 0;
   const perksUntil = summary.data?.perksUntil ?? null;
-  const board = useLeaderboard('solved', 'all');
+  // The board /leaderboards opens on (Richest), so the rank is the one the friend sees first.
+  const board = useLeaderboard('gold', 'all');
   const rank = board.data?.me?.rank ?? null;
   const text =
     rank != null

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
 import { LandingFooter } from '../components/landing/LandingFooter';
 import { CoinIcon } from '../components/icons/CoinIcon';
+import { ChevronIcon } from '../components/icons/ChevronIcon';
 import { useAuth } from '../auth/useAuth';
-import { LANDING_STATS_SNAPSHOT, useLandingStats } from '../hooks/useLandingStats';
 import { useSupporter } from '../hooks/useSupporter';
 import { useSupporterCheckout } from '../hooks/useSupporterCheckout';
 import { useHead } from '../seo/useHead';
@@ -13,57 +13,47 @@ import { breadcrumbJsonLd } from '../seo/jsonLd';
 import { loginUrlWithNext, supporterCheckoutResume } from '../lib/nextPath';
 import { isCheckoutPlan } from '../lib/supporterPricing';
 import { FOUNDER_SEATS, LIFETIME_CAP, LIFETIME_PRICE_USD } from '../lib/baronOffers';
-import { useBaronOffers } from '../hooks/useBaronOffers';
-import { BaronShowcase, FounderOffer } from '../components/supporter/BaronShowcase';
-import { BaronCompare } from '../components/supporter/SupporterUnlockHost';
-import { formatUsd } from '../lib/regionalPricing';
+import { BaronNameRow, BaronPortrait, FounderOffer } from '../components/supporter/BaronShowcase';
+import { BaronCompare } from '../components/supporter/BaronCompare';
 import { track } from '../lib/analytics';
 import { usePlanChoice, useSupporterPricing } from '../hooks/useSupporterPricing';
 import { SupporterPlanChoice } from '../components/supporter/SupporterPlanChoice';
+import { useT } from '../i18n/useT';
+import type { MessageKey } from '../i18n/i18n';
 
-const PERKS: { title: string; body: string }[] = [
-  { title: 'Unlimited training', body: 'No daily limit on positions, opening reviews or endgames, and a daily goal past 20 blunders.' },
-  { title: 'Double gold', body: 'Every coin you earn counts twice, so your knight climbs the journey twice as fast.' },
-  { title: 'Crown squares', body: 'The journey squares only Barons can claim, with gear no one else can wear: Crown Helm, Cloak of Flame, Blade of the Board.' },
-  { title: 'Every course lesson', body: 'Day 3 onward of every course, every new course as it launches, and the article at each milestone.' },
-  { title: 'The Baron look', body: 'A gold coin by your name, a gold frame on your avatar and a gold row on every leaderboard.' },
-  { title: 'Web and app', body: 'One barony on patternchess.com and in the iPhone app, with its higher limits.' },
+const FAQ: { q: MessageKey; a: MessageKey }[] = [
+  { q: 'baronPage.faq.whatQ', a: 'baronPage.faq.whatA' },
+  { q: 'baronPage.faq.cancelQ', a: 'baronPage.faq.cancelA' },
+  { q: 'baronPage.faq.patronQ', a: 'baronPage.faq.patronA' },
+  { q: 'baronPage.faq.founderQ', a: 'baronPage.faq.founderA' },
+  { q: 'baronPage.faq.lifetimeQ', a: 'baronPage.faq.lifetimeA' },
 ];
 
-const FAQ: { q: string; a: string }[] = [
-  {
-    q: 'What is a Baron?',
-    a: 'A Baron is a PatternChess member who pays to train without limits. Your rank (Peasant to Blade of the Board) is earned by training and stays yours either way; Baron is the coin and gold frame on top of it.',
-  },
-  {
-    q: 'What happens if I cancel?',
-    a: 'Nothing is deleted. You keep your gold, gear, rank and every position you trained, and your daily plan goes back to the free limits at the end of the month you paid for.',
-  },
-  {
-    q: 'I already pay for Chess.com or Lichess Patron.',
-    a: 'Keep it: PatternChess trains the blunders from those games. Chess.com and Lichess are where you play; this is where your mistakes from there become drills that come back until you stop making them.',
-  },
-  {
-    q: 'What are the founder call and diagnosis?',
-    a: `The first ${FOUNDER_SEATS} Barons get a video call with a founder about their chess and a written diagnosis of their own games: the patterns behind their losses and what to train first. We email you to book it within 2 days of joining.`,
-  },
-  {
-    q: 'What is Lifetime Baron?',
-    a: `One payment of $${LIFETIME_PRICE_USD}, and you're a Baron for as long as PatternChess runs, with every future course. Only ${LIFETIME_CAP} will ever be sold, and while founder seats last, Lifetime Barons get one.`,
-  },
-];
-
+/** The one big gold button (checkout, or sign-in first). */
 const CTA =
-  'inline-block font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-gold-dark text-bg px-5 py-3 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] transition-all disabled:opacity-60';
+  'flex h-[52px] w-full items-center justify-center border-2 border-text-primary bg-gold-dark font-mono text-[15px] font-bold uppercase tracking-[0.06em] text-white shadow-card transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-card-hover disabled:opacity-60';
+
+function Eyebrow({ className }: { className?: string }) {
+  const t = useT();
+  return (
+    <span className={`items-center gap-2 font-mono text-xs font-bold uppercase text-gold-dark ${className ?? ''}`}>
+      <CoinIcon className="h-[18px] w-[18px]" /> {t('baronPage.eyebrow')}
+    </span>
+  );
+}
 
 /**
- * Public: the Baron (supporter) tier, $12 monthly (the default) or $5/month
- * billed annually, in the visitor's price band (useSupporterPricing).
- * Checkout and the Customer Portal are
- * Stripe-hosted (functions/api/stripe/*); perks switch on from the webhook,
- * so the thank-you state polls until the `supporters` row turns active.
+ * Public: the Baron (supporter) tier. One screen (2026-12-29 round 2): the
+ * player's own knight in the gold Baron frame with their gold leaderboard row
+ * on the left; on the right the headline, Free vs Baron, the three plans
+ * (monthly, annual in the visitor's price band, the one-time Lifetime), the
+ * founder offer and one "Become a Baron". The questions sit below the fold.
+ * Checkout and the Customer Portal are Stripe-hosted (functions/api/stripe/*);
+ * perks switch on from the webhook, so the thank-you state polls until the
+ * `supporters` row turns active.
  */
 export function SupporterRoute() {
+  const t = useT();
   const { session, loading: authLoading } = useAuth();
   const [params, setParams] = useSearchParams();
   // `supporter=thanks` from Checkout (checkoutParams.withThanks); `thanks=1` from older sessions.
@@ -72,14 +62,11 @@ export function SupporterRoute() {
   const resumeParam = params.get('checkout');
   const resumeCheckout = resumeParam === '1' || isCheckoutPlan(resumeParam);
   const [plan, setPlan] = usePlanChoice(isCheckoutPlan(resumeParam) ? resumeParam : null);
-  const { lifetimeLeft } = useBaronOffers();
   const { status, isSupporter, isPending: supporterPending } = useSupporter();
   const { checkout, manage, pending, error } = useSupporterCheckout();
   const resumed = useRef(false);
-  const { data: stats } = useLandingStats();
-  const elo = (stats ?? LANDING_STATS_SNAPSHOT).eloGained;
   const queryClient = useQueryClient();
-  const { pricing, band, ready: bandReady } = useSupporterPricing();
+  const { band, ready: bandReady } = useSupporterPricing();
   const viewLogged = useRef(false);
   useEffect(() => {
     if (!bandReady || viewLogged.current) return;
@@ -128,150 +115,139 @@ export function SupporterRoute() {
     };
   }, [thanks, isSupporter, session, queryClient]);
 
+  const toFaq = () => document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const terms = plan === 'lifetime' ? t('supporterPlan.lifetimeTerms') : null;
+  const termsLine = (
+    <div className="flex items-center justify-center gap-3 lg:justify-between">
+      <span className="whitespace-nowrap text-[13px] text-text-primary lg:text-sm" data-testid="supporter-terms">
+        {terms ?? (
+          <>
+            <span className="hidden lg:inline">{t('baronPage.terms')}</span>
+            <span className="lg:hidden">{t('baronPage.termsShort')}</span>
+          </>
+        )}
+      </span>
+      <button
+        type="button"
+        onClick={toFaq}
+        className="hidden items-center gap-1 whitespace-nowrap text-sm font-semibold text-gold-dark underline underline-offset-2 hover:text-text-primary lg:flex"
+      >
+        {t('baronPage.questions')} <ChevronIcon className="h-4 w-4 rotate-90" />
+      </button>
+    </div>
+  );
+
+  let cta: JSX.Element;
+  if (authLoading || (session && supporterPending)) {
+    // Holds the plans' place so nothing jumps once the session is known.
+    cta = <div className="h-[244px] lg:h-[260px]" aria-busy="true" data-testid="supporter-cta-loading" />;
+  } else if (thanks && !isSupporter && session) {
+    cta = (
+      <p className="border-2 border-gold-dark bg-gold-light/25 p-4 text-text-primary" role="status">
+        {t('baronPage.thanksPending')}
+      </p>
+    );
+  } else if (isSupporter) {
+    cta = (
+      <div className="flex flex-col gap-2 border-2 border-gold-dark bg-gold-light/25 p-4">
+        <p className="flex items-center gap-2 text-lg font-semibold">
+          <CoinIcon className="h-5 w-5" /> {t('baronPage.isBaron')}
+        </p>
+        {status?.founderSeat && (
+          <p className="text-sm text-text-primary" data-testid="supporter-founder-seat">
+            {t('baronPage.founderSeat', { seat: String(status.founderSeat.seat), total: String(FOUNDER_SEATS) })}{' '}
+            {status.founderSeat.callDone && status.founderSeat.diagnosisSent ? t('baronPage.founderDone') : t('baronPage.founderBook')}
+          </p>
+        )}
+        <p className="text-sm text-text-primary">
+          {status?.lifetime
+            ? t('baronPage.lifetime')
+            : status?.cancelAtPeriodEnd && status.currentPeriodEnd
+              ? t('baronPage.endsOn', { date: status.currentPeriodEnd.toLocaleDateString() })
+              : t('baronPage.pickFlair')}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Link to="/profile" className="btn-outline">
+            {t('baronPage.chooseFlair')}
+          </Link>
+          {!status?.lifetime && status?.subscribed && (
+            <button type="button" className="btn-ghost" disabled={pending != null} onClick={manage}>
+              {pending === 'portal' ? t('baronPage.opening') : t('baronPage.manage')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  } else {
+    cta = (
+      <>
+        <SupporterPlanChoice value={plan} onChange={setPlan} />
+        <FounderOffer />
+        {session ? (
+          <button type="button" className={CTA} disabled={pending != null} onClick={() => checkout(plan)} data-testid="supporter-checkout">
+            {pending === 'checkout' ? t('supporterUnlock.opening') : plan === 'lifetime' ? t('baron.plans.ctaLifetime') : t('baron.plans.cta')}
+          </button>
+        ) : (
+          <Link to={loginUrlWithNext(supporterCheckoutResume(plan))} className={CTA} data-testid="supporter-sign-in">
+            {t('baronPage.signIn')}
+          </Link>
+        )}
+        {session ? termsLine : <p className="text-center text-[13px] text-text-primary lg:text-left lg:text-sm">{t('baronPage.signInLine')}</p>}
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-bg text-text-primary font-sans flex flex-col">
-      <LandingTopBar />
+      <LandingTopBar wide />
       <main id="main" className="flex-1 scroll-mt-20">
-        <div className="max-w-3xl mx-auto px-6 py-12 flex flex-col gap-10">
-          <header className="flex flex-col gap-3">
-            <span className="font-mono uppercase text-xs tracking-tight text-gold-dark flex items-center gap-1.5">
-              <CoinIcon className="h-4 w-4" /> Become a Baron
-            </span>
-            <h1 className="text-3xl font-bold tracking-tight">Train without limits. Wear the coin.</h1>
-            <p className="text-lg text-text-primary leading-relaxed">
-              Your daily plan on PatternChess stays free for everyone. Barons train as much as they want, earn
-              double gold, claim the crown squares on the journey and open every course lesson. $
-              {formatUsd(pricing.monthly.perMonth)} a month, ${formatUsd(pricing.annual.perMonth)} a month billed
-              annually, or ${formatUsd(LIFETIME_PRICE_USD)} once for life.
-            </p>
-            {elo > 0 && (
-              <p className="text-text-primary">
-                PatternChess players have gained +{elo.toLocaleString()} Elo between them so far.
-              </p>
-            )}
-          </header>
-
-          <BaronShowcase size="lg" />
-          <FounderOffer />
-
-          <section className="border-2 border-text-primary bg-surface p-6 flex flex-col gap-4" data-testid="supporter-cta">
-            {authLoading || (session && supporterPending) ? (
-              <div className="h-12" aria-busy="true" data-testid="supporter-cta-loading" />
-            ) : thanks && !isSupporter && session ? (
-              <p className="text-text-primary" role="status">
-                Thank you! Your Baron perks switch on in a few seconds.
-              </p>
-            ) : isSupporter ? (
-              <>
-                <p className="flex items-center gap-2 text-lg font-semibold">
-                  <CoinIcon className="h-5 w-5" /> You're a Baron. Thank you.
-                </p>
-                {status?.founderSeat && (
-                  <p className="text-sm text-text-primary" data-testid="supporter-founder-seat">
-                    Baron #{status.founderSeat.seat} of the first {FOUNDER_SEATS}.{' '}
-                    {status.founderSeat.callDone && status.founderSeat.diagnosisSent
-                      ? 'Your founder call and diagnosis are done.'
-                      : "We'll email you to book your founder call and your games diagnosis."}
-                  </p>
-                )}
-                <p className="text-sm text-text-primary">
-                  {status?.lifetime
-                    ? "You're a Lifetime Baron: nothing to renew, ever."
-                    : status?.cancelAtPeriodEnd && status.currentPeriodEnd
-                    ? `Your barony ends on ${status.currentPeriodEnd.toLocaleDateString()}. You keep the Founding Baron flair after that.`
-                    : 'Pick your Baron flair from your profile.'}
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <Link to="/profile" className="btn-outline">
-                    Choose flair
-                  </Link>
-                  {!status?.lifetime && status?.subscribed && (
-                    <button type="button" className="btn-ghost" disabled={pending != null} onClick={manage}>
-                      {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : session ? (
-              <>
-                <SupporterPlanChoice value={plan} onChange={setPlan} lifetime className="max-w-md" />
-                <div>
-                  <button
-                    type="button"
-                    className={CTA}
-                    disabled={pending != null}
-                    onClick={() => checkout(plan)}
-                    data-testid="supporter-checkout"
-                  >
-                    {pending === 'checkout' ? 'Opening checkout…' : plan === 'lifetime' ? 'Become a Lifetime Baron' : 'Become a Baron'}
-                  </button>
-                </div>
-                <p className="text-sm text-text-primary">
-                  {plan === 'lifetime'
-                    ? `One payment. ${lifetimeLeft} of ${LIFETIME_CAP} Lifetime places left.`
-                    : 'Cancel any time. You keep your gold, gear and rank, and your daily training stays free either way.'}
-                </p>
-              </>
-            ) : (
-              <>
-                <SupporterPlanChoice value={plan} onChange={setPlan} lifetime className="max-w-md" />
-                <p className="text-text-primary">Sign in and we'll take you straight to checkout.</p>
-                <div>
-                  <Link to={loginUrlWithNext(supporterCheckoutResume(plan))} className={CTA} data-testid="supporter-sign-in">
-                    Sign in to become a Baron
-                  </Link>
-                </div>
-              </>
-            )}
-            {error && <p className="text-incorrect text-sm">{error}</p>}
-          </section>
-
-          <section className="flex flex-col gap-3">
-            <h2 className="font-mono uppercase tracking-tight text-xl">Free or Baron</h2>
-            <div className="border-2 border-text-primary bg-surface p-4">
-              <BaronCompare />
+        <div className="mx-auto grid max-w-[1280px] gap-3 px-4 py-4 sm:px-6 lg:grid-cols-[460px_minmax(0,1fr)] lg:gap-12 lg:px-10 lg:py-6">
+          <section className="flex items-stretch gap-3 lg:flex-col lg:gap-3.5" aria-label={t('baron.title')} data-testid="baron-showcase">
+            <BaronPortrait className="h-28 w-28 lg:h-[452px] lg:w-[452px]" title={t('baron.knight')} />
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-2.5 lg:flex-none lg:gap-3.5">
+              <Eyebrow className="flex lg:hidden" />
+              <BaronNameRow className="h-10 lg:h-11 lg:text-base" rank="wide" />
+              <p className="hidden whitespace-nowrap text-sm text-text-primary lg:block">{t('baronPage.youEverywhere')}</p>
             </div>
           </section>
 
-          <section className="flex flex-col gap-4">
-            <h2 className="font-mono uppercase tracking-tight text-xl">What Barons get</h2>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {PERKS.map((p) => (
-                <li key={p.title} className="border-2 border-text-primary bg-surface p-4 flex flex-col gap-1">
-                  <span className="font-mono uppercase text-xs tracking-tight text-gold-dark">{p.title}</span>
-                  <span className="text-sm text-text-primary">{p.body}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="flex flex-col gap-3" data-testid="supporter-faq">
-            <h2 className="font-mono uppercase tracking-tight text-xl">Questions</h2>
-            <dl className="flex flex-col gap-3">
-              {FAQ.map((f) => (
-                <div key={f.q} className="border-2 border-text-primary bg-surface p-4 flex flex-col gap-1">
-                  <dt className="font-semibold">{f.q}</dt>
-                  <dd className="text-sm text-text-primary">{f.a}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <section className="flex flex-col gap-2">
-            <h2 className="font-mono uppercase tracking-tight text-xl">Where the money goes</h2>
-            <p className="text-text-primary">
-              Hosting, the database, new courses, and ads to bring more players in. Stockfish runs in your own
-              browser, so your games never cost us a server.
-            </p>
-            <p className="text-sm text-text-primary">
-              Payments are handled by Stripe for EH Solutions LLC. See the{' '}
-              <Link to="/terms#supporter" className="underline">
-                terms
-              </Link>{' '}
-              for cancellation and Lifetime Baron.
-            </p>
+          <section className="flex min-w-0 flex-col gap-3">
+            <Eyebrow className="hidden lg:flex" />
+            <h1 className="text-2xl font-bold leading-tight tracking-tight lg:text-[32px] lg:leading-[1.15]">
+              <span className="block whitespace-nowrap">{t('baronPage.titleA')}</span> <span className="block whitespace-nowrap">{t('baronPage.titleB')}</span>
+            </h1>
+            <BaronCompare />
+            <div className="flex flex-col gap-3" data-testid="supporter-cta">
+              {cta}
+              {error && <p className="text-sm text-incorrect">{error}</p>}
+            </div>
           </section>
         </div>
+
+        <section id="faq" className="mx-auto flex max-w-3xl scroll-mt-24 flex-col gap-3 px-4 pb-12 pt-1 sm:px-6 lg:pt-12" data-testid="supporter-faq">
+          <h2 className="heading-lg hidden lg:block">{t('baronPage.questions')}</h2>
+          {FAQ.map((f) => (
+            <details key={f.q} className="group border-2 border-text-primary bg-surface">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2 font-semibold [&::-webkit-details-marker]:hidden">
+                {t(f.q)}
+                <ChevronIcon className="h-4 w-4 shrink-0 rotate-90 transition-transform group-open:-rotate-90" />
+              </summary>
+              <p className="px-3.5 pb-3 text-sm text-text-primary">
+                {t(f.a, { seats: String(FOUNDER_SEATS), price: String(LIFETIME_PRICE_USD), cap: String(LIFETIME_CAP) })}
+              </p>
+            </details>
+          ))}
+          <p className="mt-2 text-sm text-text-primary">{t('baronPage.money')}</p>
+          <p className="text-sm text-text-primary">
+            {t.rich('baronPage.payments', {
+              terms: (
+                <Link to="/terms#supporter" className="underline">
+                  {t('baronPage.termsLink')}
+                </Link>
+              ),
+            })}
+          </p>
+        </section>
       </main>
       <LandingFooter />
     </div>

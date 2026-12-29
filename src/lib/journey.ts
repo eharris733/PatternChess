@@ -124,13 +124,15 @@ const hammer: Prize = { type: 'hammer' };
 const book: Prize = hammer;
 const times = (n: number, p: Prize) => Array<Prize>(n).fill(p);
 
+// Bases retuned ×1.35 on 2026-12-29 for the streak and combo multipliers
+// (journey.test.ts paces the Hamlet for a typical Regular player).
 const SPECS: MapSpec[] = [
   {
     id: 'hamlet',
     name: 'Hamlet',
     size: 5,
     start: 'b1',
-    base: 55,
+    base: 75,
     growth: 0.3,
     crowns: { e3: item('crown-helm'), a5: item('ember-banner') },
     pool: [
@@ -162,7 +164,7 @@ const SPECS: MapSpec[] = [
     name: 'Village',
     size: 6,
     start: 'a1',
-    base: 90,
+    base: 120,
     growth: 0.22,
     crowns: { f2: item('flame-cloak'), c6: item('radiance'), d3: estate('keep') },
     pool: [
@@ -204,7 +206,7 @@ const SPECS: MapSpec[] = [
     name: 'City',
     size: 7,
     start: 'd1',
-    base: 180,
+    base: 245,
     growth: 0.16,
     crowns: { a4: item('flameblade'), g4: item('board-shield'), d5: estate('keep'), b7: { type: 'gold', amount: 0 } },
     pool: [
@@ -258,7 +260,7 @@ const SPECS: MapSpec[] = [
     name: 'Kingdom',
     size: 8,
     start: 'e1',
-    base: 350,
+    base: 470,
     growth: 0.12,
     last: true,
     crowns: { a8: item('radiant-plate'), h5: estate('keep'), c4: hammer, f6: hammer, d8: { type: 'gold', amount: 0 } },

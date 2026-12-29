@@ -54,6 +54,20 @@ const GAME = { id: 'g1', platform: 'lichess', username: 'tester', opponent: 'riv
 
 const BARON = { status: 'active', current_period_end: null, cancel_at_period_end: false, first_supported_at: PAST };
 
+/** gold.multiplier: no gear, no streak yet, no combo (each test overrides what it needs). */
+const MULT = {
+  baron: false,
+  perks: { positions: 0, endgames: 0, openings: 0, mastery: 0, all: 0, rent: 0, jumps: 0 },
+  gear: 0,
+  streak: { days: 0, counted: 0, bonus: 0 },
+  combo: { count: 0, bonus: 0 },
+};
+
+const breakdown = (base: number, p: Partial<Record<'gear' | 'streak' | 'combo' | 'baron', number>> = {}) => {
+  const b = { base, gear: 0, streak: 0, combo: 0, baron: 0, ...p };
+  return { ...b, total: b.base + b.gear + b.streak + b.combo + b.baron };
+};
+
 async function stub(page: Page, opts: { baron?: boolean; rpc?: RpcHandlers } = {}) {
   let balance = 100;
   const rec = await stubApp(page, {
@@ -64,9 +78,11 @@ async function stub(page: Page, opts: { baron?: boolean; rpc?: RpcHandlers } = {
       'supporters.mine': () => (opts.baron ? BARON : null),
       // The server pays the solve inside the SR write; the balance follows.
       'blunders.updateAfterDrill': () => {
-        balance += opts.baron ? 10 : 5;
-        return { gold: opts.baron ? 10 : 5 };
+        const b = breakdown(5, opts.baron ? { baron: 5 } : {});
+        balance += b.total;
+        return { gold: { earned: b.total, reason: 'position', breakdown: b, combo: 1 } };
       },
+      'gold.multiplier': () => ({ ...MULT, baron: !!opts.baron }),
       'gold.state': () => ({ balance, rank: 1, paid: [] }),
       'sessions.create': (a) => ({
         id: 's1',
@@ -120,9 +136,63 @@ test('a first-try solve pays a coin into the chip and the session ends with a ta
   await page.keyboard.press('Space');
   const tally = page.getByTestId('gold-tally');
   await expect(tally).toBeVisible();
-  await expect(tally.getByTestId('gold-tally-position')).toContainText('+5');
+  await expect(tally.getByTestId('gold-tally-position')).toHaveText('1 position5');
   await expect(tally.getByTestId('gold-tally-total')).toHaveText('5');
-  await expect(tally.getByTestId('gold-tally-pitch')).toHaveText('Barons earn double: this session would have paid 10.');
+  await expect(tally.getByTestId('gold-tally-pitch')).toHaveText('Barons earn double: this session pays 10', { useInnerText: true });
+  // The pitch opens the Baron sheet.
+  await tally.getByTestId('gold-tally-pitch').click();
+  await expect(page.getByTestId('supporter-unlock-item')).toHaveText('Double gold on every coin');
+});
+
+test('the flame chip shows today’s multiplier, its breakdown, and the combo climbing mid-drill', async ({ page }) => {
+  await stub(page, {
+    rpc: {
+      // Gear +18% on positions, a 7-day streak (+35%), 2 in a row so far.
+      'gold.multiplier': () => ({
+        ...MULT,
+        perks: { ...MULT.perks, positions: 18 },
+        gear: 0.18,
+        streak: { days: 7, counted: 7, bonus: 0.35 },
+        combo: { count: 2, bonus: 0 },
+      }),
+      // The third solve in a row: +20% combo. 5 → 9 (gear 1, streak 2, combo 1).
+      'blunders.updateAfterDrill': () => ({ gold: { earned: 9, reason: 'position', breakdown: breakdown(5, { gear: 1, streak: 2, combo: 1 }), combo: 3 } }),
+    },
+  });
+  await page.goto('/training');
+  const chipBtn = page.locator('[data-testid="gold-multiplier-chip"]:visible');
+  await expect(chipBtn.getByTestId('gold-multiplier-value')).toHaveText('×1.5');
+  await chipBtn.click();
+  const panel = page.getByTestId('gold-multiplier-panel');
+  await expect(panel.getByTestId('gold-multiplier-title')).toHaveText('×1.5 on every coin today');
+  await expect(panel.getByTestId('gold-mult-gear')).toHaveText('Gear+18%');
+  await expect(panel.getByTestId('gold-mult-streak')).toHaveText('Streak, 7 days+35%');
+  await expect(panel.getByTestId('gold-mult-combo')).toHaveText('Combo, 2 in a row+0%');
+  await expect(panel.getByTestId('gold-mult-total')).toHaveText('Total, capped at +150%×1.53');
+  await expect(panel.getByTestId('gold-mult-baron')).toHaveText('As a Baron×3.06');
+  await expect(panel.getByTestId('gold-mult-combo-pips')).toHaveAttribute('data-filled', '2');
+  await expect(panel.getByTestId('gold-mult-streak-pips')).toHaveAttribute('data-filled', '7');
+  await expect(panel).toContainText('3 in a row +20% · 5 +50% · 10 +100%');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  await expect(page.getByText('White to play')).toBeVisible();
+  await solve(page);
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
+  // The coin says what the combo did; the chip climbs with it.
+  await expect(page.getByTestId('gold-pop').first()).toContainText('+9');
+  await expect(page.getByTestId('gold-pop').first()).toContainText('×1.7');
+  await expect(chipBtn.getByTestId('gold-multiplier-value')).toHaveText('×1.7');
+  await expect(chip(page)).toHaveText('109');
+
+  await page.keyboard.press('Space');
+  const tally = page.getByTestId('gold-tally');
+  await expect(tally.getByTestId('gold-tally-position')).toHaveText('1 position5');
+  await expect(tally.getByTestId('gold-tally-gear')).toHaveText('Gear +18%1');
+  await expect(tally.getByTestId('gold-tally-streak')).toHaveText('Streak +35%2');
+  await expect(tally.getByTestId('gold-tally-combo')).toHaveText('Combo bonus1');
+  await expect(tally.getByTestId('gold-tally-total')).toHaveText('9');
+  await expect(tally.getByTestId('gold-tally-pitch')).toHaveText('Barons earn double: this session pays 18', { useInnerText: true });
 });
 
 test('a Baron earns double and gets the coin shower', async ({ page }) => {
@@ -135,7 +205,7 @@ test('a Baron earns double and gets the coin shower', async ({ page }) => {
   await page.keyboard.press('Space');
   const tally = page.getByTestId('gold-tally');
   await expect(tally.getByTestId('gold-tally-total')).toHaveText('10');
-  await expect(tally).toContainText('Baron: double gold');
+  await expect(tally.getByTestId('gold-tally-baron')).toHaveText('Baron double5');
   await expect(tally.getByTestId('gold-tally-pitch')).toHaveCount(0);
 });
 
@@ -170,10 +240,19 @@ test('Barons get the gold row and frame on leaderboards, and every row shows its
     },
   });
   await page.goto('/leaderboards');
+  // Richest is the first tab and opens by default, its values with a coin.
+  const tabs = page.getByRole('tablist', { name: 'Leaderboard metric' }).getByRole('tab');
+  await expect(tabs.first()).toHaveText('Richest');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('leaderboard-gold-caption')).toHaveText('Gold earned, all time. Spending it never lowers your place.');
+  await expect(page.getByTestId('leaderboard-value').first().locator('svg')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'This week' }).click();
+  await expect(page.getByTestId('leaderboard-gold-caption')).toHaveText('Gold earned this week. Spending it never lowers your place.');
+  await page.getByRole('tab', { name: 'All-time' }).click();
   const rows = page.locator('li', { has: page.getByTestId('leaderboard-knight-rank') });
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-baron', 'true');
-  await expect(rows.nth(0).getByTestId('leaderboard-knight-rank')).toHaveText('Knight Banneret');
+  await expect(rows.nth(0).getByTestId('leaderboard-knight-rank')).toHaveText('Captain');
   await expect(rows.nth(1)).not.toHaveAttribute('data-baron', 'true');
   await expect(rows.nth(1).getByTestId('leaderboard-knight-rank')).toHaveText('Squire');
 });
