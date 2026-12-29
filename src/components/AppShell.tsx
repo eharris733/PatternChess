@@ -12,6 +12,7 @@ import { MenuIcon } from './icons/MenuIcon';
 import { useAuth } from '../auth/useAuth';
 import { installSoundUnlock, setSoundsEnabled } from '../lib/sounds';
 import { useAppOpens } from '../hooks/useNextAsk';
+import { useSupporterStartedEvent } from '../hooks/useSupporterStartedEvent';
 import clsx from 'clsx';
 import { useT } from '../i18n/useT';
 
@@ -23,6 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
   // Counts this tab session as one app open (the dashboard asks key on it).
   useAppOpens();
+  useSupporterStartedEvent();
 
   useEffect(() => {
     installSoundUnlock();

@@ -22,6 +22,8 @@ export interface SupporterStatus {
   active: boolean;
   /** Perks from the subscription itself (what "Manage subscription" is about). */
   subscribed: boolean;
+  /** A live App Store subscription (bought in the iOS app). */
+  appleActive: boolean;
   /** End of the perks earned by inviting friends; null without a running grant. */
   grantEndsAt: Date | null;
   /** Ever subscribed; keeps the Early Supporter flair after lapsing. */
@@ -45,6 +47,7 @@ export async function getMySupporterStatus(): Promise<SupporterStatus | null> {
     status: data.status,
     active: subscribed || granted || appleActive,
     subscribed,
+    appleActive,
     grantEndsAt: granted ? grantEndsAt : null,
     early: data.first_supported_at != null,
     currentPeriodEnd: data.current_period_end ? new Date(data.current_period_end) : null,

@@ -338,14 +338,120 @@ describe('admin handlers (SQLite)', () => {
     sess.run('t2', 'u2', new Date(Date.parse(at(2)) + 3600_000).toISOString());
 
     const s = (await handlers['admin.emailStats'].handler(ctx(), {})) as ReturnType<typeof emailSendStats>;
-    expect(s.kinds).toEqual([{ kind: 'daily_plan', sent: 2, returned: 1, clicked: 1, clicks: 2, clickRate: 0.5 }]);
+    expect(s.kinds).toEqual([
+      {
+        kind: 'daily_plan',
+        sent: 2,
+        returned: 1,
+        clicked: 1,
+        clicks: 2,
+        clickRate: 0.5,
+        people: 1,
+        peopleReturned: 1,
+        peopleReturnRate: 1,
+      },
+    ]);
     expect(s.variants).toEqual([
       { kind: 'daily_plan', variant: 'daily_plan:s1.p1.o1.c1', sent: 1, returned: 1, clicked: 1, clickRate: 1, returnRate: 1 },
       { kind: 'daily_plan', variant: 'daily_plan:s2.p1.o1.c1', sent: 1, returned: 0, clicked: 0, clickRate: 0, returnRate: 0 },
     ]);
     expect(s.holdout).toEqual([
-      { kind: 'daily_plan', treated: 2, treatedReturned: 1, treatedReturnRate: 0.5, held: 1, heldReturned: 1, heldReturnRate: 1 },
+      {
+        kind: 'daily_plan',
+        treated: 2,
+        treatedReturned: 1,
+        treatedReturnRate: 0.5,
+        held: 1,
+        heldReturned: 1,
+        heldReturnRate: 1,
+        treatedPeople: 1,
+        treatedPeopleReturned: 1,
+        treatedPeopleRate: 1,
+        heldPeople: 1,
+        heldPeopleReturned: 1,
+        heldPeopleRate: 1,
+        // One held-back player says nothing: no lift until MIN_HELD_PEOPLE.
+        lift: null,
+        liftMargin: null,
+      },
     ]);
+    expect(s.allReminders).toMatchObject({ treatedPeople: 1, heldPeople: 1, lift: null });
+  });
+
+  it('emailStats: holdout counts players, not logged sends, and pools every reminder kind', async () => {
+    const day = 86_400_000;
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString();
+    const send = db.sqlite.prepare(
+      `INSERT INTO email_sends (id, user_id, kind, to_email, sent_at, holdout, status) VALUES (?, ?, ?, 'x', ?, ?, 'sent')`,
+    );
+    const sess = db.sqlite.prepare(
+      `INSERT INTO training_sessions (id, user_id, started_at, local_date, blunders_attempted) VALUES (?, ?, ?, '2026-12-01', 2)`,
+    );
+    let id = 1;
+    // 40 mailed players (half came back) and 20 held back (a quarter came
+    // back), over two reminder kinds; held-back players are logged 5 times each.
+    for (let i = 0; i < 40; i++) {
+      const uid = `m${i}`;
+      addUser(uid, `${uid}@example.com`);
+      send.run(id++, uid, i % 2 ? 'streak_at_risk' : 'winback', at(3), 0);
+      if (i < 20) sess.run(`ts-${uid}`, uid, new Date(Date.parse(at(3)) + 3600_000).toISOString());
+    }
+    for (let i = 0; i < 20; i++) {
+      const uid = `h${i}`;
+      addUser(uid, `${uid}@example.com`);
+      for (let d = 1; d <= 5; d++) send.run(id++, uid, i % 2 ? 'streak_at_risk' : 'winback', at(d), 1);
+      if (i < 5) sess.run(`ts-${uid}`, uid, new Date(Date.parse(at(3)) + 3600_000).toISOString());
+    }
+    // A course lesson finished within a day counts as coming back too.
+    addUser('lesson', 'lesson@example.com');
+    send.run(id++, 'lesson', 'weekly_report', at(2), 0);
+    db.sqlite
+      .prepare(
+        `INSERT INTO course_progress (user_id, course_slug, day, local_date, completed_at) VALUES ('lesson', 'c', 1, '2026-12-01', ?)`,
+      )
+      .run(new Date(Date.parse(at(2)) + 3600_000).toISOString());
+    // Welcome goes out at sign-up: no return rate for it.
+    send.run(id++, 'lesson', 'welcome', at(2), 0);
+
+    const s = (await handlers['admin.emailStats'].handler(ctx(), {})) as ReturnType<typeof emailSendStats>;
+    const winback = s.holdout.find((h) => h.kind === 'winback')!;
+    expect(winback).toMatchObject({ held: 50, heldPeople: 10, heldPeopleReturned: 3, lift: null });
+    expect(s.allReminders).toMatchObject({
+      treatedPeople: 40,
+      treatedPeopleReturned: 20,
+      heldPeople: 20,
+      heldPeopleReturned: 5,
+    });
+    expect(s.allReminders!.lift).toBeCloseTo(0.25);
+    expect(s.allReminders!.liftMargin).toBeGreaterThan(0.2);
+    expect(s.kinds.find((k) => k.kind === 'weekly_report')).toMatchObject({ people: 1, peopleReturnRate: 1 });
+    expect(s.kinds.find((k) => k.kind === 'welcome')).toMatchObject({ people: 1, peopleReturnRate: null });
+  });
+
+  it('upgrades: paid within 14 days from Stripe and the App Store, checkout from the supporters row', async () => {
+    const day = 86_400_000;
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * day).toISOString();
+    for (const id of ['paid', 'ios', 'looked', 'none']) addUser(id, `${id}@example.com`, { created_at: at(30) });
+    db.sqlite
+      .prepare(
+        `INSERT INTO supporters (user_id, stripe_customer_id, status, first_supported_at, created_at) VALUES
+           ('paid', 'cus_p', 'active', ?, ?), ('looked', 'cus_l', 'none', NULL, ?)`,
+      )
+      .run(at(29), at(29), at(28));
+    db.sqlite
+      .prepare(
+        `INSERT INTO apple_subscriptions (original_transaction_id, user_id, product_id, last_transaction_id, expires_at, created_at, updated_at)
+         VALUES ('t1', 'ios', 'p', 't1', ?, ?, ?)`,
+      )
+      .run(at(-20), at(25), at(25));
+    const r = (await handlers['admin.upgrades'].handler(ctx(), {})) as {
+      rolling: { signups: number; checkout: number; paid: number };
+      payingNow: number;
+      paidEver: number;
+    };
+    expect(r.rolling).toEqual(expect.objectContaining({ signups: 4, checkout: 3, paid: 2 }));
+    expect(r.payingNow).toBe(2);
+    expect(r.paidEver).toBe(2);
   });
 
   it('emailStats: clicks per link within each kind (holdout, pending and old sends left out)', async () => {

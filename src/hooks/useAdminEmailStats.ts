@@ -16,6 +16,26 @@ export interface AdminEmailKind {
   clicks?: number;
   /** clicked / sent, null when nothing was sent. */
   clickRate?: number | null;
+  /** Distinct players mailed this kind (absent from older RPC builds). */
+  people?: number;
+  /** Of those, players who trained within 24h of one of these emails. */
+  peopleReturned?: number;
+  /** peopleReturned / people; null for sign-up emails (welcome), whose "return" is the first session. */
+  peopleReturnRate?: number | null;
+}
+
+/** Players mailed vs players held back (the holdout group is a stable slice of players). */
+export interface PeopleLift {
+  treatedPeople: number;
+  treatedPeopleReturned: number;
+  treatedPeopleRate: number | null;
+  heldPeople: number;
+  heldPeopleReturned: number;
+  heldPeopleRate: number | null;
+  /** treatedPeopleRate − heldPeopleRate; null until at least 20 players were held back. */
+  lift: number | null;
+  /** 95% margin on the lift. */
+  liftMargin: number | null;
 }
 
 /** One copy variant ('daily_plan:s3.o1.c2', workers/notifier/src/copy/variants.ts). */
@@ -30,7 +50,7 @@ export interface AdminEmailVariant {
 }
 
 /** A reminder kind's holdout comparison: players who got it vs held-out players who would have. */
-export interface AdminEmailHoldout {
+export interface AdminEmailHoldout extends Partial<PeopleLift> {
   kind: string;
   treated: number;
   treatedReturned: number;
@@ -62,6 +82,8 @@ export interface AdminEmailStats {
   variants?: AdminEmailVariant[];
   /** Email v2: holdout vs treated return rates for reminder kinds. */
   holdout?: AdminEmailHoldout[];
+  /** Every reminder kind with a holdout, pooled by player (null before any holdout row). */
+  allReminders?: PeopleLift | null;
   /** Email v2: clicks per tracked link within each kind (absent from older RPC builds). */
   links?: AdminEmailLink[];
 }

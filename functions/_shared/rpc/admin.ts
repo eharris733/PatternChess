@@ -27,6 +27,7 @@ import {
 import { all, first, nowIso, run, uuid } from '../db';
 import { sendLichessDm } from '../lichessInbox';
 import { signupChannelsReport } from './signupChannels';
+import { computeUpgrades } from './upgrades';
 import { blunderFact, type BlunderFact } from '../../../src/lib/outreachFacts';
 
 /** The owner's own account stays out of the KPI funnel / retention (as in Postgres). */
@@ -550,11 +551,53 @@ async function adminRetention(db: D1Database, now = new Date()) {
   });
 }
 
+// --- admin.upgrades -----------------------------------------------------------------
+
+/** Paid conversion against the 4% goal (rules in ./upgrades.ts). */
+async function adminUpgrades(db: D1Database, now = new Date()) {
+  const [users, checkouts, stripe, apple, paying] = await Promise.all([
+    all<{ id: string; created_at: string }>(
+      db,
+      `SELECT p.id, p.created_at FROM profiles p LEFT JOIN "user" u ON u.id = p.id
+       WHERE lower(coalesce(u.email, '')) <> ? AND ${REAL_ACCOUNT_SQL}`,
+      [KPI_EXCLUDED_EMAIL],
+    ),
+    all<{ user_id: string; at: string }>(db, `SELECT user_id, created_at AS at FROM supporters`),
+    all<{ user_id: string; at: string }>(
+      db,
+      `SELECT user_id, first_supported_at AS at FROM supporters WHERE first_supported_at IS NOT NULL`,
+    ),
+    all<{ user_id: string; at: string }>(
+      db,
+      `SELECT user_id, min(created_at) AS at FROM apple_subscriptions
+       WHERE environment = 'Production' GROUP BY user_id`,
+    ),
+    first<{ n: number }>(
+      db,
+      `SELECT count(*) AS n FROM (
+         SELECT user_id FROM supporters WHERE status IN ('active', 'trialing', 'past_due')
+         UNION SELECT user_id FROM apple_subscriptions
+           WHERE environment = 'Production' AND revoked_at IS NULL AND expires_at > ?)`,
+      [now.toISOString()],
+    ),
+  ]);
+  return computeUpgrades({
+    users,
+    checkouts,
+    payments: [
+      ...stripe.map((r) => ({ ...r, source: 'stripe' as const })),
+      ...apple.map((r) => ({ ...r, source: 'apple' as const })),
+    ],
+    payingNow: Number(paying?.n) || 0,
+    now,
+  });
+}
+
 // --- admin.emailStats ---------------------------------------------------------------
 
 async function adminEmailStats(db: D1Database, now = new Date()) {
   const ago = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
-  const [acct, misc, kinds, links] = await Promise.all([
+  const [acct, misc, kinds, links, people] = await Promise.all([
     all<{ email_opt_in: number; created_at: string; has_address: number; trained_7d: number }>(
       db,
       `SELECT p.email_opt_in, p.created_at,
@@ -579,10 +622,7 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
     all<SendStatRow>(
       db,
       `SELECT s.kind, s.variant, s.holdout, count(*) AS sent,
-         sum(EXISTS (SELECT 1 FROM training_sessions ts
-                     WHERE ts.user_id = s.user_id AND ts.blunders_attempted > 0
-                       AND ts.started_at BETWEEN s.sent_at
-                         AND strftime('%Y-%m-%dT%H:%M:%fZ', s.sent_at, '+1 day'))) AS returned,
+         sum(${RETURNED_SQL}) AS returned,
          sum(EXISTS (SELECT 1 FROM email_clicks c WHERE c.send_id = s.id)) AS clicked,
          sum((SELECT count(*) FROM email_clicks c WHERE c.send_id = s.id)) AS clicks
        FROM email_sends s
@@ -599,6 +639,26 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
        GROUP BY s.kind, c.link ORDER BY s.kind, clicks DESC, c.link`,
       [ago(30)],
     ),
+    // People, not sends, per (kind, holdout): a held-back player is logged
+    // every day they'd have been mailed, so a few keen players can fill the
+    // holdout column. A person returned when any of their sends was followed
+    // by training within 24 h.
+    all<PeopleStatRow>(
+      db,
+      `SELECT s.kind, s.holdout, count(DISTINCT s.user_id) AS people,
+         count(DISTINCT CASE WHEN ${RETURNED_SQL} THEN s.user_id END) AS returned
+       FROM email_sends s
+       WHERE s.sent_at >= ? AND s.kind <> 'confirm' AND s.status = 'sent'
+       GROUP BY s.kind, s.holdout
+       UNION ALL
+       SELECT '${ALL_REMINDERS}' AS kind, s.holdout, count(DISTINCT s.user_id) AS people,
+         count(DISTINCT CASE WHEN ${RETURNED_SQL} THEN s.user_id END) AS returned
+       FROM email_sends s
+       WHERE s.sent_at >= ? AND s.status = 'sent'
+         AND s.kind IN (SELECT DISTINCT kind FROM email_sends WHERE holdout = 1 AND sent_at >= ?)
+       GROUP BY s.holdout`,
+      [ago(30), ago(30), ago(30)],
+    ),
   ]);
   const weekOld = ago(7);
   const group = (reachable: boolean) => {
@@ -613,7 +673,7 @@ async function adminEmailStats(db: D1Database, now = new Date()) {
     confirmPending: misc?.confirm_pending ?? 0,
     unsubscribed30d: misc?.unsubscribed ?? 0,
     returnRate: { reachable: group(true), other: group(false) },
-    ...emailSendStats(kinds),
+    ...emailSendStats(kinds, people),
     links: links.map((l) => ({ kind: l.kind, link: l.link, clicks: Number(l.clicks) || 0, sends: Number(l.sends) || 0 })),
   };
 }
@@ -636,14 +696,59 @@ export interface SendStatRow {
   clicks: number;
 }
 
+/** Distinct players per (kind, holdout), and how many of them returned after a send. */
+export interface PeopleStatRow {
+  kind: string;
+  holdout: number;
+  people: number;
+  returned: number;
+}
+
+/**
+ * SQL (needs `s` = email_sends): the player trained (a first-attempt
+ * position) or finished a course lesson within 24 h after the send, the
+ * same activity admin.retention counts.
+ */
+const RETURNED_SQL = `(EXISTS (SELECT 1 FROM training_sessions ts
+    WHERE ts.user_id = s.user_id AND ts.blunders_attempted > 0
+      AND ts.started_at BETWEEN s.sent_at AND strftime('%Y-%m-%dT%H:%M:%fZ', s.sent_at, '+1 day'))
+  OR EXISTS (SELECT 1 FROM course_progress cp
+    WHERE cp.user_id = s.user_id
+      AND cp.completed_at BETWEEN s.sent_at AND strftime('%Y-%m-%dT%H:%M:%fZ', s.sent_at, '+1 day')))`;
+
+/**
+ * Fewest held-back players before a holdout comparison means anything; below
+ * it the card says "too few held back" instead of a lift.
+ */
+export const MIN_HELD_PEOPLE = 20;
+
+/**
+ * Kinds sent at sign-up: "trained within 24 h" there is the first session
+ * itself, so the card shows no return rate for them.
+ */
+export const SIGNUP_KINDS: readonly string[] = ['welcome'];
+
+/**
+ * Pseudo-kind for every reminder kind with a holdout, pooled: the holdout
+ * group is a stable slice of players held out of all of them, so pooling
+ * reaches a usable size long before any one kind does.
+ */
+export const ALL_REMINDERS = '*';
+
 const rate = (n: number, of: number): number | null => (of > 0 ? n / of : null);
 
 /**
  * admin.emailStats' per-kind, per-variant and holdout tables from the
  * grouped email_sends rows. `kinds` keeps its original fields (sent and
  * returned, now for mailed sends only) so older EmailStatsCard builds work.
+ * With `people`, each kind also gets its player counts, and each holdout row
+ * compares people (the honest unit) with a lift only when enough were held back.
  */
-export function emailSendStats(rows: readonly SendStatRow[]) {
+export function emailSendStats(rows: readonly SendStatRow[], people: readonly PeopleStatRow[] = []) {
+  const peopleOf = (kind: string, holdout: boolean) => {
+    const r = people.find((p) => p.kind === kind && !!p.holdout === holdout);
+    return { people: Number(r?.people) || 0, returned: Number(r?.returned) || 0 };
+  };
   interface Acc {
     sent: number;
     returned: number;
@@ -670,14 +775,21 @@ export function emailSendStats(rows: readonly SendStatRow[]) {
     if (r.variant) add(variants, JSON.stringify([r.kind, r.variant]), r);
   }
   return {
-    kinds: [...treated].map(([kind, a]) => ({
-      kind,
-      sent: a.sent,
-      returned: a.returned,
-      clicked: a.clicked,
-      clicks: a.clicks,
-      clickRate: rate(a.clicked, a.sent),
-    })),
+    kinds: [...treated].map(([kind, a]) => {
+      const p = peopleOf(kind, false);
+      return {
+        kind,
+        sent: a.sent,
+        returned: a.returned,
+        clicked: a.clicked,
+        clicks: a.clicks,
+        clickRate: rate(a.clicked, a.sent),
+        people: p.people,
+        peopleReturned: p.returned,
+        /** Share of players who returned after one of these emails; null for sign-up emails. */
+        peopleReturnRate: SIGNUP_KINDS.includes(kind) ? null : rate(p.returned, p.people),
+      };
+    }),
     variants: [...variants].map(([key, a]) => {
       const [kind, variant] = JSON.parse(key) as [string, string];
       return {
@@ -702,8 +814,37 @@ export function emailSendStats(rows: readonly SendStatRow[]) {
         held: h.sent,
         heldReturned: h.returned,
         heldReturnRate: rate(h.returned, h.sent),
+        ...peopleLift(peopleOf(kind, false), peopleOf(kind, true)),
       };
     }),
+    /** Every reminder kind with a holdout, pooled by player; null before any holdout row. */
+    allReminders: people.some((p) => p.kind === ALL_REMINDERS && p.holdout)
+      ? peopleLift(peopleOf(ALL_REMINDERS, false), peopleOf(ALL_REMINDERS, true))
+      : null,
+  };
+}
+
+/** Mailed vs held-back players; `lift` stays null until MIN_HELD_PEOPLE were held back. */
+function peopleLift(tp: { people: number; returned: number }, hp: { people: number; returned: number }) {
+  const treatedRate = rate(tp.returned, tp.people);
+  const heldRate = rate(hp.returned, hp.people);
+  const reliable = hp.people >= MIN_HELD_PEOPLE && treatedRate !== null && heldRate !== null;
+  // 95% margin of the difference between two shares (normal approximation).
+  const margin = reliable
+    ? 1.96 *
+      Math.sqrt(
+        (treatedRate! * (1 - treatedRate!)) / tp.people + (heldRate! * (1 - heldRate!)) / hp.people,
+      )
+    : null;
+  return {
+    treatedPeople: tp.people,
+    treatedPeopleReturned: tp.returned,
+    treatedPeopleRate: treatedRate,
+    heldPeople: hp.people,
+    heldPeopleReturned: hp.returned,
+    heldPeopleRate: heldRate,
+    lift: reliable ? treatedRate! - heldRate! : null,
+    liftMargin: margin,
   };
 }
 
@@ -1126,6 +1267,7 @@ export const handlers: RpcRegistry = {
   'admin.retention': adminRpc(async (ctx) => adminRetention(ctx.db)),
 
   'admin.emailStats': adminRpc(async (ctx) => adminEmailStats(ctx.db)),
+  'admin.upgrades': adminRpc(async (ctx) => adminUpgrades(ctx.db)),
 
   'admin.outreachLeads': adminRpc<{ segment?: unknown }>(async (ctx, args) => {
     const segment = args.segment as OutreachSegment;
@@ -1258,4 +1400,4 @@ export const handlers: RpcRegistry = {
   }),
 };
 
-export const __test = { adminKpis, adminRetention, adminEmailStats, adminOutreachLeads, funnelUsers, activityMaps };
+export const __test = { adminKpis, adminRetention, adminEmailStats, adminUpgrades, adminOutreachLeads, funnelUsers, activityMaps };
