@@ -12,7 +12,7 @@ I started chess at 17, rated around 800. Eight years later, at 25, I peaked at 2
 
 Chess kept coming back to me as the thing I did when I needed direction or purpose, or when there was time and space in my life I didn't know how to fill. It simplifies the complex world into a game that is straightforward and still infinitely beautiful.
 
-I also made a video of this journey where I go through these games on the board: YOUTUBE_LINK.
+I also made a video of this journey where I go through these games on the board: [watch it on YouTube](https://youtu.be/c9HciLpbz1o).
 
 ## Year 0: hooked
 
