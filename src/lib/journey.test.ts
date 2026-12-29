@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS, PERK_SCALE, perkTotals, perkValue, loadoutFor } from './equipment';
 import { RARITIES } from './armoryArt';
 import { JOURNEY_MAPS, checkJump, knightMoves, mapById } from './journey';
-import { GOLD_RATES } from './gold';
+import { GOLD_RATES, goldMultiplier } from './gold';
 
 describe('equipment', () => {
   it('gives every item a perk that grows with rarity', () => {
@@ -59,10 +59,15 @@ describe('journey', () => {
   it('paces the Hamlet: about 2–4 weeks free, about half that as a Baron', () => {
     const m = mapById('hamlet')!;
     const free = Object.values(m.squares).filter((s) => !s.crown).reduce((a, s) => a + s.cost, 0);
-    // A Regular plan: 10 positions, 3 openings, 2 endgames, the plan bonus.
-    const day = 10 * GOLD_RATES.position + 3 * GOLD_RATES.opening + 2 * GOLD_RATES.endgame + GOLD_RATES.daily_plan;
+    // A Regular plan: 10 positions, 3 openings, 2 endgames, the plan bonus,
+    // with a typical streak bonus (+20%) and combo bonus (+15%), no gear.
+    const base = 10 * GOLD_RATES.position + 3 * GOLD_RATES.opening + 2 * GOLD_RATES.endgame + GOLD_RATES.daily_plan;
+    const typical = { gear: 0, streak: 0.2, combo: 0.15 };
+    const day = base * goldMultiplier(typical, false);
+    const baronDay = base * goldMultiplier(typical, true);
     expect(free / day).toBeGreaterThan(14);
     expect(free / day).toBeLessThan(28);
-    expect(free / (day * 2)).toBeLessThan(14);
+    expect(free / baronDay).toBeGreaterThan(7);
+    expect(free / baronDay).toBeLessThan(14);
   });
 });

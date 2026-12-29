@@ -258,7 +258,7 @@ test('an openings session stays on its opening: Keep going never leaks into the 
   await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
   // Two choices and a link: no lesson, no plan step, no second way back.
   await expect(done.getByTestId('plan-run-go')).toHaveCount(0);
-  await expect(done.getByRole('button')).toHaveText(['Keep going', 'Back to the dashboard']);
+  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Keep going', 'Back to the dashboard']);
   await done.getByTestId('keep-training').click();
 
   // Still this opening (never the due tactic): the new position first, then the one just played.
@@ -532,7 +532,7 @@ test('opening reviews stop at 5 a day for free players on every plan, mid-sessio
   await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(1);
   // One way forward: the plan's next goal.
-  await expect(done.getByRole('button')).toHaveText(['Start endgames', 'Back to the dashboard']);
+  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Start endgames', 'Back to the dashboard']);
 });
 
 test('with 5 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {
@@ -609,7 +609,7 @@ test('a plan run finishes the Openings step, then waits for a tap to start the n
   const done = page.getByTestId('training-complete');
   await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
   // One way forward, one way back; nothing moves on by itself.
-  await expect(done.getByRole('button')).toHaveText(['Start blunders', 'Back to the dashboard']);
+  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Start blunders', 'Back to the dashboard']);
   await page.waitForTimeout(4_000);
   await expect(done).toBeVisible();
 

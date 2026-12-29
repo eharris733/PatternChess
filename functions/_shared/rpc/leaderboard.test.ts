@@ -195,6 +195,27 @@ describe('leaderboard (SQLite)', () => {
     expect(week.me).toBeNull();
   });
 
+  it('gold: earned gold (all time and since Monday); spending never lowers it, opt-outs excluded', async () => {
+    addUser('u1', { lichess_username: 'Alpha' });
+    addUser('u2', { lichess_username: 'Beta' });
+    addUser('u3', { lichess_username: 'Hidden', leaderboard_opt_out: 1 });
+    const pay = (uid: string, amount: number, at: string, reason = 'position') => {
+      n += 1;
+      db.sqlite
+        .prepare('INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(`l${n}`, uid, amount, Math.abs(amount), reason, `r${n}`, at);
+    };
+    pay('u1', 300, '2026-11-02T10:00:00.000Z');
+    pay('u1', 40, '2026-11-18T10:00:00.000Z');
+    pay('u1', -320, '2026-11-19T10:00:00.000Z', 'jump'); // spent nearly all of it
+    pay('u2', 200, '2026-11-17T10:00:00.000Z', 'mastery'); // a Baron's doubled 100 counts as 200
+    pay('u3', 9999, '2026-11-17T10:00:00.000Z');
+    const all = await __test.leaderboard(db, 'u1', 'gold', 'all', 20, NOW);
+    expect(all.rows.map((r) => [r.label, r.value])).toEqual([['Alpha', 340], ['Beta', 200]]);
+    const week = await __test.leaderboard(db, 'u1', 'gold', 'week', 20, NOW);
+    expect(week.rows.map((r) => [r.label, r.value])).toEqual([['Beta', 200], ['Alpha', 40]]);
+  });
+
   it("returns each player's stored avatar, and a generated one for players without", async () => {
     const base = defaultAvatar('u1');
     const pick = AVATAR_OPTIONS.hair.find((o) => o.id !== base.hair)!.id;

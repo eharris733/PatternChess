@@ -77,6 +77,8 @@ test('challengers adapt to your rating from games; Apollyon is +600', async ({ p
   await expect(page.getByTestId('story-bot-radomir')).toHaveAttribute('data-state', 'open');
   await expect(page.getByTestId('story-bot-loche')).toHaveAttribute('data-state', 'locked');
   await expect(page.getByTestId('story-bot-radomir-rewards')).toContainText('Rough Wooden pieces');
+  // Each challenger shows its purse before the duel.
+  await expect(page.getByTestId('story-purse-radomir')).toHaveText('+100 first win · +10 after');
 });
 
 test('Chapter 2 is for Barons: a free player who finished Chapter 1 gets the Baron sheet', async ({ page }) => {
@@ -129,12 +131,13 @@ test('a duel with Radomir: his intro, no take-backs, resigning records the game 
 
 test('a first win shows the story beat, its rewards and the next challenger', async ({ page }) => {
   // The server decides a first win (bots.recordGame); stubbed here on resign to render the popup.
-  await stub(page, { rating: 1200, recordGame: { gameId: 'g-story-2', firstWin: true, unlocked: 'loche', next: 'loche' } });
+  await stub(page, { rating: 1200, recordGame: { gameId: 'g-story-2', firstWin: true, unlocked: 'loche', next: 'loche', gold: 105 } });
   await page.goto('/play/radomir');
   await page.getByTestId('story-start').click();
   await playE4(page);
   await page.getByTestId('story-resign').click();
   await expect(page.getByTestId('story-defeat')).toContainText('Radomir shoves the board at you');
+  await expect(page.getByTestId('bot-gold-paid')).toHaveText('+105 gold for the first win');
   await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden pieces');
   await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden board');
   await expect(page.getByTestId('story-face-next')).toHaveText('Duel Loche');

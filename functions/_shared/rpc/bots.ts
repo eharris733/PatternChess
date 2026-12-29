@@ -1,5 +1,7 @@
 import { Chess } from 'chess.js';
 import { awardGold } from '../gold';
+import { localDay } from './admin';
+import { REPEAT_WINS_PER_DAY } from '../../../src/lib/gold';
 import { BOTS, botById } from '../../../src/bots/roster';
 import {
   STORY,
@@ -236,12 +238,31 @@ export const handlers: RpcRegistry = {
     }
     const nowBeaten = new Set(beaten);
     if (won) nowBeaten.add(botId);
-    // A bot's first defeat pays once (src/lib/gold.ts bot_win).
-    const gold = firstWin ? (await awardGold(ctx.db, ctx.user.id, { reason: 'bot_win', ref: botId })).amount : 0;
+    // A bot's first defeat pays once (src/lib/gold.ts bot_win); a repeat win
+    // pays bot_repeat, at most REPEAT_WINS_PER_DAY a local day (the player's
+    // stored timezone, so the client can't pick the date). The ref carries
+    // that date and the game id: one game never pays twice.
+    let gold = 0;
+    let repeat = false;
+    if (firstWin) gold = (await awardGold(ctx.db, ctx.user.id, { reason: 'bot_win', ref: botId })).amount;
+    else if (won) {
+      const tz = await scalar<string>(ctx.db, 'SELECT timezone FROM profiles WHERE id = ?', [ctx.user.id]);
+      const day = localDay(new Date(), tz);
+      gold = (
+        await awardGold(ctx.db, ctx.user.id, {
+          reason: 'bot_repeat',
+          ref: `${day}:${gameId}`,
+          dailyCap: { prefix: `${day}:`, max: REPEAT_WINS_PER_DAY },
+        })
+      ).amount;
+      repeat = true;
+    }
     return {
       gameId,
       firstWin,
       gold,
+      // A repeat win: whether it paid (false once today's paid repeat wins are used up).
+      repeatPaid: repeat ? gold > 0 : null,
       // The bot this win opened for this player (a supporter-only chapter stays closed to free players).
       unlocked: firstWin && next && isAnyBotUnlocked(next, nowBeaten, supporter) ? next : null,
       next: firstWin ? next : null,

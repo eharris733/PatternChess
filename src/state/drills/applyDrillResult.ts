@@ -3,7 +3,8 @@ import type { EndgameScenario } from '../../models/endgameScenario';
 import { updatePracticeSr } from '../../services/practiceEndgames';
 import { supabaseService } from '../../services/supabaseService';
 import { drillGoldReason, type DrillGoldInput } from '../../lib/gold';
-import { awardGold, useGoldStore } from '../goldStore';
+import { awardGold, useGoldStore, type GoldAwardToken } from '../goldStore';
+import type { DrillGold } from '../../services/db/gold';
 
 export interface DrillResultDeps {
   /** Bridge to the caller's pending-writes tracker (fire-and-forget + flushable). */
@@ -84,15 +85,23 @@ export function advanceSr(
 /**
  * The gold a drill pays (src/lib/gold.ts), judged on the item BEFORE the
  * ladder moves; the server pays the same from its guarded write. Shows the
- * coin at once (goldStore) and returns whether this was a first-try solve
- * (sent as `solved`, which pays practice ahead on the server).
+ * coin at once (goldStore) and returns what to tell the server: `solved` (a
+ * first-try solve, which pays practice ahead) and `missed` (a first-try miss,
+ * which resets the combo), plus the coin's token for settling it.
  */
+interface DrillGoldPlan {
+  solved: boolean;
+  missed: boolean;
+  token: GoldAwardToken | null;
+}
+
 function payDrillGold(
   item: SrState,
   input: Pick<DrillGoldInput, 'source' | 'kind'>,
   opts: { success: boolean; isFirstAttempt: boolean; noGold?: boolean },
-): boolean {
+): DrillGoldPlan {
   const solvedFirstTry = opts.success && opts.isFirstAttempt && !opts.noGold;
+  const missed = opts.isFirstAttempt && !opts.success;
   const reason = drillGoldReason({
     ...input,
     due: isSrDue(item),
@@ -100,9 +109,15 @@ function payDrillGold(
     storedCycle: item.cycleNumber,
     storedFailed: item.lastDrillFailed,
   });
-  if (reason) awardGold(reason);
-  else if (opts.isFirstAttempt && !opts.success) useGoldStore.getState().miss();
-  return solvedFirstTry;
+  const token = reason ? awardGold(reason) : null;
+  if (missed) useGoldStore.getState().miss();
+  return { solved: solvedFirstTry, missed, token };
+}
+
+/** The write answered: the tally takes the server's numbers, and the combo the server's count. */
+function settleDrillGold(plan: DrillGoldPlan, gold: DrillGold | null): void {
+  if (!gold) return;
+  useGoldStore.getState().settle(plan.token, gold.breakdown, gold.combo);
 }
 
 /**
@@ -115,11 +130,12 @@ export function applyDrillResult(
   opts: { success: boolean; isFirstAttempt: boolean },
   deps: DrillResultDeps,
 ): SrOutcome {
-  const solved = payDrillGold(blunder, { source: 'blunder', kind: blunder.kind }, opts);
+  const plan = payDrillGold(blunder, { source: 'blunder', kind: blunder.kind }, opts);
   const outcome = advanceSr(blunder, opts);
   deps.trackWrite(
     supabaseService
-      .updateBlunderAfterDrill(blunder, { solved })
+      .updateBlunderAfterDrill(blunder, { solved: plan.solved, missed: plan.missed })
+      .then((gold) => settleDrillGold(plan, gold))
       .catch((err) =>
         console.warn(
           `[training] updateBlunderAfterDrill (${opts.success ? 'correct' : 'incorrect'}) failed`,
@@ -143,15 +159,17 @@ export function applyScenarioResult(
   // ladder and never counts as a pass. A miss counts like any miss.
   const practice = !!opts.tookBack && opts.success;
   // A take-back is help: that play-out pays no gold.
-  const solved = payDrillGold(scenario, { source: 'scenario' }, { ...opts, noGold: practice });
+  const plan = payDrillGold(scenario, { source: 'scenario' }, { ...opts, noGold: practice });
   const outcome = advanceSr(scenario, { success: opts.success, isFirstAttempt: opts.isFirstAttempt, practice });
   // A pass is sticky (the rescue achievement counts it); a later fail only
   // moves the ladder.
   if (!practice) scenario.status = opts.success || scenario.status === 'passed' ? 'passed' : 'failed';
   scenario.attempts += 1;
   scenario.lastPlayedAt = scenario.lastDrilledAt;
+  const flags = { solved: plan.solved, missed: plan.missed };
+  const write = scenario.practice ? updatePracticeSr(scenario, flags) : supabaseService.updateEndgameScenarioSr(scenario, flags);
   return {
     outcome,
-    write: scenario.practice ? updatePracticeSr(scenario, { solved }) : supabaseService.updateEndgameScenarioSr(scenario, { solved }),
+    write: write.then((gold) => settleDrillGold(plan, gold)),
   };
 }

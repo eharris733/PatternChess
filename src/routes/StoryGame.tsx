@@ -12,6 +12,7 @@ import { BoardPanel } from '../components/BoardPanel';
 import { ColorPicker, useStartAtTop, type ColorPick, type WonState } from '../components/play/Pathway';
 import { BackLink } from '../components/BackLink';
 import { StoryPortrait, type StoryExpression, type StoryPortraitId } from '../components/story/StoryPortrait';
+import { BotGoldPaid } from '../components/bots/BotPurse';
 import { MusicToggle } from '../components/story/MusicToggle';
 import { StoryText } from '../components/story/StoryText';
 import { SCENE_TIMBRE } from '../components/story/sceneTimbre';
@@ -328,6 +329,7 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
                 <span className="text-sm text-text-primary">James: “{jamesQuote(result)}”</span>
               </div>
             </div>
+            <BotGoldPaid recorded={recorded} />
             {recorded?.firstWin && (
               <div className="speech ml-3 flex flex-col gap-2 p-3 text-sm text-text-primary" data-testid="story-defeat">
                 <StoryText text={bot.defeat} />

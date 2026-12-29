@@ -18,11 +18,11 @@ import { usersWithActiveGrant } from '../supporterGrants';
 import { lifetimeBaronsAmong } from '../baronOffers';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
 
-export type LeaderboardMetric = 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
+export type LeaderboardMetric = 'gold' | 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
 export type LeaderboardWindow = 'all' | 'week';
 export type SupporterBadge = 'supporter' | 'early';
 
-const METRICS: readonly LeaderboardMetric[] = ['solved', 'mastered', 'elo', 'streak', 'openings', 'endgames'];
+const METRICS: readonly LeaderboardMetric[] = ['gold', 'solved', 'mastered', 'elo', 'streak', 'openings', 'endgames'];
 const WINDOWS: readonly LeaderboardWindow[] = ['all', 'week'];
 
 /** Supporter perks run while the subscription is in one of these (functions/_shared/supporters.ts PERK_STATUSES). */
@@ -190,6 +190,18 @@ async function metricValues(
   // solved (per-kind counts aren't logged per session).
   const solvedItem = `CASE WHEN last_drilled_at >= ?2 AND last_drill_failed = 0 AND times_correct > 0 THEN 1 ELSE 0 END`;
   switch (metric) {
+    case 'gold':
+      // "Richest": gold earned (every positive ledger row, a Baron's double
+      // included); spending is a negative row, so it never lowers a place.
+      return toMap(
+        await all(
+          db,
+          `SELECT user_id, sum(amount) AS value FROM gold_ledger
+           WHERE amount > 0 AND (?1 = 0 OR created_at >= ?2)
+           GROUP BY user_id`,
+          [week ? 1 : 0, since],
+        ),
+      );
     case 'solved':
       return toMap(
         week

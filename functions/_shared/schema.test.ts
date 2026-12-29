@@ -42,6 +42,14 @@ describe('decodeRow', () => {
     expect(decodeRow('profiles', { id: 'p' })).toEqual({ id: 'p' });
   });
 
+  it("parses a gold payout's parts (0038)", () => {
+    expect(decodeRow('gold_ledger', { amount: 7, parts: '{"base":5,"gear":0,"streak":1,"combo":1,"baron":0,"total":7}' })).toEqual({
+      amount: 7,
+      parts: { base: 5, gear: 0, streak: 1, combo: 1, baron: 0, total: 7 },
+    });
+    expect(decodeRow('gold_ledger', { parts: null })).toEqual({ parts: null });
+  });
+
   it('leaves malformed JSON text alone', () => {
     expect(decodeRow('games', { clock_per_ply: 'not json' })).toEqual({ clock_per_ply: 'not json' });
   });

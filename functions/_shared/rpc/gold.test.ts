@@ -4,7 +4,8 @@ import type { AppEnv } from '../db';
 import { handlers as training, srGoldEvent } from './training';
 import { handlers as gold } from './gold';
 import { openTestD1, type TestD1 } from './testD1';
-import { GOLD_RATES, backpay, rankPurse } from '../../../src/lib/gold';
+import { GOLD_RATES, backpay, payout, payoutBreakdown, rankPurse } from '../../../src/lib/gold';
+import type { DrillGold } from '../gold';
 
 const DAY = 86_400_000;
 const iso = (msFromNow = 0) => new Date(Date.now() + msFromNow).toISOString();
@@ -62,6 +63,19 @@ const solvedPatch = (cycle: number, timesCorrect = 0) => ({
 
 const balance = () => Number(sql('SELECT coalesce(sum(amount), 0) s FROM gold_ledger WHERE user_id = ?', alice.id)[0].s);
 
+/** A drill write's gold ({ gold: DrillGold }). */
+async function drill(args: Record<string, unknown>, u: SessionUser = alice): Promise<DrillGold> {
+  return (await call<{ gold: DrillGold }>('blunders.updateAfterDrill', args, u)).gold;
+}
+const earned = async (args: Record<string, unknown>, u: SessionUser = alice) => (await drill(args, u)).earned;
+function payoutBreakdownOf(base: number, gear: number, streak: number, combo: number) {
+  return payoutBreakdown(base, { baron: false, gear, streak, combo });
+}
+/** A first day's pay: a 1-day streak (+5%), no gear, no combo yet. */
+const day1 = (base: number, baron = false) => payout(base, { baron, streak: 0.05 });
+const combo = () => Number(sql('SELECT gold_combo c FROM profiles WHERE id = ?', alice.id)[0].c);
+const missPatch = { cycle_number: 0, next_drill_at: iso(DAY), times_correct: 0, times_attempted: 1, last_drill_failed: true };
+
 beforeEach(async () => {
   db = await openTestD1();
   const now = iso();
@@ -77,27 +91,29 @@ describe('drill gold', () => {
   it('pays a due first-try solve once, however often the write is retried', async () => {
     const id = addBlunder();
     const patch = solvedPatch(0);
-    expect(await call('blunders.updateAfterDrill', { id, patch })).toEqual({ gold: GOLD_RATES.position });
+    const g = await drill({ id, patch });
+    expect(g.earned).toBe(day1(GOLD_RATES.position));
+    expect(g.breakdown).toMatchObject({ base: GOLD_RATES.position, total: g.earned });
     // The row is now scheduled, so the same write again is a not-yet-due one: no pay.
-    expect(await call('blunders.updateAfterDrill', { id, patch })).toEqual({ gold: 0 });
-    expect(balance()).toBe(GOLD_RATES.position);
+    expect(await earned({ id, patch })).toBe(0);
+    expect(balance()).toBe(day1(GOLD_RATES.position));
   });
 
   it('pays nothing for a miss', async () => {
     const id = addBlunder({ cycle_number: 2 });
-    const patch = { cycle_number: 0, next_drill_at: iso(DAY), times_correct: 0, times_attempted: 1, last_drill_failed: true };
-    expect(await call('blunders.updateAfterDrill', { id, patch })).toEqual({ gold: 0 });
+    expect(await earned({ id, patch: missPatch })).toBe(0);
   });
 
   it('pays more for harder work: redemption, an endgame and mastery', async () => {
     const tryAgain = addBlunder({ last_drill_failed: 1 });
-    expect(await call('blunders.updateAfterDrill', { id: tryAgain, patch: solvedPatch(0) })).toEqual({ gold: GOLD_RATES.redemption });
+    expect(await earned({ id: tryAgain, patch: solvedPatch(0) })).toBe(day1(GOLD_RATES.redemption));
     const endgame = addBlunder({ kind: 'endgame' });
-    expect(await call('blunders.updateAfterDrill', { id: endgame, patch: solvedPatch(0) })).toEqual({ gold: GOLD_RATES.endgame });
+    expect(await earned({ id: endgame, patch: solvedPatch(0) })).toBe(day1(GOLD_RATES.endgame));
+    // Third solve in a row: +20% combo on top of the streak.
     const opening = addBlunder({ kind: 'opening' });
-    expect(await call('blunders.updateAfterDrill', { id: opening, patch: solvedPatch(0) })).toEqual({ gold: GOLD_RATES.opening });
+    expect(await earned({ id: opening, patch: solvedPatch(0) })).toBe(payout(GOLD_RATES.opening, { baron: false, streak: 0.05, combo: 0.2 }));
     const lastRung = addBlunder({ cycle_number: 3, times_correct: 3 });
-    expect(await call('blunders.updateAfterDrill', { id: lastRung, patch: solvedPatch(3, 3) })).toEqual({ gold: GOLD_RATES.mastery });
+    expect(await earned({ id: lastRung, patch: solvedPatch(3, 3) })).toBe(payout(GOLD_RATES.mastery, { baron: false, streak: 0.05, combo: 0.2 }));
     expect(GOLD_RATES.mastery).toBeGreaterThan(GOLD_RATES.endgame);
     expect(GOLD_RATES.endgame).toBeGreaterThan(GOLD_RATES.position);
   });
@@ -105,24 +121,129 @@ describe('drill gold', () => {
   it('practice ahead pays 1 for a solve the client reports, once per item per day', async () => {
     const id = addBlunder({ next_drill_at: iso(5 * DAY), cycle_number: 1, times_correct: 1 });
     const patch = { last_drilled_at: iso() };
-    expect(await call('blunders.updateAfterDrill', { id, patch, solved: true })).toEqual({ gold: GOLD_RATES.practice });
-    expect(await call('blunders.updateAfterDrill', { id, patch, solved: true })).toEqual({ gold: 0 });
-    expect(await call('blunders.updateAfterDrill', { id: addBlunder({ next_drill_at: iso(5 * DAY) }), patch })).toEqual({ gold: 0 });
+    expect(await earned({ id, patch, solved: true })).toBe(GOLD_RATES.practice);
+    expect(await earned({ id, patch, solved: true })).toBe(0);
+    expect(await earned({ id: addBlunder({ next_drill_at: iso(5 * DAY) }), patch })).toBe(0);
   });
 
   it('a Baron earns double', async () => {
     db.sqlite
       .prepare("INSERT INTO supporters (user_id, stripe_customer_id, status, first_supported_at) VALUES (?, 'cus', 'active', ?)")
       .run(alice.id, iso());
-    expect(await call('blunders.updateAfterDrill', { id: addBlunder(), patch: solvedPatch(0) })).toEqual({ gold: 2 * GOLD_RATES.position });
+    const g = await drill({ id: addBlunder({ kind: 'endgame' }), patch: solvedPatch(0) });
+    expect(g.earned).toBe(day1(GOLD_RATES.endgame, true));
+    expect(g.breakdown).toMatchObject({ base: 15, streak: 1, baron: 16, total: 32 });
   });
 
   it('never pays another player for your rows', async () => {
     const id = addBlunder();
     const bob: SessionUser = { ...alice, id: 'u-bob', email: 'bob@example.com' };
-    expect(await call('blunders.updateAfterDrill', { id, patch: solvedPatch(0) }, bob)).toEqual({ gold: 0 });
+    expect(await earned({ id, patch: solvedPatch(0) }, bob)).toBe(0);
   });
 
+  it('stores what each payout was made of', async () => {
+    await drill({ id: addBlunder({ kind: 'endgame' }), patch: solvedPatch(0) });
+    const row = sql("SELECT amount, base, parts FROM gold_ledger WHERE user_id = ? AND reason = 'endgame'", alice.id)[0];
+    expect(JSON.parse(String(row.parts))).toEqual({ base: 15, gear: 0, streak: 1, combo: 0, baron: 0, total: 16 });
+    expect(row).toMatchObject({ amount: 16, base: 15 });
+  });
+
+  it('adds worn gear and the streak to a payout', async () => {
+    // Legendary 'all' (+10%) and 'mastery' (+18%) gear at level V: +18% and +32%.
+    for (const item of ['crown-helm', 'champions-helm']) {
+      db.sqlite
+        .prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, ?, 5, 1, 'test', ?)")
+        .run(alice.id, item, iso());
+    }
+    const g = await drill({ id: addBlunder({ cycle_number: 3, times_correct: 3 }), patch: solvedPatch(3, 3) });
+    expect(g.breakdown).toEqual(payoutBreakdownOf(GOLD_RATES.mastery, 0.5, 0.05, 0));
+  });
+});
+
+describe('the combo', () => {
+  it('counts first-try solves in a row on the server and pays from the third', async () => {
+    const first = await drill({ id: addBlunder(), patch: solvedPatch(0) });
+    expect(first.combo).toBe(1);
+    expect((await drill({ id: addBlunder(), patch: solvedPatch(0) })).combo).toBe(2);
+    const third = await drill({ id: addBlunder({ kind: 'endgame' }), patch: solvedPatch(0) });
+    expect(third.combo).toBe(3);
+    expect(third.breakdown).toMatchObject({ base: 15, combo: 3, streak: 1, total: 19 });
+    expect(combo()).toBe(3);
+  });
+
+  it('a first-try miss resets it, a due one judged from the patch itself', async () => {
+    for (let i = 0; i < 4; i++) await drill({ id: addBlunder(), patch: solvedPatch(0) });
+    expect(combo()).toBe(4);
+    expect((await drill({ id: addBlunder({ cycle_number: 2 }), patch: missPatch })).combo).toBe(0);
+    expect(combo()).toBe(0);
+  });
+
+  it('a practice miss resets it only when the client reports one', async () => {
+    await drill({ id: addBlunder(), patch: solvedPatch(0) });
+    await drill({ id: addBlunder(), patch: solvedPatch(0) });
+    const early = addBlunder({ next_drill_at: iso(5 * DAY) });
+    // A retry (no first-try flag either way) leaves it alone.
+    expect((await drill({ id: early, patch: { last_drilled_at: iso() } })).combo).toBe(2);
+    expect((await drill({ id: early, patch: { last_drilled_at: iso() }, missed: true })).combo).toBe(0);
+  });
+
+  it("can't be forged: a replayed write, a claimed combo or a not-due 'solve' twice never raise it", async () => {
+    const id = addBlunder();
+    await drill({ id, patch: solvedPatch(0), combo: 50 });
+    expect(combo()).toBe(1);
+    // The same write again (the row is scheduled now): no pay, no combo.
+    await drill({ id, patch: solvedPatch(0), combo: 50 });
+    expect(combo()).toBe(1);
+    // A not-due row only counts its practice solve once a day.
+    const early = addBlunder({ next_drill_at: iso(5 * DAY) });
+    await drill({ id: early, patch: { last_drilled_at: iso() }, solved: true });
+    await drill({ id: early, patch: { last_drilled_at: iso() }, solved: true });
+    expect(combo()).toBe(2);
+    // Practice solves keep their 1-gold base, combo or not.
+    await drill({ id: addBlunder({ next_drill_at: iso(5 * DAY) }), patch: { last_drilled_at: iso() }, solved: true });
+    expect(combo()).toBe(3);
+    expect(sql("SELECT base FROM gold_ledger WHERE reason = 'practice'").every((r) => r.base === 1)).toBe(true);
+  });
+});
+
+describe('the streak bonus', () => {
+  const trainedOn = (daysAgo: number) => {
+    const d = new Date(Date.now() - daysAgo * DAY).toISOString();
+    db.sqlite
+      .prepare('INSERT INTO training_sessions (id, user_id, started_at, local_date, blunders_attempted, blunders_correct) VALUES (?, ?, ?, ?, 5, 5)')
+      .run(`s-${daysAgo}`, alice.id, d, d.slice(0, 10));
+  };
+  const setStored = (days: number) => sql('UPDATE profiles SET current_streak_days = ? WHERE id = ?', days, alice.id);
+  const multiplier = () => call<{ streak: { days: number; counted: number; bonus: number } }>('gold.multiplier');
+
+  it('counts only days the server saw training on, up to the stored streak + today', async () => {
+    setStored(7);
+    // No evidence at all: only today counts.
+    expect((await multiplier()).streak).toMatchObject({ counted: 1, bonus: 0.05 });
+    for (const d of [1, 2, 3, 4, 5, 6]) trainedOn(d);
+    expect((await multiplier()).streak).toMatchObject({ counted: 7, days: 7, bonus: 0.35 });
+    // A claimed 3-day streak never counts more than 4, whatever the evidence.
+    setStored(3);
+    expect((await multiplier()).streak.counted).toBe(4);
+  });
+
+  it('bridges two missed days (the freezes) and stops at a third', async () => {
+    setStored(30);
+    for (const d of [1, 3, 4, 8, 9]) trainedOn(d);
+    // today, 1, (2 missed), 3, 4, (5, 6, 7 missed: stop).
+    expect((await multiplier()).streak.counted).toBe(4);
+  });
+
+  it('caps the bonus at 10 days (+50%) and still names the real streak', async () => {
+    setStored(40);
+    for (let d = 1; d <= 13; d++) trainedOn(d);
+    expect((await multiplier()).streak).toEqual({ counted: 10, days: 40, bonus: 0.5 });
+    const g = await drill({ id: addBlunder({ cycle_number: 3, times_correct: 3 }), patch: solvedPatch(3, 3) });
+    expect(g.breakdown).toMatchObject({ base: 40, streak: 20, total: 60 });
+  });
+});
+
+describe('srGoldEvent', () => {
   it('srGoldEvent keys a due solve by its due date, so the next due occurrence pays again', () => {
     const stored = { cycle_number: 1, next_drill_at: '2026-12-01T00:00:00.000Z', last_drill_failed: 0, times_correct: 1 };
     const e = srGoldEvent('blunders', 'b1', stored, solvedPatch(1, 1), false, new Date('2026-12-02T00:00:00Z'));
@@ -165,7 +286,7 @@ describe('gold.claimDaily', () => {
     session(6);
     expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: 0 });
     session(4);
-    expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: GOLD_RATES.daily_plan });
+    expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: day1(GOLD_RATES.daily_plan) });
     expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: 0 });
   });
 

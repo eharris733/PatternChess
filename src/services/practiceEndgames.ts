@@ -1,5 +1,6 @@
 import positions from '../generated/practiceEndgames.json';
 import { rpc } from '../lib/api';
+import { drillGoldFrom, type DrillGold } from './db/gold';
 import { nextDrillDate } from '../models/blunder';
 import { endgameScenarioFromJson, type EndgameScenario } from '../models/endgameScenario';
 import { currentUserId } from './db/currentUser';
@@ -58,11 +59,12 @@ export function practiceOrder(list: readonly EndgameScenario[], now: Date = new 
 }
 
 /** Persist a practice result on the SR ladder (see applyScenarioResult). */
-export async function updatePracticeSr(s: EndgameScenario, opts: { solved?: boolean } = {}): Promise<void> {
-  if (!s.practice) return;
-  await rpc('endgamePractice.updateSr', {
+export async function updatePracticeSr(s: EndgameScenario, opts: { solved?: boolean; missed?: boolean } = {}): Promise<DrillGold | null> {
+  if (!s.practice) return null;
+  const r = await rpc('endgamePractice.updateSr', {
     positionId: s.practice.positionId,
     solved: opts.solved === true,
+    missed: opts.missed === true,
     patch: {
       status: s.status,
       attempts: s.attempts,
@@ -76,4 +78,5 @@ export async function updatePracticeSr(s: EndgameScenario, opts: { solved?: bool
       ...(s.nextDrillAt || s.timesAttempted > 0 ? { next_drill_at: (s.nextDrillAt ?? nextDrillDate(s)).toISOString() } : {}),
     },
   });
+  return drillGoldFrom(r);
 }

@@ -9,6 +9,7 @@ import { useSupporter } from '../hooks/useSupporter';
 import { useAuth } from '../auth/useAuth';
 import { BoardPanel } from '../components/BoardPanel';
 import { BotPortrait, type Expression, type PortraitId } from '../components/bots/BotPortrait';
+import { BotGoldPaid } from '../components/bots/BotPurse';
 import { Landmark, Rain, Skyline } from '../components/play/CityArt';
 import { ColorPicker, useStartAtTop, type ColorPick, type WonState } from '../components/play/Pathway';
 import { BackLink } from '../components/BackLink';
@@ -317,6 +318,7 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
                 <span className="text-sm text-text-primary">{HERO.name}: “{heroQuote(result)}”</span>
               </div>
             </div>
+            <BotGoldPaid recorded={recorded} />
             {recorded?.firstWin && (
               <p className="speech ml-3 p-3 text-sm text-text-primary" data-testid="bot-defeat">
                 {bot.defeat}

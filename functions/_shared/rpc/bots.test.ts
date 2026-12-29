@@ -38,7 +38,7 @@ function addUser(id: string) {
 }
 
 const win = (botId: string, user = alice) =>
-  call<{ gameId: string; firstWin: boolean; unlocked: string | null }>('bots.recordGame', user, {
+  call<{ gameId: string; firstWin: boolean; unlocked: string | null; gold: number; repeatPaid: boolean | null }>('bots.recordGame', user, {
     botId,
     userColor: 'white',
     result: 'win',
@@ -70,6 +70,36 @@ describe('bots.recordGame', () => {
   it('a second win is not a first win', async () => {
     await win(BOTS[0].id);
     expect((await win(BOTS[0].id)).firstWin).toBe(false);
+  });
+
+  it('pays a first win 100 and a repeat win 10, at most 5 paid repeats a local day', async () => {
+    const first = await win(BOTS[0].id);
+    // 100 base, +5% for the day's streak.
+    expect(first).toMatchObject({ firstWin: true, gold: 105, repeatPaid: null });
+    const repeats = [];
+    for (let i = 0; i < 7; i++) repeats.push(await win(BOTS[0].id));
+    expect(repeats.map((r) => r.gold)).toEqual([11, 11, 11, 11, 11, 0, 0]);
+    expect(repeats.map((r) => r.repeatPaid)).toEqual([true, true, true, true, true, false, false]);
+    const rows = db.sqlite.prepare("SELECT ref FROM gold_ledger WHERE reason = 'bot_repeat'").all() as { ref: string }[];
+    // One row per paid game, keyed by the local day and the recorded game id.
+    expect(rows).toHaveLength(5);
+    const day = new Date().toISOString().slice(0, 10);
+    expect(rows.map((r) => r.ref).sort()).toEqual(repeats.slice(0, 5).map((r) => `${day}:${r.gameId}`).sort());
+    // A loss pays nothing.
+    const loss = await call<{ gold: number; repeatPaid: boolean | null }>('bots.recordGame', alice, { botId: BOTS[0].id, userColor: 'black', result: 'loss', moves: SCHOLARS });
+    expect(loss).toMatchObject({ gold: 0, repeatPaid: null });
+  });
+
+  it("counts the repeat-win cap on the player's own local day", async () => {
+    // A zone where it is already tomorrow (or still yesterday) than UTC keeps its own day key.
+    db.sqlite
+      .prepare("INSERT INTO profiles (id, referral_code, email_unsub_token, created_at, timezone) VALUES ('u-alice', 'rc-a', 'tok-a', ?, 'Pacific/Kiritimati')")
+      .run(new Date().toISOString());
+    await win(BOTS[0].id);
+    await win(BOTS[0].id);
+    const ref = (db.sqlite.prepare("SELECT ref FROM gold_ledger WHERE reason = 'bot_repeat'").get() as { ref: string }).ref;
+    const kiritimati = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Kiritimati', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    expect(ref.startsWith(`${kiritimati}:`)).toBe(true);
   });
 
   it('keeps villains past the first two locked until the one before is beaten', async () => {

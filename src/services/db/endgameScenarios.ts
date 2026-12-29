@@ -1,4 +1,5 @@
 import { rpc } from '../../lib/api';
+import { drillGoldFrom, type DrillGold } from './gold';
 import type { Tables, TablesInsert } from '../../lib/database.types';
 import { EndgameScenario, endgameScenarioFromJson, ScenarioStatus } from '../../models/endgameScenario';
 import { nextDrillDate } from '../../models/blunder';
@@ -74,10 +75,11 @@ export async function snoozeEndgameScenario(id: string, days: 7 | 30): Promise<D
   return until ? new Date(until) : null;
 }
 
-export async function updateEndgameScenarioSr(s: EndgameScenario, opts: { solved?: boolean } = {}): Promise<void> {
-  await rpc('endgameScenarios.updateSr', {
+export async function updateEndgameScenarioSr(s: EndgameScenario, opts: { solved?: boolean; missed?: boolean } = {}): Promise<DrillGold | null> {
+  const r = await rpc('endgameScenarios.updateSr', {
     id: s.id,
     solved: opts.solved === true,
+    missed: opts.missed === true,
     patch: {
       status: s.status,
       attempts: s.attempts,
@@ -90,4 +92,5 @@ export async function updateEndgameScenarioSr(s: EndgameScenario, opts: { solved
       next_drill_at: (s.nextDrillAt ?? nextDrillDate(s)).toISOString(),
     },
   });
+  return drillGoldFrom(r);
 }

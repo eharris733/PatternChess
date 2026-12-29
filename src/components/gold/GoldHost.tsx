@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSupporter } from '../../hooks/useSupporter';
 import { GOLD_KEY, useGold } from '../../hooks/useGold';
+import { useGoldMultiplier } from '../../hooks/useGoldMultiplier';
+import { formatMultiplier } from '../../lib/gold';
 import { setGoldAwardListener, useGoldStore, type GoldPop } from '../../state/goldStore';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useT } from '../../i18n/useT';
@@ -12,7 +14,7 @@ import { RankUpHost } from './RankUpHost';
  * - every payout (goldStore.award) sends a coin from the board (or the middle
  *   of the screen) into the visible gold chip, with a "+N" where it rose;
  *   mastery, a finished plan and purses send a burst; Barons get a shower of
- *   coins on every collection;
+ *   coins on every collection; a combo-boosted coin reads "+6 ×1.5";
  * - re-reads the balance a moment after payouts (the server's ledger is the
  *   balance), and celebrates back-pay the first time gold.state pays it;
  * - prefers-reduced-motion: no flight, the "+N" fades by the chip.
@@ -24,6 +26,8 @@ export function GoldHost() {
   const award = useGoldStore((s) => s.award);
   const qc = useQueryClient();
   const gold = useGold();
+  // Today's gear and streak, so every coin is sized like the server pays it.
+  useGoldMultiplier();
 
   useEffect(() => setBaron(isSupporter), [isSupporter, setBaron]);
 
@@ -153,10 +157,11 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
     <div ref={layer} data-testid="gold-pop">
       <span
         data-plus=""
-        className={`absolute left-0 top-0 -translate-x-1/2 font-mono font-semibold text-gold-dark drop-shadow-[0_1px_0_rgb(var(--surface))] ${pop.big ? 'text-2xl' : 'text-lg'}`}
+        className={`absolute left-0 top-0 -translate-x-1/2 whitespace-nowrap font-mono font-semibold text-gold-dark drop-shadow-[0_1px_0_rgb(var(--surface))] ${pop.big ? 'text-2xl' : 'text-lg'}`}
         style={{ opacity: 0 }}
       >
         +{pop.amount}
+        {pop.mult != null && <span className="ml-1.5 text-[0.8em] text-[#C2410C]">{formatMultiplier(Math.round(pop.mult * 10) / 10)}</span>}
       </span>
       {Array.from({ length: coins }, (_, i) => (
         <span key={`c${i}`} data-coin="" className="absolute left-0 top-0 -ml-3 -mt-3" style={{ opacity: 0 }}>

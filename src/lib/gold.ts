@@ -17,6 +17,8 @@ export type GoldReason =
   | 'mastery'
   | 'endgame_mastery'
   | 'bot_win'
+  // A win over a bot already beaten: a small purse, at most REPEAT_WINS_PER_DAY a day.
+  | 'bot_repeat'
   | 'rank'
   | 'backpay'
   // The knight's journey (src/lib/journey.ts): a purse found on a square,
@@ -39,12 +41,122 @@ export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasu
   mastery: 40,
   endgame_mastery: 60,
   bot_win: 100,
+  bot_repeat: 10,
 };
+
+/** Paid repeat wins a player can collect in one local day (bots.recordGame enforces it). */
+export const REPEAT_WINS_PER_DAY = 5;
 
 /** Barons earn double. */
 export const BARON_MULTIPLIER = 2;
-/** Equipment can add at most +100% (phase 3 sets the bonus; 0 until then). */
+/** Gear on its own can add at most +100% (src/lib/equipment.ts MAX_GOLD_BONUS_PCT). */
 export const MAX_EQUIPMENT_BONUS = 1;
+
+/**
+ * Multipliers (2026-12-29, Baron round 2): gold you can see coming.
+ * - Streak: +5% a day of the current streak, up to +50% (10 days).
+ * - Combo: first-try solves in a row across drills; after the solve that
+ *   makes it, 3+ in a row pays +20%, 5+ +50%, 10+ +100%.
+ * - Gear + streak + combo stack, capped together at +150%; a Baron then
+ *   doubles the lot.
+ * The server keeps the combo (profiles.gold_combo) and judges the streak;
+ * the client only mirrors them.
+ */
+export const STREAK_BONUS_PER_DAY = 0.05;
+export const STREAK_BONUS_DAYS = 10;
+export const MAX_STREAK_BONUS = STREAK_BONUS_PER_DAY * STREAK_BONUS_DAYS;
+/** Combo thresholds, highest first. */
+export const COMBO_LADDER: ReadonlyArray<{ at: number; bonus: number }> = [
+  { at: 10, bonus: 1 },
+  { at: 5, bonus: 0.5 },
+  { at: 3, bonus: 0.2 },
+];
+/** The combo meter's length (the top rung). */
+export const COMBO_METER = 10;
+export const MAX_TOTAL_BONUS = 1.5;
+
+/** Payouts a combo raises (and a drill's first try moves): drills only. */
+export const COMBO_REASONS: ReadonlySet<GoldReason> = new Set(['practice', 'opening', 'position', 'redemption', 'endgame', 'mastery', 'endgame_mastery']);
+
+/** Estate rent is passive income with its own perk (cloaks): the streak doesn't raise it. */
+export function streakApplies(reason: GoldReason): boolean {
+  return reason !== 'rent';
+}
+
+export function streakBonus(days: number): number {
+  const d = Math.max(0, Math.min(STREAK_BONUS_DAYS, Math.floor(days || 0)));
+  return Math.round(d * STREAK_BONUS_PER_DAY * 100) / 100;
+}
+
+export function comboBonus(combo: number): number {
+  return COMBO_LADDER.find((r) => combo >= r.at)?.bonus ?? 0;
+}
+
+/** Bonuses as fractions (0.18 = +18%). */
+export interface GoldBonuses {
+  gear?: number;
+  streak?: number;
+  combo?: number;
+}
+
+const clamp = (v: number | undefined, max: number) => Math.max(0, Math.min(max, v ?? 0));
+
+/** The stacked bonus: gear (≤ +100%) + streak (≤ +50%) + combo (≤ +100%), together ≤ +150%. */
+export function totalBonus(b: GoldBonuses): number {
+  const raw = clamp(b.gear, MAX_EQUIPMENT_BONUS) + clamp(b.streak, MAX_STREAK_BONUS) + clamp(b.combo, 1);
+  return Math.min(MAX_TOTAL_BONUS, Math.round(raw * 1000) / 1000);
+}
+
+/** What one coin is worth: ×(1 + total bonus), then ×2 for a Baron. */
+export function goldMultiplier(b: GoldBonuses, baron: boolean): number {
+  return (1 + totalBonus(b)) * (baron ? BARON_MULTIPLIER : 1);
+}
+
+/** Two decimals, trailing zeros dropped: 1.7, 1.73, 2. */
+export function formatMultiplier(m: number): string {
+  return `×${Math.round(m * 100) / 100}`;
+}
+
+/**
+ * One payout, part by part (whole gold, summing to `total`): the base, what
+ * gear, the streak and the combo added (split in proportion when the +150%
+ * cap bites), and the Baron's double.
+ */
+export interface GoldBreakdown {
+  base: number;
+  gear: number;
+  streak: number;
+  combo: number;
+  baron: number;
+  total: number;
+}
+
+export function payoutBreakdown(base: number, opts: GoldBonuses & { baron: boolean }): GoldBreakdown {
+  const b = Math.max(0, Math.round(base));
+  const parts = [clamp(opts.gear, MAX_EQUIPMENT_BONUS), clamp(opts.streak, MAX_STREAK_BONUS), clamp(opts.combo, 1)];
+  const raw = parts[0] + parts[1] + parts[2];
+  const capped = totalBonus(opts);
+  const scale = raw > 0 ? capped / raw : 0;
+  const bonusGold = Math.round(b * (1 + capped)) - b;
+  // Largest remainder: whole gold per part that adds up to bonusGold.
+  const exact = parts.map((p) => b * p * scale);
+  const whole = exact.map(Math.floor);
+  let left = bonusGold - whole.reduce((a, x) => a + x, 0);
+  const order = exact.map((e, i) => ({ i, f: e - Math.floor(e) })).sort((x, y) => y.f - x.f || x.i - y.i);
+  for (const o of order) {
+    if (left <= 0) break;
+    whole[o.i] += 1;
+    left -= 1;
+  }
+  const sub = b + bonusGold;
+  const baron = opts.baron ? sub * (BARON_MULTIPLIER - 1) : 0;
+  return { base: b, gear: whole[0], streak: whole[1], combo: whole[2], baron, total: sub + baron };
+}
+
+/** The gold a base amount pays this player (payoutBreakdown's total). `bonusPct` is gear's bonus. */
+export function payout(base: number, opts: { baron: boolean; bonusPct?: number; streak?: number; combo?: number }): number {
+  return payoutBreakdown(base, { baron: opts.baron, gear: opts.bonusPct, streak: opts.streak, combo: opts.combo }).total;
+}
 
 /** The ladder rung that counts as mastered: SPACED_REPETITION_DAYS.length (gold.test.ts keeps them equal). */
 export const MASTERED_CYCLE = 4;
@@ -76,16 +188,10 @@ export function drillGoldReason(d: DrillGoldInput): GoldReason | null {
   return d.storedFailed ? 'redemption' : 'position';
 }
 
-/** The gold a base amount pays this player: equipment bonus (capped), then ×2 for a Baron. */
-export function payout(base: number, opts: { baron: boolean; bonusPct?: number }): number {
-  const bonus = Math.max(0, Math.min(MAX_EQUIPMENT_BONUS, opts.bonusPct ?? 0));
-  return Math.round(base * (1 + bonus)) * (opts.baron ? BARON_MULTIPLIER : 1);
-}
-
-/** The purse for reaching a rank (1-based rank number; Peasant, rank 1, pays nothing). */
 /** Gold a new Baron gets once, to spend on the map straight away. */
 export const BARON_WELCOME_GOLD = 500;
 
+/** The purse for reaching a rank (1-based rank number; Peasant, rank 1, pays nothing). */
 export function rankPurse(rankNumber: number): number {
   return rankNumber <= 1 ? 0 : 100 * rankNumber;
 }

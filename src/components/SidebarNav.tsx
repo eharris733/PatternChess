@@ -22,6 +22,7 @@ import { MyAvatar } from './avatar/PixelAvatar';
 import { CoinIcon } from './icons/CoinIcon';
 import { PathIcon } from './icons/PathIcon';
 import { GoldChip } from './gold/GoldChip';
+import { GoldMultiplierChip } from './gold/GoldMultiplierChip';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
 import { rankFor, rankId } from '../lib/ranks';
 import { useSupporter } from '../hooks/useSupporter';
@@ -134,13 +135,17 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
 
       <div className="mx-2 mb-1 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30">
         <StreakBadge collapsed={collapsed} />
-        <NavLink
-          to="/journey"
-          className={clsx('flex items-center py-2 hover:bg-accent/10', collapsed ? 'justify-center px-0' : 'px-3')}
-          data-testid="nav-gold"
-        >
-          <GoldChip compact={collapsed} rankName={rankName} className="w-full justify-between gap-2" />
-        </NavLink>
+        <div className={clsx('flex items-center', collapsed ? 'flex-col gap-1 py-1.5' : 'gap-2 pr-2')}>
+          <NavLink
+            to="/journey"
+            className={clsx('flex min-w-0 flex-1 items-center py-2 hover:bg-accent/10', collapsed ? 'w-full justify-center px-0' : 'px-3')}
+            data-testid="nav-gold"
+          >
+            <GoldChip compact={collapsed} className="w-full gap-2" />
+          </NavLink>
+          {/* Today's multiplier (gear + streak + combo) and its breakdown. */}
+          {!user?.isGuest && <GoldMultiplierChip compact={collapsed} />}
+        </div>
 
         <div className="flex items-center">
           <NavLink
@@ -157,7 +162,17 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
           >
             {/* The pixel avatar (src/lib/avatar.ts) replaces the OAuth photo. */}
             <MyAvatar className="w-7 h-7 shrink-0 border-2 border-text-primary" />
-            {!collapsed && <span className="truncate">{firstName}</span>}
+            {!collapsed && (
+              // The knight rank sits under the name (it no longer fits beside the gold and its multiplier).
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{firstName}</span>
+                {rankName && (
+                  <span className="whitespace-nowrap font-sans text-[11px] font-semibold normal-case tracking-normal" data-testid="nav-rank">
+                    {rankName}
+                  </span>
+                )}
+              </span>
+            )}
             {!collapsed && isSupporter && (
               <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
                 <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />

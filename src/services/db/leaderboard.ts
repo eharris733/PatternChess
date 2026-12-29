@@ -2,7 +2,7 @@ import { rpc } from '../../lib/api';
 import { supporterBadgeFromJson, type SupporterBadge } from '../../components/SupporterMark';
 import { sanitizeAvatar, type AvatarParts } from '../../lib/avatar';
 
-export type LeaderboardMetric = 'solved' | 'mastered' | 'openings' | 'endgames' | 'elo' | 'streak';
+export type LeaderboardMetric = 'gold' | 'solved' | 'mastered' | 'openings' | 'endgames' | 'elo' | 'streak';
 export type LeaderboardWindow = 'all' | 'week';
 
 export interface LeaderboardRow {

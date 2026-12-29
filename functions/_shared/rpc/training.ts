@@ -9,7 +9,7 @@ import {
   type RpcRegistry,
   type UserRpcContext,
 } from './core';
-import { awardGold } from '../gold';
+import { awardDrillGold, type DrillGold } from '../gold';
 import { drillGoldReason, type GoldReason } from '../../../src/lib/gold';
 import {
   all,
@@ -361,6 +361,7 @@ interface StoredSr {
   next_drill_at: string | null;
   last_drill_failed: number | null;
   times_correct: number | null;
+  times_attempted?: number | null;
   kind?: string | null;
 }
 
@@ -397,24 +398,44 @@ export function srGoldEvent(
   return { reason, ref };
 }
 
-/** Guarded SR write + its gold. Returns the gold that landed (0 for none). */
+/**
+ * Whether a drill write is a first-try miss (it resets the combo). A due row
+ * shows it in its own patch (advanceSr flags the fail); a row that isn't due
+ * keeps its ladder, so the client says so (`missed`): claiming a miss only
+ * ever costs the claimer their combo.
+ */
+export function srMissed(
+  stored: Pick<StoredSr, 'next_drill_at' | 'times_attempted'>,
+  patch: Record<string, unknown>,
+  missed: boolean,
+  now: Date = new Date(),
+): boolean {
+  const due = !stored.next_drill_at || Date.parse(stored.next_drill_at) <= now.getTime() + DUE_SLACK_MS;
+  // A counted attempt that set the fail flag (a take-back play-out moves neither).
+  if (due) return patch.last_drill_failed === true && Number(patch.times_attempted ?? 0) > Number(stored.times_attempted ?? 0);
+  return missed;
+}
+
+/** Guarded SR write + its gold and combo (awardDrillGold). */
 async function guardedSrUpdate(
   ctx: UserRpcContext,
   table: 'blunders' | 'endgame_scenarios',
   id: string,
   patch: Record<string, unknown>,
   solved: boolean,
-): Promise<number> {
+  missed: boolean,
+): Promise<DrillGold> {
   const stored = await first<StoredSr>(
     ctx.db,
-    `SELECT cycle_number, next_drill_at, last_drill_failed, times_correct${table === 'blunders' ? ', kind' : ''}
+    `SELECT cycle_number, next_drill_at, last_drill_failed, times_correct, times_attempted${table === 'blunders' ? ', kind' : ''}
        FROM ${table} WHERE id = ? AND user_id = ?`,
     [id, ctx.user.id],
   );
-  if (!stored) return 0;
+  if (!stored) return { earned: 0, reason: null, breakdown: null, combo: 0 };
   const event = srGoldEvent(table, id, stored, patch, solved);
+  const miss = !event && srMissed(stored, patch, missed);
   await updateOwned(ctx, table, id, guardSrPatch(stored, patch));
-  return event ? (await awardGold(ctx.db, ctx.user.id, event)).amount : 0;
+  return awardDrillGold(ctx.db, ctx.user.id, event, miss);
 }
 
 async function count(ctx: UserRpcContext, sql: string, params: readonly SqlParam[]): Promise<number> {
@@ -979,7 +1000,7 @@ const blunders: RpcRegistry = {
       'times_attempted',
       'last_drill_failed',
     ]);
-    const gold = await guardedSrUpdate(ctx, 'blunders', argId(args, 'id'), patch, args.solved === true);
+    const gold = await guardedSrUpdate(ctx, 'blunders', argId(args, 'id'), patch, args.solved === true, args.missed === true);
     return { gold };
   }),
 
@@ -1166,7 +1187,7 @@ const endgameScenarios: RpcRegistry = {
       'last_drilled_at',
       'next_drill_at',
     ]);
-    const gold = await guardedSrUpdate(ctx, 'endgame_scenarios', argId(args, 'id'), patch, args.solved === true);
+    const gold = await guardedSrUpdate(ctx, 'endgame_scenarios', argId(args, 'id'), patch, args.solved === true, args.missed === true);
     return { gold };
   }),
 
@@ -1192,10 +1213,10 @@ const endgameScenarios: RpcRegistry = {
     ]);
     const stored = await first<StoredSr>(
       ctx.db,
-      'SELECT cycle_number, next_drill_at, last_drill_failed, times_correct FROM endgame_practice WHERE user_id = ? AND position_id = ?',
+      'SELECT cycle_number, next_drill_at, last_drill_failed, times_correct, times_attempted FROM endgame_practice WHERE user_id = ? AND position_id = ?',
       [ctx.user.id, positionId],
     );
-    const storedSr = stored ?? { cycle_number: 0, next_drill_at: null, last_drill_failed: 0, times_correct: 0 };
+    const storedSr = stored ?? { cycle_number: 0, next_drill_at: null, last_drill_failed: 0, times_correct: 0, times_attempted: 0 };
     const event = srGoldEvent('endgame_practice', positionId, storedSr, patch, args.solved === true);
     const safe = guardSrPatch(storedSr, patch);
     await batch(ctx.db, [
@@ -1206,7 +1227,8 @@ const endgameScenarios: RpcRegistry = {
         { onConflict: { target: ['user_id', 'position_id'], update: Object.keys(safe) } },
       ),
     ]);
-    return { gold: event ? (await awardGold(ctx.db, ctx.user.id, event)).amount : 0 };
+    const miss = !event && srMissed(storedSr, patch, args.missed === true);
+    return { gold: await awardDrillGold(ctx.db, ctx.user.id, event, miss) };
   }),
 
   /** The endgame lessons the caller has finished (theme ids), newest first. */

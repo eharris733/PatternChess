@@ -120,7 +120,7 @@ export const TABLES: Record<string, TableSpec> = {
   alert_state: spec({ ts: ['failing_since', 'last_alert_at', 'updated_at'] }),
   rpc_errors: spec({}),
   // D1-native (0034_gold.sql): every coin earned or spent (src/lib/gold.ts).
-  gold_ledger: spec({ ts: ['created_at'] }),
+  gold_ledger: spec({ json: ['parts'], ts: ['created_at'] }),
   // D1-native (0035): the knight's journey and its armory.
   journey_squares: spec({ ts: ['claimed_at'] }),
   // D1-native (0036): Lifetime Barons and the first 100 Barons' founder seats.

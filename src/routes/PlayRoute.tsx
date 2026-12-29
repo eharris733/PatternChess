@@ -10,6 +10,7 @@ import { useAuth } from '../auth/useAuth';
 import { loginUrlWithNext } from '../lib/nextPath';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { BotPortrait, type PortraitId } from '../components/bots/BotPortrait';
+import { BotPurse } from '../components/bots/BotPurse';
 import { Clue, Landmark, Rain, Signal, Skyline } from '../components/play/CityArt';
 import { BeatenTick, RouteLine, YouAreHere, useArrival, useJustWon, type StopState } from '../components/play/Pathway';
 import { LockIcon } from '../components/icons/LockIcon';
@@ -132,6 +133,7 @@ export function PlayRoute() {
                 state={state}
                 record={record.get(bot.id)}
                 lockText={guest ? 'Sign up to unlock' : i > 0 ? `Beat ${midSentence(BOTS[i - 1].name)} to unlock` : ''}
+                purse={!guest}
                 justWon={won === bot.id}
                 waking={!!wonBot && state === 'here'}
                 innerRef={won === bot.id ? wonRef : state === 'here' ? here : undefined}
@@ -182,6 +184,7 @@ function Panel({
   state,
   record: r,
   lockText,
+  purse,
   justWon,
   waking,
   innerRef,
@@ -192,6 +195,8 @@ function Panel({
   state: StopState;
   record: { wins: number; losses: number; draws: number } | undefined;
   lockText: string;
+  /** Show what a win pays (signed in only: a guest's games pay nothing). */
+  purse: boolean;
   justWon: boolean;
   waking: boolean;
   innerRef: Ref<HTMLLIElement> | undefined;
@@ -237,6 +242,7 @@ function Panel({
                     {r.wins}W {r.losses}L {r.draws}D
                   </span>
                 ) : null}
+                {purse && <BotPurse className="mt-1" testId={`bot-purse-${bot.id}`} />}
                 {ahead ? (
                   <span className="flex items-center gap-1.5 text-sm">
                     <LockIcon className="h-3.5 w-3.5 shrink-0" />
