@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { ITEMS, PERK_SCALE, perkTotals, perkValue, loadoutFor } from './equipment';
+import { RARITIES } from './armoryArt';
+import { JOURNEY_MAPS, checkJump, knightMoves, mapById } from './journey';
+import { GOLD_RATES } from './gold';
+
+describe('equipment', () => {
+  it('gives every item a perk that grows with rarity', () => {
+    for (const scale of Object.values(PERK_SCALE)) for (let i = 1; i < scale.length; i++) expect(scale[i]).toBeGreaterThan(scale[i - 1]);
+    for (const item of ITEMS) expect(perkValue(item.perk, item.rarity)).toBeGreaterThan(0);
+  });
+
+  it('has unique ids and every slot from common to legendary', () => {
+    expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length);
+    for (const slot of ['helm', 'armour', 'weapon', 'shield', 'cloak', 'boots', 'banner'] as const) {
+      const rarities = new Set(ITEMS.filter((i) => i.slot === slot).map((i) => i.rarity));
+      for (const r of RARITIES) expect(rarities, `${slot} ${r}`).toContain(r);
+    }
+  });
+
+  it('lets any item go in its slot and adds perks up', () => {
+    const pick = ['crown-helm', 'cudgel', 'tower-shield'].map((id) => ITEMS.find((i) => i.id === id)!);
+    const l = loadoutFor(pick);
+    expect(l.helm?.shape).toBe('crowned');
+    expect(l.weapon?.shape).toBe('club');
+    const t = perkTotals(pick);
+    expect(t.all).toBe(10);
+    expect(t.positions).toBe(3);
+    expect(t.endgames).toBe(12);
+  });
+});
+
+describe('journey', () => {
+  it('reaches every square of every map from the start', () => {
+    for (const m of JOURNEY_MAPS) {
+      expect(Object.keys(m.squares)).toHaveLength(m.size * m.size);
+      for (const sq of Object.values(m.squares)) expect(sq.dist).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('puts only real items on squares and gives the first map three free first jumps', () => {
+    for (const m of JOURNEY_MAPS)
+      for (const s of Object.values(m.squares)) if (s.prize.type === 'item') expect(ITEMS.some((i) => i.id === (s.prize as { id: string }).id)).toBe(true);
+    const hamlet = mapById('hamlet')!;
+    expect(knightMoves(hamlet.start, hamlet.size)).toHaveLength(3);
+  });
+
+  it('checks jumps: knight moves only, crowns for Barons, gold, first jump free', () => {
+    const m = mapById('hamlet')!;
+    const base = { at: m.start, claimed: new Set<string>(), gold: 0, baron: false, discountPct: 0, firstJump: true };
+    expect(checkJump(m, base, 'a3')).toEqual({ ok: true, cost: 0 });
+    expect(checkJump(m, base, 'b2').ok).toBe(false);
+    const later = { ...base, firstJump: false, at: 'c2', claimed: new Set(['c2']) };
+    expect(checkJump(m, later, 'e3')).toMatchObject({ ok: false, reason: 'baron_only' });
+    expect(checkJump(m, { ...later, baron: true, gold: 10_000 }, 'e3').ok).toBe(true);
+    expect(checkJump(m, later, 'a3')).toMatchObject({ ok: false, reason: 'short' });
+  });
+
+  it('paces the Hamlet: about 2–4 weeks free, about half that as a Baron', () => {
+    const m = mapById('hamlet')!;
+    const free = Object.values(m.squares).filter((s) => !s.crown).reduce((a, s) => a + s.cost, 0);
+    // A Regular plan: 10 positions, 3 openings, 2 endgames, the plan bonus.
+    const day = 10 * GOLD_RATES.position + 3 * GOLD_RATES.opening + 2 * GOLD_RATES.endgame + GOLD_RATES.daily_plan;
+    expect(free / day).toBeGreaterThan(14);
+    expect(free / day).toBeLessThan(28);
+    expect(free / (day * 2)).toBeLessThan(14);
+  });
+});

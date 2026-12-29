@@ -67,7 +67,7 @@ const TRIM = {
   gold: { t: '#E4B842', u: '#A87F1E' },
   crimson: { t: '#B0302A', u: '#7A1E1A' },
 } as const;
-type Trim = keyof typeof TRIM;
+export type Trim = keyof typeof TRIM;
 
 /** Cloak / tabard cloth: r = main, q = shade. */
 const CLOTH = {
@@ -77,7 +77,7 @@ const CLOTH = {
   blood: { r: '#8E1C1C', q: '#5E1010' },
   ember: { r: '#C8341C', q: '#8E2010' },
 } as const;
-type Cloth = keyof typeof CLOTH;
+export type Cloth = keyof typeof CLOTH;
 
 // ─── The body ────────────────────────────────────────────────────────────────
 
@@ -363,6 +363,22 @@ const WEAPON: Record<string, Placed> = {
       '...O...',
     ]),
   },
+  /** A spear: a leaf blade on a long haft. */
+  spear: {
+    x: 21,
+    y: 2,
+    sprite: sprite('spear', [
+      '..O..',
+      '.OcO.',
+      'OccbO',
+      'OcabO',
+      'OcabO',
+      '.OcO.',
+      '.OtO.',
+      ...Array<string>(19).fill('.OuO.'),
+      '..O..',
+    ]),
+  },
   /** A wide greatsword: three-pixel blade. */
   greatsword: {
     x: 19,
@@ -626,6 +642,18 @@ export interface Loadout {
   banner: BannerId | null;
 }
 
+/** A knight in nothing but rags: what every empty slot falls back to. */
+export const BARE_LOADOUT: Loadout = {
+  helm: null,
+  torso: { shape: 'tunic', material: 'rags', trim: 'rope' },
+  legs: { trousers: 'rags', boots: 'leather' },
+  weapon: null,
+  shield: null,
+  cloak: null,
+  aura: null,
+  banner: 'parchment',
+};
+
 /** One horizontal run of same-coloured pixels (as in src/lib/avatar.ts). */
 export interface PixelRun {
   x: number;
@@ -674,109 +702,131 @@ function toRuns(grid: Grid): PixelRun[] {
   return runs;
 }
 
-function paintBanner(grid: Grid, id: BannerId): void {
-  const b = BANNERS[id];
-  const n = grid.length;
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      let c: string = b.a;
-      if (b.kind === 'stripes' && Math.floor(x / 4) % 2 === 1) c = b.b;
-      if (b.kind === 'checks' && (Math.floor(x / 4) + Math.floor(y / 4)) % 2 === 1) c = b.b;
-      if (b.kind === 'stars' && (x * 7 + y * 13) % 41 === 0) c = b.b;
-      grid[y][x] = c;
-    }
-}
-
 const pal = (...parts: Array<Palette | undefined>): Palette => Object.assign({}, BASE_PALETTE, SKIN, ...parts);
+
+/** Layers back to front. Stacking them in this order draws the knight. */
+export const LAYER_ORDER = ['banner', 'auraBack', 'cloak', 'legs', 'torso', 'head', 'helm', 'shield', 'weapon', 'auraFront'] as const;
+export type LayerId = (typeof LAYER_ORDER)[number];
+
+function paintLayer(grid: Grid, l: Loadout, layer: LayerId): void {
+  switch (layer) {
+    case 'banner': {
+      if (!l.banner) return;
+      const b = BANNERS[l.banner];
+      const n = grid.length;
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          let c: string = b.a;
+          if (b.kind === 'stripes' && Math.floor(x / 4) % 2 === 1) c = b.b;
+          if (b.kind === 'checks' && (Math.floor(x / 4) + Math.floor(y / 4)) % 2 === 1) c = b.b;
+          if (b.kind === 'stars' && (x * 7 + y * 13) % 41 === 0) c = b.b;
+          grid[y][x] = c;
+        }
+      return;
+    }
+    case 'auraBack':
+    case 'auraFront':
+      if (!l.aura) return;
+      for (const [x, y, ch] of AURA[l.aura]) if ((x % 2 === 1) === (layer === 'auraBack')) grid[y][x] = BASE_PALETTE[ch];
+      return;
+    case 'cloak':
+      if (l.cloak) {
+        const c = CLOAK[l.cloak.shape];
+        stamp(grid, c.sprite, c.x, c.y, pal(CLOTH[l.cloak.cloth]));
+      }
+      return;
+    case 'legs':
+      stamp(grid, l.legs.plated ? SABATONS : LEGS, 10, 24, pal(MATERIALS[l.legs.boots], { p: MATERIALS[l.legs.trousers].a, P: MATERIALS[l.legs.trousers].b }));
+      return;
+    case 'torso':
+      stamp(grid, TORSO[l.torso.shape], 7, 15, pal(MATERIALS[l.torso.material], TRIM[l.torso.trim], l.torso.cloth ? CLOTH[l.torso.cloth] : undefined, { e: l.torso.emblem ?? BASE_PALETTE.g }));
+      return;
+    case 'head':
+      stamp(grid, HEAD, 10, 3, pal());
+      return;
+    case 'helm':
+      if (l.helm) {
+        const h = HELM[l.helm.shape];
+        stamp(grid, h.sprite, h.x, h.y, pal(MATERIALS[l.helm.material], TRIM[l.helm.trim ?? 'iron'], l.helm.cloth ? CLOTH[l.helm.cloth] : CLOTH.royal));
+      }
+      return;
+    case 'shield':
+      if (l.shield) {
+        const s = SHIELD[l.shield.shape];
+        stamp(grid, s.sprite, s.x, s.y, pal(MATERIALS[l.shield.material], TRIM[l.shield.trim], { e: l.shield.emblem ?? BASE_PALETTE.g }));
+      }
+      return;
+    case 'weapon':
+      if (l.weapon) {
+        const w = WEAPON[l.weapon.shape];
+        stamp(grid, w.sprite, w.x, w.y, pal(MATERIALS[l.weapon.material], TRIM[l.weapon.trim ?? 'leather']));
+      }
+      return;
+  }
+}
 
 /** The knight, dressed in `loadout`, as pixel runs on the 32×32 grid. */
 export function knightPixels(l: Loadout): PixelRun[] {
   const grid = blank(KNIGHT_GRID);
-  if (l.banner) paintBanner(grid, l.banner);
-  if (l.aura) for (const [x, y, ch] of AURA[l.aura]) if (x % 2) grid[y][x] = BASE_PALETTE[ch];
-  if (l.cloak) {
-    const c = CLOAK[l.cloak.shape];
-    stamp(grid, c.sprite, c.x, c.y, pal(CLOTH[l.cloak.cloth]));
-  }
-  stamp(grid, l.legs.plated ? SABATONS : LEGS, 10, 24, pal(MATERIALS[l.legs.boots], { p: MATERIALS[l.legs.trousers].a, P: MATERIALS[l.legs.trousers].b }));
-  stamp(
-    grid,
-    TORSO[l.torso.shape],
-    7,
-    15,
-    pal(MATERIALS[l.torso.material], TRIM[l.torso.trim], l.torso.cloth ? CLOTH[l.torso.cloth] : undefined, { e: l.torso.emblem ?? BASE_PALETTE.g }),
-  );
-  stamp(grid, HEAD, 10, 3, pal());
-  if (l.helm) {
-    const h = HELM[l.helm.shape];
-    stamp(grid, h.sprite, h.x, h.y, pal(MATERIALS[l.helm.material], TRIM[l.helm.trim ?? 'iron'], l.helm.cloth ? CLOTH[l.helm.cloth] : CLOTH.royal));
-  }
-  if (l.shield) {
-    const s = SHIELD[l.shield.shape];
-    stamp(grid, s.sprite, s.x, s.y, pal(MATERIALS[l.shield.material], TRIM[l.shield.trim], { e: l.shield.emblem ?? BASE_PALETTE.g }));
-  }
-  if (l.weapon) {
-    const w = WEAPON[l.weapon.shape];
-    stamp(grid, w.sprite, w.x, w.y, pal(MATERIALS[l.weapon.material], TRIM[l.weapon.trim ?? 'leather']));
-  }
-  if (l.aura) for (const [x, y, ch] of AURA[l.aura]) if (!(x % 2)) grid[y][x] = BASE_PALETTE[ch];
+  for (const layer of LAYER_ORDER) paintLayer(grid, l, layer);
   return toRuns(grid);
 }
 
+/** One layer alone on the 32×32 grid, so a page can restack the knight as gear changes. */
+export function layerPixels(l: Loadout, layer: LayerId): PixelRun[] {
+  const grid = blank(KNIGHT_GRID);
+  paintLayer(grid, l, layer);
+  return toRuns(grid);
+}
+
+/** Which layers a slot draws (an icon shows these alone, cropped). */
+export const SLOT_LAYERS: Record<keyof Loadout, readonly LayerId[]> = {
+  helm: ['helm'],
+  torso: ['torso'],
+  legs: ['legs'],
+  weapon: ['weapon'],
+  shield: ['shield'],
+  cloak: ['cloak'],
+  aura: ['auraBack', 'legs', 'torso', 'head', 'auraFront'],
+  banner: ['banner'],
+};
+
 /** One slot's art alone, cropped to its pixels: the item's icon. */
 export function itemIconPixels(l: Partial<Loadout>, slot: keyof Loadout): { runs: PixelRun[]; size: number } {
-  const bare: Loadout = { helm: null, torso: { shape: 'tunic', material: 'rags', trim: 'rope' }, legs: { trousers: 'rags', boots: 'leather' }, weapon: null, shield: null, cloak: null, aura: null, banner: null };
+  const only = { ...BARE_LOADOUT, banner: null, ...l } as Loadout;
   const grid = blank(KNIGHT_GRID);
-  const only = { ...bare, ...l } as Loadout;
-  const draw = (s: Sprite, x: number, y: number, p: Palette) => stamp(grid, s, x, y, p);
-  switch (slot) {
-    case 'helm':
-      if (only.helm) {
-        const h = HELM[only.helm.shape];
-        draw(h.sprite, h.x, h.y, pal(MATERIALS[only.helm.material], TRIM[only.helm.trim ?? 'iron'], only.helm.cloth ? CLOTH[only.helm.cloth] : CLOTH.royal));
+  for (const layer of SLOT_LAYERS[slot]) paintLayer(grid, only, layer);
+  if (slot === 'banner') {
+    // A banner's icon is a pennant cut from the middle of the field.
+    const out = blank(16);
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 12; x++) {
+        if (y > 11 && Math.abs(x - 5.5) < (y - 11) * 1.2) continue;
+        const c = grid[y + 8][x + 10];
+        out[y][x + 2] = x === 0 || x === 11 || y === 0 || (y > 11 && Math.abs(x - 5.5) < (y - 11) * 1.2 + 1) || y === 15 ? INK : c;
       }
-      break;
-    case 'torso':
-      draw(TORSO[only.torso.shape], 7, 15, pal(MATERIALS[only.torso.material], TRIM[only.torso.trim], only.torso.cloth ? CLOTH[only.torso.cloth] : undefined, { e: only.torso.emblem ?? BASE_PALETTE.g }));
-      break;
-    case 'legs':
-      draw(only.legs.plated ? SABATONS : LEGS, 10, 24, pal(MATERIALS[only.legs.boots], { p: MATERIALS[only.legs.trousers].a, P: MATERIALS[only.legs.trousers].b }));
-      break;
-    case 'weapon':
-      if (only.weapon) {
-        const w = WEAPON[only.weapon.shape];
-        draw(w.sprite, w.x, w.y, pal(MATERIALS[only.weapon.material], TRIM[only.weapon.trim ?? 'leather']));
-      }
-      break;
-    case 'shield':
-      if (only.shield) {
-        const s = SHIELD[only.shield.shape];
-        draw(s.sprite, s.x, s.y, pal(MATERIALS[only.shield.material], TRIM[only.shield.trim], { e: only.shield.emblem ?? BASE_PALETTE.g }));
-      }
-      break;
-    case 'cloak':
-      if (only.cloak) {
-        const c = CLOAK[only.cloak.shape];
-        draw(c.sprite, c.x, c.y, pal(CLOTH[only.cloak.cloth]));
-      }
-      break;
-    default:
-      break;
+    return { runs: toRuns(out), size: 16 };
   }
-  // Crop to the drawn pixels, centred in a square.
   let x0 = KNIGHT_GRID, y0 = KNIGHT_GRID, x1 = -1, y1 = -1;
-  grid.forEach((row, y) => row.forEach((c, x) => {
-    if (!c) return;
-    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-  }));
+  grid.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (!c) return;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }),
+  );
   if (x1 < 0) return { runs: [], size: 1 };
   const size = Math.max(x1 - x0 + 1, y1 - y0 + 1) + 2;
   const dx = Math.floor((size - (x1 - x0 + 1)) / 2) - x0;
   const dy = Math.floor((size - (y1 - y0 + 1)) / 2) - y0;
   const out = blank(size);
-  grid.forEach((row, y) => row.forEach((c, x) => {
-    if (c && y + dy >= 0 && y + dy < size && x + dx >= 0 && x + dx < size) out[y + dy][x + dx] = c;
-  }));
+  grid.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c && y + dy >= 0 && y + dy < size && x + dx >= 0 && x + dx < size) out[y + dy][x + dx] = c;
+    }),
+  );
   return { runs: toRuns(out), size };
 }
 
@@ -788,18 +838,8 @@ export function spritePixels(s: Sprite, palette: Palette): { runs: PixelRun[]; s
   return { runs: toRuns(grid), size };
 }
 
-// ─── The six sets, one per tier of ranks ─────────────────────────────────────
-
-export interface ArmorySet {
-  id: string;
-  name: string;
-  rarity: Rarity;
-  /** The rank (1-based, src/lib/ranks.ts) whose rank-up grants the set's first piece. */
-  rank: number;
-  loadout: Loadout;
-}
-
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export const RARITIES: readonly Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 export const RARITY_COLOR: Record<Rarity, Hex> = {
   common: '#8F8A80',
   uncommon: '#3F9A4D',
@@ -807,117 +847,6 @@ export const RARITY_COLOR: Record<Rarity, Hex> = {
   epic: '#8E44AD',
   legendary: '#E08A1E',
 };
-
-const ROYAL_BLUE = '#2F4FA0';
-
-export const ARMORY_SETS: readonly ArmorySet[] = [
-  {
-    id: 'rags',
-    name: "Peasant's Rags",
-    rarity: 'common',
-    rank: 1,
-    loadout: {
-      helm: { shape: 'hood', material: 'rags' },
-      torso: { shape: 'tunic', material: 'rags', trim: 'rope' },
-      legs: { trousers: 'rags', boots: 'leather' },
-      weapon: { shape: 'club', material: 'wood' },
-      shield: null,
-      cloak: null,
-      aura: null,
-      banner: 'parchment',
-    },
-  },
-  {
-    id: 'hedge',
-    name: "Hedge Knight's Kit",
-    rarity: 'uncommon',
-    rank: 4,
-    loadout: {
-      helm: { shape: 'kettle', material: 'iron', trim: 'leather' },
-      torso: { shape: 'gambeson', material: 'padded', trim: 'leather' },
-      legs: { trousers: 'leather', boots: 'leather' },
-      weapon: { shape: 'shortsword', material: 'iron' },
-      shield: { shape: 'buckler', material: 'wood', trim: 'iron' },
-      cloak: { shape: 'cape', cloth: 'hedge' },
-      aura: null,
-      banner: 'hedge',
-    },
-  },
-  {
-    id: 'mercenary',
-    name: 'Mercenary Steel',
-    rarity: 'rare',
-    rank: 5,
-    loadout: {
-      helm: { shape: 'coif', material: 'iron' },
-      torso: { shape: 'hauberk', material: 'iron', trim: 'leather' },
-      legs: { trousers: 'leather', boots: 'leather' },
-      weapon: { shape: 'longsword', material: 'steel', trim: 'iron' },
-      shield: { shape: 'striped', material: 'iron', trim: 'iron', emblem: '#B0302A' },
-      cloak: { shape: 'cloak', cloth: 'brown' },
-      aura: null,
-      banner: 'parchment',
-    },
-  },
-  {
-    id: 'order',
-    name: 'Order of the Board',
-    rarity: 'epic',
-    rank: 6,
-    loadout: {
-      helm: { shape: 'plumed', material: 'steel', trim: 'gold', cloth: 'royal' },
-      torso: { shape: 'tabard', material: 'steel', trim: 'gold', cloth: 'royal', emblem: '#E4B842' },
-      legs: { trousers: 'steel', boots: 'steel', plated: true },
-      weapon: { shape: 'longsword', material: 'steel', trim: 'gold' },
-      shield: { shape: 'heater', material: 'scholar', trim: 'gold', emblem: '#E4B842' },
-      cloak: { shape: 'cloak', cloth: 'royal' },
-      aura: null,
-      banner: 'royal',
-    },
-  },
-  {
-    id: 'juggernaut',
-    name: 'Juggernaut Plate',
-    rarity: 'epic',
-    rank: 11,
-    loadout: {
-      helm: { shape: 'horned', material: 'obsidian', trim: 'crimson' },
-      torso: { shape: 'juggernaut', material: 'obsidian', trim: 'crimson' },
-      legs: { trousers: 'obsidian', boots: 'obsidian', plated: true },
-      weapon: { shape: 'greatsword', material: 'steel', trim: 'crimson' },
-      shield: { shape: 'tower', material: 'obsidian', trim: 'crimson', emblem: '#B0302A' },
-      cloak: { shape: 'cloak', cloth: 'blood' },
-      aura: 'embers',
-      banner: 'night',
-    },
-  },
-  {
-    id: 'blade',
-    name: 'Blade of the Board',
-    rarity: 'legendary',
-    rank: 12,
-    loadout: {
-      helm: { shape: 'crowned', material: 'gilded', trim: 'gold' },
-      torso: { shape: 'radiant', material: 'gilded', trim: 'gold' },
-      legs: { trousers: 'gilded', boots: 'gilded', plated: true },
-      weapon: { shape: 'flameblade', material: 'steel', trim: 'gold' },
-      shield: { shape: 'board', material: 'gilded', trim: 'gold' },
-      cloak: { shape: 'flame', cloth: 'ember' },
-      aura: 'radiance',
-      banner: 'ember',
-    },
-  },
-];
-
-/** Equipment with a gold perk (src/lib/equipment.ts will hold the numbers). */
-export const PERK_ITEMS = [
-  { id: 'whetstone-blade', name: 'Whetstone Blade', slot: 'weapon', rarity: 'rare', perk: '+10% gold from positions', art: { weapon: { shape: 'longsword', material: 'steel', trim: 'leather' } } },
-  { id: 'rook-iron-shield', name: 'Rook-iron Shield', slot: 'shield', rarity: 'rare', perk: '+15% gold from endgames', art: { shield: { shape: 'heater', material: 'iron', trim: 'iron', emblem: '#2B2F36' } } },
-  { id: 'scholars-hood', name: "Scholar's Hood", slot: 'helm', rarity: 'uncommon', perk: '+1 gold per opening review', art: { helm: { shape: 'hood', material: 'scholar' } } },
-  { id: 'embers', name: 'Embers', slot: 'aura', rarity: 'epic', perk: 'Looks only', art: {} },
-] as const satisfies ReadonlyArray<{ id: string; name: string; slot: keyof Loadout; rarity: Rarity; perk: string; art: Partial<Loadout> }>;
-
-void ROYAL_BLUE;
 
 // ─── Rank badges (16×16): a shield in the tier's metal with the rank's mark ──
 
@@ -1094,3 +1023,86 @@ export const ESTATES = [
     palette: { a: '#B9C1CA', b: '#7D8792', c: '#E4E9EE', r: '#2F4FA0' },
   },
 ] as const;
+
+// ─── Prize icons for map squares (besides items and estates) ─────────────────
+
+export const PRIZE_ICONS = {
+  gold: {
+    sprite: sprite('purse', [
+      '..OOOOOOOO..',
+      '.OGgggggghO.',
+      '.OhhhhhhhhO.',
+      '..OOOOOOOO..',
+      '.OGgggggghO.',
+      '.OhhhhhhhhO.',
+      '..OOOOOOOO..',
+      '.OGgggggghO.',
+      '.OhhhhhhhhO.',
+      '..OOOOOOOO..',
+    ]),
+    palette: {},
+  },
+  freeze: {
+    sprite: sprite('freeze', [
+      '.....c.....',
+      '...c.c.c...',
+      '....ccc....',
+      '.c..cwc..c.',
+      '..c.cwc.c..',
+      'cccccwccccc',
+      '..c.cwc.c..',
+      '.c..cwc..c.',
+      '....ccc....',
+      '...c.c.c...',
+      '.....c.....',
+    ]),
+    palette: { c: '#3E95C4', w: '#BFE6F5' },
+  },
+  hammer: {
+    sprite: sprite('hammer', [
+      '.OOOOOOO....',
+      'OcaaaaabO...',
+      'OaaaaaabO...',
+      'ObbbbbbbO...',
+      '.OOOuOOO....',
+      '....OuO.....',
+      '....OuO.....',
+      '....OuO.....',
+      '....OuO.....',
+      '....OuO.....',
+      '....OuO.....',
+      '.....O......',
+    ]),
+    palette: { a: '#8C939B', b: '#5E656D', c: '#B8BEC4', u: '#9A6A3C' },
+  },
+  book: {
+    sprite: sprite('book', [
+      '.OOOOOOOOOO.',
+      'OrrrrrrrrrrO',
+      'OrqrrrrrrqrO',
+      'OrrrOggOrrrO',
+      'OrrrOggOrrrO',
+      'OrrrrrrrrrrO',
+      'OrqrrrrrrqrO',
+      'OrrrrrrrrrrO',
+      'OwwwwwwwwwwO',
+      '.OOOOOOOOOO.',
+    ]),
+    palette: { r: '#8E1C1C', q: '#5E1010', w: '#F2F0EA' },
+  },
+  gate: {
+    sprite: sprite('gate', [
+      'O.O.O..O.O.O',
+      'OOOOOOOOOOOO',
+      'OcaaaaaaaabO',
+      'OaaOOOOOOabO',
+      'OaOddddddObO',
+      'OaOdOddOdObO',
+      'OaOddddddObO',
+      'OaOdOddOdObO',
+      'OaOddddddObO',
+      'OOOOOOOOOOOO',
+    ]),
+    palette: { a: '#B9C1CA', b: '#7D8792', c: '#E4E9EE', d: '#7A5534' },
+  },
+} as const;
