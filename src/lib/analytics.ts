@@ -45,7 +45,6 @@ export type AnalyticsEvent =
   | 'supporter_checkout_started'
   // Baron paywall seen outside a daily limit (2026-12-29; a limit logs daily_cap_hit): { surface, band }.
   | 'paywall_viewed'
-  | 'paywall_step'
   // Gold (2026-12-29): every payout { reason, amount, baron }, and each new knight rank { rank, name }.
   | 'gold_earned'
   | 'rank_up'

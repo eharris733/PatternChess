@@ -1,6 +1,6 @@
 import { adminRpc, argBool, argString, badRequest, publicRpc, type RpcRegistry } from './core';
 import { all, nowIso, run } from '../db';
-import { baronOffers, isLiveStripeKey } from '../baronOffers';
+import { backfillFounderSeats, baronOffers, isLiveStripeKey } from '../baronOffers';
 import { publicLabel } from './leaderboard';
 
 /** Whether this deployment charges real money (its Stripe key), so counts read the matching mode. */
@@ -57,6 +57,30 @@ export const handlers: RpcRegistry = {
       callDoneAt: r.call_done_at,
       diagnosisSentAt: r.diagnosis_sent_at,
     }));
+  }),
+
+  /**
+   * Founder seats for the Barons who became Barons before seats existed
+   * (or through a grant): every current Baron without a seat, in the order
+   * they first became one, up to the 100 (backfillFounderSeats). Idempotent;
+   * `dryRun: true` lists who would get which seat and writes nothing. This
+   * deployment's payment mode, like every count here.
+   */
+  'admin.backfillFounderSeats': adminRpc<{ dryRun?: boolean }>(async (ctx, args) => {
+    const dryRun = args?.dryRun === true;
+    const res = await backfillFounderSeats(ctx.db, { live: liveMode(ctx.env), dryRun });
+    const ids = res.given.map((g) => g.userId);
+    const labels = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 90) {
+      const group = ids.slice(i, i + 90);
+      const rows = await all<{ id: string; lichess_username: string | null; chesscom_username: string | null; display_name: string | null }>(
+        ctx.db,
+        `SELECT id, lichess_username, chesscom_username, display_name FROM profiles WHERE id IN (${group.map(() => '?').join(', ')})`,
+        group,
+      );
+      for (const r of rows) labels.set(r.id, publicLabel(r));
+    }
+    return { ...res, dryRun, given: res.given.map((g) => ({ ...g, label: labels.get(g.userId) ?? 'Player' })) };
   }),
 
   /** Ticks off (or un-ticks) a seat's call or diagnosis. */

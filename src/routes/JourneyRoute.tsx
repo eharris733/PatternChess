@@ -413,7 +413,11 @@ export default function JourneyRoute() {
           onClose={() => setCrown(null)}
           onBecome={() => {
             setCrown(null);
-            openSupporterUnlock({ item: prizeLabel(crown.prize, crown.mapId), earnHint: null });
+            openSupporterUnlock({
+              item: prizeLabel(crown.prize, crown.mapId),
+              itemId: crown.prize.type === 'item' ? crown.prize.id : null,
+              earnHint: null,
+            });
           }}
         />
       )}

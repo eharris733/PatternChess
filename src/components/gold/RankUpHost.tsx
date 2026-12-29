@@ -5,7 +5,7 @@ import { useAuth } from '../../auth/useAuth';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { useTrainingStore } from '../../state/trainingStore';
 import { useAutoModalTurn } from '../../state/autoModalStore';
-import { RANKS, rankFor, type RankProgress } from '../../lib/ranks';
+import { RANKS, rankFor, rankId, type RankProgress } from '../../lib/ranks';
 import { rankPurse } from '../../lib/gold';
 import { playSound } from '../../lib/sounds';
 import { track } from '../../lib/analytics';
@@ -90,7 +90,7 @@ export function RankUpHost() {
   }, [shown]);
 
   if (!shown) return null;
-  const name = t.label('rank', shown.current.name, shown.current.name);
+  const name = t.label('rank', rankId(shown.current), shown.current.name);
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-text-primary/50 p-4 backdrop-blur-sm"
@@ -113,7 +113,7 @@ export function RankUpHost() {
         </p>
         {shown.next && (
           <p className="text-sm text-text-primary">
-            {t('rank.next', { name: t.label('rank', shown.next.name, shown.next.name) })} · {rankNeeds(t, shown)}
+            {t('rank.next', { name: t.label('rank', rankId(shown.next), shown.next.name) })} · {rankNeeds(t, shown)}
           </p>
         )}
         <button type="button" className="btn-primary w-full" onClick={() => setShown(null)}>

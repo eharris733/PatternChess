@@ -10,7 +10,9 @@
  */
 
 export interface Rank {
-  /** Stable id and English name (translated via the `rank` label family). */
+  /** 1-based rank number (Peasant = 1): the stable id. Translations key on it (`label.rank.<n>`), never on the name. */
+  n: number;
+  /** English name (renamed 2026-12-29; translated via the `rank` label family, keyed by `n`). */
   name: string;
   /** Lifetime positions trained to hold it. */
   positions: number;
@@ -19,19 +21,24 @@ export interface Rank {
 }
 
 export const RANKS: readonly Rank[] = [
-  { name: 'Peasant', positions: 0, activeDays: 0 },
-  { name: 'Page', positions: 25, activeDays: 2 },
-  { name: 'Squire', positions: 75, activeDays: 4 },
-  { name: 'Hedge Knight', positions: 175, activeDays: 7 },
-  { name: 'Mercenary Knight', positions: 350, activeDays: 12 },
-  { name: 'Knight', positions: 650, activeDays: 20 },
-  { name: 'Knight-Errant', positions: 1100, activeDays: 35 },
-  { name: 'Knight Banneret', positions: 1800, activeDays: 55 },
-  { name: 'Exalted Knight', positions: 3000, activeDays: 90 },
-  { name: 'Champion', positions: 5000, activeDays: 150 },
-  { name: 'Juggernaut', positions: 8000, activeDays: 240 },
-  { name: 'Blade of the Board', positions: 13000, activeDays: 365 },
+  { n: 1, name: 'Peasant', positions: 0, activeDays: 0 },
+  { n: 2, name: 'Page', positions: 25, activeDays: 2 },
+  { n: 3, name: 'Squire', positions: 75, activeDays: 4 },
+  { n: 4, name: 'Sellsword', positions: 175, activeDays: 7 },
+  { n: 5, name: 'Knight', positions: 350, activeDays: 12 },
+  { n: 6, name: 'Vanguard', positions: 650, activeDays: 20 },
+  { n: 7, name: 'Banneret', positions: 1100, activeDays: 35 },
+  { n: 8, name: 'Captain', positions: 1800, activeDays: 55 },
+  { n: 9, name: 'Warden', positions: 3000, activeDays: 90 },
+  { n: 10, name: 'Champion', positions: 5000, activeDays: 150 },
+  { n: 11, name: 'Juggernaut', positions: 8000, activeDays: 240 },
+  { n: 12, name: 'Blade of the Board', positions: 13000, activeDays: 365 },
 ] as const;
+
+/** The label-family id of a rank (`t.label('rank', rankId(r), r.name)`). */
+export function rankId(r: Pick<Rank, 'n'>): string {
+  return String(r.n);
+}
 
 export interface TrainingTotalsLike {
   positions: number;

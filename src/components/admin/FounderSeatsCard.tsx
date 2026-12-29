@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../auth/useAuth';
 import { isAdminEmail } from '../../auth/admin';
 import { supabaseService } from '../../services/supabaseService';
 import { FOUNDER_SEATS } from '../../lib/baronOffers';
+import { backfillFounderSeats, type FounderSeatBackfill } from '../../services/db/supporters';
 
 /**
  * The first 100 Barons (admin only), in seat order: who to email, and the
@@ -26,6 +28,13 @@ export function FounderSeatsCard() {
       supabaseService.markFounderPerk(v.userId, v.perk, v.done),
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
+  // Seats for Barons from before seats existed (and grant Barons): preview, then give.
+  const [preview, setPreview] = useState<FounderSeatBackfill | null>(null);
+  const backfill = useMutation({
+    mutationFn: (dryRun: boolean) => backfillFounderSeats(dryRun),
+    onSuccess: (res) => setPreview(res.dryRun ? res : null),
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  });
   if (!data) return null;
   const owed = data.filter((r) => !r.callDoneAt || !r.diagnosisSentAt).length;
 
@@ -37,6 +46,26 @@ export function FounderSeatsCard() {
           {data.length} of {FOUNDER_SEATS} taken · {owed} owed a call or diagnosis
         </span>
       </header>
+      <div className="flex flex-col gap-2" data-testid="founder-seats-backfill">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-outline" disabled={backfill.isPending} onClick={() => backfill.mutate(true)}>
+            Preview seats for current Barons
+          </button>
+          {preview && preview.given.length > 0 && (
+            <button type="button" className="btn-primary" disabled={backfill.isPending} onClick={() => backfill.mutate(false)}>
+              Give {preview.given.length} seats
+            </button>
+          )}
+        </div>
+        {preview && (
+          <p className="text-sm text-text-primary">
+            {preview.given.length === 0
+              ? 'Every current Baron already has a seat.'
+              : preview.given.map((g) => `#${g.seat} ${g.label} (${g.source})`).join(', ')}
+            {preview.unseated > 0 && ` · ${preview.unseated} without a seat once the ${FOUNDER_SEATS} are gone`}
+          </p>
+        )}
+      </div>
       {data.length === 0 ? (
         <p className="text-sm text-text-primary">No founder seats yet. The next Baron gets seat 1.</p>
       ) : (

@@ -11,7 +11,7 @@ import { MyAvatar } from '../avatar/PixelAvatar';
  * Log in / Sign up (the prerendered HTML and a still-loading session show the
  * signed-out buttons).
  */
-export function LandingTopBar() {
+export function LandingTopBar({ wide = false }: { wide?: boolean } = {}) {
   const t = useT();
   const { session } = useAuth();
   return (
@@ -22,7 +22,7 @@ export function LandingTopBar() {
       >
         {t('landing.skip')}
       </a>
-      <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div className={`${wide ? 'max-w-[1280px] lg:px-10' : 'max-w-6xl'} mx-auto px-6 py-4 flex items-center justify-between`}>
         <LandingBrand small />
         {session ? (
           <nav className="flex items-center gap-3">

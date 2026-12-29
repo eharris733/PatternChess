@@ -6,6 +6,12 @@ describe('knight ranks', () => {
     expect(RANKS).toHaveLength(12);
     expect(RANKS[0].name).toBe('Peasant');
     expect(RANKS[11].name).toBe('Blade of the Board');
+    expect(RANKS.map((r) => r.name)).toEqual([
+      'Peasant', 'Page', 'Squire', 'Sellsword', 'Knight', 'Vanguard',
+      'Banneret', 'Captain', 'Warden', 'Champion', 'Juggernaut', 'Blade of the Board',
+    ]);
+    // The number is the stable id translations key on.
+    RANKS.forEach((r, i) => expect(r.n).toBe(i + 1));
     for (let i = 1; i < RANKS.length; i++) {
       expect(RANKS[i].positions).toBeGreaterThan(RANKS[i - 1].positions);
       expect(RANKS[i].activeDays).toBeGreaterThan(RANKS[i - 1].activeDays);
@@ -24,8 +30,8 @@ describe('knight ranks', () => {
   it('puts the most-trained player at launch (2,597 positions, 157 days) on rank 8', () => {
     const r = rankFor({ positions: 2597, activeDays: 157 });
     expect(r.number).toBe(8);
-    expect(r.current.name).toBe('Knight Banneret');
-    expect(r.next?.name).toBe('Exalted Knight');
+    expect(r.current.name).toBe('Captain');
+    expect(r.next?.name).toBe('Warden');
     expect(r.positionsToNext).toBe(403);
     expect(r.daysToNext).toBe(0);
   });

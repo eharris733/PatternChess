@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RANKS } from '../../lib/ranks';
+import { RANKS, rankId } from '../../lib/ranks';
 import { useT } from '../../i18n/useT';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
@@ -227,7 +227,7 @@ function Row({
           <span className="truncate">{row.label}</span>
           {knight && (
             <span className="truncate text-xs font-semibold text-gold-dark" data-testid="leaderboard-knight-rank">
-              {t.label('rank', knight.name, knight.name)}
+              {t.label('rank', rankId(knight), knight.name)}
             </span>
           )}
         </span>

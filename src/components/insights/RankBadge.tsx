@@ -1,5 +1,5 @@
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
-import { RANKS, rankFor, type RankProgress } from '../../lib/ranks';
+import { RANKS, rankFor, rankId, type RankProgress } from '../../lib/ranks';
 import { Skeleton } from '../Skeleton';
 import { useT, type Translator } from '../../i18n/useT';
 
@@ -20,8 +20,8 @@ export function RankBadge({ variant = 'full' }: RankBadgeProps) {
   const t = useT();
   const totals = useTrainingTotals();
   const progress = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
-  const name = t.label('rank', progress.current.name, progress.current.name);
-  const nextName = progress.next ? t.label('rank', progress.next.name, progress.next.name) : null;
+  const name = t.label('rank', rankId(progress.current), progress.current.name);
+  const nextName = progress.next ? t.label('rank', rankId(progress.next), progress.next.name) : null;
 
   if (variant === 'compact') {
     if (totals.isPending) {

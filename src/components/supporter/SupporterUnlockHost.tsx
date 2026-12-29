@@ -1,20 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useSupporterUnlockStore, type DailyLimitInfo } from '../../state/supporterUnlockStore';
+import { useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useSupporterUnlockStore, type DailyLimitInfo, type SupporterUnlockRequest } from '../../state/supporterUnlockStore';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
 import { useCountdown } from '../../hooks/useCountdown';
 import { formatCountdown } from '../../lib/dailyLimit';
 import { SupporterPlanChoice } from './SupporterPlanChoice';
-import { BaronShowcase, FounderOffer } from './BaronShowcase';
-import { ChevronIcon } from '../icons/ChevronIcon';
+import { BARON_LOADOUT, BaronNameRow, BaronPortrait, FounderOffer } from './BaronShowcase';
+import { BaronCompare } from './BaronCompare';
 import { CoinIcon } from '../icons/CoinIcon';
 import { LockIcon } from '../icons/LockIcon';
 import { CloseIcon } from '../icons/CloseIcon';
-import { LANDING_STATS_SNAPSHOT, useLandingStats } from '../../hooks/useLandingStats';
-import { TESTIMONIALS } from '../../content/testimonials';
+import { ItemIcon } from '../journey/pixels';
+import { useJourneyWords } from '../journey/labels';
+import { RARITY_COLOR } from '../../lib/armoryArt';
+import { itemById } from '../../lib/equipment';
+import { useAuth } from '../../auth/useAuth';
+import { supabaseService } from '../../services/supabaseService';
+import { JOURNEY_KEY } from '../../hooks/useJourney';
 import { useT } from '../../i18n/useT';
 import { OtherWaysToUnlock } from './OtherWaysToUnlock';
-import { KeepPlayingFree } from './KeepPlayingFree';
 import { track } from '../../lib/analytics';
 import { useCycleDistribution } from '../../hooks/useCycleDistribution';
 import { usePlanChoice, useSupporterPricing } from '../../hooks/useSupporterPricing';
@@ -32,111 +37,131 @@ const LIMIT_BODY: Record<DailyLimitInfo['kind'], TKey> = {
 };
 
 /**
- * The daily-limit header. For positions it leads with the player's backlog
- * (positions from their games never trained, `srBucket` 'new') and how long
- * the free plan takes to reach them; otherwise what today's free share was.
- * Then the live countdown to the reset.
+ * The daily-limit context: for positions the player's backlog (positions
+ * from their games never trained, `srBucket` 'new') and how long the free
+ * plan takes to reach them, otherwise what today's free share was; then the
+ * live countdown to the reset.
  */
-function DailyLimitHeader({ limit }: { limit: DailyLimitInfo }) {
-  const t = useT();
-  const left = useCountdown(limit.resetsAt);
+function useBacklog(limit: DailyLimitInfo): { backlog: number; showBacklog: boolean } {
   // Opening drills have their own daily limit, so the backlog is every other kind.
   const backlog = useCycleDistribution().data?.newPositions ?? 0;
-  const showBacklog = limit.kind === 'positions' && backlog > 0;
+  return { backlog, showBacklog: limit.kind === 'positions' && backlog > 0 };
+}
+
+/** The sheet's heading on a daily limit: the backlog ("45 blunders still waiting") or which limit was reached. */
+function DailyLimitTitle({ limit }: { limit: DailyLimitInfo }) {
+  const t = useT();
+  const { backlog, showBacklog } = useBacklog(limit);
+  return <>{showBacklog ? t('limit.backlog.title', { count: backlog }) : t(LIMIT_TITLE[limit.kind])}</>;
+}
+
+function DailyLimitContext({ limit }: { limit: DailyLimitInfo }) {
+  const t = useT();
+  const left = useCountdown(limit.resetsAt);
+  const { backlog, showBacklog } = useBacklog(limit);
   const days = Math.ceil(backlog / Math.max(1, limit.limit));
   return (
-    <>
-      <h2 className="heading-md flex items-center gap-2 pr-8">
-        <LockIcon className="h-5 w-5" />
-        {showBacklog ? t('limit.backlog.title', { count: backlog }) : t(LIMIT_TITLE[limit.kind])}
-      </h2>
-      <p className="text-text-primary" data-testid="daily-limit-body">
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm text-text-primary" data-testid="daily-limit-body">
         {showBacklog ? t('limit.backlog.body', { count: backlog }) : t(LIMIT_BODY[limit.kind], { count: limit.limit })}
       </p>
       {showBacklog && days >= 2 && (
-        <p className="text-text-primary" data-testid="daily-limit-pace">
+        <p className="text-sm text-text-primary" data-testid="daily-limit-pace">
           {t('limit.backlog.pace', { limit: limit.limit, days })}
         </p>
       )}
-      <div className="border-2 border-text-primary/20 bg-surface-3 px-3 py-2 flex flex-col items-center">
+      <div className="flex h-10 items-center justify-between gap-3 border-2 border-text-primary/20 bg-surface-3 px-3">
         <span className="label">{t('limit.unlocksInLabel')}</span>
-        <span className="font-mono text-2xl font-semibold text-text-primary tabular-nums" data-testid="daily-limit-timer">
+        <span className="font-mono text-lg font-semibold tabular-nums text-text-primary" data-testid="daily-limit-timer">
           {formatCountdown(left)}
         </span>
       </div>
-    </>
+    </div>
   );
 }
 
-/** A player's own words (verbatim, in English) and how much everyone has trained. */
-const PAYWALL_QUOTE = TESTIMONIALS.find((q) => q.name === 'Chess dad') ?? TESTIMONIALS[0];
-
-function SocialProof() {
+/** What was tapped: an armory item in its rarity frame with its perk, or any other locked thing with its hint. */
+function ItemContext({ request }: { request: SupporterUnlockRequest }) {
   const t = useT();
-  const stats = useLandingStats().data ?? LANDING_STATS_SNAPSHOT;
+  const { itemPerk } = useJourneyWords();
+  const item = request.itemId ? itemById(request.itemId) : undefined;
   return (
-    <figure className="flex flex-col gap-1 border-l-4 border-gold-dark pl-3" data-testid="paywall-proof">
-      <blockquote className="text-sm text-text-primary">“{PAYWALL_QUOTE.quote}”</blockquote>
-      <figcaption className="text-xs text-text-primary">
-        {PAYWALL_QUOTE.name}, {PAYWALL_QUOTE.detail} · {t('paywall.trained', { count: stats.positionsReviewed })}
-      </figcaption>
-    </figure>
-  );
-}
-
-/** Free vs Baron, row by row: what the money changes, in numbers where there are numbers. */
-const COMPARE: { label: MessageKey; free: MessageKey; baron: MessageKey }[] = [
-  { label: 'baron.compare.training', free: 'baron.compare.trainingFree', baron: 'baron.compare.trainingBaron' },
-  { label: 'baron.compare.gold', free: 'baron.compare.goldFree', baron: 'baron.compare.goldBaron' },
-  { label: 'baron.compare.journey', free: 'baron.compare.journeyFree', baron: 'baron.compare.journeyBaron' },
-  { label: 'baron.compare.courses', free: 'baron.compare.coursesFree', baron: 'baron.compare.coursesBaron' },
-  { label: 'baron.compare.mark', free: 'baron.compare.markFree', baron: 'baron.compare.markBaron' },
-];
-
-export function BaronCompare({ className }: { className?: string }) {
-  const t = useT();
-  return (
-    <table className={'w-full border-collapse text-sm ' + (className ?? '')} data-testid="baron-compare">
-      <thead>
-        <tr>
-          <th className="sr-only">{t('baron.compare.what')}</th>
-          <th className="label pb-1 text-left font-semibold">{t('baron.compare.free')}</th>
-          <th className="label pb-1 text-left font-semibold">
-            <span className="inline-flex items-center gap-1">
-              <CoinIcon className="h-3.5 w-3.5" /> {t('baron.tag')}
-            </span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {COMPARE.map((r) => (
-          <tr key={r.label} className="border-t border-text-primary/15 align-top">
-            <th scope="row" className="py-1.5 pr-2 text-left font-semibold text-text-primary">
-              {t(r.label)}
-            </th>
-            <td className="py-1.5 pr-2 text-text-primary">{t(r.free)}</td>
-            <td className="py-1.5 font-semibold text-text-primary">{t(r.baron)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="flex items-center gap-3" data-testid="supporter-unlock-context">
+      <div
+        className="flex h-[52px] w-[52px] shrink-0 items-center justify-center border-[3px] bg-surface p-1"
+        style={{ borderColor: item ? RARITY_COLOR[item.rarity] : 'rgb(var(--gold-dark))' }}
+      >
+        {item ? <ItemIcon itemId={item.id} className="h-full w-full" /> : <LockIcon className="h-6 w-6" />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate font-bold text-text-primary" data-testid="supporter-unlock-item">
+          {item?.name ?? request.item}
+        </span>
+        {item ? (
+          <span className="truncate font-mono text-xs text-text-primary">{t('baronSheet.gear', { perk: itemPerk(item) })}</span>
+        ) : (
+          request.earnHint && <span className="text-sm text-text-primary">{request.earnHint}</span>
+        )}
+      </div>
+    </div>
   );
 }
 
 /**
- * The one "Unlock as a Baron" sheet, in two steps (the "value, then price"
- * pattern): first what the player tried to use (or which daily limit they
- * reached, with the countdown) and what a Baron is (BaronShowcase, the
- * founder offer); then Free vs Baron, the plans (monthly, annual, the
- * one-time Lifetime) and checkout. Stripe returns to this page.
+ * The gear the player's knight wears in the sheet: their own loadout with the
+ * tapped armory item swapped into its slot (from the journey state, read only
+ * for an armory item), else the Baron gear.
+ */
+function useSheetLoadout(itemId: string | null | undefined): readonly string[] {
+  const { user } = useAuth();
+  const item = itemId ? itemById(itemId) : undefined;
+  const q = useQuery({
+    queryKey: [...JOURNEY_KEY, user?.id],
+    queryFn: () => supabaseService.getJourneyState(),
+    enabled: !!user && !!item,
+    staleTime: 30_000,
+  });
+  return useMemo(() => {
+    if (!item) return BARON_LOADOUT;
+    const worn = q.data ? q.data.items.filter((i) => i.equipped).map((i) => i.id) : BARON_LOADOUT;
+    return [...worn.filter((id) => itemById(id)?.slot !== item.slot), item.id];
+  }, [item, q.data]);
+}
+
+/** "You, in the Crown Helm": the player's knight in the Baron frame and their gold name row. */
+function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
+  const t = useT();
+  const item = request.itemId ? itemById(request.itemId) : undefined;
+  const equipped = useSheetLoadout(request.itemId);
+  return (
+    <div className="flex items-center gap-3" data-testid="baron-showcase">
+      <BaronPortrait equipped={equipped} className="h-[132px] w-[132px]" title={t('baron.knight')} />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="truncate text-sm font-semibold text-text-primary">
+          {item ? t('baronSheet.youIn', { item: item.name }) : t('baron.title')}
+        </span>
+        <BaronNameRow className="h-10" tag={false} />
+        <span className="truncate font-mono text-xs text-text-primary">{t('baronSheet.frameRow')}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The one "Unlock as a Baron" sheet (2026-12-29 round 2, one step): what was
+ * tapped (an armory item in its rarity frame, any other locked thing, or the
+ * daily limit with its countdown), the player's knight wearing it as a Baron,
+ * Free vs Baron, the three plans, the founder offer and checkout. "Keep
+ * playing free" closes it (from a daily limit it goes to the bots, which have
+ * no limit). Stripe returns to this page.
  */
 export function SupporterUnlockHost() {
   const request = useSupporterUnlockStore((s) => s.request);
   const close = useSupporterUnlockStore((s) => s.close);
   const { checkout, pending, error } = useSupporterCheckout();
   const [plan, setPlan] = usePlanChoice();
-  const [step, setStep] = useState<'why' | 'plans'>('why');
   const { band, ready: bandReady } = useSupporterPricing();
+  const navigate = useNavigate();
   const t = useT();
 
   // One event per opening, once the band is the server's.
@@ -147,9 +172,6 @@ export function SupporterUnlockHost() {
     if (request.limit) track('daily_cap_hit', { kind: request.limit.kind, source: 'sheet', band });
     else track('paywall_viewed', { surface: 'unlock_sheet', band });
   }, [request, bandReady, band]);
-
-  // Every opening starts on the first step.
-  useEffect(() => setStep('why'), [request]);
 
   useEffect(() => {
     if (!request) return;
@@ -167,100 +189,66 @@ export function SupporterUnlockHost() {
   if (!request) return null;
   const limit = request.limit ?? null;
   const title = limit ? t(LIMIT_TITLE[limit.kind]) : t('supporterUnlock.title');
+  const keepFree = () => {
+    if (limit) {
+      // Bots have no daily limit: keep playing there.
+      track('keep_playing_clicked', { what: 'bot', source: 'sheet' });
+      close();
+      navigate('/play');
+    } else close();
+  };
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-text-primary/40 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-text-primary/40 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       data-testid={limit ? 'daily-limit' : 'supporter-unlock'}
       onClick={close}
     >
-      <div className="card relative flex max-h-full w-full max-w-sm flex-col gap-3 overflow-y-auto overscroll-contain [&>*]:shrink-0" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="relative flex max-h-full w-full max-w-[390px] flex-col gap-3 overflow-y-auto overscroll-contain border-2 border-text-primary bg-bg px-4 pb-4 pt-2.5 shadow-card [&>*]:shrink-0"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span aria-hidden className="h-[5px] w-12 self-center bg-text-primary/35 sm:hidden" />
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <h2 className="heading-md flex min-w-0 items-center gap-2">
+            {limit ? <LockIcon className="h-5 w-5 shrink-0" /> : <CoinIcon className="h-[22px] w-[22px] shrink-0" />}
+            <span className={limit ? 'min-w-0' : 'truncate'}>{limit ? <DailyLimitTitle limit={limit} /> : title}</span>
+          </h2>
+          <button
+            type="button"
+            aria-label={t('common.close')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center text-text-primary"
+            onClick={close}
+          >
+            <CloseIcon className="h-[22px] w-[22px]" />
+          </button>
+        </div>
+        {limit ? <DailyLimitContext limit={limit} /> : <ItemContext request={request} />}
+        <SheetKnight request={request} />
+        <BaronCompare variant="short" />
+        <SupporterPlanChoice value={plan} onChange={setPlan} variant="short" />
+        <FounderOffer variant="short" />
         <button
           type="button"
-          aria-label={t('common.close')}
-          className="btn-ghost absolute top-3 right-3 p-1 text-text-primary"
-          onClick={close}
+          className="h-[52px] w-full border-2 border-text-primary bg-gold-dark font-mono text-[15px] font-bold uppercase tracking-[0.06em] text-white shadow-card transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-card-hover disabled:opacity-60"
+          disabled={pending != null}
+          onClick={() => checkout(plan, limit ? 'daily_limit' : 'unlock_sheet')}
+          data-testid="supporter-unlock-checkout"
         >
-          <CloseIcon className="h-5 w-5" />
+          {pending === 'checkout' ? t('supporterUnlock.opening') : plan === 'lifetime' ? t('baron.plans.ctaLifetime') : t('baron.plans.cta')}
         </button>
-        {step === 'why' ? (
-          <>
-            {limit ? (
-              <DailyLimitHeader limit={limit} />
-            ) : (
-              <>
-                <h2 className="heading-md flex items-center gap-2 pr-8">
-                  <CoinIcon className="h-5 w-5" />
-                  {title}
-                </h2>
-                <p className="text-text-primary font-semibold" data-testid="supporter-unlock-item">
-                  {request.item}
-                </p>
-                {request.earnHint && <p className="text-sm text-text-primary">{request.earnHint}</p>}
-              </>
-            )}
-            <BaronShowcase />
-            <FounderOffer />
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => {
-                setStep('plans');
-                track('paywall_step', { step: 'plans', surface: limit ? 'daily_limit' : 'unlock_sheet', band });
-              }}
-              data-testid="supporter-unlock-next"
-            >
-              {limit ? t('limit.cta') : t('supporterUnlock.cta')}
-            </button>
-            <OtherWaysToUnlock />
-            {limit && (
-              <button type="button" className="btn-outline" onClick={close} data-testid="daily-limit-dismiss">
-                {t('limit.notNow')}
-              </button>
-            )}
-            {limit && <KeepPlayingFree source="sheet" onNavigate={close} className="items-center text-center" />}
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn-ghost self-start -ml-2 flex items-center gap-1 px-2 py-1 text-sm"
-              onClick={() => setStep('why')}
-              data-testid="supporter-unlock-back"
-            >
-              <ChevronIcon className="h-4 w-4 rotate-180" /> {t('common.back')}
-            </button>
-            <h2 className="heading-md flex items-center gap-2 pr-8">
-              <CoinIcon className="h-5 w-5" />
-              {t('baron.plans.title')}
-            </h2>
-            <BaronCompare />
-            <SupporterPlanChoice value={plan} onChange={setPlan} lifetime className="mt-2" />
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={pending != null}
-              onClick={() => checkout(plan, limit ? 'daily_limit' : 'unlock_sheet')}
-              data-testid="supporter-unlock-checkout"
-            >
-              {pending === 'checkout'
-                ? t('supporterUnlock.opening')
-                : plan === 'lifetime'
-                  ? t('baron.plans.ctaLifetime')
-                  : t('baron.plans.cta')}
-            </button>
-            <p className="-mt-1 text-center text-xs text-text-primary" data-testid="supporter-unlock-terms">
-              {plan === 'lifetime' ? t('supporterPlan.lifetimeTerms') : t('supporterPlan.cancelKeep')}
-            </p>
-            <SocialProof />
-            <Link to="/supporter" className="text-xs underline self-start" onClick={close}>
-              {t('supporterUnlock.more')}
-            </Link>
-          </>
-        )}
-        {error && <p className="text-incorrect text-sm">{error}</p>}
+        {error && <p className="text-sm text-incorrect">{error}</p>}
+        <button
+          type="button"
+          className="-my-1 min-h-9 self-center text-sm font-semibold text-gold-dark underline underline-offset-2 hover:text-text-primary"
+          onClick={keepFree}
+          data-testid={limit ? 'keep-playing-bot' : 'supporter-unlock-dismiss'}
+        >
+          {t('baronSheet.keepFree')}
+        </button>
+        <OtherWaysToUnlock />
       </div>
     </div>
   );

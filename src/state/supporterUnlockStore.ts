@@ -11,6 +11,8 @@ import type { QuotaKind } from '../lib/dailyLimit';
 export interface SupporterUnlockRequest {
   /** What the player tried to use, e.g. "Walnut theme" or "a 30-blunder plan". */
   item: string;
+  /** Set when it's an armory item (src/lib/equipment.ts): the sheet shows the player's knight wearing it. */
+  itemId?: string | null;
   /** How they could earn it without paying ("Unlocks at 100 positions trained"), if they can. */
   earnHint?: string | null;
   /** Set when a daily limit is what's locked: which one, and when it resets. */

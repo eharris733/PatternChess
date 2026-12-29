@@ -23,7 +23,7 @@ import { CoinIcon } from './icons/CoinIcon';
 import { PathIcon } from './icons/PathIcon';
 import { GoldChip } from './gold/GoldChip';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
-import { rankFor } from '../lib/ranks';
+import { rankFor, rankId } from '../lib/ranks';
 import { useSupporter } from '../hooks/useSupporter';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
@@ -66,7 +66,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
   const navItems = isAdminEmail(user?.email) ? [...released, ADMIN_NAV_ITEM] : released;
   const totals = useTrainingTotals();
   const rank = rankFor(totals.data ?? { positions: 0, activeDays: 0 }).current;
-  const rankName = totals.data ? t.label('rank', rank.name, rank.name) : undefined;
+  const rankName = totals.data ? t.label('rank', rankId(rank), rank.name) : undefined;
   const firstName =
     (profile?.displayName ??
       (user?.user_metadata?.full_name as string | undefined) ??

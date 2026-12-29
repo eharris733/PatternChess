@@ -173,7 +173,7 @@ test('Barons get the gold row and frame on leaderboards, and every row shows its
   const rows = page.locator('li', { has: page.getByTestId('leaderboard-knight-rank') });
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-baron', 'true');
-  await expect(rows.nth(0).getByTestId('leaderboard-knight-rank')).toHaveText('Knight Banneret');
+  await expect(rows.nth(0).getByTestId('leaderboard-knight-rank')).toHaveText('Captain');
   await expect(rows.nth(1)).not.toHaveAttribute('data-baron', 'true');
   await expect(rows.nth(1).getByTestId('leaderboard-knight-rank')).toHaveText('Squire');
 });

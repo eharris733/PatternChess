@@ -19,7 +19,7 @@ import { guardSrPatch, handlers, normalizeInsertRows, pickPatch } from './traini
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 // 0027: games.markAnalyzed also stamps brilliancy_scanned_at.
 // 0005 / 0010: the perk tables gold reads (Barons earn double); 0034: the gold ledger.
-const MIGRATIONS = ['0002_auth.sql', '0001_app.sql', '0005_cosmetics_referral.sql', '0010_apple_iap.sql', '0027_brilliancy_scan.sql', '0028_plan_titles_practice.sql', '0029_course_place.sql', '0030_lesson_video_learned.sql', '0031_endgame_record.sql', '0034_gold.sql', '0035_journey.sql', '0036_baron_offers.sql'].map((f) => readFileSync(join(root, 'd1/migrations', f), 'utf8'));
+const MIGRATIONS = ['0002_auth.sql', '0001_app.sql', '0005_cosmetics_referral.sql', '0010_apple_iap.sql', '0027_brilliancy_scan.sql', '0028_plan_titles_practice.sql', '0029_course_place.sql', '0030_lesson_video_learned.sql', '0031_endgame_record.sql', '0034_gold.sql', '0035_journey.sql', '0036_baron_offers.sql', '0037_founder_seat_grants.sql'].map((f) => readFileSync(join(root, 'd1/migrations', f), 'utf8'));
 
 type Val = string | number | null;
 
