@@ -24,7 +24,11 @@ export function SupporterSetting() {
         {isSupporter && <CoinIcon className="h-5 w-5" />}
         {t('supporter.title')}
       </h2>
-      {subscribed ? (
+      {status?.lifetime ? (
+        <p className="text-sm text-text-primary" data-testid="supporter-lifetime">
+          {t('supporter.lifetime')}
+        </p>
+      ) : subscribed ? (
         <p className="text-sm text-text-primary">
           {status?.status === 'past_due'
             ? t('supporter.pastDue')
@@ -44,6 +48,13 @@ export function SupporterSetting() {
           <Link to="/supporter" className="underline">
             {status?.early ? t('supporter.supportAgain') : t('supporter.become')}
           </Link>
+        </p>
+      )}
+      {status?.founderSeat && (
+        <p className="text-sm text-text-primary" data-testid="supporter-founder-seat">
+          {status.founderSeat.callDone && status.founderSeat.diagnosisSent
+            ? t('supporter.seatDone', { seat: String(status.founderSeat.seat) })
+            : t('supporter.seat', { seat: String(status.founderSeat.seat) })}
         </p>
       )}
       {subscribed && grantEnd && (

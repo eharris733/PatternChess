@@ -36,6 +36,8 @@ export interface StripeEnv extends SupporterDbEnv {
   STRIPE_PRICE_ID_MONTHLY_C?: string;
   STRIPE_PRICE_ID_ANNUAL_D?: string;
   STRIPE_PRICE_ID_MONTHLY_D?: string;
+  /** Lifetime Baron: one payment of LIFETIME_PRICE_USD (src/lib/baronOffers.ts). Optional: without it the plan is unavailable. */
+  STRIPE_PRICE_ID_LIFETIME?: string;
   /** The PatternChess Customer Portal configuration (bpc_…). */
   STRIPE_PORTAL_CONFIG_ID: string;
 }

@@ -96,6 +96,21 @@ export function TermsRoute() {
           cancel an App Store subscription.
         </p>
         <p>
+          Lifetime Baron is a single payment of $250 (USD), the same everywhere, that gives Baron perks
+          for as long as we run PatternChess, with no renewal. Only 25 will be sold. It is not a
+          subscription and is not refunded, except where the law requires it. A chargeback or reversed
+          payment ends it. If you already subscribe, buying Lifetime Baron stops your subscription at the
+          end of the period you have paid for. If we ever shut PatternChess down, Lifetime Baron ends with
+          it.
+        </p>
+        <p>
+          The first 100 people to become Barons (on any plan, on the website or in the iOS app) get a
+          founder seat: one video call with a founder of PatternChess and a written diagnosis of their own
+          games. We email you to book them within 2 days of joining. A founder seat is a one-time offer
+          tied to your account, cannot be transferred, and is not exchanged for money; it stays yours if
+          your subscription ends before you use it.
+        </p>
+        <p>
           Baron perks (such as flair, early access to the mobile app beta, and Baron-only content)
           may change over time. The Founding Baron flair stays on your account after your
           subscription ends.

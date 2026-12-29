@@ -15,6 +15,7 @@ import { rankFor } from '../../../src/lib/ranks';
 import { all, chunk, first, nowIso, placeholders, run } from '../db';
 import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
+import { lifetimeBaronsAmong } from '../baronOffers';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
 
 export type LeaderboardMetric = 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
@@ -172,6 +173,7 @@ export async function supporterBadges(db: D1Database, userIds: readonly string[]
   }
   for (const id of await usersWithActiveGrant(db, unique)) out.set(id, 'supporter');
   for (const id of await usersWithAppleSubscription(db, unique)) if (!out.get(id)) out.set(id, 'supporter');
+  for (const id of await lifetimeBaronsAmong(db, unique)) out.set(id, 'supporter');
   return out;
 }
 

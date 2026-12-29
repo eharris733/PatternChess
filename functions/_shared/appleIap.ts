@@ -1,3 +1,4 @@
+import { claimFounderSeat } from './baronOffers';
 import { all, nowIso, run, scalar } from './db';
 
 /**
@@ -353,6 +354,10 @@ export async function upsertAppleSubscription(db: D1Database, row: AppleSubscrip
       now,
     ],
   );
+  // One of the first 100 Barons; App Store sandbox purchases count only among test payments.
+  if (row.status === 'active') {
+    await claimFounderSeat(db, { userId: row.user_id, live: row.environment === 'Production', source: 'apple' });
+  }
   return 'saved';
 }
 

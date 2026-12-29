@@ -425,16 +425,23 @@ test('a free player stops at 20 blunders a day, whatever the plan says: the lock
   const sheet = page.getByTestId('daily-limit');
   await expect(sheet).toContainText('You fixed your 20 blunders for today.');
   await expect(sheet.getByTestId('daily-limit-timer')).toHaveText(/^(\d+h \d\dm|\d+m \d\ds|\d+s)$/);
+  // Step 1 shows what a Baron is and the founder offer; step 2 the plans.
+  await expect(sheet.getByTestId('baron-showcase')).toContainText('You, as a Baron');
+  await expect(sheet.getByTestId('founder-offer')).toContainText('100 of 100 seats left');
+  await sheet.getByTestId('supporter-unlock-next').click();
+  await expect(sheet.getByTestId('baron-compare')).toContainText('No daily limit');
   // Monthly is preselected: $12/month; annual is $5/month, billed annually.
   await expect(sheet.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
   await expect(sheet.getByTestId('supporter-plan-monthly')).toContainText('$12/month');
   await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('$5/month');
   await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('Billed annually ($60/year)');
-  await expect(sheet.getByTestId('supporter-unlock-checkout')).toHaveText('Keep training as a Baron');
-  await expect(sheet.getByTestId('supporter-unlock-terms')).toHaveText('Cancel any time.');
+  await expect(sheet.getByTestId('supporter-plan-lifetime')).toContainText('$250 once');
+  await expect(sheet.getByTestId('supporter-unlock-checkout')).toHaveText('Become a Baron');
+  await expect(sheet.getByTestId('supporter-unlock-terms')).toHaveText('Cancel any time. You keep your gold, gear and rank.');
   // No session started: the board never showed and nothing was written.
   await expect(page.locator('cg-board')).toHaveCount(0);
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(0);
+  await sheet.getByTestId('supporter-unlock-back').click();
   await sheet.getByTestId('daily-limit-dismiss').click();
   await expect(sheet).toHaveCount(0);
 });
@@ -464,7 +471,7 @@ test('the limit sheet leads with the blunders never trained, and how long the fr
   await page.goto('/dashboard');
   await page.getByTestId('plan-step-train-open').click();
   const sheet = page.getByTestId('daily-limit');
-  await expect(sheet.getByRole('heading')).toHaveText('45 blunders still waiting');
+  await expect(sheet.getByRole('heading', { level: 2 })).toHaveText('45 blunders still waiting');
   await expect(sheet.getByTestId('daily-limit-body')).toHaveText("You have 45 blunders from your own games you've never trained.");
   await expect(sheet.getByTestId('daily-limit-pace')).toHaveText('At 20 a day, that takes 3 days. Barons can clear them today.');
 });

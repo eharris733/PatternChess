@@ -1,5 +1,6 @@
 import { rpc } from '../../lib/api';
-import { DEFAULT_SUPPORTER_PLAN, type SupporterPlan } from '../../lib/supporterPricing';
+import { DEFAULT_SUPPORTER_PLAN, type CheckoutPlan } from '../../lib/supporterPricing';
+import { OFFERS_FALLBACK, type BaronOffers } from '../../lib/baronOffers';
 import { BAND_PRICING, isPriceBand, type BandPricing, type PriceBand } from '../../lib/regionalPricing';
 
 interface SupporterRow {
@@ -11,6 +12,17 @@ interface SupporterRow {
   grant_ends_at?: string | null;
   /** End of a running App Store subscription bought in the iOS app, if any. */
   apple_expires_at?: string | null;
+  /** A paid one-time Lifetime Baron. */
+  lifetime?: boolean;
+  /** One of the first 100 Barons (founder call + diagnosis). */
+  founder_seat?: { seat: number; call_done_at: string | null; diagnosis_sent_at: string | null } | null;
+}
+
+/** One of the first 100 Barons: a call with a founder and a full diagnosis of their games. */
+export interface FounderSeat {
+  seat: number;
+  callDone: boolean;
+  diagnosisSent: boolean;
 }
 
 /** The player's own `supporters` row (server-scoped to the session), mirrored from Stripe by the webhook. */
@@ -30,6 +42,9 @@ export interface SupporterStatus {
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
   firstSupportedAt: Date | null;
+  /** Paid once for Lifetime Baron: perks for good, nothing to manage. */
+  lifetime: boolean;
+  founderSeat: FounderSeat | null;
 }
 
 const PERK_STATUSES = new Set(['active', 'trialing', 'past_due']);
@@ -44,13 +59,17 @@ export async function getMySupporterStatus(): Promise<SupporterStatus | null> {
   const appleActive = !!data.apple_expires_at && new Date(data.apple_expires_at).getTime() > Date.now();
   return {
     status: data.status,
-    active: subscribed || granted || appleActive,
+    active: subscribed || granted || appleActive || !!data.lifetime,
     subscribed,
     grantEndsAt: granted ? grantEndsAt : null,
-    early: data.first_supported_at != null,
+    early: data.first_supported_at != null || !!data.lifetime,
     currentPeriodEnd: data.current_period_end ? new Date(data.current_period_end) : null,
     cancelAtPeriodEnd: data.cancel_at_period_end,
     firstSupportedAt: data.first_supported_at ? new Date(data.first_supported_at) : null,
+    lifetime: !!data.lifetime,
+    founderSeat: data.founder_seat
+      ? { seat: data.founder_seat.seat, callDone: !!data.founder_seat.call_done_at, diagnosisSent: !!data.founder_seat.diagnosis_sent_at }
+      : null,
   };
 }
 
@@ -79,7 +98,7 @@ function countryOverride(): string | undefined {
 }
 
 /** A Stripe Checkout page for the Baron subscription on `plan` (returns to the current page). */
-export function createSupporterCheckout(plan: SupporterPlan = DEFAULT_SUPPORTER_PLAN): Promise<CheckoutStart> {
+export function createSupporterCheckout(plan: CheckoutPlan = DEFAULT_SUPPORTER_PLAN): Promise<CheckoutStart> {
   // Back/cancel on Stripe returns to this page; success adds ?supporter=thanks
   // (SupporterThanksNotice). The server only keeps same-origin paths.
   return postStripe('checkout', { returnTo: window.location.pathname + window.location.search, plan, country: countryOverride() });
@@ -101,6 +120,13 @@ export async function getSupporterPricing(): Promise<SupporterPricingInfo> {
     band,
     pricing: body.pricing ?? BAND_PRICING[band],
   };
+}
+
+/** Founder seats and Lifetime places left (public `baron.offers`); the full offer while unknown. */
+export async function getBaronOffers(): Promise<BaronOffers> {
+  const data = await rpc<BaronOffers | null>('baron.offers');
+  if (!data || typeof data.founderSeatsLeft !== 'number' || typeof data.lifetimeLeft !== 'number') return OFFERS_FALLBACK;
+  return data;
 }
 
 /** URL of the Stripe Customer Portal (update card, cancel, invoices). */
@@ -174,4 +200,25 @@ export async function getSupporterContent(slug: string): Promise<string | null> 
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = (await res.json()) as { html?: string };
   return body.html ?? null;
+}
+
+export interface AdminFounderSeat {
+  seat: number;
+  userId: string;
+  label: string;
+  email: string | null;
+  source: string;
+  claimedAt: string;
+  callDoneAt: string | null;
+  diagnosisSentAt: string | null;
+}
+
+/** The first 100 Barons in seat order, with what's been done for each (admin only). */
+export async function getAdminFounderSeats(): Promise<AdminFounderSeat[]> {
+  const data = await rpc<AdminFounderSeat[]>('admin.founderSeats');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function markFounderPerk(userId: string, perk: 'call' | 'diagnosis', done: boolean): Promise<void> {
+  await rpc('admin.markFounderPerk', { userId, perk, done });
 }

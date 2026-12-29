@@ -1,4 +1,5 @@
 import { appleSubscriptionUntil } from './appleIap';
+import { isLifetimeBaron } from './baronOffers';
 import { all, first, insertStmt, nowIso, scalar, uuid } from './db';
 
 /**
@@ -78,13 +79,15 @@ export async function usersWithActiveGrant(
 
 /**
  * The server-side perk check: a Stripe subscription in a perk status, an
- * active grant, or a running App Store subscription (iOS, appleIap.ts).
+ * active grant, a running App Store subscription (iOS, appleIap.ts), or a
+ * paid Lifetime Baron (baronOffers.ts).
  */
 export async function hasSupporterPerks(db: D1Database, userId: string, now = nowIso()): Promise<boolean> {
   const status = await scalar<string>(db, 'SELECT status FROM supporters WHERE user_id = ?', [userId]);
   if (status && PERK_STATUS_LIST.includes(status)) return true;
   if ((await grantPerksUntil(db, userId, now)) != null) return true;
-  return (await appleSubscriptionUntil(db, userId, now)) != null;
+  if ((await appleSubscriptionUntil(db, userId, now)) != null) return true;
+  return isLifetimeBaron(db, userId);
 }
 
 export interface GrantResult {

@@ -22,3 +22,10 @@ export const DEFAULT_SUPPORTER_PLAN: SupporterPlan = 'monthly';
 export function isSupporterPlan(v: unknown): v is SupporterPlan {
   return v === 'annual' || v === 'monthly';
 }
+
+/** What a checkout can buy: a subscription plan, or the one-time Lifetime Baron (src/lib/baronOffers.ts). */
+export type CheckoutPlan = SupporterPlan | 'lifetime';
+
+export function isCheckoutPlan(v: unknown): v is CheckoutPlan {
+  return isSupporterPlan(v) || v === 'lifetime';
+}

@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import { SUPPORTER_PRICING, type SupporterPlan } from '../../src/lib/supporterPricing';
+import { LIFETIME_CAP, LIFETIME_PRICE_USD } from '../../src/lib/baronOffers';
 import { bandForCountry, isPriceBand, type BandPricing, type PriceBand, formatUsd } from '../../src/lib/regionalPricing';
 
 /**
@@ -111,6 +112,53 @@ export interface CheckoutInput {
   band?: PriceBand;
   /** The band's prices, for the copy (band A when absent). */
   pricing?: BandPricing;
+}
+
+/** Shown above the pay button for a Lifetime Baron. */
+export function lifetimeSubmitMessage(): string {
+  return `PatternChess Lifetime Baron: US$${LIFETIME_PRICE_USD}, paid once. Baron for as long as PatternChess runs. Only ${LIFETIME_CAP} will ever be sold.`;
+}
+
+export interface LifetimeCheckoutInput {
+  origin: string;
+  returnPath: string;
+  customerId: string;
+  userId: string;
+  priceId: string;
+  integrationSuffix: string;
+  /** Unix seconds; the place is held until then (LIFETIME_HOLD_MINUTES). */
+  expiresAt: number;
+}
+
+/**
+ * The Lifetime Baron's one-time Checkout Session. metadata.kind = 'lifetime'
+ * is what the webhook keys on; the payment intent carries it too, so a
+ * dispute can find its way back.
+ */
+export function lifetimeCheckoutParams(input: LifetimeCheckoutInput): Stripe.Checkout.SessionCreateParams {
+  const icon = publicIconUrl(input.origin);
+  const metadata = { kind: 'lifetime', user_id: input.userId, app: 'patternchess' };
+  return {
+    mode: 'payment',
+    customer: input.customerId,
+    client_reference_id: input.userId,
+    metadata,
+    payment_intent_data: { metadata },
+    line_items: [{ price: input.priceId, quantity: 1 }],
+    adaptive_pricing: { enabled: true },
+    expires_at: input.expiresAt,
+    success_url: `${input.origin}${withThanks(input.returnPath)}`,
+    cancel_url: `${input.origin}${input.returnPath}`,
+    integration_identifier: `patternchess_lifetime_${input.integrationSuffix}`,
+    branding_settings: {
+      ...CHECKOUT_BRANDING,
+      ...(icon ? { icon: { type: 'url', url: icon } } : {}),
+    },
+    custom_text: {
+      submit: { message: lifetimeSubmitMessage() },
+      after_submit: { message: CHECKOUT_AFTER_SUBMIT_MESSAGE },
+    },
+  };
 }
 
 /** The supporter subscription's Checkout Session, branded as PatternChess. */

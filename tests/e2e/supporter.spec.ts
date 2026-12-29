@@ -71,8 +71,8 @@ const ACTIVE = {
 test('signed out, /supporter sends sign-in back to checkout', async ({ page }) => {
   await stub(page, { signedIn: false });
   await page.goto('/supporter');
-  await expect(page.getByRole('heading', { name: 'No daily limit on your own blunders.' })).toBeVisible();
-  await expect(page.getByText('First in line for the beta when it opens.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Train without limits. Wear the coin.' })).toBeVisible();
+  await expect(page.getByText('One barony on patternchess.com and in the iPhone app, with its higher limits.')).toBeVisible();
   // Monthly is preselected; picking annual carries through sign-in.
   await expect(page.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('supporter-plan-annual').click();
@@ -223,4 +223,69 @@ test('band D (India) shows cents, starts on annual and checks out annual', async
   await page.getByTestId('supporter-checkout').click();
   await page.waitForURL('https://checkout.stripe.com/**');
   expect(body).toMatchObject({ plan: 'annual' });
+});
+
+test('/supporter shows what a Baron is, the live founder seats and Lifetime places, and checks out Lifetime', async ({ page }) => {
+  await stub(page, { rpc: { 'baron.offers': () => ({ founderSeatsLeft: 73, lifetimeLeft: 4 }) } });
+  let body: { plan?: string } | null = null;
+  await page.route('**/api/stripe/checkout', async (route) => {
+    body = route.request().postDataJSON();
+    await route.fulfill({ json: { url: 'https://checkout.stripe.com/c/pay/cs_test_e2e' } });
+  });
+  await page.route('https://checkout.stripe.com/**', (route) => route.fulfill({ body: '<h1>Stripe Checkout</h1>', contentType: 'text/html' }));
+  await page.goto('/supporter');
+  const showcase = page.getByTestId('baron-showcase');
+  await expect(showcase).toContainText('You, as a Baron');
+  // The gold row carries the player's own name.
+  await expect(showcase.getByTestId('baron-showcase-row')).toContainText('tester');
+  await expect(page.getByTestId('founder-offer')).toContainText('73 of 100 seats left');
+  await expect(page.getByTestId('founder-offer')).toContainText('A call with a founder and a full diagnosis of your games.');
+  await expect(page.getByTestId('baron-compare')).toContainText('×2 on everything');
+  await expect(page.getByTestId('supporter-faq')).toContainText('What happens if I cancel?');
+  await expect(page.getByTestId('supporter-plan-lifetime-left')).toHaveText('4 of 25 left');
+  await page.getByTestId('supporter-plan-lifetime').click();
+  await expect(page.getByTestId('supporter-checkout')).toHaveText('Become a Lifetime Baron');
+  await page.getByTestId('supporter-checkout').click();
+  await page.waitForURL('https://checkout.stripe.com/**');
+  expect(body).toMatchObject({ plan: 'lifetime' });
+});
+
+test('a sold-out Lifetime offer cannot be picked, and a sold-out checkout says so', async ({ page }) => {
+  let left = 1;
+  await stub(page, { rpc: { 'baron.offers': () => ({ founderSeatsLeft: 0, lifetimeLeft: left }) } });
+  await page.route('**/api/stripe/checkout', async (route) => {
+    left = 0;
+    await route.fulfill({ status: 409, json: { error: 'sold_out' } });
+  });
+  await page.goto('/supporter');
+  // No founder seats left: the offer is gone.
+  await expect(page.getByTestId('founder-offer')).toHaveCount(0);
+  await page.getByTestId('supporter-plan-lifetime').click();
+  await page.getByTestId('supporter-checkout').click();
+  await expect(page.getByText('The last Lifetime place just went. Monthly and annual are still open.')).toBeVisible();
+  await expect(page.getByTestId('supporter-plan-lifetime-left')).toHaveText('Sold out');
+  await expect(page.getByTestId('supporter-plan-lifetime')).toBeDisabled();
+});
+
+test('a Lifetime Baron with a founder seat sees it, with nothing to manage', async ({ page }) => {
+  await stub(page, {
+    supporter: {
+      status: 'none',
+      current_period_end: null,
+      cancel_at_period_end: false,
+      first_supported_at: null,
+      lifetime: true,
+      founder_seat: { seat: 7, call_done_at: null, diagnosis_sent_at: null },
+    },
+  });
+  await page.goto('/supporter');
+  await expect(page.getByText("You're a Baron. Thank you.")).toBeVisible();
+  await expect(page.getByTestId('supporter-founder-seat')).toContainText('Baron #7 of the first 100.');
+  await expect(page.getByText("You're a Lifetime Baron: nothing to renew, ever.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Manage subscription' })).toHaveCount(0);
+  await page.goto('/profile');
+  const section = page.getByTestId('supporter-setting');
+  await expect(section.getByTestId('supporter-lifetime')).toContainText("You're a Lifetime Baron.");
+  await expect(section.getByTestId('supporter-founder-seat')).toContainText('Baron #7 of the first 100');
+  await expect(section.getByRole('button', { name: 'Manage subscription' })).toHaveCount(0);
 });

@@ -29,6 +29,6 @@ export function loginUrlWithNext(next: string): string {
 export const SUPPORTER_CHECKOUT_RESUME = '/supporter?checkout=1';
 
 /** The resume path for a picked plan (`/supporter?checkout=monthly`). */
-export function supporterCheckoutResume(plan: 'annual' | 'monthly'): string {
+export function supporterCheckoutResume(plan: 'annual' | 'monthly' | 'lifetime'): string {
   return `/supporter?checkout=${plan}`;
 }

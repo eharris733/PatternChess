@@ -1,4 +1,5 @@
 import { appleSubscriptionUntil } from '../appleIap';
+import { founderSeatOf, isLifetimeBaron } from '../baronOffers';
 import { createProfileForUser } from '../auth';
 import { all, first, nowIso, run, scalar, stmt, type SqlParam } from '../db';
 import { encodeRow } from '../schema';
@@ -795,7 +796,7 @@ export const handlers: RpcRegistry = {
    * null when they have neither. Perks = a PERK_STATUSES status OR a grant.
    */
   'supporters.mine': userRpc(async (ctx) => {
-    const [row, grantEndsAt, appleExpiresAt] = await Promise.all([
+    const [row, grantEndsAt, appleExpiresAt, lifetime, seat] = await Promise.all([
       first<Record<string, unknown>>(
         ctx.db,
         'SELECT status, current_period_end, cancel_at_period_end, first_supported_at FROM supporters WHERE user_id = ?',
@@ -804,8 +805,10 @@ export const handlers: RpcRegistry = {
       ),
       grantPerksUntil(ctx.db, ctx.user.id),
       appleSubscriptionUntil(ctx.db, ctx.user.id),
+      isLifetimeBaron(ctx.db, ctx.user.id),
+      founderSeatOf(ctx.db, ctx.user.id),
     ]);
-    if (!row && !grantEndsAt && !appleExpiresAt) return null;
+    if (!row && !grantEndsAt && !appleExpiresAt && !lifetime && !seat) return null;
     return {
       status: 'none',
       current_period_end: null,
@@ -815,6 +818,10 @@ export const handlers: RpcRegistry = {
       grant_ends_at: grantEndsAt,
       // A running App Store subscription (iOS); perks like a grant, managed in Apple's settings.
       apple_expires_at: appleExpiresAt,
+      // A one-time Lifetime Baron (baronOffers.ts): perks for good, nothing to manage.
+      lifetime,
+      // One of the first 100 Barons: a founder call and a diagnosis of their games.
+      founder_seat: seat,
     };
   }),
 

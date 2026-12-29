@@ -123,6 +123,9 @@ export const TABLES: Record<string, TableSpec> = {
   gold_ledger: spec({ ts: ['created_at'] }),
   // D1-native (0035): the knight's journey and its armory.
   journey_squares: spec({ ts: ['claimed_at'] }),
+  // D1-native (0036): Lifetime Barons and the first 100 Barons' founder seats.
+  lifetime_barons: spec({ bool: ['livemode'], ts: ['reserved_until', 'created_at', 'paid_at', 'revoked_at'] }),
+  founder_seats: spec({ bool: ['livemode'], ts: ['claimed_at', 'call_done_at', 'diagnosis_sent_at'] }),
   journey_state: spec({ json: ['positions'], ts: ['intro_at', 'updated_at'] }),
   armory_items: spec({ bool: ['equipped'], ts: ['acquired_at'] }),
   // D1-native (0011_bots_reviews.sql): the bot ladder and question-led reviews.
@@ -169,6 +172,8 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'rpc_errors',
       'gold_ledger',
       'journey_squares',
+      'lifetime_barons',
+      'founder_seats',
       'journey_state',
       'armory_items',
       'apple_subscriptions',
