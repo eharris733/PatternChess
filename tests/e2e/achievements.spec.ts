@@ -208,7 +208,7 @@ test('the Openings category tracks reviews and opening drills; Courses counts le
   await expect(page.getByTestId('achievement-active-days-30').getByText('4/30')).toBeVisible();
 });
 
-test('an unlocked flair can be picked on the profile and shows on leaderboards', async ({ page }) => {
+test('an owned flair can be picked on the profile and shows on leaderboards', async ({ page }) => {
   await stubAuth(page, {
     usedTrainingFilter: false,
     blunders: [],
@@ -216,6 +216,8 @@ test('an unlocked flair can be picked on the profile and shows on leaderboards',
     profile: { longest_streak_days: 7 },
     rpc: {
       'profile.trainingTotals': () => ({ minutes: 0, activeDays: 0 }),
+      // Flair titles are bought with gold (2026-12-30): this player owns Regular.
+      'cosmetics.owned': () => ({ owned: ['flair:regular'] }),
       'leaderboard.get': () => ({
         metric: 'solved',
         window: 'all',
@@ -232,7 +234,9 @@ test('an unlocked flair can be picked on the profile and shows on leaderboards',
   await page.getByTestId('flair-open').click();
   const picker = page.getByTestId('flair-picker');
   await expect(picker).toBeVisible();
-  await expect(picker.getByTestId('flair-option-grinder')).toHaveAttribute('data-locked', 'true');
+  // Grinder is for sale: its price shows instead of a lock.
+  await expect(picker.getByTestId('flair-option-grinder')).toHaveAttribute('data-for-sale', 'true');
+  await expect(picker.getByTestId('flair-price-grinder')).toContainText('1,000');
   // Baron flair is locked for a free player, and leads to checkout.
   await picker.getByTestId('flair-option-patron').click();
   const sheet = page.getByTestId('supporter-unlock');
@@ -288,6 +292,8 @@ test('clicking your own leaderboard row opens the flair picker', async ({ page }
     profile: { longest_streak_days: 7 },
     rpc: {
       'profile.trainingTotals': () => ({ minutes: 0, activeDays: 0 }),
+      // Flair titles are bought with gold (2026-12-30): this player owns Regular.
+      'cosmetics.owned': () => ({ owned: ['flair:regular'] }),
       'leaderboard.get': () => ({
         metric: 'solved',
         window: 'all',

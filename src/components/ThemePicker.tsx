@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import clsx from 'clsx';
+import { useCosmeticShop } from '../hooks/useCosmeticShop';
+import { CosmeticBuyBar, ShopPrice } from './shop/ShopPrice';
 import { useT } from '../i18n/useT';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { BOARD_THEMES, BOARD_THEME_LABEL, type BoardTheme } from '../state/themeStore';
@@ -100,59 +103,98 @@ export const THEME_SWATCHES: Record<BoardTheme, ThemeSwatchPalette> = {
 interface ThemePickerProps {
   value: BoardTheme;
   onChange: (theme: BoardTheme) => void;
-  /** Reward themes the player hasn't unlocked (src/lib/rewards.ts) and what unlocks each. */
+  /** Themes held back another way (src/lib/rewards.ts) and what unlocks each. Sold themes are handled here. */
   locked?: (theme: BoardTheme) => string | null;
 }
 
+/**
+ * /profile "Theme": every theme as a swatch. The original five are free; the
+ * rest are bought with gold (src/lib/cosmeticShop.ts): an unowned one shows
+ * its price, and picking it opens the buy bar under the grid.
+ */
 export function ThemePicker({ value, onChange, locked }: ThemePickerProps) {
   const t = useT();
+  const shop = useCosmeticShop();
+  const [picked, setPicked] = useState<BoardTheme | null>(null);
+  const pickedStatus = picked ? shop.status('theme', picked) : null;
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" data-testid="theme-picker">
-      {BOARD_THEMES.map((theme) => {
-        const palette = THEME_SWATCHES[theme];
-        const active = value === theme;
-        const lockHint = locked?.(theme) ?? null;
-        return (
-          <button
-            key={theme}
-            type="button"
-            aria-pressed={active}
-            aria-label={lockHint ? `${BOARD_THEME_LABEL[theme]} (locked: ${lockHint})` : undefined}
-            data-testid={`theme-option-${theme}`}
-            data-locked={lockHint != null || undefined}
-            onClick={() =>
-              lockHint
-                ? openSupporterUnlock({
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" data-testid="theme-picker">
+        {BOARD_THEMES.map((theme) => {
+          const palette = THEME_SWATCHES[theme];
+          const active = value === theme;
+          const sale = shop.status('theme', theme);
+          const forSale = sale.state === 'buy' || sale.state === 'short';
+          const waiting = sale.state !== 'free' && !shop.ready && !active;
+          const lockHint = sale.state === 'free' ? (locked?.(theme) ?? null) : null;
+          return (
+            <button
+              key={theme}
+              type="button"
+              aria-pressed={active}
+              aria-label={lockHint ? `${BOARD_THEME_LABEL[theme]} (locked: ${lockHint})` : undefined}
+              data-testid={`theme-option-${theme}`}
+              data-locked={lockHint != null || undefined}
+              data-for-sale={(forSale && !active) || undefined}
+              disabled={waiting}
+              onClick={() => {
+                shop.clearError();
+                if (forSale && !active) setPicked(theme);
+                else if (lockHint)
+                  openSupporterUnlock({
                     item: t('supporterUnlock.theme', { name: BOARD_THEME_LABEL[theme] }),
                     earnHint: t('supporterUnlock.orEarn', { hint: lockHint }),
-                  })
-                : onChange(theme)
-            }
-            className={clsx(
-              'relative flex flex-col gap-2 p-3 border-2 transition-all text-left',
-              active
-                ? 'border-text-primary shadow-card translate-x-0 translate-y-0'
-                : 'border-text-primary/30 hover:border-text-primary hover:shadow-card-hover',
-              lockHint && 'hover:border-text-primary/60 hover:shadow-none',
-            )}
-            style={{ backgroundColor: palette.surface }}
-          >
-            <MiniSwatch palette={palette} dim={lockHint != null} />
-            <div
-              className="font-mono uppercase text-xs tracking-tight flex items-center gap-1"
-              style={{ color: palette.textPrimary }}
+                  });
+                else {
+                  setPicked(null);
+                  onChange(theme);
+                }
+              }}
+              className={clsx(
+                'relative flex flex-col gap-2 p-3 border-2 transition-all text-left disabled:cursor-wait',
+                active
+                  ? 'border-text-primary shadow-card translate-x-0 translate-y-0'
+                  : picked === theme
+                    ? 'border-accent shadow-card'
+                    : 'border-text-primary/30 hover:border-text-primary hover:shadow-card-hover',
+                lockHint && 'hover:border-text-primary/60 hover:shadow-none',
+              )}
+              style={{ backgroundColor: palette.surface }}
             >
-              {lockHint && <LockIcon className="h-3.5 w-3.5" />}
-              {BOARD_THEME_LABEL[theme]}
-            </div>
-            {lockHint && (
-              <div className="text-[11px] leading-tight" style={{ color: palette.textPrimary }}>
-                {lockHint}
+              <MiniSwatch palette={palette} dim={lockHint != null} />
+              <div
+                className="font-mono uppercase text-xs tracking-tight flex items-center gap-1"
+                style={{ color: palette.textPrimary }}
+              >
+                {lockHint && <LockIcon className="h-3.5 w-3.5" />}
+                <span className="min-w-0 flex-1 truncate">{BOARD_THEME_LABEL[theme]}</span>
+                {forSale && !active && <ShopPrice price={sale.price} testId={`theme-price-${theme}`} />}
               </div>
-            )}
-          </button>
-        );
-      })}
+              {lockHint && (
+                <div className="text-[11px] leading-tight" style={{ color: palette.textPrimary }}>
+                  {lockHint}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {picked && pickedStatus && (pickedStatus.state === 'buy' || pickedStatus.state === 'short') && (
+        <CosmeticBuyBar
+          name={t('supporterUnlock.theme', { name: BOARD_THEME_LABEL[picked] })}
+          status={pickedStatus}
+          busy={shop.pending === `theme:${picked}`}
+          error={shop.error}
+          onCancel={() => setPicked(null)}
+          onBuy={() =>
+            void shop.buy('theme', picked).then((ok) => {
+              if (!ok) return;
+              setPicked(null);
+              onChange(picked);
+            })
+          }
+        />
+      )}
     </div>
   );
 }

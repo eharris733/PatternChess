@@ -239,7 +239,10 @@ describe('perks from grants', () => {
 describe('cosmetics on the profile', () => {
   const avatar = { ...defaultAvatar('x'), accessory: 'crown' };
 
-  it('profile.update accepts an avatar, piece set and any theme', async () => {
+  it('profile.update accepts an avatar, piece set and any theme (sold ones once owned)', async () => {
+    db.sqlite
+      .prepare("INSERT INTO owned_cosmetics (user_id, kind, item_id, source, acquired_at) VALUES ('u-alice', 'pieceSet', 'chessnut', 'bought', 'x'), ('u-alice', 'theme', 'midnight', 'bought', 'x')")
+      .run();
     const row = await call<Record<string, unknown>>('profile.update', alice, {
       patch: { avatar, piece_set: 'chessnut', theme: 'midnight', board_theme: 'inverse' },
     });

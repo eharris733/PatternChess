@@ -1,10 +1,12 @@
 /**
- * Cosmetic rewards: the themes, piece sets and avatar items that path rungs
+ * Cosmetic rewards: the avatar items that path rungs
  * (and, since 2026-12-29, the armory gear the old avatar's story skins,
  * wings and crowns became: `gear`, earned only, granted by the server)
  * (/path, `PATH_RUNGS` in progression.ts) and a few achievements unlock, plus
- * a streak freeze at some rungs. Everything not listed here is free; an
- * active supporter has every reward. Unlocks are client-checked, like flair,
+ * a streak freeze at some rungs. Themes, piece sets and flair titles are
+ * bought with gold since 2026-12-30 (src/lib/cosmeticShop.ts), except the
+ * story's, which stay here. Everything not listed is free or sold; an active
+ * supporter has every avatar reward. Unlocks are client-checked, like flair,
  * because they are cosmetic; the streak freeze is the one real grant and goes
  * through the server (`profile.claimPathReward`, which re-checks the rung).
  *
@@ -46,24 +48,13 @@ export interface Reward {
 }
 
 export const REWARDS: readonly Reward[] = [
-  { id: 'rung-10-walnut', item: { kind: 'theme', id: 'walnut' }, unlock: { rung: 10 } },
-  { id: 'rung-25-chessnut', item: { kind: 'pieceSet', id: 'chessnut' }, unlock: { rung: 25 } },
   { id: 'rung-50-beanie', item: { kind: 'avatar', part: 'accessory', id: 'beanie' }, unlock: { rung: 50 } },
   { id: 'rung-50-freeze', item: { kind: 'streakFreeze' }, unlock: { rung: 50 } },
-  { id: 'rung-100-tournament', item: { kind: 'theme', id: 'tournament' }, unlock: { rung: 100 } },
-  { id: 'rung-200-fantasy', item: { kind: 'pieceSet', id: 'fantasy' }, unlock: { rung: 200 } },
   { id: 'rung-200-freeze', item: { kind: 'streakFreeze' }, unlock: { rung: 200 } },
   { id: 'rung-350-shades', item: { kind: 'avatar', part: 'accessory', id: 'shades' }, unlock: { rung: 350 } },
-  { id: 'rung-350-sticker', item: { kind: 'pieceSet', id: 'sticker' }, unlock: { rung: 350 } },
-  { id: 'rung-500-midnight', item: { kind: 'theme', id: 'midnight' }, unlock: { rung: 500 } },
   { id: 'rung-500-freeze', item: { kind: 'streakFreeze' }, unlock: { rung: 500 } },
-  { id: 'rung-750-celtic', item: { kind: 'pieceSet', id: 'celtic' }, unlock: { rung: 750 } },
   { id: 'rung-1000-crown', item: { kind: 'gear', id: 'crown' }, unlock: { rung: 1000 } },
-  { id: 'rung-1000-spatial', item: { kind: 'pieceSet', id: 'spatial' }, unlock: { rung: 1000 } },
   { id: 'ach-streak-7-eyepatch', item: { kind: 'avatar', part: 'accessory', id: 'eyepatch' }, unlock: { achievement: 'streak-7' } },
-  { id: 'ach-streak-30-rose', item: { kind: 'theme', id: 'rose' }, unlock: { achievement: 'streak-30' } },
-  { id: 'ach-opening-master-10-slate', item: { kind: 'theme', id: 'slate' }, unlock: { achievement: 'opening-master-10' } },
-  { id: 'ach-master-50-rhosgfx', item: { kind: 'pieceSet', id: 'rhosgfx' }, unlock: { achievement: 'master-50' } },
   { id: 'ach-endgame-rescue-5-mohawk', item: { kind: 'avatar', part: 'hair', id: 'mohawk' }, unlock: { achievement: 'endgame-rescue-5' } },
   { id: 'ach-invite-1-pink', item: { kind: 'avatar', part: 'hairColor', id: 'pink' }, unlock: { achievement: 'invite-1' } },
   // The Lord of the Board (Kaleth's rewards, in story order; every piece set comes with its board).

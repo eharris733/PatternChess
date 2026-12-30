@@ -8,6 +8,7 @@ import { setGoldAwardListener, useGoldStore, type GoldPop } from '../../state/go
 import { CoinIcon } from '../icons/CoinIcon';
 import { useT } from '../../i18n/useT';
 import { RankUpHost } from './RankUpHost';
+import { AchievementGoldHost } from './AchievementGoldHost';
 
 /**
  * Gold's effects layer (mounted once in AppShell):
@@ -71,6 +72,7 @@ export function GoldHost() {
       </div>
       {backpay > 0 && <BackpayNotice amount={backpay} onClose={() => setBackpay(0)} />}
       <RankUpHost />
+      <AchievementGoldHost />
     </>
   );
 }

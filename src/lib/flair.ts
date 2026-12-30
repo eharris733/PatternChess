@@ -1,15 +1,16 @@
 /**
- * Flair — an earned, cosmetic title a player can pin to their profile and
- * leaderboard rows. Every flair is unlocked by one achievement (single
- * progress source: src/lib/achievements.ts), grouped into tracks so it
- * rewards how consistently and how long you train, not only volume. The
- * supporter track is unlocked by the supporter tier instead (`SUPPORTER_UNLOCK`),
- * and an active supporter may wear any flair.
+ * Flair — a cosmetic title a player can pin to their profile and
+ * leaderboard rows, grouped into tracks. Since 2026-12-30 the consistency,
+ * time and skill titles are bought with gold (src/lib/cosmeticShop.ts
+ * FLAIR_PRICES; `unlockedBy` names the achievement that used to unlock each,
+ * kept for grandfathering and the tile's theme). The supporter track is
+ * unlocked by the barony (`SUPPORTER_UNLOCK`), the story track in the story.
  *
- * `profiles.flair` stores the chosen id. Unlocks are checked client-side
- * (it's cosmetic); unknown ids are never rendered.
+ * `profiles.flair` stores the chosen id; the server refuses a sold title the
+ * player doesn't own. Unknown ids are never rendered.
  */
 import type { EvaluatedAchievement } from './achievements';
+import { cosmeticPrice, shopKey } from './cosmeticShop';
 
 export type FlairTrack = 'consistency' | 'time' | 'skill' | 'supporter' | 'story';
 export type FlairIcon = 'flame' | 'calendar' | 'clock' | 'opening' | 'endgame' | 'trophy' | 'coin' | 'portal';
@@ -79,17 +80,23 @@ export function flairById(id: string | null | undefined): FlairDef | null {
 }
 
 /**
- * Each flair with its unlocking achievement's progress. Active supporters
- * unlock every flair except the story titles, which `storyEarned` (the
- * challengers whose rewards are earned) decides alone.
+ * Each flair and whether the player may wear it: a sold title once owned
+ * (`owned`, the `cosmetics.owned` keys), a Baron title by the barony, a story
+ * title once `storyEarned` (the challengers whose rewards are earned) has it.
  */
 export function evaluateFlairs(
   achievements: EvaluatedAchievement[],
   supporter: SupporterFlairStatus = { active: false, early: false },
   storyEarned: ReadonlySet<string> = new Set(),
-): Array<FlairDef & { unlocked: boolean; requirement: EvaluatedAchievement | null }> {
+  owned: ReadonlySet<string> = new Set(),
+): Array<FlairDef & { unlocked: boolean; requirement: EvaluatedAchievement | null; price: number | null }> {
   const byId = new Map(achievements.map((a) => [a.id, a]));
-  return FLAIRS.map((f) => {
+  return FLAIRS.map((f) => ({ ...flairState(f), price: cosmeticPrice('flair', f.id) }));
+
+  function flairState(f: FlairDef): FlairDef & { unlocked: boolean; requirement: EvaluatedAchievement | null } {
+    if (cosmeticPrice('flair', f.id) != null) {
+      return { ...f, requirement: null, unlocked: owned.has(shopKey('flair', f.id)) };
+    }
     if (f.unlockedBy.startsWith(STORY_UNLOCK_PREFIX)) {
       return { ...f, requirement: null, unlocked: storyEarned.has(f.unlockedBy.slice(STORY_UNLOCK_PREFIX.length)) };
     }
@@ -100,6 +107,6 @@ export function evaluateFlairs(
       return { ...f, requirement: null, unlocked: supporter.active };
     }
     const requirement = byId.get(f.unlockedBy) ?? null;
-    return { ...f, requirement, unlocked: supporter.active || (requirement?.earned ?? false) };
-  });
+    return { ...f, requirement, unlocked: requirement?.earned ?? false };
+  }
 }

@@ -155,13 +155,15 @@ describe('rewards', () => {
     expect(itemAvailable({ kind: 'avatar', part: 'hair', id: 'short' }, state())).toBe(true);
   });
 
-  it('unlocks by rung, by achievement, and everything (but freezes and story rewards) for supporters', () => {
-    const walnut = { kind: 'theme', id: 'walnut' } as const;
-    expect(itemAvailable(walnut, state({ trained: 9 }))).toBe(false);
-    expect(itemAvailable(walnut, state({ trained: 10 }))).toBe(true);
-    const rose = { kind: 'theme', id: 'rose' } as const;
-    expect(itemAvailable(rose, state({ trained: 5000 }))).toBe(false);
-    expect(itemAvailable(rose, state({ achievements: new Set(['streak-30']) }))).toBe(true);
+  it('unlocks avatar items by rung or achievement, and for supporters; sold items are never rewards', () => {
+    const beanie = { kind: 'avatar', part: 'accessory', id: 'beanie' } as const;
+    expect(itemAvailable(beanie, state({ trained: 49 }))).toBe(false);
+    expect(itemAvailable(beanie, state({ trained: 50 }))).toBe(true);
+    const eyepatch = { kind: 'avatar', part: 'accessory', id: 'eyepatch' } as const;
+    expect(itemAvailable(eyepatch, state({ trained: 5000 }))).toBe(false);
+    expect(itemAvailable(eyepatch, state({ achievements: new Set(['streak-7']) }))).toBe(true);
+    // Themes and piece sets are bought with gold since 2026-12-30 (src/lib/cosmeticShop.ts).
+    expect(REWARDS.some((r) => r.item.kind === 'theme')).toBe(false);
     for (const r of REWARDS) {
       // Armory gear carries a perk, so it is earned only (granted by the server).
       expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze' && r.item.kind !== 'gear' && !('story' in r.unlock));
@@ -169,16 +171,17 @@ describe('rewards', () => {
   });
 
   it('explains what unlocks a locked item', () => {
-    expect(unlockHint({ kind: 'pieceSet', id: 'chessnut' }, () => null)).toBe('Unlocks at 25 positions trained');
-    expect(unlockHint({ kind: 'theme', id: 'rose' }, (id) => (id === 'streak-30' ? 'Unstoppable' : null))).toBe(
-      'Unlocks with the Unstoppable achievement',
+    expect(unlockHint({ kind: 'avatar', part: 'accessory', id: 'beanie' }, () => null)).toBe('Unlocks at 50 positions trained');
+    expect(unlockHint({ kind: 'avatar', part: 'accessory', id: 'eyepatch' }, (id) => (id === 'streak-7' ? 'Weekly Habit' : null))).toBe(
+      'Unlocks with the Weekly Habit achievement',
     );
+    expect(unlockHint({ kind: 'theme', id: 'walnut' }, () => null)).toBeNull();
     expect(unlockHint({ kind: 'theme', id: 'default' }, () => null)).toBeNull();
   });
 
-  it('banks freezes at 50, 200 and 500, and every rung has a reward', () => {
+  it('banks freezes at 50, 200 and 500, and rewards sit on path rungs', () => {
     expect(FREEZE_RUNGS).toEqual([50, 200, 500]);
-    for (const at of PATH_RUNGS) expect(rewardsForRung(at).length, `rung ${at}`).toBeGreaterThan(0);
+    for (const at of [50, 200, 350, 500, 1000]) expect(rewardsForRung(at).length, `rung ${at}`).toBeGreaterThan(0);
     expect(rewardTitle({ kind: 'theme', id: 'walnut' })).toBe('Walnut theme');
     expect(rewardTitle({ kind: 'pieceSet', id: 'chessnut' })).toBe('Chessnut pieces');
     expect(rewardTitle({ kind: 'avatar', part: 'accessory', id: 'shades' })).toBe('Shades for your avatar');
