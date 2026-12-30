@@ -142,6 +142,27 @@ describe('profile.update allowlist + email guard', () => {
     }
   });
 
+  it('accepts avatars with the 2026-12-30 face options and rejects unknown ones', () => {
+    const avatar = {
+      background: 'rose',
+      skin: 'orc',
+      hair: 'ringlets',
+      hairColor: 'teal',
+      eyes: 'lashes',
+      mouth: 'lips',
+      outfit: 'tee',
+      outfitColor: 'red',
+      accessory: 'none',
+      back: 'none',
+      cheeks: 'freckles',
+      facialHair: 'none',
+    };
+    const { facialHair: _none, ...saved } = avatar;
+    expect(sanitizeProfilePatch({ avatar })).toEqual({ avatar: saved });
+    expect(() => sanitizeProfilePatch({ avatar: { ...avatar, skin: 's12' } })).toThrow(/avatar/);
+    expect(() => sanitizeProfilePatch({ avatar: { ...avatar, cheeks: 'scar' } })).toThrow(/avatar/);
+  });
+
   it('validates values', () => {
     expect(() => sanitizeProfilePatch({ board_theme: 'neon' })).toThrow(/board_theme/);
     expect(() => sanitizeProfilePatch({ email_hour: 24 })).toThrow(/email_hour/);

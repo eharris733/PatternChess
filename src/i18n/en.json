@@ -1830,5 +1830,8 @@
   "face.use": "Use this face",
   "face.saved": "Face saved",
   "face.openArmory": "Open the armory",
-  "face.lockedOption": "{name} (locked: {hint})"
+  "face.lockedOption": "{name} (locked: {hint})",
+  "face.group.human": "Human",
+  "face.group.natural": "Natural",
+  "face.group.fantasy": "Fantasy"
 }

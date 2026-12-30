@@ -207,6 +207,11 @@ export const ITEMS: readonly Item[] = [
   { ...au('fallen-wings', 'Fallen Wings', 'legendary', 'fallen-wings'), earned: { story: 'apollyon' } },
   { ...h('crown', 'Crown', 'epic', 'positions', { shape: 'circlet', material: 'gilded', trim: 'gold' }), earned: { rung: 1000 } },
   { ...h('dispossessed-crown', 'Dispossessed Crown', 'legendary', 'all', { shape: 'circlet', material: 'obsidian', trim: 'crimson' }), earned: { story: 'apollyon' } },
+  // Princess gear (2026-12-30): a Tiara on the Hamlet, a Gown in the Village,
+  // and the Queen's Crown on a City crown square.
+  h('tiara', 'Tiara', 'uncommon', 'endgames', { shape: 'tiara', material: 'steel', trim: 'iron', cloth: 'rose' }),
+  a('princess-gown', 'Princess Gown', 'rare', 'openings', { shape: 'gown', material: 'rose', trim: 'gold' }),
+  h('queens-crown', "Queen's Crown", 'legendary', 'positions', { shape: 'queen', material: 'gilded', trim: 'gold', cloth: 'ruby' }, true),
 ];
 
 /** Item names by id, the English source for the `item` label family. */

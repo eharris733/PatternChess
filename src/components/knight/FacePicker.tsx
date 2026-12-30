@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
-import { AVATAR_PART_LABEL, type AvatarPart, type AvatarParts } from '../../lib/avatar';
+import { AVATAR_PART_LABEL, type AvatarOption, type AvatarPart, type AvatarParts } from '../../lib/avatar';
 import { FACE_OPTION_LABEL, FACE_PICKER_PARTS, faceOptionId, facePickerOptions } from '../../lib/knightFace';
 import { isStoryItem, STORY_PATH, type RewardItem } from '../../lib/rewards';
 import { useLabel, useT } from '../../i18n/useT';
+import type { MessageKey } from '../../i18n/i18n';
 import { openSupporterUnlock } from '../../state/supporterUnlockStore';
 import { useSupporter } from '../../hooks/useSupporter';
 import { useMyLook } from '../../hooks/useMyLook';
@@ -23,8 +24,13 @@ interface FacePickerProps {
 
 /** Parts picked from a colour swatch; the rest preview on the bust. */
 const COLOR_PARTS: ReadonlySet<AvatarPart> = new Set(['background', 'skin', 'hairColor']);
-/** Eyewear covers the eyes, so eye and mouth choices preview bare. */
-const BARE_PARTS: ReadonlySet<AvatarPart> = new Set(['eyes', 'mouth']);
+/** Eyewear covers the eyes, so eye, mouth and cheek choices preview bare. */
+const BARE_PARTS: ReadonlySet<AvatarPart> = new Set(['eyes', 'mouth', 'cheeks']);
+/** The heading over each group of colour swatches: natural colours first, then the fantasy ones. */
+const GROUP_KEY: Partial<Record<AvatarPart, [MessageKey, MessageKey]>> = {
+  skin: ['face.group.human', 'face.group.fantasy'],
+  hairColor: ['face.group.natural', 'face.group.fantasy'],
+};
 
 /**
  * The Face picker on /profile#look (2026-12-29): the player's avatar parts are
@@ -75,6 +81,64 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
     [options, draft, part],
   );
 
+  const swatchGroups = (opts: readonly AvatarOption[]) =>
+    [false, true].map((fantasy) => ({ fantasy, options: opts.filter((o) => !!o.fantasy === fantasy) })).filter((g) => g.options.length > 0);
+
+  const renderOption = (o: AvatarOption, i: number) => {
+    const hint = lockHint({ kind: 'avatar', part, id: o.id });
+    const active = draft[part] === o.id;
+    const locked = hint != null && !active;
+    const name = optionLabel(part, o.id, o.label);
+    const swatch = COLOR_PARTS.has(part) && o.color != null;
+    return (
+      <li key={o.id}>
+        <button
+          type="button"
+          aria-pressed={active}
+          aria-label={locked ? t('face.lockedOption', { name, hint: hint ?? '' }) : name}
+          title={hint ?? undefined}
+          data-testid={`avatar-option-${part}-${o.id}`}
+          data-locked={locked || undefined}
+          onClick={() =>
+            locked && isStoryItem({ kind: 'avatar', part, id: o.id })
+              ? navigate(STORY_PATH)
+              : locked
+                ? openSupporterUnlock({
+                    item: t('supporterUnlock.avatar', { name, part: partLabel(part) }),
+                    earnHint: t('supporterUnlock.orEarn', { hint: hint ?? '' }),
+                  })
+                : setDraft((d) => ({ ...d, [part]: o.id }))
+          }
+          className={clsx(
+            'relative flex items-center border-2 transition-colors',
+            swatch ? 'p-0.5' : 'w-full flex-col gap-1 p-1.5',
+            active ? 'border-accent bg-accent/10' : 'border-text-primary/20 hover:border-accent',
+            locked && 'hover:border-text-primary/50',
+          )}
+        >
+          {swatch ? (
+            // Colour-only tile: its name is the aria-label.
+            <span className={clsx('flex h-8 w-8 items-center justify-center border border-text-primary/40')} style={{ backgroundColor: o.color }}>
+              {locked && (
+                <span className="flex h-5 w-5 items-center justify-center bg-surface/90">
+                  <LockIcon className="h-3 w-3" />
+                </span>
+              )}
+            </span>
+          ) : (
+            <>
+              <KnightBust parts={previews[i]} loadout={bareHead} frame="none" className={clsx('h-10 w-10', locked && 'opacity-40')} />
+              <span className="flex max-w-full items-center gap-0.5 truncate whitespace-nowrap text-[11px] leading-tight text-text-primary">
+                {locked && <LockIcon className="h-3 w-3 shrink-0" />}
+                {name}
+              </span>
+            </>
+          )}
+        </button>
+      </li>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4 sm:flex-row" data-testid="face-picker">
       <div className="flex shrink-0 flex-col items-center gap-2 sm:w-56">
@@ -120,51 +184,20 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
             </button>
           ))}
         </div>
-        <ul className="grid grid-cols-4 gap-2" data-testid={`avatar-options-${part}`}>
-          {options.map((o, i) => {
-            const hint = lockHint({ kind: 'avatar', part, id: o.id });
-            const active = draft[part] === o.id;
-            const locked = hint != null && !active;
-            const name = optionLabel(part, o.id, o.label);
-            return (
-              <li key={o.id}>
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={locked ? t('face.lockedOption', { name, hint: hint ?? '' }) : name}
-                  title={hint ?? undefined}
-                  data-testid={`avatar-option-${part}-${o.id}`}
-                  data-locked={locked || undefined}
-                  onClick={() =>
-                    locked && isStoryItem({ kind: 'avatar', part, id: o.id })
-                      ? navigate(STORY_PATH)
-                      : locked
-                        ? openSupporterUnlock({
-                            item: t('supporterUnlock.avatar', { name, part: partLabel(part) }),
-                            earnHint: t('supporterUnlock.orEarn', { hint: hint ?? '' }),
-                          })
-                        : setDraft((d) => ({ ...d, [part]: o.id }))
-                  }
-                  className={clsx(
-                    'relative flex w-full flex-col items-center gap-1 border-2 p-1.5 transition-colors',
-                    active ? 'border-accent bg-accent/10' : 'border-text-primary/20 hover:border-accent',
-                    locked && 'hover:border-text-primary/50',
-                  )}
-                >
-                  {COLOR_PARTS.has(part) && o.color ? (
-                    <span className={clsx('block h-10 w-10 border border-text-primary/40', locked && 'opacity-40')} style={{ backgroundColor: o.color }} />
-                  ) : (
-                    <KnightBust parts={previews[i]} loadout={bareHead} frame="none" className={clsx('h-10 w-10', locked && 'opacity-40')} />
-                  )}
-                  <span className="flex max-w-full items-center gap-0.5 truncate whitespace-nowrap text-[11px] leading-tight text-text-primary">
-                    {locked && <LockIcon className="h-3 w-3 shrink-0" />}
-                    {name}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        {COLOR_PARTS.has(part) ? (
+          <div className="flex flex-col gap-2" data-testid={`avatar-options-${part}`}>
+            {swatchGroups(options).map((group, gi) => (
+              <div key={gi} className="flex flex-col gap-1">
+                {GROUP_KEY[part] && <p className="label whitespace-nowrap">{t(GROUP_KEY[part]![group.fantasy ? 1 : 0])}</p>}
+                <ul className="flex flex-wrap gap-1.5">{group.options.map((o) => renderOption(o, -1))}</ul>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <ul className="grid grid-cols-4 gap-2" data-testid={`avatar-options-${part}`}>
+            {options.map((o, i) => renderOption(o, i))}
+          </ul>
+        )}
       </div>
     </div>
   );

@@ -1,13 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_OPTIONS, AVATAR_PARTS, defaultAvatar, type AvatarPart, type AvatarParts } from './avatar';
+import { AVATAR_OPTIONS, AVATAR_PARTS, KNIGHT_ONLY_PARTS, defaultAvatar, sanitizeAvatar, type AvatarPart, type AvatarParts } from './avatar';
 import { BUST_BOX, DEFAULT_FACE, KNIGHT_GRID, knightPixels, type PixelRun } from './armoryArt';
-import { ITEMS, loadoutFor, type Item } from './equipment';
-import { BARON_GROUND, FACE_EYEWEAR, FACE_PICKER_PARTS, bustWithFace, faceFor, faceGround, facePickerOptions, knightFace, knightWithFace } from './knightFace';
+import { ITEMS, itemById, loadoutFor, type Item } from './equipment';
+import {
+  BARON_GROUND,
+  FACE_EYEWEAR,
+  FACE_PICKER_PARTS,
+  HAIR_TONES,
+  SKIN_TONES,
+  bustWithFace,
+  faceFor,
+  faceGround,
+  facePickerOptions,
+  knightFace,
+  knightWithFace,
+} from './knightFace';
 
 const BASE: AvatarParts = { ...defaultAvatar('face-test'), skin: 's4', hair: 'curly', hairColor: 'auburn', eyes: 'wink', mouth: 'grin', accessory: 'glasses', background: 'mint' };
 const colors = (runs: readonly PixelRun[]) => new Set(runs.map((r) => r.color));
 const sig = (runs: readonly PixelRun[]) => runs.map((r) => `${r.x},${r.y},${r.w},${r.color}`).join('|');
 const bare = loadoutFor([]);
+const fnv = (str: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+};
 
 describe('knightFace', () => {
   it('maps skin, hair, eyes, mouth, facial hair and eyewear from the avatar', () => {
@@ -51,7 +71,7 @@ describe('knightFace', () => {
 });
 
 describe('the knight bust', () => {
-  const parts: AvatarPart[] = [...AVATAR_PARTS, 'facialHair'];
+  const parts: AvatarPart[] = [...AVATAR_PARTS, ...KNIGHT_ONLY_PARTS];
   const helms = ITEMS.filter((i) => i.slot === 'helm');
 
   it('renders inside its box for every avatar option, bare-headed and under every helm', () => {
@@ -76,7 +96,7 @@ describe('the knight bust', () => {
   });
 
   it('shows hair, eyes and eyewear choices on the bust', () => {
-    for (const part of ['hair', 'eyes', 'mouth', 'facialHair'] as const) {
+    for (const part of ['hair', 'eyes', 'mouth', 'facialHair', 'cheeks'] as const) {
       const sigs = new Set(AVATAR_OPTIONS[part].map((o) => sig(bustWithFace(bare, { ...BASE, accessory: 'none', [part]: o.id } as AvatarParts).runs)));
       expect(sigs.size).toBe(AVATAR_OPTIONS[part].length);
     }
@@ -87,5 +107,97 @@ describe('the knight bust', () => {
   it('grounds a Baron in the dark and everyone else in their background colour', () => {
     expect(colors(bustWithFace(bare, BASE, true).runs).has(BARON_GROUND)).toBe(true);
     expect(colors(bustWithFace(bare, BASE).runs).has(faceGround(BASE))).toBe(true);
+  });
+});
+
+describe('more faces (2026-12-30)', () => {
+  it('keeps the original six skins and eight hair colours exactly as they were', () => {
+    expect(Object.fromEntries(['s1', 's2', 's3', 's4', 's5', 's6'].map((id) => [id, SKIN_TONES[id]]))).toEqual({
+      s1: ['#F8D9C0', '#E2B89A'],
+      s2: ['#EEC19E', '#D49C76'],
+      s3: ['#D9A27A', '#BC8460'],
+      s4: ['#B97D55', '#97603E'],
+      s5: ['#8D5A3B', '#6E4329'],
+      s6: ['#5E3B27', '#45291A'],
+    });
+    expect(Object.fromEntries(['black', 'brown', 'auburn', 'blond', 'grey', 'white', 'blue', 'pink'].map((id) => [id, HAIR_TONES[id]]))).toEqual({
+      black: ['#2F2724', '#1C1612'],
+      brown: ['#5B3A22', '#3E2716'],
+      auburn: ['#8E3B1E', '#5E2512'],
+      blond: ['#E2B84F', '#A8842E'],
+      grey: ['#A9A9A4', '#77776F'],
+      white: ['#F2F0EA', '#C9C6BC'],
+      blue: ['#3A6FD0', '#24488E'],
+      pink: ['#E070A8', '#A84A7A'],
+    });
+  });
+
+  it('draws every face that existed before pixel for pixel, bare and under the old helms', () => {
+    // Hash of the renders captured before the new options landed (468 knights and busts).
+    const LEGACY: Record<string, string[]> = {
+      skin: ['s1', 's2', 's3', 's4', 's5', 's6'],
+      hair: ['short', 'spiky', 'long', 'bob', 'curly', 'mohawk', 'bun', 'none'],
+      hairColor: ['black', 'brown', 'auburn', 'blond', 'grey', 'white', 'blue', 'pink'],
+      eyes: ['dots', 'wide', 'sleepy', 'wink'],
+      mouth: ['smile', 'grin', 'flat', 'open'],
+      facialHair: ['none', 'stubble', 'moustache', 'beard', 'goatee'],
+      accessory: ['none', 'glasses', 'shades', 'eyepatch'],
+    };
+    const base = { ...defaultAvatar('face-test'), skin: 's4', hair: 'curly', hairColor: 'auburn', eyes: 'wink', mouth: 'grin', accessory: 'glasses', background: 'mint' };
+    const helmIds = ['straw-hood', 'scholars-hood', 'kettle-hat', 'mail-coif', 'great-helm', 'plumed-helm', 'horned-helm', 'champions-helm', 'crown-helm', 'crown', 'dispossessed-crown'];
+    const helms = [null, ...ITEMS.filter((i) => helmIds.includes(i.id))];
+    const out: Record<string, string> = {};
+    for (const [part, ids] of Object.entries(LEGACY))
+      for (const id of ids)
+        for (const h of helms) {
+          const l = loadoutFor(h ? [h] : []);
+          const a = { ...base, [part]: id };
+          out[`${part}:${id}:${h?.id ?? 'bare'}`] = sig(knightWithFace(l, a)) + '#' + sig(bustWithFace(l, a).runs);
+        }
+    const keys = Object.keys(out).sort();
+    expect(keys).toHaveLength(468);
+    expect(fnv(keys.map((k) => `${k}=${out[k]}`).join('\n'))).toBe('4ef5df9b');
+  });
+
+  it('generates the same default avatar for every player as before', () => {
+    const lines = Array.from({ length: 200 }, (_, i) => `seed-${i}=${JSON.stringify(defaultAvatar(`seed-${i}`))}`);
+    expect(fnv(lines.join('\n'))).toBe('878ca3fe');
+  });
+
+  it('lists natural colours before fantasy ones, with a colour for each', () => {
+    for (const part of ['skin', 'hairColor'] as const) {
+      const opts = AVATAR_OPTIONS[part];
+      const firstFantasy = opts.findIndex((o) => o.fantasy);
+      expect(firstFantasy).toBeGreaterThan(0);
+      expect(opts.slice(firstFantasy).every((o) => o.fantasy)).toBe(true);
+      for (const o of opts) expect(o.color).toMatch(/^#[0-9A-F]{6}$/i);
+    }
+    for (const o of AVATAR_OPTIONS.skin) expect(knightFace({ ...BASE, skin: o.id }).skin).toBe(SKIN_TONES[o.id][0]);
+    for (const o of AVATAR_OPTIONS.hairColor) expect(HAIR_TONES[o.id], o.id).toBeDefined();
+  });
+
+  it('accepts the new options in saved avatars and keeps cheeks optional', () => {
+    const princess = { ...BASE, skin: 'orc', hair: 'ringlets', hairColor: 'teal', eyes: 'lashes', mouth: 'lips', cheeks: 'blush' };
+    expect(sanitizeAvatar(princess)).toEqual(princess);
+    expect(sanitizeAvatar({ ...princess, cheeks: 'none' })).not.toHaveProperty('cheeks');
+    expect(sanitizeAvatar({ ...princess, cheeks: 'tattoo' })).toBeNull();
+    expect(knightFace(princess)).toMatchObject({ hairStyle: 'ringlets', eyes: 'lashes', mouth: 'lips', cheeks: 'blush' });
+    expect(knightFace(BASE).cheeks).toBeUndefined();
+  });
+
+  it('lets long hair spill onto the shoulders under a covering helm, and shows all hair under tiaras', () => {
+    const helm = loadoutFor([itemById('great-helm')!]);
+    const below = (runs: readonly PixelRun[]) => sig(runs.filter((r) => r.y >= 14));
+    for (const hair of ['flowing', 'ringlets', 'braid', 'pigtails', 'ponytail']) {
+      const long = knightWithFace(helm, { ...BASE, hair, accessory: 'none' });
+      const short = knightWithFace(helm, { ...BASE, hair: 'short', accessory: 'none' });
+      expect(below(long), hair).not.toBe(below(short));
+    }
+    for (const id of ['tiara', 'queens-crown']) {
+      const l = loadoutFor([itemById(id)!]);
+      const a = sig(knightWithFace(l, { ...BASE, hair: 'flowing' }));
+      const b = sig(knightWithFace(l, { ...BASE, hair: 'short' }));
+      expect(a, id).not.toBe(b);
+    }
   });
 });
