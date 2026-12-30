@@ -91,9 +91,22 @@ async function fetchStats(base) {
   if (typeof data?.positionsReviewed !== 'number' || typeof data?.eloGained !== 'number') {
     throw new Error(`unexpected payload ${JSON.stringify(data).slice(0, 200)}`);
   }
+  // Elo gained is computed under a versioned rule (ELO_RULE_VERSION in
+  // src/lib/ratingPool.ts). A server still on an older rule (a build before
+  // its own deploy) must not overwrite a snapshot from a newer one.
+  let prev = null;
+  try {
+    prev = JSON.parse(readFileSync(outPath, 'utf8'));
+  } catch {
+    // no snapshot yet
+  }
+  const rule = typeof data.eloRule === 'number' ? data.eloRule : 1;
+  const prevRule = typeof prev?.eloRule === 'number' ? prev.eloRule : 1;
+  const keepPrevElo = prev && typeof prev.eloGained === 'number' && prevRule > rule;
   const snapshot = {
     positionsReviewed: data.positionsReviewed,
-    eloGained: data.eloGained,
+    eloGained: keepPrevElo ? prev.eloGained : data.eloGained,
+    eloRule: keepPrevElo ? prevRule : rule,
     computedAt: String(data.computedAt ?? new Date().toISOString()),
   };
   writeFileSync(outPath, JSON.stringify(snapshot, null, 2) + '\n');

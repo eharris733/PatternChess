@@ -38,4 +38,20 @@ describe('goalLineFrom', () => {
   it('skips unrated, unclassified and uploaded games', () => {
     expect(goalLineFrom([{ ...row(1500, 1), rated: false }, { ...row(1500, 1), platform: 'pgn' }, { ...row(1500, 1), category: null }], { now: NOW })).toBeNull();
   });
+
+  it('compares ratings inside one site pool (lichess 8+0 is rapid, apart from 3+2 blitz)', () => {
+    const rows = [
+      { ...row(1500, 10, 'blitz'), pool: 'blitz' as const },
+      { ...row(1700, 9, 'blitz'), pool: 'rapid' as const },
+      { ...row(1510, 3, 'blitz'), pool: 'blitz' as const },
+      { ...row(1520, 1, 'blitz'), pool: 'blitz' as const },
+      { ...row(1705, 2, 'blitz'), pool: 'rapid' as const },
+    ];
+    expect(goalLineFrom(rows, { now: NOW })).toMatchObject({ tc: 'blitz', current: 1520, weekChange: 20 });
+  });
+
+  it('has no weekly change while a new account\'s rating is still provisional', () => {
+    const rows = [row(1500, 12), row(1652, 10), row(1741, 9), row(1705, 3), row(1760, 1)];
+    expect(goalLineFrom(rows, { now: NOW })).toMatchObject({ current: 1760, weekChange: null });
+  });
 });

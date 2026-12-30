@@ -70,6 +70,7 @@ test.describe('landing social proof', () => {
   const stats = JSON.parse(readFileSync('src/generated/landingStats.json', 'utf8')) as {
     positionsReviewed: number;
     eloGained: number;
+    eloRule?: number;
   };
   const board = JSON.parse(readFileSync('src/generated/landingLeaderboard.json', 'utf8')) as {
     rows: { label: string }[];
@@ -97,7 +98,12 @@ test.describe('landing social proof', () => {
   test('a lower live total never replaces the snapshot; a higher one does', async ({ page }) => {
     let reviewed = Math.floor(stats.positionsReviewed / 2);
     await stubRpc(page, {
-      'landing.stats': () => ({ positionsReviewed: reviewed, eloGained: stats.eloGained + 10, computedAt: 'now' }),
+      'landing.stats': () => ({
+        positionsReviewed: reviewed,
+        eloGained: stats.eloGained + 10,
+        eloRule: stats.eloRule,
+        computedAt: 'now',
+      }),
     });
     await page.goto('/');
     await expect(page.getByTestId('social-elo')).toHaveText(`+${fmt(stats.eloGained + 10)}`);

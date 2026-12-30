@@ -182,6 +182,130 @@ export function signedChange(now: number, before: number): string {
   return d > 0 ? `+${d}` : d < 0 ? `-${Math.abs(d)}` : '';
 }
 
+// --- rating pools ----------------------------------------------------------------
+// Copy of the rating-pool rule (src/lib/ratingPool.ts): which site rating pool
+// a game is rated in, and where a rating series starts counting (its first
+// settled game, past a new account's provisional swings). Kept here (this file
+// has no imports, see the top) like PATH_RUNGS; reportMath.test.ts fails if
+// the copy drifts from the app. Read the app file for the reasoning.
+
+export type RatingPlatform = 'lichess' | 'chess.com';
+
+export type RatingPool = 'ultrabullet' | 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence' | 'daily';
+
+/** Chart order: fastest first. */
+export const RATING_POOLS: readonly RatingPool[] = [
+  'ultrabullet',
+  'bullet',
+  'blitz',
+  'rapid',
+  'classical',
+  'correspondence',
+  'daily',
+];
+
+/** Seconds per game both sites assume: base + 40 × increment. */
+export const ESTIMATE_MOVES = 40;
+
+/** chess.com live pools by estimated seconds: bullet < 180 ≤ blitz < 600 ≤ rapid. */
+export const CHESSCOM_BLITZ_FROM = 180;
+export const CHESSCOM_RAPID_FROM = 600;
+
+/** lichess pools by estimated seconds (chess.Speed). */
+export const LICHESS_BULLET_FROM = 30;
+export const LICHESS_BLITZ_FROM = 180;
+export const LICHESS_RAPID_FROM = 480;
+export const LICHESS_CLASSICAL_FROM = 1500;
+
+/** A series counts from the first game after which the rating moves ≤ this many points… */
+export const SETTLED_SWING = 20;
+/** …in each of this many following games. */
+export const SETTLED_RUN = 3;
+/** Fewest games (from the settled start, inside the window) for a series to count. */
+export const MIN_SERIES_GAMES = 3;
+
+/**
+ * Estimated seconds of a live time control ("300+5" → 500): the leading
+ * number plus 40 × the leading number after '+'. Null unless it starts with a
+ * digit. Read with parseFloat so it matches SQLite's CAST(… AS REAL), which
+ * the app's SQL (functions/_shared/ratingSql.ts) uses.
+ */
+export function estimatedSeconds(timeControl: string | null | undefined): number | null {
+  if (!timeControl || !/^\d/.test(timeControl)) return null;
+  const plus = timeControl.indexOf('+');
+  const inc = plus >= 0 ? parseFloat(timeControl.slice(plus + 1)) || 0 : 0;
+  return parseFloat(timeControl) + ESTIMATE_MOVES * inc;
+}
+
+/** The site's rating pool for a game, null when it has none we know (PGN uploads, unparseable controls). */
+export function ratingPool(platform: string | null | undefined, timeControl: string | null | undefined): RatingPool | null {
+  if (!timeControl) return null;
+  if (platform === 'chess.com') {
+    if (timeControl.includes('/') || /day/i.test(timeControl)) return 'daily';
+    const s = estimatedSeconds(timeControl);
+    if (s === null) return null;
+    return s < CHESSCOM_BLITZ_FROM ? 'bullet' : s < CHESSCOM_RAPID_FROM ? 'blitz' : 'rapid';
+  }
+  if (platform === 'lichess') {
+    // Correspondence: "-" in the PGN export, "N days per move" elsewhere.
+    if (timeControl === '-' || timeControl.includes('/') || /day/i.test(timeControl)) return 'correspondence';
+    const s = estimatedSeconds(timeControl);
+    if (s === null) return null;
+    if (s < LICHESS_BULLET_FROM) return 'ultrabullet';
+    if (s < LICHESS_BLITZ_FROM) return 'bullet';
+    if (s < LICHESS_RAPID_FROM) return 'blitz';
+    if (s < LICHESS_CLASSICAL_FROM) return 'rapid';
+    return 'classical';
+  }
+  return null;
+}
+
+/**
+ * Index of a series' first settled game (ratings oldest first): the first `i`
+ * whose next min(SETTLED_RUN, remaining) rating changes are all ≤
+ * SETTLED_SWING, with at least one change. Null when it never settles.
+ */
+export function settledStart(ratings: readonly number[]): number | null {
+  for (let i = 0; i < ratings.length - 1; i++) {
+    const end = Math.min(i + SETTLED_RUN, ratings.length - 1);
+    let ok = true;
+    for (let j = i; j < end; j++) {
+      if (Math.abs(ratings[j + 1] - ratings[j]) > SETTLED_SWING) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return i;
+  }
+  return null;
+}
+
+/**
+ * The part of a series that counts toward a rating change: indices
+ * [start, end] of `ratings` (oldest first, the whole synced history), where
+ * `firstInWindow` is the index of the first game inside the window (joined
+ * PatternChess, the week). Start = the later of that and the settled start;
+ * null when the series never settles or fewer than `minGames` games remain.
+ */
+export function countedRange(
+  ratings: readonly number[],
+  firstInWindow: number,
+  minGames = MIN_SERIES_GAMES,
+): { start: number; end: number } | null {
+  if (firstInWindow < 0 || firstInWindow >= ratings.length) return null;
+  const settled = settledStart(ratings);
+  if (settled === null) return null;
+  const start = Math.max(settled, firstInWindow);
+  const end = ratings.length - 1;
+  return end - start + 1 >= minGames ? { start, end } : null;
+}
+
+/** Rating change of one series (latest − settled start), null when it doesn't count. */
+export function seriesChange(ratings: readonly number[], firstInWindow: number, minGames = MIN_SERIES_GAMES): number | null {
+  const r = countedRange(ratings, firstInWindow, minGames);
+  return r ? ratings[r.end] - ratings[r.start] : null;
+}
+
 // --- rating ----------------------------------------------------------------------
 
 /** A games row as the rating rules need it. */
@@ -189,31 +313,38 @@ export interface RatedGame {
   rated: number | boolean | null;
   user_rating: number | null;
   platform: string | null;
-  time_category: string | null;
+  /** Raw time control: the rating pool comes from it (../ratingPool.ts), never from time_category. */
+  time_control: string | null;
+  /** The site account; two accounts are two ratings. Missing = one account. */
+  username?: string | null;
 }
 
 /**
- * Rating now vs a week ago in the most-played rated bucket of `games`
- * (oldest first): the (platform, time category) with the most rated
- * lichess / chess.com games, first vs last rating, at least 2 games. The same
- * rule as reportData's Elo change (facts/report.ts).
+ * Rating now vs the start of `games` (oldest first, one window: the week) in
+ * the most-played rating series: the (platform, account, rating pool) with
+ * the most rated lichess / chess.com games. Counted from the series' first
+ * settled game (a new account's provisional swings are not progress), at
+ * least 2 games from there; else nulls. `timeControl` is the pool
+ * ('blitz', 'daily', …). reportData's Elo change (facts/report.ts) is the same
+ * number.
  */
 export function ratingTrend(games: readonly RatedGame[]): { ratingNow: number | null; ratingWeekAgo: number | null; timeControl: string | null } {
-  const buckets = new Map<string, { n: number; first: number; last: number; tc: string }>();
+  const buckets = new Map<string, { ratings: number[]; pool: string }>();
   for (const g of games) {
-    if (!g.rated || g.user_rating == null || !g.time_category) continue;
+    if (!g.rated || g.user_rating == null) continue;
     if (g.platform !== 'lichess' && g.platform !== 'chess.com') continue;
-    const key = `${g.platform}|${g.time_category}`;
+    const pool = ratingPool(g.platform, g.time_control);
+    if (!pool) continue;
+    const key = `${g.platform}|${(g.username ?? '').toLowerCase()}|${pool}`;
     const b = buckets.get(key);
-    if (b) {
-      b.n++;
-      b.last = g.user_rating;
-    } else buckets.set(key, { n: 1, first: g.user_rating, last: g.user_rating, tc: g.time_category });
+    if (b) b.ratings.push(g.user_rating);
+    else buckets.set(key, { ratings: [g.user_rating], pool });
   }
-  let top: { n: number; first: number; last: number; tc: string } | null = null;
-  for (const b of buckets.values()) if (!top || b.n > top.n) top = b;
-  return top && top.n >= 2
-    ? { ratingNow: top.last, ratingWeekAgo: top.first, timeControl: top.tc }
+  let top: { ratings: number[]; pool: string } | null = null;
+  for (const b of buckets.values()) if (!top || b.ratings.length > top.ratings.length) top = b;
+  const range = top ? countedRange(top.ratings, 0, 2) : null;
+  return top && range
+    ? { ratingNow: top.ratings[range.end], ratingWeekAgo: top.ratings[range.start], timeControl: top.pool }
     : { ratingNow: null, ratingWeekAgo: null, timeControl: null };
 }
 

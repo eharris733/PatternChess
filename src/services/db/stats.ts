@@ -506,6 +506,8 @@ export async function getBlunderStats(): Promise<BlunderStats> {
 export interface LandingStats {
   positionsReviewed: number;
   eloGained: number;
+  /** The Elo-gained rule it was computed under (ELO_RULE_VERSION in src/lib/ratingPool.ts); missing = 1. */
+  eloRule?: number;
   computedAt: string;
 }
 
@@ -528,6 +530,7 @@ export async function getLandingStats(): Promise<LandingStats | null> {
   return {
     positionsReviewed: d.positionsReviewed,
     eloGained: d.eloGained,
+    eloRule: typeof d.eloRule === 'number' ? d.eloRule : 1,
     computedAt: String(d.computedAt ?? ''),
   };
 }

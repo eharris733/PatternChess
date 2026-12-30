@@ -5,7 +5,9 @@ import {
   cachedRanking,
   computeLandingStats,
   computePublicLeaderboard,
+  eloGainedByUser,
   isoWeekStart,
+  landingStatsCurrent,
   handlers,
   mainCategoryRating,
   monotonicLandingStats,
@@ -19,6 +21,7 @@ import {
 import type { AppEnv } from '../db';
 import { openTestD1, type TestD1 } from './testD1';
 import { AVATAR_OPTIONS, defaultAvatar } from '../../../src/lib/avatar';
+import { ELO_GAINED_SQL } from '../ratingSql';
 
 describe('isoWeekStart', () => {
   it('returns Monday 00:00 UTC', () => {
@@ -225,22 +228,91 @@ describe('leaderboard (SQLite)', () => {
     expect(sw.rows.map((r) => [r.label, r.value])).toEqual([['b', 3], ['a', 2]]);
   });
 
-  it('elo: positive first→latest delta per (platform, category) series with ≥ 3 games after joining', async () => {
+  it('elo: positive latest − start per (platform, account, rating pool) series with ≥ 3 games after joining', async () => {
     addUser('u1', { lichess_username: 'a', created_at: '2026-06-01T00:00:00.000Z' });
-    addGame('u1', '2026-05-01T00:00:00.000Z', 1000); // before joining: ignored
+    addGame('u1', '2026-05-01T00:00:00.000Z', 1490); // before joining: settles the series, not counted
     addGame('u1', '2026-07-01T00:00:00.000Z', 1500);
-    addGame('u1', '2026-08-01T00:00:00.000Z', 1450);
-    addGame('u1', '2026-11-20T00:00:00.000Z', 1560); // blitz +60
+    addGame('u1', '2026-08-01T00:00:00.000Z', 1490);
+    addGame('u1', '2026-11-20T00:00:00.000Z', 1505); // blitz +5
     addGame('u1', '2026-07-01T00:00:00.000Z', 1800, '900+10');
-    addGame('u1', '2026-08-01T00:00:00.000Z', 1700, '900+10');
-    addGame('u1', '2026-09-01T00:00:00.000Z', 1650, '900+10'); // rapid −150 → 0
+    addGame('u1', '2026-08-01T00:00:00.000Z', 1790, '900+10');
+    addGame('u1', '2026-09-01T00:00:00.000Z', 1780, '900+10'); // rapid −20 → 0
     addGame('u1', '2026-07-01T00:00:00.000Z', 1200, '60+0');
-    addGame('u1', '2026-11-21T00:00:00.000Z', 1400, '60+0'); // bullet: only 2 games
+    addGame('u1', '2026-11-21T00:00:00.000Z', 1210, '60+0'); // bullet: only 2 games
     addGame('u1', '2026-11-21T00:00:00.000Z', 9999, '300+0', 'lichess', 0); // unrated
     const all = await __test.leaderboard(db, 'u1', 'elo', 'all', 20, NOW);
-    expect(all.rows.map((r) => r.value)).toEqual([60]);
+    expect(all.rows.map((r) => r.value)).toEqual([5]);
     const stats = await computeLandingStats(db, NOW);
-    expect(stats.eloGained).toBe(60);
+    expect(stats).toMatchObject({ eloGained: 5, eloRule: 2 });
+  });
+
+  it('elo: ratings in different site pools are separate series (chess.com Daily, lichess 8+0 = rapid)', async () => {
+    addUser('u1', { chesscom_username: 'a', created_at: '2026-06-01T00:00:00.000Z' });
+    // chess.com: 30-minute live games are rapid, Daily is its own rating. The
+    // old time_category bucket "classical" mixed them: 1168 → 1833.
+    addGame('u1', '2026-07-01T00:00:00.000Z', 1168, '1800', 'chess.com');
+    addGame('u1', '2026-07-02T00:00:00.000Z', 1175, '1800', 'chess.com');
+    addGame('u1', '2026-07-03T00:00:00.000Z', 1180, '1800', 'chess.com'); // rapid +12
+    addGame('u1', '2026-07-04T00:00:00.000Z', 1820, '1/86400', 'chess.com');
+    addGame('u1', '2026-07-05T00:00:00.000Z', 1825, '1/259200', 'chess.com');
+    addGame('u1', '2026-07-06T00:00:00.000Z', 1833, '1/86400', 'chess.com'); // daily +13
+    // lichess: 8+0 is rapid (480 s), 5+0 blitz. Mixed they read 1400 → 1700.
+    addUser('u2', { lichess_username: 'b', created_at: '2026-06-01T00:00:00.000Z' });
+    addGame('u2', '2026-07-01T00:00:00.000Z', 1400, '300+0');
+    addGame('u2', '2026-07-02T00:00:00.000Z', 1410, '300+0');
+    addGame('u2', '2026-07-03T00:00:00.000Z', 1700, '480+0');
+    addGame('u2', '2026-07-04T00:00:00.000Z', 1705, '480+0');
+    addGame('u2', '2026-07-05T00:00:00.000Z', 1712, '480+0'); // rapid +12; blitz has 2 games
+    const gains = await eloGainedByUser(db, '');
+    expect(Object.fromEntries(gains)).toEqual({ u1: 25, u2: 12 });
+  });
+
+  it('elo: a new account counts from its first settled game, not its provisional start', async () => {
+    addUser('u1', { lichess_username: 'a', created_at: '2026-06-01T00:00:00.000Z' });
+    // A fresh lichess classical pool: 1500, then swings of 100+ while it converges.
+    const ratings = [1500, 1652, 1741, 1705, 1760, 1731, 1745, 1752, 1740, 1755, 1762];
+    ratings.forEach((r, i) => addGame('u1', `2026-07-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`, r, '1800+0'));
+    // Settled from 1731 (next changes +14, +7, −12): 1762 − 1731 = 31, never 262.
+    expect((await eloGainedByUser(db, '')).get('u1')).toBe(31);
+  });
+
+  it('elo: a series that never settles counts nothing', async () => {
+    addUser('u1', { chesscom_username: 'a', created_at: '2026-06-01T00:00:00.000Z' });
+    [437, 512, 640, 794].forEach((r, i) => addGame('u1', `2026-07-0${i + 1}T00:00:00.000Z`, r, '600', 'chess.com'));
+    expect((await eloGainedByUser(db, '')).get('u1')).toBeUndefined();
+  });
+
+  it('elo: two accounts on one site are two series', async () => {
+    addUser('u1', { chesscom_username: 'new', created_at: '2026-01-01T00:00:00.000Z' });
+    const add = (account: string, day: number, rating: number) => {
+      n += 1;
+      db.sqlite
+        .prepare(
+          `INSERT INTO games (id, user_id, platform, username, opponent, pgn, time_control, rated, user_rating, played_at, external_game_id)
+           VALUES (?, 'u1', 'chess.com', ?, 'opp', '', '300', 1, ?, ?, ?)`,
+        )
+        .run(`g${n}`, account, rating, `2026-07-${String(day).padStart(2, '0')}T00:00:00.000Z`, `ext${n}`);
+    };
+    // The old account at ~400, then a second account at ~1350: one series read +950.
+    [400, 405, 410].forEach((r, i) => add('Old', i + 1, r));
+    [1350, 1355, 1360].forEach((r, i) => add('NEW', i + 10, r));
+    expect((await eloGainedByUser(db, '')).get('u1')).toBe(20);
+  });
+
+  it('elo: the week window counts from the first game in it, settled on the whole history', async () => {
+    addUser('u1', { lichess_username: 'a', created_at: '2026-01-01T00:00:00.000Z' });
+    [1500, 1505, 1510, 1515].forEach((r, i) => addGame('u1', `2026-11-0${i + 1}T00:00:00.000Z`, r));
+    [1530, 1520, 1545].forEach((r, i) => addGame('u1', `2026-11-${17 + i}T00:00:00.000Z`, r)); // this week
+    const week = await __test.leaderboard(db, 'u1', 'elo', 'week', 20, NOW);
+    expect(week.rows.map((r) => r.value)).toEqual([15]);
+  });
+
+  it('elo: the query reads only the covering index (never the PGN-carrying rows)', () => {
+    const plan = db.sqlite
+      .prepare(`EXPLAIN QUERY PLAN ${ELO_GAINED_SQL}`)
+      .all('') as { detail: string }[];
+    const games = plan.map((p) => p.detail).filter((d) => /\bg\b|games/.test(d) && /SCAN|SEARCH/.test(d));
+    expect(games.join('\n')).toMatch(/COVERING INDEX games_rating_pool_idx/);
   });
 });
 
@@ -396,7 +468,7 @@ describe('public leaderboard + landing stats (SQLite)', () => {
     db.sqlite
       .prepare(`INSERT INTO landing_stats_cache (id, payload, computed_at) VALUES (1, 'not json', ?)`)
       .run(new Date().toISOString());
-    const v = await cached(db, 'landing_stats_cache', 3600_000, async () => ({ positionsReviewed: 1, eloGained: 0, computedAt: 'x' }), new Date(), {
+    const v = await cached(db, 'landing_stats_cache', 3600_000, async () => ({ positionsReviewed: 1, eloGained: 0, eloRule: 2, computedAt: 'x' }), new Date(), {
       merge: monotonicLandingStats,
     });
     expect(v.positionsReviewed).toBe(1);
@@ -404,12 +476,31 @@ describe('public leaderboard + landing stats (SQLite)', () => {
 
   it('monotonicLandingStats keeps the higher of each total', () => {
     expect(
-      monotonicLandingStats({ positionsReviewed: 100, eloGained: 5 }, { positionsReviewed: 90, eloGained: 9, computedAt: 't' }),
-    ).toEqual({ positionsReviewed: 100, eloGained: 9, computedAt: 't' });
-    expect(monotonicLandingStats(null, { positionsReviewed: 1, eloGained: 2, computedAt: 't' })).toEqual({
+      monotonicLandingStats({ positionsReviewed: 100, eloGained: 5, eloRule: 2 }, { positionsReviewed: 90, eloGained: 9, eloRule: 2, computedAt: 't' }),
+    ).toEqual({ positionsReviewed: 100, eloGained: 9, eloRule: 2, computedAt: 't' });
+    expect(monotonicLandingStats(null, { positionsReviewed: 1, eloGained: 2, eloRule: 2, computedAt: 't' })).toEqual({
       positionsReviewed: 1,
       eloGained: 2,
+      eloRule: 2,
       computedAt: 't',
     });
+  });
+
+  it('an Elo high-water mark from an older rule gives way to the new rule at once', async () => {
+    // Before the pool fix the cache held 10176 (no eloRule = rule 1).
+    expect(
+      monotonicLandingStats({ positionsReviewed: 17531, eloGained: 10176 }, { positionsReviewed: 17500, eloGained: 6251, eloRule: 2, computedAt: 't' }),
+    ).toEqual({ positionsReviewed: 17531, eloGained: 6251, eloRule: 2, computedAt: 't' });
+    expect(landingStatsCurrent({ eloGained: 10176 })).toBe(false);
+    expect(landingStatsCurrent({ eloGained: 6251, eloRule: 2 })).toBe(true);
+
+    addUser('u1');
+    addBlunder('u1', { times_correct: 4 });
+    db.sqlite
+      .prepare(`INSERT INTO landing_stats_cache (id, payload, computed_at) VALUES (1, ?, ?)`)
+      .run(JSON.stringify({ positionsReviewed: 17531, eloGained: 10176, computedAt: 'old' }), new Date().toISOString());
+    // Fresh by age, but computed under the old rule: recomputed now.
+    const v = await callHandler<{ positionsReviewed: number; eloGained: number; eloRule: number }>('landing.stats');
+    expect(v).toMatchObject({ positionsReviewed: 17531, eloGained: 0, eloRule: 2 });
   });
 });

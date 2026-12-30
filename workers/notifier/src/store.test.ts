@@ -278,7 +278,7 @@ describe('reportData', () => {
     addSession(U2, 1 * D, 10, 30, 20, '2026-11-28'); // ahead of U1
     addSession(U3, 1 * D, 10, 90, 90, '2026-11-28'); // ahead, but opted out
     addGame(U1, 5 * D, 1500);
-    addGame(U1, 3 * D, 1490);
+    addGame(U1, 3 * D, 1510);
     addGame(U1, 1 * D, 1530);
     addGame(U1, 2 * D, 1700, '900+10'); // rapid bucket, only one game
     addGame(U1, 10 * D, 1400); // before the week
@@ -317,7 +317,7 @@ describe('reportDataMany (the hourly run)', () => {
       addSession(id, D, 10, i + 1, i, '2026-11-28'); // player i solved i: distinct ranks
       if (i % 3 === 0) {
         addGame(id, 3 * D, 1500);
-        addGame(id, D, 1500 + i);
+        addGame(id, D, 1500 + (i % 21)); // within a settled rating's 20-point step
       }
       if (i % 5 === 0) addBlunder(id, { motifs: '["pin","missedFork"]', created_at: ago(D) });
     });
@@ -348,7 +348,7 @@ describe('reportDataMany (the hourly run)', () => {
         minutes: 10,
         activeDays: i > 0 ? 1 : 0,
         gamesPlayed: i % 3 === 0 ? 2 : 0,
-        eloChange: i % 3 === 0 ? i : null,
+        eloChange: i % 3 === 0 ? i % 21 : null,
         leaderboardRank: i > 0 ? 95 - i : null,
         topMotif: i % 5 === 0 ? 'missedFork' : null, // a tie goes to the smaller id
       });

@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { TimeControlCategory } from '../../services/chessApiService';
+import type { RatingPool } from '../../lib/ratingPool';
 import {
   useRatingProgress,
   type CategoryRatingProgress,
@@ -18,12 +18,21 @@ import {
 } from '../../hooks/useRatingProgress';
 import { InsightCardSkeleton } from '../Skeleton';
 
-const CATEGORY_LABEL: Record<TimeControlCategory, string> = {
+const CATEGORY_LABEL: Record<RatingPool, string> = {
+  ultrabullet: 'UltraBullet',
   bullet: 'Bullet',
   blitz: 'Blitz',
   rapid: 'Rapid',
   classical: 'Classical',
+  correspondence: 'Correspondence',
+  daily: 'Daily',
 };
+
+/** "Lichess", or "Chess.com (name)" when the player has two accounts on the site in this pool. */
+function seriesLabel(s: PlatformSeries, all: PlatformSeries[]): string {
+  const twin = all.some((o) => o !== s && o.platform === s.platform);
+  return twin ? `${PLATFORM_LABEL[s.platform]} (${s.account})` : PLATFORM_LABEL[s.platform];
+}
 
 const PLATFORM_LABEL: Record<RatingPlatform, string> = {
   lichess: 'Lichess',
@@ -127,9 +136,10 @@ function CategoryChart({ category }: { category: CategoryRatingProgress }) {
             />
             {category.series.map((s) => (
               <Line
-                key={s.platform}
+                key={s.key}
                 type="monotone"
-                dataKey={s.platform}
+                dataKey={s.key}
+                name={seriesLabel(s, category.series)}
                 stroke={PLATFORM_STROKE[s.platform]}
                 strokeWidth={2}
                 dot={false}
@@ -149,13 +159,13 @@ function CategoryLegend({ series }: { series: PlatformSeries[] }) {
   return (
     <div className="flex items-center gap-3 flex-wrap">
       {series.map((s) => (
-        <div key={s.platform} className="flex items-center gap-1.5 text-xs">
+        <div key={s.key} className="flex items-center gap-1.5 text-xs">
           <span
             aria-hidden
             className="inline-block w-3 h-0.5"
             style={{ backgroundColor: PLATFORM_STROKE[s.platform] }}
           />
-          <span className="text-text-primary">{PLATFORM_LABEL[s.platform]}</span>
+          <span className="text-text-primary">{seriesLabel(s, series)}</span>
           <span className="text-text-primary tabular-nums">{s.latestRating}</span>
           <span
             className={clsx(
@@ -179,20 +189,20 @@ function CategoryLegend({ series }: { series: PlatformSeries[] }) {
 }
 
 /**
- * Collapse per-game points to one point per day per platform — using the day's
+ * Collapse per-game points to one point per day per series — using the day's
  * *last* rating. A player with 30 games today shouldn't show as a zig-zag at
  * today's x; they should show as one point at their end-of-day rating. This is
  * what makes the chart readable.
  */
 function mergeDaily(series: PlatformSeries[]): Array<Record<string, number>> {
-  // dayMs → { date: dayMs, [platform]: rating }
+  // dayMs → { date: dayMs, [series key]: rating }
   const byDay = new Map<number, Record<string, number>>();
   for (const s of series) {
     // points are already chronologically sorted in the hook
     for (const p of s.points) {
       const day = startOfDay(p.at).getTime();
       const row = byDay.get(day) ?? { date: day };
-      row[s.platform] = p.rating; // overwrites earlier same-day → keeps last
+      row[s.key] = p.rating; // overwrites earlier same-day → keeps last
       byDay.set(day, row);
     }
   }

@@ -1,4 +1,5 @@
 import type { TimeControlCategory } from '../services/chessApiService';
+import { settledStart, type RatingPool } from './ratingPool';
 
 /**
  * Today's goal line (2026-12-16 review, item 4): "Rapid 1742 → 1900 · +22
@@ -9,6 +10,12 @@ import type { TimeControlCategory } from '../services/chessApiService';
  * the platform played most there. The weekly change is that minus the rating
  * after the newest game played before the week began (null when there is no
  * such game, so a brand-new player never reads "+0").
+ *
+ * Ratings are compared inside one rating pool only (src/lib/ratingPool.ts):
+ * the time control's games on that platform are narrowed to their most-played
+ * pool (lichess rates 8+0 as rapid, chess.com Daily is its own rating). The
+ * weekly change is also null while the pool's rating hasn't settled at the
+ * week-ago game (a new account's provisional swings).
  */
 
 export interface GoalLineRow {
@@ -17,6 +24,8 @@ export interface GoalLineRow {
   rated: boolean | null;
   user_rating: number | null;
   played_at: string | null;
+  /** ratingPool(platform, time_control); undefined = treat the time control as one pool. */
+  pool?: RatingPool | null;
 }
 
 export interface GoalLine {
@@ -30,7 +39,7 @@ export interface GoalLine {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-type Rated = { platform: 'lichess' | 'chess.com'; category: TimeControlCategory; rating: number; at: number };
+type Rated = { platform: 'lichess' | 'chess.com'; category: TimeControlCategory; pool: RatingPool | null | undefined; rating: number; at: number };
 
 function ratedRows(rows: readonly GoalLineRow[]): Rated[] {
   const out: Rated[] = [];
@@ -40,7 +49,8 @@ function ratedRows(rows: readonly GoalLineRow[]): Rated[] {
     const rating = r.user_rating ?? NaN;
     const at = Date.parse(r.played_at);
     if (!Number.isFinite(rating) || rating <= 0 || !Number.isFinite(at)) continue;
-    out.push({ platform: r.platform, category: r.category, rating, at });
+    if (r.pool === null) continue;
+    out.push({ platform: r.platform, category: r.category, pool: r.pool, rating, at });
   }
   return out;
 }
@@ -74,10 +84,20 @@ export function goalLineFrom(
   const perPlatform = new Map<string, number>();
   for (const r of inTc) perPlatform.set(r.platform, (perPlatform.get(r.platform) ?? 0) + 1);
   const platform = (perPlatform.get('lichess') ?? 0) >= (perPlatform.get('chess.com') ?? 0) ? 'lichess' : 'chess.com';
-  const series = inTc.filter((r) => r.platform === platform).sort((a, b) => b.at - a.at);
+  const onPlatform = inTc.filter((r) => r.platform === platform);
+  const perPool = new Map<string, number>();
+  for (const r of onPlatform) perPool.set(String(r.pool), (perPool.get(String(r.pool)) ?? 0) + 1);
+  let pool: string | null = null;
+  for (const [p, n] of perPool) if (pool == null || n > (perPool.get(pool) ?? 0)) pool = p;
+  const series = onPlatform.filter((r) => String(r.pool) === pool).sort((a, b) => b.at - a.at);
   const current = series[0].rating;
   const weekStart = (opts.now ?? Date.now()) - WEEK_MS;
-  const before = series.find((r) => r.at < weekStart);
+  const beforeIdx = series.findIndex((r) => r.at < weekStart);
+  // Oldest first: the week-ago game must be at or after the settled start.
+  const oldestFirst = series.map((r) => r.rating).reverse();
+  const settled = settledStart(oldestFirst);
+  const before =
+    beforeIdx >= 0 && settled !== null && series.length - 1 - beforeIdx >= settled ? series[beforeIdx] : undefined;
   return {
     tc,
     platform,

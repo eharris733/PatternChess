@@ -171,7 +171,7 @@ export function factQueries(w: Window, userIds?: readonly string[]): Record<keyo
         b.times_attempted, b.times_correct, b.retired_at, g.opening_family
       FROM blunders b LEFT JOIN games g ON g.id = b.game_id
       WHERE b.last_drilled_at >= ${lit(w.twoWeeksAgo)} AND b.last_drilled_at < ${lit(w.now)} AND b.user_id IN ${elig}`,
-    games: `SELECT user_id, played_at, rated, user_rating, platform, time_category, opening_family FROM games
+    games: `SELECT user_id, played_at, rated, user_rating, platform, time_control, username, opening_family FROM games
       WHERE played_at >= ${lit(w.twoWeeksAgo)} AND played_at < ${lit(w.now)} AND user_id IN ${elig}
       ORDER BY user_id, played_at, id`,
     newMotifs: `SELECT b.user_id, j.value AS motif, count(*) AS n FROM blunders b, json_each(b.motifs) j

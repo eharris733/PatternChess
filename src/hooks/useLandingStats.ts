@@ -17,6 +17,11 @@ const validTotal = (n: unknown): n is number => typeof n === 'number' && Number.
  * live value under the snapshot (rows deleted since the build, a failed or
  * partial RPC) would read as the number going down; keep the snapshot's value
  * then. An invalid or missing live payload shows the snapshot unchanged.
+ *
+ * Elo gained compares like with like: the number computed under the newer
+ * rule (`eloRule`, src/lib/ratingPool.ts) wins outright, so a snapshot or a
+ * still-cached server value from the old rule never holds the old, inflated
+ * total up.
  */
 export function displayLandingStats(
   live: LandingStats | null | undefined,
@@ -24,9 +29,18 @@ export function displayLandingStats(
 ): LandingStats {
   if (!live) return base;
   const pick = (l: unknown, b: number) => (validTotal(l) && l > b ? l : b);
+  const liveRule = live.eloRule ?? 1;
+  const baseRule = base.eloRule ?? 1;
+  const eloGained =
+    liveRule === baseRule
+      ? pick(live.eloGained, base.eloGained)
+      : liveRule > baseRule && validTotal(live.eloGained)
+        ? live.eloGained
+        : base.eloGained;
   return {
     positionsReviewed: pick(live.positionsReviewed, base.positionsReviewed),
-    eloGained: pick(live.eloGained, base.eloGained),
+    eloGained,
+    eloRule: liveRule > baseRule && validTotal(live.eloGained) ? liveRule : baseRule,
     computedAt: live.computedAt || base.computedAt,
   };
 }
