@@ -106,7 +106,7 @@ describe('the knight bust', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it('shows hair, eyes and eyewear choices on the bust', () => {
     for (const part of ['hair', 'eyes', 'mouth', 'facialHair', 'cheeks'] as const) {

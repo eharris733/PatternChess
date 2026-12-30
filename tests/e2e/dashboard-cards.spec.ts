@@ -128,6 +128,7 @@ test('default board uses the soft tan, not the garish gold', async ({ page }) =>
 test('picking a theme persists across a reload', async ({ page }) => {
   await stubRichAuth(page);
   await page.goto('/profile');
+  await page.getByTestId('look-theme-toggle').click();
   await page.getByRole('button', { name: /Green/i }).click();
   expect(await page.evaluate(() => localStorage.getItem('patternchess.boardTheme'))).toBe('green');
   await page.reload();

@@ -15,6 +15,8 @@ import { badRequest, userRpc, type RpcRegistry } from './core';
 import { all, batch, chunk, nowIso, placeholders, stmt } from '../db';
 import { ACHIEVEMENTS } from '../../../src/lib/achievements';
 import { cached } from './leaderboard';
+import { payAchievements } from '../achievementGold';
+import { goldBalance } from '../gold';
 
 const KNOWN = new Set(ACHIEVEMENTS.map((a) => a.id));
 
@@ -70,6 +72,17 @@ export const handlers: RpcRegistry = {
       ),
     );
     return { recorded: ids.length };
+  }),
+
+  /**
+   * Pays every achievement the player holds and hasn't been paid for
+   * (functions/_shared/achievementGold.ts: verified on the server's own
+   * counts, or recorded and capped). The first call is the back-pay. `paid`
+   * lists this call's purses so the client can celebrate them.
+   */
+  'achievements.payout': userRpc(async (ctx) => {
+    const paid = await payAchievements(ctx.db, ctx.user.id);
+    return { paid, total: paid.reduce((n, p) => n + p.amount, 0), balance: await goldBalance(ctx.db, ctx.user.id) };
   }),
 
   /** Share of players holding each achievement (cached 1 h). */

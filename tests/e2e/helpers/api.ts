@@ -261,6 +261,10 @@ export function defaultRpcValue(name: string, _args: Record<string, any> = {}): 
       return { balance: 0, rank: 1, paid: [] };
     case 'gold.claimDaily':
       return { gold: 0, balance: 0 };
+    case 'cosmetics.owned':
+      return { owned: [] };
+    case 'achievements.payout':
+      return { paid: [], total: 0, balance: 0 };
     case 'leaderboard.get':
       return { since: null, rows: [], me: null };
     case 'leaderboard.public':

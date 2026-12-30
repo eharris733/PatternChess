@@ -226,6 +226,9 @@ test('a board earned in the story can be worn from the profile; the others lead 
   const rec = await stub(page, { rating: 1500, beaten: ['radomir'] });
   await page.goto('/profile#look');
   const later = page.getByTestId('reward-later');
+  await page.getByTestId('look-board-toggle').waitFor();
+  if (await later.isVisible()) await later.click();
+  await page.getByTestId('look-board-toggle').click();
   await page.getByTestId('board-skin-option-rough-wooden').waitFor();
   if (await later.isVisible()) await later.click();
   await expect(page.getByTestId('board-skin-option-chivalric')).toContainText('Beat Aeryn in The Lord of the Board');

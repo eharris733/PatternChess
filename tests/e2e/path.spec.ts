@@ -120,7 +120,8 @@ test('each rung lists its rewards', async ({ page }) => {
   await stub(page, { solved: 30 });
   await page.goto('/path');
   const rungs = page.getByTestId('path-rung');
-  await expect(rungs.nth(0)).toContainText('Walnut theme');
+  // Themes and pieces are bought with gold now (2026-12-30): rungs keep avatar items and freezes.
+  await expect(rungs.nth(0)).not.toContainText('Walnut theme');
   await expect(rungs.nth(2)).toContainText('A streak freeze');
 });
 

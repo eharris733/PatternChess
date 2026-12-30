@@ -27,10 +27,13 @@ export type GoldReason =
   | 'rent'
   | 'baron_bonus'
   | 'jump'
-  | 'upgrade';
+  | 'upgrade'
+  // 2026-12-30: an achievement's one-time purse (ACHIEVEMENT_TIER), and buying a cosmetic (src/lib/cosmeticShop.ts).
+  | 'achievement'
+  | 'cosmetic';
 
 /** Base gold per reason, before equipment and the Baron doubling. The one source. */
-export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade'>, number> = {
+export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade' | 'achievement' | 'cosmetic'>, number> = {
   practice: 1,
   opening: 3,
   position: 5,
