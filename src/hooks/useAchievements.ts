@@ -8,7 +8,7 @@ import { useEndgameScenarios } from './useEndgameScenarios';
 import { useBookDepthGames, useTrainingTotals } from './useTrainingTotals';
 import { ratingProgressFromGames } from './useRatingProgress';
 import { srBucket } from '../models/blunder';
-import { recordAchievements } from '../services/db/achievements';
+import { ACHIEVEMENTS_RECORDED_EVENT, recordAchievements } from '../services/db/achievements';
 import { detectTimezone, localDate } from '../services/streakService';
 import {
   AchievementMetrics,
@@ -226,7 +226,11 @@ export function useAchievements(): {
     const fresh = earnedKey.split(',').filter((id) => !recorded.includes(id));
     if (fresh.length === 0) return;
     void recordAchievements(fresh)
-      .then(() => writeIdSet(key, [...new Set([...(readIdSet(key) ?? []), ...fresh])]))
+      .then(() => {
+        writeIdSet(key, [...new Set([...(readIdSet(key) ?? []), ...fresh])]);
+        // AchievementGoldHost asks the server for their gold now.
+        window.dispatchEvent(new Event(ACHIEVEMENTS_RECORDED_EVENT));
+      })
       .catch((err) => console.warn('[achievements] record failed', err));
   }, [
     earnedKey,
