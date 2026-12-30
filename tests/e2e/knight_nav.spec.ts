@@ -150,6 +150,22 @@ test('the armory opens the face picker in a dialog', async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 });
 
+test('a locked face option opens the Baron sheet with the knight wearing it', async ({ page }) => {
+  await app(page);
+  await page.goto('/journey?tab=armory');
+  await page.getByTestId('armory-customize-look').click();
+  const dialog = page.getByTestId('customize-look');
+  await dialog.getByRole('tab', { name: 'Hair', exact: true }).click();
+  const mohawk = dialog.getByTestId('avatar-option-hair-mohawk');
+  await expect(mohawk).toHaveAttribute('data-locked', 'true');
+  await mohawk.click();
+  const sheet = page.getByTestId('supporter-unlock-sheet');
+  await expect(sheet.getByTestId('baron-portrait')).toHaveAttribute('data-face', 'hair:mohawk');
+  // Bare-headed, so the helm doesn't hide the hair.
+  await expect(sheet.getByTestId('baron-portrait')).toHaveAttribute('data-gear', 'hauberk');
+  await expect(sheet.getByTestId('baron-showcase')).toContainText('You, with');
+});
+
 test("the Baron page shows the player's own knight in the gold frame, and a plain one signed out", async ({ page }) => {
   await app(page);
   await page.goto('/supporter');

@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import { useAuth } from '../../auth/useAuth';
 import { useMyLook } from '../../hooks/useMyLook';
 import { PixelKnight } from '../journey/pixels';
+import { FlairBadge } from '../FlairBadge';
+import type { AvatarParts } from '../../lib/avatar';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useBaronOffers } from '../../hooks/useBaronOffers';
 import { useSupporter } from '../../hooks/useSupporter';
@@ -28,7 +30,7 @@ const COINS: readonly [number, number, number][] = [
  * in a tapped item); signed out, the plain default knight. Never Baron-only
  * gear the player hasn't earned. Size it with className; the coins scale.
  */
-export function BaronPortrait({ equipped, className, title }: { equipped?: readonly string[]; className?: string; title?: string }) {
+export function BaronPortrait({ equipped, face, className, title }: { equipped?: readonly string[]; face?: Partial<AvatarParts> | null; className?: string; title?: string }) {
   const look = useMyLook();
   const gear = equipped ?? look.data ?? [];
   return (
@@ -36,8 +38,9 @@ export function BaronPortrait({ equipped, className, title }: { equipped?: reado
       className={clsx('relative shrink-0 overflow-hidden border-4 border-gold-dark bg-[#2A1A12] shadow-card', className)}
       data-testid="baron-portrait"
       data-gear={gear.join(',')}
+      data-face={face ? Object.entries(face).map(([k, v]) => `${k}:${v}`).join(',') : undefined}
     >
-      <PixelKnight equipped={gear} className="absolute inset-[7%] h-[86%] w-[86%]" title={title} />
+      <PixelKnight equipped={gear} faceOverride={face} className="absolute inset-[7%] h-[86%] w-[86%]" title={title} />
       {COINS.map(([x, y, s], i) => (
         <span
           key={i}
@@ -63,7 +66,7 @@ export function useBaronName(): string {
  * The player's own gold leaderboard row: name, the coin and "Baron · <rank>"
  * (their knight rank, once known; `rank={false}` leaves it at "Baron").
  */
-export function BaronNameRow({ className, rank = true, tag = true }: { className?: string; rank?: boolean | 'wide'; tag?: boolean }) {
+export function BaronNameRow({ className, rank = true, tag = true, flair }: { className?: string; rank?: boolean | 'wide'; tag?: boolean; /** A flair title to show on the row (the Baron sheet's preview). */ flair?: string | null }) {
   const t = useT();
   const name = useBaronName();
   const totals = useTrainingTotals();
@@ -76,6 +79,11 @@ export function BaronNameRow({ className, rank = true, tag = true }: { className
     >
       <span className="truncate font-bold text-text-primary">{name}</span>
       <CoinIcon className="h-4 w-4 shrink-0" title={t('baron.tag')} />
+      {flair && (
+        <span className="shrink-0" data-testid="baron-row-flair">
+          <FlairBadge flair={flair} size="sm" />
+        </span>
+      )}
       {tag && (
         <span className="ml-auto shrink-0 whitespace-nowrap font-mono text-xs font-bold uppercase text-gold-dark">
           {t('baron.tag')}

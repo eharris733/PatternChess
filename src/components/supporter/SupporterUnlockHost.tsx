@@ -7,6 +7,7 @@ import { useCountdown } from '../../hooks/useCountdown';
 import { formatCountdown } from '../../lib/dailyLimit';
 import { SupporterPlanChoice } from './SupporterPlanChoice';
 import { BaronNameRow, BaronPortrait, FounderOffer } from './BaronShowcase';
+import { useMyLook } from '../../hooks/useMyLook';
 import { BaronCompare } from './BaronCompare';
 import { CoinIcon } from '../icons/CoinIcon';
 import { LockIcon } from '../icons/LockIcon';
@@ -132,15 +133,22 @@ function useSheetLoadout(itemId: string | null | undefined): readonly string[] |
 function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
   const t = useT();
   const item = request.itemId ? itemById(request.itemId) : undefined;
-  const equipped = useSheetLoadout(request.itemId);
+  const itemLoadout = useSheetLoadout(request.itemId);
+  const look = useMyLook();
+  // A face option shows bare-headed: a helm would hide the hair it previews.
+  const equipped = request.face ? (itemLoadout ?? look.data ?? []).filter((id) => itemById(id)?.slot !== 'helm') : itemLoadout;
   return (
     <div className="flex items-center gap-3" data-testid="baron-showcase">
-      <BaronPortrait equipped={equipped} className="h-[132px] w-[132px]" title={t('baron.knight')} />
+      <BaronPortrait equipped={equipped} face={request.face} className="h-[132px] w-[132px]" title={t('baron.knight')} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="truncate text-sm font-semibold text-text-primary">
-          {item ? t('baronSheet.youIn', { item: item.name }) : t('baron.title')}
+          {item
+            ? t('baronSheet.youIn', { item: item.name })
+            : request.face || request.flair
+              ? t('baronSheet.youWith', { item: request.item })
+              : t('baron.title')}
         </span>
-        <BaronNameRow className="h-10" tag={false} />
+        <BaronNameRow className="h-10" tag={false} flair={request.flair} />
         <span className="truncate font-mono text-xs text-text-primary">{t('baronSheet.frameRow')}</span>
       </div>
     </div>

@@ -1760,6 +1760,7 @@
   "baronPage.faq.lifetimeA": "One payment of ${price}, and you're a Baron for as long as PatternChess runs, with every future course. Only {cap} will ever be sold, and while founder seats last, Lifetime Barons get one.",
   "baronSheet.gear": "Baron gear · {perk}",
   "baronSheet.youIn": "You, in the {item}",
+  "baronSheet.youWith": "You, with {item}",
   "baronSheet.frameRow": "Gold frame · gold row",
   "baronSheet.keepFree": "Keep playing free",
   "baron.compare.journeyBaronShort": "+ Crown squares",

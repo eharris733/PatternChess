@@ -1841,6 +1841,7 @@
   "baronPage.faq.lifetimeA": "Um único pagamento de ${price}, e você é Barão enquanto o PatternChess existir, com todos os cursos futuros. Só {cap} serão vendidos e, enquanto houver vagas de fundador, os Barões vitalícios ganham uma.",
   "baronSheet.gear": "Equipamento de Barão · {perk}",
   "baronSheet.youIn": "Você, com {item}",
+  "baronSheet.youWith": "Você, com {item}",
   "baronSheet.frameRow": "Moldura dourada · linha dourada",
   "baronSheet.keepFree": "Continuar jogando grátis",
   "baron.compare.journeyBaronShort": "+ Casas da coroa",

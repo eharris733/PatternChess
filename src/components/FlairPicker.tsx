@@ -143,6 +143,7 @@ function FlairPickerGrid({ onClose }: { onClose?: () => void }) {
                               openSupporterUnlock({
                                 item: t('supporterUnlock.flair', { name: f.title }),
                                 earnHint: null,
+                                flair: f.id,
                               });
                           }}
                           data-testid={`flair-option-${f.id}`}

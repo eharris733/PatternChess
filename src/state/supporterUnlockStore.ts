@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { QuotaKind } from '../lib/dailyLimit';
+import type { AvatarParts } from '../lib/avatar';
 
 /**
  * The "Unlock with Supporter" sheet (SupporterUnlockHost, mounted once in
@@ -13,6 +14,10 @@ export interface SupporterUnlockRequest {
   item: string;
   /** Set when it's an armory item (src/lib/equipment.ts): the sheet shows the player's knight wearing it. */
   itemId?: string | null;
+  /** Set when it's a face option (skin, hair…): the sheet's knight wears it over the player's own face. */
+  face?: Partial<AvatarParts> | null;
+  /** Set when it's a flair title: the sheet's gold name row carries it. */
+  flair?: string | null;
   /** How they could earn it without paying ("Unlocks at 100 positions trained"), if they can. */
   earnHint?: string | null;
   /** Set when a daily limit is what's locked: which one, and when it resets. */

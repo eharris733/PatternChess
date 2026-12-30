@@ -126,6 +126,7 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
                 ? openSupporterUnlock({
                     item: t('supporterUnlock.avatar', { name, part: partLabel(part) }),
                     earnHint: t('supporterUnlock.orEarn', { hint: hint ?? '' }),
+                    face: { [part]: o.id },
                   })
                 : setDraft((d) => ({ ...d, [part]: o.id }))
           }
