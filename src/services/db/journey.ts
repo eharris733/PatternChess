@@ -93,3 +93,9 @@ export async function collectRent(localDate: string): Promise<number> {
 export async function markJourneyIntroDone(): Promise<void> {
   await rpc('journey.introDone');
 }
+
+/** The worn items the player's knight shows (armory.look): the sidebar and profile busts. */
+export async function getArmoryLook(): Promise<string[]> {
+  const r = await rpc<{ shown?: unknown }>('armory.look');
+  return Array.isArray(r?.shown) ? r.shown.filter((x): x is string => typeof x === 'string') : [];
+}

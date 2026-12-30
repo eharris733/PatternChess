@@ -1,5 +1,5 @@
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
-import { RANKS, rankFor, rankId, type RankProgress } from '../../lib/ranks';
+import { RANKS, rankFor, rankId, withRenown, type RankProgress } from '../../lib/ranks';
 import { Skeleton } from '../Skeleton';
 import { useT, type Translator } from '../../i18n/useT';
 
@@ -20,7 +20,7 @@ export function RankBadge({ variant = 'full' }: RankBadgeProps) {
   const t = useT();
   const totals = useTrainingTotals();
   const progress = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
-  const name = t.label('rank', rankId(progress.current), progress.current.name);
+  const name = withRenown(t.label('rank', rankId(progress.current), progress.current.name), progress.renown);
   const nextName = progress.next ? t.label('rank', rankId(progress.next), progress.next.name) : null;
 
   if (variant === 'compact') {
@@ -69,7 +69,7 @@ export function RankBadge({ variant = 'full' }: RankBadgeProps) {
         />
       </div>
       <p className="text-sm text-text-primary">
-        {nextName ? `${t('rank.next', { name: nextName })} · ${rankNeeds(t, progress)}` : t('rank.topTier')}
+        {nextName ? `${t('rank.next', { name: nextName })} · ${rankNeeds(t, progress)}` : t('rank.toRenown', { count: progress.positionsToRenown, star: progress.renown + 1 })}
       </p>
     </section>
   );

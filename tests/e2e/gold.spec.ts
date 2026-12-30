@@ -226,6 +226,22 @@ test('reaching a new rank shows the banner once, with its purse', async ({ page 
   await expect(page.getByTestId('rank-up')).toHaveCount(0);
 });
 
+test('a new Renown star past the top rank shows the Renown banner with its purse', async ({ page }) => {
+  // Seen: the top rank and one star (12 + 1). 17,500 positions = ★2.
+  await page.addInitScript(() => localStorage.setItem('pc:rank-seen:e2e-user', '13'));
+  await stub(page, {
+    rpc: { 'profile.trainingTotals': () => ({ minutes: 0, activeDays: 400, positions: 17_500 }) },
+  });
+  await page.goto('/dashboard');
+  const banner = page.getByTestId('rank-up');
+  await expect(banner).toHaveAttribute('data-kind', 'renown');
+  await expect(banner.getByTestId('rank-up-name')).toHaveText('Renown ★2');
+  await expect(banner).toContainText('+1,500');
+  await expect(banner).toContainText('1,500 positions to ★3');
+  await banner.getByRole('button', { name: 'Onward' }).click();
+  await expect(page.getByTestId('nav-rank').first()).toHaveText('Blade of the Board ★2');
+});
+
 test('Barons get the gold row and frame on leaderboards, and every row shows its knight rank', async ({ page }) => {
   await stub(page, {
     rpc: {

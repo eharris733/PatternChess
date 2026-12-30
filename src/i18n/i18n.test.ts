@@ -20,6 +20,7 @@ import { GAME_STATE_LABEL } from '../chess/blunderContext';
 import { COLOR_LABEL } from '../components/vault/vaultFilters';
 import { BOOK_TIER_LABEL } from '../chess/bookFormat';
 import { AVATAR_PART_LABEL } from '../lib/avatar';
+import { FACE_OPTION_LABEL } from '../lib/knightFace';
 import { RANKS } from '../lib/ranks';
 
 /**
@@ -41,6 +42,7 @@ const LABEL_FAMILIES: Record<string, Record<string, string>> = {
   color: COLOR_LABEL,
   bookTier: BOOK_TIER_LABEL,
   avatarPart: AVATAR_PART_LABEL,
+  faceOption: FACE_OPTION_LABEL,
   // Ranks key on their number (src/lib/ranks.ts rankId), so a rename never orphans a translation.
   rank: Object.fromEntries(RANKS.map((r) => [String(r.n), r.name])),
 };

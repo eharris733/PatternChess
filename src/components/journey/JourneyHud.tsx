@@ -32,7 +32,7 @@ export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyH
   const name = t.label('rank', rankId(r.current), r.current.name);
   const nextName = r.next ? t.label('rank', rankId(r.next), r.next.name) : null;
   const toNext = !nextName
-    ? t('journey.hud.top')
+    ? t('rank.toRenown', { count: r.positionsToRenown, star: r.renown + 1 })
     : r.positionsToNext > 0
       ? t('journey.hud.toNext', { count: r.positionsToNext, name: nextName })
       : r.daysToNext > 0
@@ -49,7 +49,10 @@ export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyH
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-baseline justify-between gap-2">
             <span className="truncate text-base font-bold text-text-primary">{name}</span>
-            <span className="shrink-0 font-mono text-xs tabular-nums text-text-primary">{t('journey.hud.rankOf', { n: r.number, total: RANKS.length })}</span>
+            {/* Past the top rank the Renown stars take the "12 / 12" spot, so a long name never hides them. */}
+            <span className="shrink-0 font-mono text-xs tabular-nums text-text-primary" data-testid="journey-rank-of">
+              {r.renown > 0 ? `★${r.renown}` : t('journey.hud.rankOf', { n: r.number, total: RANKS.length })}
+            </span>
           </div>
           <div className="h-2.5 border-2 border-text-primary bg-bg" aria-hidden="true">
             <div className="h-full bg-gold-dark" style={{ width: `${Math.round(r.fraction * 100)}%` }} />

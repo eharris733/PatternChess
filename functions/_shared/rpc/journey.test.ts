@@ -162,6 +162,75 @@ describe('armory', () => {
   });
 });
 
+describe('earned gear (the old avatar skins, wings and crowns)', () => {
+  const beat = (bot: string) =>
+    db.sqlite
+      .prepare('INSERT INTO bot_progress (user_id, bot_id, wins, losses, draws, beaten_at, updated_at) VALUES (?, ?, 1, 0, 0, ?, ?)')
+      .run(alice.id, bot, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+  const setAvatar = (parts: Record<string, string>) =>
+    db.sqlite
+      .prepare('UPDATE profiles SET avatar = ? WHERE id = ?')
+      .run(
+        JSON.stringify({ background: 'gold', skin: 's2', hair: 'short', hairColor: 'brown', eyes: 'dots', mouth: 'smile', outfit: 'tee', outfitColor: 'blue', accessory: 'none', back: 'none', ...parts }),
+        alice.id,
+      );
+  const owned = () => sql('SELECT item_id, equipped, source FROM armory_items ORDER BY item_id');
+
+  it('grants a story skin to whoever beat its challenger, once, and wears it when the avatar did', async () => {
+    beat('graegan');
+    setAvatar({ outfit: 'hunter-cloak' });
+    const r = await call<{ granted: string[]; items: Array<{ id: string; equipped: boolean }> }>('journey.state');
+    expect(r.granted).toEqual(['hunter-cloak']);
+    expect(owned()).toEqual([{ item_id: 'hunter-cloak', equipped: 1, source: 'story:graegan' }]);
+    expect((await call<{ granted: string[] }>('journey.state')).granted).toEqual([]);
+    expect(owned()).toHaveLength(1);
+  });
+
+  it('grants nothing to a player who only saved the part without beating the challenger', async () => {
+    setAvatar({ outfit: 'fallen-robe', back: 'fallen-wings', accessory: 'dispossessed-crown' });
+    expect((await call<{ granted: string[] }>('journey.state')).granted).toEqual([]);
+    expect((await call<{ shown: string[] }>('armory.look')).shown).toEqual([]);
+    expect(owned()).toEqual([]);
+  });
+
+  it('gives Malluk winners the robe and wings, worn only into empty slots', async () => {
+    beat('malluk');
+    setAvatar({ outfit: 'angelic-robe', back: 'angel-wings' });
+    db.sqlite.prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, 'hauberk', 1, 1, 'map', '2026-12-01T00:00:00.000Z')").run(alice.id);
+    // armory.look grants a skin the saved avatar still wears.
+    const look = await call<{ shown: string[] }>('armory.look');
+    expect(look.shown.sort()).toEqual(['angel-wings', 'hauberk']);
+    expect(owned()).toEqual([
+      { item_id: 'angel-wings', equipped: 1, source: 'story:malluk' },
+      { item_id: 'angelic-robe', equipped: 0, source: 'story:malluk' },
+      { item_id: 'hauberk', equipped: 1, source: 'map' },
+    ]);
+  });
+
+  it('grants the Crown at its old path rung (1,000 positions trained)', async () => {
+    db.sqlite
+      .prepare('INSERT INTO training_sessions (id, user_id, started_at, local_date, blunders_attempted, blunders_correct) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('s1', alice.id, '2026-12-01T10:00:00.000Z', '2026-12-01', 999, 10);
+    expect((await call<{ granted: string[] }>('journey.state')).granted).toEqual([]);
+    db.sqlite.prepare('UPDATE training_sessions SET blunders_attempted = 1000').run();
+    expect((await call<{ granted: string[] }>('journey.state')).granted).toEqual(['crown']);
+  });
+
+  it('"Use it now" on earned gear grants it on the spot, and never gear that is not earned', async () => {
+    await expect(call('armory.equip', { itemId: 'fallen-wings' })).rejects.toThrow(/own/);
+    beat('apollyon');
+    const r = await call<{ items: Array<{ id: string; equipped: boolean }> }>('armory.equip', { itemId: 'fallen-wings' });
+    expect(r.items.find((i) => i.id === 'fallen-wings')?.equipped).toBe(true);
+    await expect(call('armory.equip', { itemId: 'crown' })).rejects.toThrow(/own/);
+  });
+
+  it("keeps a Supporter's crown: a Supporter wearing it gets the item", async () => {
+    makeBaron();
+    setAvatar({ accessory: 'crown' });
+    expect((await call<{ shown: string[] }>('armory.look')).shown).toEqual(['crown']);
+  });
+});
+
 describe('journey.collectRent', () => {
   it('pays estates on a day you trained, once a day', async () => {
     await call('journey.jump', { map: 'hamlet', square: 'c3' }); // the Mill, 10 a day

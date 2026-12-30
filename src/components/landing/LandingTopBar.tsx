@@ -3,7 +3,7 @@ import { LandingBrand } from './LandingBrand';
 import { trackCtaClick } from '../../services/funnelService';
 import { useT } from '../../i18n/useT';
 import { useAuth } from '../../auth/useAuth';
-import { MyAvatar } from '../avatar/PixelAvatar';
+import { MyKnightBust } from '../knight/KnightBust';
 
 /**
  * Top bar of the public pages. Signed in (e.g. back from Stripe on
@@ -31,7 +31,7 @@ export function LandingTopBar({ wide = false }: { wide?: boolean } = {}) {
               data-testid="topbar-back-to-app"
               className="inline-flex items-center gap-2 font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-3 py-1.5 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
             >
-              <MyAvatar className="h-6 w-6" />
+              <MyKnightBust className="h-6 w-6" frame="none" />
               {t('landing.backToApp')}
             </Link>
           </nav>

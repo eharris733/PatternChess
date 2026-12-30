@@ -112,6 +112,12 @@ export interface Item {
   perk: PerkKind;
   /** Only on crown squares, which open for Barons. */
   baron?: boolean;
+  /**
+   * Gear never found on the map: earned elsewhere and granted by the server
+   * (functions/_shared/earnedGear.ts). `story` = beat this challenger in The
+   * Lord of the Board; `rung` = this many lifetime positions trained.
+   */
+  earned?: { story: string } | { rung: number };
   /** The art: this slot's entry of a Loadout. */
   art: Partial<Loadout>;
 }
@@ -191,6 +197,16 @@ export const ITEMS: readonly Item[] = [
   bn('royal-banner', 'Royal Banner', 'epic', 'royal'),
   bn('night-banner', 'Night Banner', 'epic', 'night'),
   bn('ember-banner', 'Ember Banner', 'legendary', 'ember', true),
+  // Earned gear (2026-12-29): the old avatar's story skins, wings and crowns,
+  // now worn by the knight (earnedGear.ts grants them to everyone who has them).
+  { ...c('hunter-cloak', 'Olweni Hunter Cloak', 'rare', { shape: 'cloak', cloth: 'hunter' }), earned: { story: 'graegan' } },
+  { ...a('angelic-robe', 'Angelic Robe', 'epic', 'mastery', { shape: 'robe', material: 'ivory', trim: 'gold' }), earned: { story: 'malluk' } },
+  { ...a('oathkeeper-armor', 'Oathkeeper Armour', 'legendary', 'endgames', { shape: 'tabard', material: 'oath', trim: 'gold', cloth: 'violet', emblem: GOLD }), earned: { story: 'lady-imatra' } },
+  { ...a('fallen-robe', 'Fallen Angel Robe', 'legendary', 'all', { shape: 'robe', material: 'fallen', trim: 'night' }), earned: { story: 'apollyon' } },
+  { ...au('angel-wings', 'Angel Wings', 'epic', 'angel-wings'), earned: { story: 'malluk' } },
+  { ...au('fallen-wings', 'Fallen Wings', 'legendary', 'fallen-wings'), earned: { story: 'apollyon' } },
+  { ...h('crown', 'Crown', 'epic', 'positions', { shape: 'circlet', material: 'gilded', trim: 'gold' }), earned: { rung: 1000 } },
+  { ...h('dispossessed-crown', 'Dispossessed Crown', 'legendary', 'all', { shape: 'circlet', material: 'obsidian', trim: 'crimson' }), earned: { story: 'apollyon' } },
 ];
 
 /** Item names by id, the English source for the `item` label family. */

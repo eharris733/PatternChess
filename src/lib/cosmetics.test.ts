@@ -163,7 +163,8 @@ describe('rewards', () => {
     expect(itemAvailable(rose, state({ trained: 5000 }))).toBe(false);
     expect(itemAvailable(rose, state({ achievements: new Set(['streak-30']) }))).toBe(true);
     for (const r of REWARDS) {
-      expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze' && !('story' in r.unlock));
+      // Armory gear carries a perk, so it is earned only (granted by the server).
+      expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze' && r.item.kind !== 'gear' && !('story' in r.unlock));
     }
   });
 
@@ -180,7 +181,12 @@ describe('rewards', () => {
     for (const at of PATH_RUNGS) expect(rewardsForRung(at).length, `rung ${at}`).toBeGreaterThan(0);
     expect(rewardTitle({ kind: 'theme', id: 'walnut' })).toBe('Walnut theme');
     expect(rewardTitle({ kind: 'pieceSet', id: 'chessnut' })).toBe('Chessnut pieces');
-    expect(rewardTitle({ kind: 'avatar', part: 'accessory', id: 'crown' })).toBe('Crown for your avatar');
+    expect(rewardTitle({ kind: 'avatar', part: 'accessory', id: 'shades' })).toBe('Shades for your avatar');
+    // The Crown became armory gear (2026-12-29): earned at the rung, never handed to Supporters.
+    expect(rewardTitle({ kind: 'gear', id: 'crown' })).toBe('Crown for your knight');
+    const crown = REWARDS.find((r) => r.id === 'rung-1000-crown')!;
+    expect(rewardUnlocked(crown, { trained: 10, achievements: new Set(), isSupporter: true })).toBe(false);
+    expect(rewardUnlocked(crown, { trained: 1000, achievements: new Set(), isSupporter: false })).toBe(true);
   });
 });
 
@@ -201,7 +207,9 @@ describe('story rewards (The Lord of the Board)', () => {
     const by = (id: string) => REWARDS.filter((r) => 'story' in r.unlock && r.unlock.story === id).map((r) => r.item);
     expect(by('radomir')).toEqual([{ kind: 'pieceSet', id: 'rough-wooden' }, { kind: 'board', id: 'rough-wooden' }]);
     expect(by('imogen')).toEqual([{ kind: 'pieceSet', id: 'ascendant' }, { kind: 'board', id: 'ascendant' }]);
-    expect(by('apollyon').map((i) => i.kind).sort()).toEqual(['avatar', 'avatar', 'avatar', 'flair']);
+    // The old avatar's story skins became armory gear (2026-12-29).
+    expect(by('apollyon').map((i) => i.kind).sort()).toEqual(['flair', 'gear', 'gear', 'gear']);
+    expect(by('malluk')).toEqual(expect.arrayContaining([{ kind: 'gear', id: 'angelic-robe' }, { kind: 'gear', id: 'angel-wings' }]));
   });
 
   it('keeps story titles locked for supporters until earned', () => {
@@ -214,7 +222,7 @@ describe('story rewards (The Lord of the Board)', () => {
 
   it('says where to earn a story item', () => {
     expect(unlockHint({ kind: 'pieceSet', id: 'rough-wooden' }, () => null)).toBe('Beat Radomir in The Lord of the Board');
-    expect(unlockHint({ kind: 'avatar', part: 'back', id: 'fallen-wings' }, () => null)).toMatch(/deal/);
+    expect(unlockHint({ kind: 'gear', id: 'fallen-wings' }, () => null)).toMatch(/deal/);
   });
 });
 

@@ -23,6 +23,11 @@ export interface AvatarParts {
   accessory: string;
   /** Behind the body (wings). Optional in stored JSON: avatars saved before it existed read as 'none'. */
   back: string;
+  /**
+   * The knight's facial hair (2026-12-29, src/lib/knightFace.ts). Optional:
+   * absent means none, and the 16×16 portrait never draws it.
+   */
+  facialHair?: string;
 }
 
 export type AvatarPart = keyof AvatarParts;
@@ -110,6 +115,7 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
     opt('dispossessed-crown', 'Dispossessed Crown'),
   ],
   back: [opt('none', 'None'), opt('angel-wings', 'Angel wings'), opt('fallen-wings', 'Fallen wings')],
+  facialHair: [opt('none', 'None'), opt('stubble', 'Stubble'), opt('moustache', 'Moustache'), opt('beard', 'Beard'), opt('goatee', 'Goatee')],
 };
 
 /** Outfits that are whole looks with their own colours ("skins"); the outfit colour doesn't apply. */
@@ -126,8 +132,10 @@ export const AVATAR_PART_LABEL: Record<AvatarPart, string> = {
   outfitColor: 'Outfit colour',
   accessory: 'Extra',
   back: 'Wings',
+  facialHair: 'Facial hair',
 };
 
+/** The 16×16 portrait's parts (every key a saved avatar must have; facialHair is optional and separate). */
 export const AVATAR_PARTS: readonly AvatarPart[] = [
   'skin',
   'hair',
@@ -189,12 +197,17 @@ function isOption(part: AvatarPart, v: unknown): v is string {
 export function sanitizeAvatar(v: unknown): AvatarParts | null {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => !(AVATAR_PARTS as readonly string[]).includes(k))) return null;
+  if (Object.keys(o).some((k) => k !== 'facialHair' && !(AVATAR_PARTS as readonly string[]).includes(k))) return null;
   const out = {} as AvatarParts;
   for (const part of AVATAR_PARTS) {
     const v = o[part] === undefined ? OPTIONAL_PARTS[part] : o[part];
     if (!isOption(part, v)) return null;
     out[part] = v as string;
+  }
+  // Kept only when set, so avatars without it read exactly as before (the iOS fixtures).
+  if (o.facialHair !== undefined) {
+    if (!isOption('facialHair', o.facialHair)) return null;
+    if (o.facialHair !== 'none') out.facialHair = o.facialHair;
   }
   return out;
 }

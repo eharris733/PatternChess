@@ -9,7 +9,9 @@ import {
   drawFooter,
   loadShareFonts,
 } from './boardCanvas';
-import { drawAvatar, type AvatarParts } from '../lib/avatar';
+import type { AvatarParts } from '../lib/avatar';
+import { bustWithFace } from '../lib/knightFace';
+import { itemById, loadoutFor, type Item } from '../lib/equipment';
 
 const W = 1200;
 const H = 630;
@@ -25,10 +27,34 @@ export interface AchievementCardInput {
   playerLabel?: string | null;
   /** Flair title shown next to the player label. */
   flairTitle?: string | null;
-  /** The player's pixel avatar, drawn beside their name. */
+  /** The player's avatar parts: their knight's bust is drawn beside their name. */
   avatar?: AvatarParts | null;
+  /** Item ids the knight shows (worn minus hidden), drawn on the bust. */
+  loadout?: readonly string[];
+  /** A Baron's bust gets the gold frame and the dark ground. */
+  baron?: boolean;
   /** "Only 4% of players have this" (achievements.rarity); omitted when unknown. */
   rarityLine?: string | null;
+}
+
+/** The knight's bust (src/lib/knightFace.ts) at (x, y), `size` px square. */
+export function drawKnightBust(
+  ctx: { fillStyle: unknown; fillRect(x: number, y: number, w: number, h: number): void },
+  parts: AvatarParts,
+  loadout: readonly string[],
+  baron: boolean,
+  x: number,
+  y: number,
+  size: number,
+): void {
+  const items = loadout.map((id) => itemById(id)).filter((i): i is Item => !!i);
+  const bust = bustWithFace(loadoutFor(items), parts, baron);
+  const unit = size / bust.size;
+  for (const r of bust.runs) {
+    ctx.fillStyle = r.color;
+    // +0.5 px overlap hides seams between runs when scaled.
+    ctx.fillRect(x + r.x * unit, y + r.y * unit, r.w * unit + 0.5, unit + 0.5);
+  }
 }
 
 /** Word-wraps `text` into at most `maxLines` lines that fit `maxWidth`. */
@@ -113,9 +139,10 @@ export async function renderAchievementCard(input: AchievementCardInput): Promis
   let whoX = x;
   if (input.avatar) {
     const s = 56;
-    ctx.fillStyle = INK;
-    ctx.fillRect(x - 2, H - FOOTER - 76 - 2, s + 4, s + 4);
-    drawAvatar(ctx, input.avatar, x, H - FOOTER - 76, s);
+    const frame = input.baron ? 4 : 3;
+    ctx.fillStyle = input.baron ? GOLD_DARK : INK;
+    ctx.fillRect(x - frame, H - FOOTER - 76 - frame, s + frame * 2, s + frame * 2);
+    drawKnightBust(ctx, input.avatar, input.loadout ?? [], !!input.baron, x, H - FOOTER - 76, s);
     whoX = x + s + 18;
     ctx.fillStyle = INK;
   }

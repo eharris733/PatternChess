@@ -18,7 +18,7 @@ import { featureVisible, type Feature } from '../lib/features';
 import { CourseIcon } from './icons/CourseIcon';
 import { AVAILABLE_COURSES } from '../lib/courses';
 import { SettingsLink } from './SettingsLink';
-import { MyAvatar } from './avatar/PixelAvatar';
+import { MyKnightBust } from './knight/KnightBust';
 import { CoinIcon } from './icons/CoinIcon';
 import { PathIcon } from './icons/PathIcon';
 import { GoldChip } from './gold/GoldChip';
@@ -66,8 +66,9 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
   });
   const navItems = isAdminEmail(user?.email) ? [...released, ADMIN_NAV_ITEM] : released;
   const totals = useTrainingTotals();
-  const rank = rankFor(totals.data ?? { positions: 0, activeDays: 0 }).current;
-  const rankName = totals.data ? t.label('rank', rankId(rank), rank.name) : undefined;
+  const held = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
+  // The star sits outside the truncation, so a long rank name never hides it.
+  const rankName = totals.data ? t.label('rank', rankId(held.current), held.current.name) : undefined;
   const firstName =
     (profile?.displayName ??
       (user?.user_metadata?.full_name as string | undefined) ??
@@ -160,22 +161,25 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
               )
             }
           >
-            {/* The pixel avatar (src/lib/avatar.ts) replaces the OAuth photo. */}
-            <MyAvatar className="w-7 h-7 shrink-0 border-2 border-text-primary" />
+            {/* The knight's bust (their face, their gear) replaces the OAuth photo. */}
+            <MyKnightBust className="h-8 w-8" />
             {!collapsed && (
               // The knight rank sits under the name (it no longer fits beside the gold and its multiplier).
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate">{firstName}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">{firstName}</span>
+                  {isSupporter && (
+                    <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
+                      <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />
+                    </span>
+                  )}
+                </span>
                 {rankName && (
-                  <span className="whitespace-nowrap font-sans text-[11px] font-semibold normal-case tracking-normal" data-testid="nav-rank">
-                    {rankName}
+                  <span className="flex min-w-0 whitespace-nowrap font-sans text-[11px] font-semibold normal-case tracking-normal" data-testid="nav-rank">
+                    <span className="truncate">{rankName}</span>
+                    {held.renown > 0 && <span className="shrink-0">&nbsp;★{held.renown}</span>}
                   </span>
                 )}
-              </span>
-            )}
-            {!collapsed && isSupporter && (
-              <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
-                <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />
               </span>
             )}
           </NavLink>

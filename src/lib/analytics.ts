@@ -48,6 +48,8 @@ export type AnalyticsEvent =
   // Gold (2026-12-29): every payout { reason, amount, baron }, and each new knight rank { rank, name }.
   | 'gold_earned'
   | 'rank_up'
+  // A new Renown star past the top rank (src/lib/ranks.ts): { rank, renown, name }.
+  | 'renown_up'
   // The knight's journey (2026-12-29): { map, square, prize, cost, crown } / { item, slot, rarity } / { item, level, hammer } / { gold } / { map, square } / { step, skipped }.
   | 'square_claimed'
   | 'item_equipped'

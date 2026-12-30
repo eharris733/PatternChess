@@ -3,21 +3,22 @@
  * and first bot wins pay inside their own handlers (training.ts, courses.ts,
  * bots.ts). Here:
  * - `gold.state`: the balance, after paying what the player is owed once:
- *   back-pay for training done before gold existed, and the purse of every
- *   rank they hold (src/lib/ranks.ts, judged on the server's own totals).
+ *   back-pay for training done before gold existed, the purse of every
+ *   rank they hold and of every Renown star past the top rank (src/lib/ranks.ts,
+ *   judged on the server's own totals; a star is a 'rank' row, ref `renown:<n>`).
  *   `paid` lists what this call just paid, so the client can celebrate it.
  * - `gold.claimDaily({ localDate })`: the finished-plan bonus, checked
  *   against today's first-attempt positions and the player's goal.
  * - `gold.multiplier`: today's multiplier, part by part (gear, the streak the
  *   server counts, the combo it keeps), for the HUD chip and its popover.
  */
-import { first } from '../db';
+import { all, first } from '../db';
 import { awardGold, goldBalance, multiplierState } from '../gold';
 import { hasSupporterPerks } from '../supporterGrants';
 import { badRequest, userRpc, type RpcRegistry, type UserRpcContext } from './core';
 import { trainingTotalsFor } from './profile';
 import { backpay, rankPurse, type GoldReason } from '../../../src/lib/gold';
-import { rankFor } from '../../../src/lib/ranks';
+import { RENOWN_PURSE, rankFor } from '../../../src/lib/ranks';
 import { FREE_MAX_POSITIONS } from '../../../src/lib/dailyGoal';
 
 interface Paid {
@@ -25,7 +26,12 @@ interface Paid {
   amount: number;
   /** The rank number a purse was for. */
   rank?: number;
+  /** The Renown star a purse was for (src/lib/ranks.ts). */
+  renown?: number;
 }
+
+/** Renown purses paid per gold.state read at most (the rest wait for the next read). */
+export const RENOWN_PURSES_PER_READ = 20;
 
 /** Lifetime first-try solves and masteries, for the one-time back-pay. */
 async function lifetime(ctx: UserRpcContext) {
@@ -69,7 +75,19 @@ export const handlers: RpcRegistry = {
       const purse = await awardGold(ctx.db, ctx.user.id, { reason: 'rank', ref: String(n), base: rankPurse(n), multiply: false });
       if (purse.amount > 0) paid.push({ reason: 'rank', amount: purse.amount, rank: n });
     }
-    return { balance: await goldBalance(ctx.db, ctx.user.id), rank: rank.number, paid };
+    if (rank.renown > 0) {
+      const had = new Set(
+        (await all<{ ref: string }>(ctx.db, "SELECT ref FROM gold_ledger WHERE user_id = ? AND reason = 'rank' AND ref LIKE 'renown:%'", [ctx.user.id])).map((r) => r.ref),
+      );
+      let budget = RENOWN_PURSES_PER_READ;
+      for (let star = 1; star <= rank.renown && budget > 0; star++) {
+        if (had.has(`renown:${star}`)) continue;
+        budget--;
+        const purse = await awardGold(ctx.db, ctx.user.id, { reason: 'rank', ref: `renown:${star}`, base: RENOWN_PURSE, multiply: false });
+        if (purse.amount > 0) paid.push({ reason: 'rank', amount: purse.amount, renown: star });
+      }
+    }
+    return { balance: await goldBalance(ctx.db, ctx.user.id), rank: rank.number, renown: rank.renown, paid };
   }),
 
   'gold.claimDaily': userRpc<{ localDate: string }>(async (ctx, args) => {

@@ -16,12 +16,17 @@
  * - `journey.collectRent({ localDate })`: estates pay on a day you trained,
  *   holding up to 7 days.
  * - `journey.introDone`: the tutorial was seen.
+ * - `armory.look`: the worn items the knight's picture shows (for the
+ *   sidebar and profile busts), granting a story skin first when the saved
+ *   avatar still wears it as an old part (functions/_shared/earnedGear.ts).
+ *   `journey.state` grants every earned item (story gear, the Crown).
  */
 import { all, first, nowIso, run } from '../db';
 import { awardGold, goldBalance, spendGold, wornItems } from '../gold';
 import { hasSupporterPerks } from '../supporterGrants';
 import { argBool, argString, badRequest, conflict, forbidden, notFound, userRpc, type RpcRegistry } from './core';
 import { argToday } from './gold';
+import { grantEarnedGear, shownLoadouts, wearsUngrantedPart } from '../earnedGear';
 import { checkJump, knightMoves, mapById, mapOpen, rentDays, rentPerDay, type Prize } from '../../../src/lib/journey';
 import { MAX_LEVEL, SLOTS, itemById, perkTotals, upgradeCost, type Slot } from '../../../src/lib/equipment';
 import { BARON_WELCOME_GOLD, type GoldReason } from '../../../src/lib/gold';
@@ -108,7 +113,13 @@ export const handlers: RpcRegistry = {
       const welcome = await awardGold(ctx.db, ctx.user.id, { reason: 'baron_bonus', ref: 'v1', base: BARON_WELCOME_GOLD, multiply: false });
       if (welcome.amount > 0) paid.push({ reason: 'baron_bonus', amount: welcome.amount });
     }
-    return { ...(await view(ctx.db, ctx.user.id)), paid };
+    const granted = await grantEarnedGear(ctx.db, ctx.user.id);
+    return { ...(await view(ctx.db, ctx.user.id)), paid, granted };
+  }),
+
+  'armory.look': userRpc(async (ctx) => {
+    if (await wearsUngrantedPart(ctx.db, ctx.user.id)) await grantEarnedGear(ctx.db, ctx.user.id);
+    return { shown: (await shownLoadouts(ctx.db, [ctx.user.id])).get(ctx.user.id) ?? [] };
   }),
 
   'journey.jump': userRpc<{ map: string; square: string }>(async (ctx, args) => {
@@ -180,7 +191,9 @@ export const handlers: RpcRegistry = {
   'armory.equip': userRpc<{ itemId: string }>(async (ctx, args) => {
     const item = itemById(argString(args, 'itemId'));
     if (!item) throw notFound('no such item');
-    const owned = await first(ctx.db, 'SELECT 1 AS x FROM armory_items WHERE user_id = ? AND item_id = ?', [ctx.user.id, item.id]);
+    let owned = await first(ctx.db, 'SELECT 1 AS x FROM armory_items WHERE user_id = ? AND item_id = ?', [ctx.user.id, item.id]);
+    // Earned gear (a story win, the 1,000-position Crown) may not be granted yet: "Use it now" in the reward reveal grants it first.
+    if (!owned && item.earned && (await grantEarnedGear(ctx.db, ctx.user.id)).includes(item.id)) owned = { x: 1 };
     if (!owned) throw forbidden('you do not own this item', 'not_owned');
     const sameSlot = (await all<{ item_id: string }>(ctx.db, 'SELECT item_id FROM armory_items WHERE user_id = ? AND equipped = 1', [ctx.user.id])).filter((r) => itemById(r.item_id)?.slot === item.slot);
     for (const r of sameSlot) await run(ctx.db, 'UPDATE armory_items SET equipped = 0 WHERE user_id = ? AND item_id = ?', [ctx.user.id, r.item_id]);

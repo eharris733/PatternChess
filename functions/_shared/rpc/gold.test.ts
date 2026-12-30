@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
 import type { AppEnv } from '../db';
 import { handlers as training, srGoldEvent } from './training';
-import { handlers as gold } from './gold';
+import { RENOWN_PURSES_PER_READ, handlers as gold } from './gold';
 import { openTestD1, type TestD1 } from './testD1';
 import { GOLD_RATES, backpay, payout, payoutBreakdown, rankPurse } from '../../../src/lib/gold';
 import type { DrillGold } from '../gold';
+import { RENOWN_PURSE } from '../../../src/lib/ranks';
 
 const DAY = 86_400_000;
 const iso = (msFromNow = 0) => new Date(Date.now() + msFromNow).toISOString();
@@ -272,6 +273,41 @@ describe('gold.state', () => {
     const again = await call<{ balance: number; paid: unknown[] }>('gold.state');
     expect(again.paid).toEqual([]);
     expect(again.balance).toBe(first.balance);
+  });
+});
+
+describe('gold.state Renown', () => {
+  /** 365 training days whose positions add up to `total`. */
+  function trainedYear(total: number) {
+    const ins = db.sqlite.prepare('INSERT INTO training_sessions (id, user_id, started_at, ended_at, local_date, blunders_attempted, blunders_correct) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (let d = 0; d < 365; d++) {
+      const day = new Date(Date.UTC(2025, 0, 1) + d * DAY).toISOString().slice(0, 10);
+      const k = d === 0 ? total - 364 : 1;
+      ins.run(`s-${day}`, alice.id, `${day}T10:00:00.000Z`, `${day}T10:10:00.000Z`, day, k, 1);
+    }
+  }
+  const renownPaid = (paid: Array<{ renown?: number }>) => paid.filter((p) => p.renown).map((p) => p.renown);
+
+  it('pays a purse for every Renown star past Blade of the Board, once each', async () => {
+    trainedYear(13000 + 2000 * 3 + 500); // Blade of the Board ★3
+    const first = await call<{ rank: number; renown: number; paid: Array<{ reason: string; amount: number; renown?: number }> }>('gold.state');
+    expect(first.rank).toBe(12);
+    expect(first.renown).toBe(3);
+    expect(renownPaid(first.paid)).toEqual([1, 2, 3]);
+    expect(first.paid.filter((p) => p.renown).every((p) => p.reason === 'rank' && p.amount === RENOWN_PURSE)).toBe(true);
+    const again = await call<{ paid: unknown[] }>('gold.state');
+    expect(again.paid).toEqual([]);
+    expect(Number(sql("SELECT count(*) n FROM gold_ledger WHERE user_id = ? AND ref LIKE 'renown:%'", alice.id)[0].n)).toBe(3);
+  });
+
+  it('pays no Renown below the top rank, and spreads a big backlog over reads', async () => {
+    trainedYear(12000);
+    expect(renownPaid((await call<{ paid: Array<{ renown?: number }> }>('gold.state')).paid)).toEqual([]);
+    db.sqlite.prepare('UPDATE training_sessions SET blunders_attempted = blunders_attempted + ? WHERE id = ?').run(1000 + 2000 * (RENOWN_PURSES_PER_READ + 5), 's-2025-01-01');
+    const a = renownPaid((await call<{ paid: Array<{ renown?: number }> }>('gold.state')).paid);
+    expect(a).toHaveLength(RENOWN_PURSES_PER_READ);
+    const b = renownPaid((await call<{ paid: Array<{ renown?: number }> }>('gold.state')).paid);
+    expect(b).toEqual([21, 22, 23, 24, 25]);
   });
 });
 

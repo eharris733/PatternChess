@@ -6,7 +6,7 @@ import { useBaronOffers } from '../../hooks/useBaronOffers';
 import { useSupporter } from '../../hooks/useSupporter';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { FOUNDER_SEATS } from '../../lib/baronOffers';
-import { rankFor, rankId } from '../../lib/ranks';
+import { rankFor, rankId, withRenown } from '../../lib/ranks';
 import { useT } from '../../i18n/useT';
 
 /** The Baron-only legendaries (src/lib/equipment.ts, crown squares): what a Baron's knight can wear. */
@@ -63,8 +63,8 @@ export function BaronNameRow({ className, rank = true, tag = true }: { className
   const t = useT();
   const name = useBaronName();
   const totals = useTrainingTotals();
-  const held = totals.data ? rankFor(totals.data).current : null;
-  const rankName = held ? t.label('rank', rankId(held), held.name) : null;
+  const held = totals.data ? rankFor(totals.data) : null;
+  const rankName = held ? withRenown(t.label('rank', rankId(held.current), held.current.name), held.renown) : null;
   return (
     <div
       className={clsx('flex min-w-0 items-center gap-2 border-2 border-gold-dark bg-gold-light/25 px-3', className)}

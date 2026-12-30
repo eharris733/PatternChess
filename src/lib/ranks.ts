@@ -7,6 +7,10 @@
  * rank 8 when this shipped). Barons are a tag on top of rank, never a rank.
  * `RANKS` is the only source of rank names and thresholds; the server pays
  * each rank's purse from the same table (functions/_shared/rpc/gold.ts).
+ *
+ * Renown (2026-12-29, Baron round 2): past the top rank, every RENOWN_STEP
+ * more lifetime positions earns a Renown star, without end ("Blade of the
+ * Board ★3"). Each star pays RENOWN_PURSE, once, like a rank purse.
  */
 
 export interface Rank {
@@ -35,6 +39,16 @@ export const RANKS: readonly Rank[] = [
   { n: 12, name: 'Blade of the Board', positions: 13000, activeDays: 365 },
 ] as const;
 
+/** Positions per Renown star past the top rank. */
+export const RENOWN_STEP = 2000;
+/** Gold each Renown star pays (once per star, on the server). */
+export const RENOWN_PURSE = 1500;
+
+/** "Blade of the Board ★3": a rank name with its Renown stars (just the name below the first star). */
+export function withRenown(name: string, renown: number): string {
+  return renown > 0 ? `${name} ★${renown}` : name;
+}
+
 /** The label-family id of a rank (`t.label('rank', rankId(r), r.name)`). */
 export function rankId(r: Pick<Rank, 'n'>): string {
   return String(r.n);
@@ -54,8 +68,12 @@ export interface RankProgress {
   positionsToNext: number;
   /** Active days still needed for the next rank (0 at the top or once met). */
   daysToNext: number;
-  /** 0..1 toward the next rank: the slower of the two requirements. 1 at the top. */
+  /** 0..1 toward the next rank: the slower of the two requirements. At the top: toward the next Renown star. */
   fraction: number;
+  /** Renown stars earned past the top rank (0 below it). */
+  renown: number;
+  /** At the top rank: positions still needed for the next Renown star (0 below the top). */
+  positionsToRenown: number;
 }
 
 /** The rank a player holds: the highest whose positions and days are both met. */
@@ -66,7 +84,21 @@ export function rankFor(totals: TrainingTotalsLike): RankProgress {
   while (i + 1 < RANKS.length && t.positions >= RANKS[i + 1].positions && t.activeDays >= RANKS[i + 1].activeDays) i++;
   const current = RANKS[i];
   const next = RANKS[i + 1] ?? null;
-  if (!next) return { current, number: i + 1, next: null, positionsToNext: 0, daysToNext: 0, fraction: 1 };
+  if (!next) {
+    const past = Math.max(0, t.positions - current.positions);
+    const renown = Math.floor(past / RENOWN_STEP);
+    const into = past - renown * RENOWN_STEP;
+    return {
+      current,
+      number: i + 1,
+      next: null,
+      positionsToNext: 0,
+      daysToNext: 0,
+      fraction: into / RENOWN_STEP,
+      renown,
+      positionsToRenown: RENOWN_STEP - into,
+    };
+  }
   const part = (have: number, from: number, to: number) => (to > from ? Math.min(1, Math.max(0, (have - from) / (to - from))) : 1);
   return {
     current,
@@ -78,5 +110,7 @@ export function rankFor(totals: TrainingTotalsLike): RankProgress {
       part(t.positions, current.positions, next.positions),
       part(t.activeDays, current.activeDays, next.activeDays),
     ),
+    renown: 0,
+    positionsToRenown: 0,
   };
 }

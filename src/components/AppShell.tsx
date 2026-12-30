@@ -5,6 +5,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { PgnUploadModal } from './PgnUploadModal';
 import { RewardRevealHost } from './rewards/RewardRevealHost';
 import { GoldHost } from './gold/GoldHost';
+import { MyKnightBust } from './knight/KnightBust';
 import { GoldChip } from './gold/GoldChip';
 import { GoldMultiplierChip } from './gold/GoldMultiplierChip';
 import { SupporterUnlockHost } from './supporter/SupporterUnlockHost';
@@ -88,6 +89,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/journey" className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
             <GoldChip className="px-2" compact />
           </Link>
+          {!user?.isGuest && (
+            <Link to="/profile" aria-label={t('profile.yourProfile')} className="mr-0.5 shrink-0" data-testid="header-bust">
+              <MyKnightBust className="h-8 w-8" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}

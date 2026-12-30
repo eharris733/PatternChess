@@ -22,8 +22,8 @@ import { GameTypePreferences } from '../components/GameTypePreferences';
 import { ThemePicker } from '../components/ThemePicker';
 import { BoardSkinPicker } from '../components/BoardSkinPicker';
 import { PieceSetPicker } from '../components/PieceSetPicker';
-import { AvatarBuilder } from '../components/avatar/AvatarBuilder';
-import { MyAvatar } from '../components/avatar/PixelAvatar';
+import { FacePicker } from '../components/knight/FacePicker';
+import { MyKnightBust } from '../components/knight/KnightBust';
 import { SettingToggleCard } from '../components/settings/SettingToggleCard';
 import { EventsStateSetting } from '../components/settings/EventsStateSetting';
 import { DeleteAccountSetting } from '../components/settings/DeleteAccountSetting';
@@ -212,7 +212,7 @@ export function ProfileRoute() {
     <div className="max-w-2xl mx-auto flex flex-col gap-6">
       <header className="flex items-center gap-4">
         <a href="#look" aria-label={t('profile.editAvatar')} className="shrink-0" data-testid="profile-avatar">
-          <MyAvatar className={clsx('w-14 h-14 border-2 border-text-primary', ring)} />
+          <MyKnightBust className={clsx('h-16 w-16 shadow-card', ring)} />
         </a>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center gap-3">
@@ -368,15 +368,9 @@ export function ProfileRoute() {
         </div>
 
         <div className="flex flex-col gap-2">
-          <h3 className="label">{t('profile.look.avatar')}</h3>
+          <h3 className="label">{t('face.title')}</h3>
           {profile && (
-            <AvatarBuilder
-              value={cosmetics.avatar}
-              custom={profile.avatar != null}
-              seed={profile.id}
-              lockHint={cosmetics.lockHint}
-              onSave={cosmetics.saveAvatar}
-            />
+            <FacePicker value={cosmetics.avatar} custom={profile.avatar != null} lockHint={cosmetics.lockHint} onSave={cosmetics.saveAvatar} />
           )}
         </div>
 

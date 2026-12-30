@@ -1,5 +1,7 @@
 /**
  * Cosmetic rewards: the themes, piece sets and avatar items that path rungs
+ * (and, since 2026-12-29, the armory gear the old avatar's story skins,
+ * wings and crowns became: `gear`, earned only, granted by the server)
  * (/path, `PATH_RUNGS` in progression.ts) and a few achievements unlock, plus
  * a streak freeze at some rungs. Everything not listed here is free; an
  * active supporter has every reward. Unlocks are client-checked, like flair,
@@ -12,6 +14,7 @@
 import type { AvatarPart } from './avatar';
 import { AVATAR_OPTIONS, AVATAR_SKINS } from './avatar';
 import { FLAIRS } from './flair';
+import { ITEM_NAME } from './equipment';
 
 const FLAIR_TITLE: Record<string, string> = Object.fromEntries(FLAIRS.map((f) => [f.id, f.title]));
 import { BOARD_THEME_LABEL, type BoardTheme } from './themeIds';
@@ -24,6 +27,8 @@ export type RewardItem =
   | { kind: 'board'; id: BoardSkin }
   | { kind: 'avatar'; part: AvatarPart; id: string }
   | { kind: 'flair'; id: string }
+  /** Armory gear (src/lib/equipment.ts `earned`), granted by the server (functions/_shared/earnedGear.ts). */
+  | { kind: 'gear'; id: string }
   | { kind: 'streakFreeze' };
 
 /**
@@ -53,7 +58,7 @@ export const REWARDS: readonly Reward[] = [
   { id: 'rung-500-midnight', item: { kind: 'theme', id: 'midnight' }, unlock: { rung: 500 } },
   { id: 'rung-500-freeze', item: { kind: 'streakFreeze' }, unlock: { rung: 500 } },
   { id: 'rung-750-celtic', item: { kind: 'pieceSet', id: 'celtic' }, unlock: { rung: 750 } },
-  { id: 'rung-1000-crown', item: { kind: 'avatar', part: 'accessory', id: 'crown' }, unlock: { rung: 1000 } },
+  { id: 'rung-1000-crown', item: { kind: 'gear', id: 'crown' }, unlock: { rung: 1000 } },
   { id: 'rung-1000-spatial', item: { kind: 'pieceSet', id: 'spatial' }, unlock: { rung: 1000 } },
   { id: 'ach-streak-7-eyepatch', item: { kind: 'avatar', part: 'accessory', id: 'eyepatch' }, unlock: { achievement: 'streak-7' } },
   { id: 'ach-streak-30-rose', item: { kind: 'theme', id: 'rose' }, unlock: { achievement: 'streak-30' } },
@@ -67,7 +72,7 @@ export const REWARDS: readonly Reward[] = [
   { id: 'story-loche-adept', item: { kind: 'flair', id: 'adept' }, unlock: { story: 'loche', by: 'Loche' } },
   { id: 'story-ida-class-clown', item: { kind: 'flair', id: 'class-clown' }, unlock: { story: 'ida-valaris', by: 'Ida Valaris' } },
   { id: 'story-graegan-hunter', item: { kind: 'flair', id: 'hunter' }, unlock: { story: 'graegan', by: 'the Graegan' } },
-  { id: 'story-graegan-cloak', item: { kind: 'avatar', part: 'outfit', id: 'hunter-cloak' }, unlock: { story: 'graegan', by: 'the Graegan' } },
+  { id: 'story-graegan-cloak', item: { kind: 'gear', id: 'hunter-cloak' }, unlock: { story: 'graegan', by: 'the Graegan' } },
   { id: 'story-aeryn-rebel', item: { kind: 'flair', id: 'rebel' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
   { id: 'story-aeryn-chivalric', item: { kind: 'pieceSet', id: 'chivalric' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
   { id: 'story-aeryn-board', item: { kind: 'board', id: 'chivalric' }, unlock: { story: 'aeryn', by: 'Aeryn' } },
@@ -75,18 +80,18 @@ export const REWARDS: readonly Reward[] = [
   { id: 'story-brun-dallenhorn', item: { kind: 'pieceSet', id: 'dallenhorn' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
   { id: 'story-brun-board', item: { kind: 'board', id: 'dallenhorn' }, unlock: { story: 'lord-brun', by: 'Lord Brun' } },
   { id: 'story-malluk-ascendant', item: { kind: 'flair', id: 'ascendant' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
-  { id: 'story-malluk-robe', item: { kind: 'avatar', part: 'outfit', id: 'angelic-robe' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
-  { id: 'story-malluk-wings', item: { kind: 'avatar', part: 'back', id: 'angel-wings' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
+  { id: 'story-malluk-robe', item: { kind: 'gear', id: 'angelic-robe' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
+  { id: 'story-malluk-wings', item: { kind: 'gear', id: 'angel-wings' }, unlock: { story: 'malluk', by: 'Malluk of Khy' } },
   { id: 'story-imogen-ascendant-set', item: { kind: 'pieceSet', id: 'ascendant' }, unlock: { story: 'imogen', by: 'Imogen' } },
   { id: 'story-imogen-board', item: { kind: 'board', id: 'ascendant' }, unlock: { story: 'imogen', by: 'Imogen' } },
   { id: 'story-imatra-avenger', item: { kind: 'flair', id: 'avenger' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
-  { id: 'story-imatra-oathkeeper', item: { kind: 'avatar', part: 'outfit', id: 'oathkeeper-armor' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
+  { id: 'story-imatra-oathkeeper', item: { kind: 'gear', id: 'oathkeeper-armor' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
   { id: 'story-imatra-chaos', item: { kind: 'pieceSet', id: 'chaos' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
   { id: 'story-imatra-board', item: { kind: 'board', id: 'chaos' }, unlock: { story: 'lady-imatra', by: 'Lady Imatra' } },
   { id: 'story-apollyon-lord', item: { kind: 'flair', id: 'lord-of-the-board' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
-  { id: 'story-apollyon-crown', item: { kind: 'avatar', part: 'accessory', id: 'dispossessed-crown' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
-  { id: 'story-apollyon-robe', item: { kind: 'avatar', part: 'outfit', id: 'fallen-robe' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
-  { id: 'story-apollyon-wings', item: { kind: 'avatar', part: 'back', id: 'fallen-wings' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
+  { id: 'story-apollyon-crown', item: { kind: 'gear', id: 'dispossessed-crown' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
+  { id: 'story-apollyon-robe', item: { kind: 'gear', id: 'fallen-robe' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
+  { id: 'story-apollyon-wings', item: { kind: 'gear', id: 'fallen-wings' }, unlock: { story: 'apollyon', by: 'Apollyon' } },
 ];
 
 /** Where locked story items lead. */
@@ -127,7 +132,8 @@ export function rewardUnlocked(reward: Reward, state: RewardState): boolean {
   const u = reward.unlock;
   if ('story' in u) return state.story?.has(u.story) ?? false;
   const earned = 'rung' in u ? state.trained >= u.rung : state.achievements.has(u.achievement);
-  if (reward.item.kind === 'streakFreeze') return earned;
+  // A streak freeze and armory gear are earned only (gear has a perk; the server grants it).
+  if (reward.item.kind === 'streakFreeze' || reward.item.kind === 'gear') return earned;
   return earned || state.isSupporter;
 }
 
@@ -136,6 +142,7 @@ function sameItem(a: RewardItem, b: RewardItem): boolean {
   if (a.kind === 'avatar' && b.kind === 'avatar') return a.part === b.part && a.id === b.id;
   if (a.kind === 'streakFreeze') return true;
   if (a.kind === 'flair' && b.kind === 'flair') return a.id === b.id;
+  if (a.kind === 'gear' && b.kind === 'gear') return a.id === b.id;
   return (a as { id: string }).id === (b as { id: string }).id;
 }
 
@@ -184,6 +191,8 @@ export function rewardTitle(item: RewardItem): string {
     }
     case 'flair':
       return `The ${FLAIR_TITLE[item.id] ?? item.id} title`;
+    case 'gear':
+      return `${ITEM_NAME[item.id] ?? item.id} for your knight`;
     case 'streakFreeze':
       return 'A streak freeze';
   }

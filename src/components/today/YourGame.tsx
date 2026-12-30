@@ -20,7 +20,7 @@ import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { useRatingProgress } from '../../hooks/useRatingProgress';
 import { groupByTheme, isNamedTheme } from '../../lib/endgameThemes';
 import { wonPct } from '../../lib/openingTable';
-import { rankFor, rankId } from '../../lib/ranks';
+import { rankFor, rankId, withRenown } from '../../lib/ranks';
 import { rankNeeds } from '../insights/RankBadge';
 import { PHASE_LABEL, SR_BUCKET_LABEL, type BlunderPhase } from '../../models/blunder';
 import { SCENARIO_STATUS_LABEL } from '../../models/endgameScenario';
@@ -331,7 +331,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
             {sr.tryAgain > 0 && <FactBar label={srLabel('tryAgain')} value={sr.tryAgain} pct={(100 * sr.tryAgain) / sr.total} />}
             <FactBar label={srLabel('mastered')} value={sr.mastered} pct={(100 * sr.mastered) / sr.total} />
             <p className="text-sm" data-testid="rank-line">
-              {t.label('rank', rankId(rank.current), rank.current.name)}
+              {withRenown(t.label('rank', rankId(rank.current), rank.current.name), rank.renown)}
               {rank.next && ` · ${t('rank.next', { name: t.label('rank', rankId(rank.next), rank.next.name) })} · ${rankNeeds(t, rank)}`}
             </p>
           </div>

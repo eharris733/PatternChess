@@ -28,6 +28,8 @@ import { ShareIcon } from '../icons/ShareIcon';
 import { Skeleton } from '../Skeleton';
 import { ShareImageModal } from '../share/ShareImageModal';
 import { resolveAvatar } from '../../lib/avatar';
+import { useMyLook } from '../../hooks/useMyLook';
+import { useSupporter } from '../../hooks/useSupporter';
 
 const TILE_ICON: Record<AchievementIcon, typeof TrophyIcon> = {
   trophy: TrophyIcon,
@@ -141,6 +143,8 @@ export function AchievementsSection({ id }: { id?: string }) {
   const { profile, refreshProfile } = useAuth();
   const { achievements, earned, total, isPending } = useAchievements();
   const rarity = useAchievementRarity();
+  const look = useMyLook();
+  const { isSupporter } = useSupporter();
   const [sharing, setSharing] = useState<EvaluatedAchievement | null>(null);
   const fraction = total > 0 ? earned / total : 0;
   const playerLabel =
@@ -222,6 +226,8 @@ export function AchievementsSection({ id }: { id?: string }) {
               playerLabel,
               flairTitle: flairById(profile?.flair)?.title ?? null,
               avatar: profile ? resolveAvatar(profile.avatar, profile.id) : null,
+              loadout: look.data ?? [],
+              baron: isSupporter,
               rarityLine: shareRarity(rarity.data?.pct[sharing.id]),
             });
           }}

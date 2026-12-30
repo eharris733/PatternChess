@@ -421,8 +421,9 @@
   box-shadow: 0 0 0 3px rgb(var(--gold-light) / 0.45), 0 0 10px 2px rgb(var(--gold-light) / 0.55);
 }
 .baron-row {
-  background: linear-gradient(90deg, rgb(var(--gold-light) / 0.22), rgb(var(--gold-light) / 0.06) 70%, transparent);
-  box-shadow: inset 3px 0 0 rgb(var(--gold-dark));
+  /* Flat gold tint and a gold border (leaderboard mockup, 2026-12-29): no gradients. */
+  background: rgb(var(--gold-light) / 0.25);
+  border-color: rgb(var(--gold-dark));
 }
 /* BaronPortrait: the coins round the Baron knight bob gently. */
 @keyframes baron-bob {

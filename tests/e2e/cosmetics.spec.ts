@@ -108,42 +108,57 @@ test('a legacy theme also writes board_theme; a reward theme writes only theme',
   await expect.poll(() => patches(rec)).toContainEqual({ theme: 'green', board_theme: 'green' });
 });
 
-test('the avatar builder saves parts and shows them in the sidebar and header', async ({ page }) => {
-  const rec = await stub(page, { solved: 0 });
+test("the Face picker saves the knight's face and shows it in the sidebar and profile header", async ({ page }) => {
+  const rec = await stub(page, { solved: 0, rpc: { 'armory.look': () => ({ shown: ['kettle-hat'] }) } });
   await page.goto('/profile#look');
-  const builder = page.getByTestId('avatar-builder');
-  await expect(builder).toBeVisible();
-  // Reward accessories are locked at 0 positions.
-  await builder.getByRole('tab', { name: 'Extra' }).click();
-  await expect(builder.getByTestId('avatar-option-accessory-crown')).toHaveAttribute('data-locked', 'true');
-  await builder.getByTestId('avatar-option-accessory-glasses').click();
-  await builder.getByRole('tab', { name: 'Hair', exact: true }).click();
-  await builder.getByTestId('avatar-option-hair-bob').click();
-  await builder.getByTestId('avatar-save').click();
+  const picker = page.getByTestId('face-picker');
+  await expect(picker).toBeVisible();
+  // The whole knight and the bust preview the face in the gear it shows.
+  await expect(picker.getByTestId('face-knight').locator('svg rect').first()).toBeVisible();
+  await expect(picker.getByTestId('face-open-armory')).toHaveAttribute('href', '/journey?tab=armory');
+  // Reward eyewear is locked at 0 positions; hats and crowns live in the armory now.
+  await picker.getByRole('tab', { name: 'Eyewear' }).click();
+  await expect(picker.getByTestId('avatar-option-accessory-shades')).toHaveAttribute('data-locked', 'true');
+  await expect(picker.getByTestId('avatar-option-accessory-crown')).toHaveCount(0);
+  await picker.getByTestId('avatar-option-accessory-glasses').click();
+  await picker.getByRole('tab', { name: 'Facial hair' }).click();
+  await picker.getByTestId('avatar-option-facialHair-beard').click();
+  await picker.getByRole('tab', { name: 'Hair', exact: true }).click();
+  await picker.getByTestId('avatar-option-hair-bob').click();
+  await picker.getByTestId('avatar-save').click();
   const saved = await rec.waitFor('profile.update', (a) => a.patch?.avatar != null);
-  expect(saved.args.patch.avatar).toMatchObject({ accessory: 'glasses', hair: 'bob' });
-  await expect(builder.getByTestId('avatar-save')).toHaveText('Avatar saved');
-  await expect(page.getByTestId('profile-avatar').locator('svg rect').first()).toBeVisible();
+  expect(saved.args.patch.avatar).toMatchObject({ accessory: 'glasses', hair: 'bob', facialHair: 'beard' });
+  await expect(picker.getByTestId('avatar-save')).toHaveText('Face saved');
+  await expect(page.getByTestId('profile-avatar').getByTestId('knight-bust').locator('svg rect').first()).toBeVisible();
+  await expect(page.locator('aside').getByTestId('knight-bust').first()).toBeVisible();
 });
 
-test('a stored avatar is drawn on the leaderboard next to each player', async ({ page }) => {
+test("every leaderboard row shows its player's knight bust in the gear they show", async ({ page }) => {
   await stub(page, {
     profile: { avatar: AVATAR },
     rpc: {
       'leaderboard.get': () => ({
         rows: [
-          { rank: 1, label: 'rival', value: 12, isMe: false, flair: null, supporter: 'supporter', avatar: { ...AVATAR, hair: 'long' } },
-          { rank: 2, label: 'tester', value: 7, isMe: true, flair: null, supporter: null, avatar: AVATAR },
+          { rank: 1, label: 'rival', value: 12, isMe: false, flair: null, supporter: 'supporter', avatar: { ...AVATAR, hair: 'long' }, loadout: ['kettle-hat'], knightRank: 12, renown: 2 },
+          { rank: 2, label: 'other', value: 9, isMe: false, flair: null, supporter: null, avatar: null, loadout: [], knightRank: 2, renown: 0 },
         ],
-        me: { rank: 2, label: 'tester', value: 7, isMe: true, flair: null, supporter: null, avatar: AVATAR },
+        me: { rank: 14, label: 'tester', value: 7, isMe: true, flair: null, supporter: null, avatar: AVATAR, loadout: [], knightRank: 3, renown: 0 },
       }),
     },
   });
   await page.goto('/leaderboards');
   const board = page.getByTestId('leaderboard');
-  await expect(board.getByText('rival')).toBeVisible();
-  await expect(board.locator('li', { hasText: 'rival' }).locator('svg rect').first()).toBeVisible();
-  await expect(page.getByTestId('leaderboard-me').locator('svg rect').first()).toBeVisible();
+  const rival = board.locator('li', { hasText: 'rival' });
+  await expect(rival.getByTestId('knight-bust')).toHaveAttribute('data-baron', 'true');
+  await expect(rival.getByTestId('leaderboard-place-shield')).toBeVisible();
+  await expect(rival.getByTestId('leaderboard-knight-rank')).toHaveText('Blade of the Board ★2');
+  // A player with no saved avatar still gets a knight (their generated face).
+  await expect(board.locator('li', { hasText: 'other' }).getByTestId('knight-bust').locator('svg rect').first()).toBeVisible();
+  // Outside the top: a gap, then your own row, tagged You.
+  await expect(board.getByText('· · ·')).toBeVisible();
+  await expect(page.getByTestId('leaderboard-me')).toContainText('14');
+  await expect(page.getByTestId('leaderboard-me')).toContainText('You');
+  await expect(page.getByTestId('leaderboard-me').getByTestId('knight-bust')).toBeVisible();
 });
 
 test('reaching a rung reveals its reward once, and "Use it now" puts it on', async ({ page }) => {
