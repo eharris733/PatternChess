@@ -10,6 +10,7 @@ import {
   newlyMastered,
   parseMotifs,
   personalBests,
+  ratingTrend,
   rungProgress,
   toughestPosition,
   type DrilledRow,
@@ -93,13 +94,13 @@ export async function reportDataMany(
                WHERE played_at >= ? AND played_at < ? AND user_id IN (${ph}) GROUP BY user_id`,
       [s, n],
     ),
-    allForUsers<{ user_id: string; user_rating: number; platform: string; time_category: string }>(
+    allForUsers<{ user_id: string; rated: number; user_rating: number; platform: string; time_control: string | null; username: string }>(
       db,
       ids,
-      (ph) => `SELECT user_id, user_rating, platform, time_category FROM games
+      (ph) => `SELECT user_id, rated, user_rating, platform, time_control, username FROM games
                WHERE rated = 1 AND user_rating IS NOT NULL
                  AND played_at >= ? AND played_at < ? AND platform IN ('lichess', 'chess.com')
-                 AND time_category IS NOT NULL AND user_id IN (${ph})
+                 AND user_id IN (${ph})
                ORDER BY user_id, played_at, id`,
       [s, n],
     ),
@@ -148,19 +149,9 @@ export async function reportDataMany(
 
   for (const id of ids) {
     const sess = sessionsBy.get(id);
-    // Elo change in the most-played (platform, time category) bucket: last - first rating.
-    const buckets = new Map<string, { n: number; first: number; last: number }>();
-    for (const g of ratedBy.get(id) ?? []) {
-      const key = `${g.platform}|${g.time_category}`;
-      const b = buckets.get(key);
-      if (b) {
-        b.n++;
-        b.last = g.user_rating;
-      } else buckets.set(key, { n: 1, first: g.user_rating, last: g.user_rating });
-    }
-    let top: { n: number; first: number; last: number } | null = null;
-    for (const b of buckets.values()) if (!top || b.n > top.n) top = b;
-    const eloChange = top && top.n >= 2 ? top.last - top.first : null;
+    // Elo change in the most-played rating series (ratingTrend: pool + settled start).
+    const trend = ratingTrend(ratedBy.get(id) ?? []);
+    const eloChange = trend.ratingNow != null && trend.ratingWeekAgo != null ? trend.ratingNow - trend.ratingWeekAgo : null;
 
     const mine = mySolved(id);
     const leaderboardRank = board && mine > 0 && !optedOut.has(id) ? 1 + board.filter((x) => x > mine).length : null;

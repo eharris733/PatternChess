@@ -15,6 +15,8 @@ import { all, chunk, first, nowIso, placeholders, run } from '../db';
 import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
+import { ELO_RULE_VERSION } from '../../../src/lib/ratingPool';
+import { ELO_GAINED_SQL } from '../ratingSql';
 
 export type LeaderboardMetric = 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
 export type LeaderboardWindow = 'all' | 'week';
@@ -117,39 +119,14 @@ export function mainCategoryRating(games: readonly RecentGame[]): { category: st
 // --- shared queries ----------------------------------------------------------
 
 /**
- * Elo gained per user: per (user, platform, time category) series of rated
- * lichess/chess.com games played after joining (and after `since`), the
- * positive latest − first rating delta when the series has ≥ 3 games
- * (MIN_POINTS_PER_SERIES in useRatingProgress.ts). Same rule as the old
- * landing_stats() / leaderboard('elo').
+ * Elo gained per user since max(joined, `since`): the sum over the player's
+ * rating series of max(latest − settled start, 0). Series, pools and the
+ * provisional-start rule: src/lib/ratingPool.ts (`seriesChange`), built in SQL
+ * by ELO_GAINED_SQL (functions/_shared/ratingSql.ts) and read through the
+ * covering index games_rating_pool_idx (d1/migrations/0040).
  */
 export async function eloGainedByUser(db: D1Database, since: string): Promise<Map<string, number>> {
-  const rows = await all<{ user_id: string; value: number }>(
-    db,
-    `WITH rg AS (
-       SELECT g.user_id, g.platform, g.time_category AS category, g.played_at, g.user_rating
-       FROM games g JOIN profiles p ON p.id = g.user_id
-       WHERE g.rated = 1 AND g.user_rating IS NOT NULL AND g.played_at IS NOT NULL
-         AND g.platform IN ('lichess', 'chess.com') AND g.time_category IS NOT NULL
-         AND g.played_at >= max(coalesce(p.created_at, ''), ?)
-     ),
-     ordered AS (
-       SELECT user_id, platform, category, user_rating,
-         row_number() OVER (PARTITION BY user_id, platform, category ORDER BY played_at ASC)  AS rn_first,
-         row_number() OVER (PARTITION BY user_id, platform, category ORDER BY played_at DESC) AS rn_last
-       FROM rg
-     ),
-     buckets AS (
-       SELECT user_id,
-         max(CASE WHEN rn_first = 1 THEN user_rating END) AS first_rating,
-         max(CASE WHEN rn_last = 1 THEN user_rating END)  AS latest_rating,
-         count(*) AS n
-       FROM ordered GROUP BY user_id, platform, category
-     )
-     SELECT user_id, sum(max(latest_rating - first_rating, 0)) AS value
-     FROM buckets WHERE n >= 3 GROUP BY user_id`,
-    [since],
-  );
+  const rows = await all<{ user_id: string; value: number }>(db, ELO_GAINED_SQL, [since]);
   return new Map(rows.map((r) => [r.user_id, Number(r.value) || 0]));
 }
 
@@ -529,6 +506,8 @@ export async function computePublicLeaderboard(db: D1Database, now = new Date())
 export interface LandingStatsPayload {
   positionsReviewed: number;
   eloGained: number;
+  /** The Elo-gained rule the number was computed under (ELO_RULE_VERSION); missing = 1. */
+  eloRule: number;
   computedAt: string;
 }
 
@@ -539,7 +518,7 @@ export async function computeLandingStats(db: D1Database, now = new Date()): Pro
   ]);
   let eloGained = 0;
   for (const v of elo.values()) eloGained += v;
-  return { positionsReviewed: Number(reviewed?.n ?? 0), eloGained, computedAt: now.toISOString() };
+  return { positionsReviewed: Number(reviewed?.n ?? 0), eloGained, eloRule: ELO_RULE_VERSION, computedAt: now.toISOString() };
 }
 
 type CacheTable = 'landing_stats_cache' | 'public_leaderboard_cache' | 'achievement_rarity_cache';
@@ -549,23 +528,34 @@ type CacheTable = 'landing_stats_cache' | 'public_leaderboard_cache' | 'achievem
  * aggregates can: `sum(times_correct)` loses rows whenever a game is
  * re-analyzed, games are bulk-deleted or an account is deleted, and the Elo
  * rule drops when a player's latest rating falls. Each recompute keeps the
- * higher of the fresh value and the cached one (a high-water mark).
+ * higher of the fresh value and the cached one (a high-water mark) — except
+ * for an Elo number cached under an older rule (`eloRule`), which the fresh
+ * one replaces: a high-water mark from the old rule would never come down.
  */
 export function monotonicLandingStats(
   prev: Partial<LandingStatsPayload> | null,
   fresh: LandingStatsPayload,
 ): LandingStatsPayload {
   const keep = (a: unknown, b: number) => (typeof a === 'number' && Number.isFinite(a) && a > b ? a : b);
+  const sameRule = (prev?.eloRule ?? 1) === fresh.eloRule;
   return {
     positionsReviewed: keep(prev?.positionsReviewed, fresh.positionsReviewed),
-    eloGained: keep(prev?.eloGained, fresh.eloGained),
+    eloGained: sameRule ? keep(prev?.eloGained, fresh.eloGained) : fresh.eloGained,
+    eloRule: fresh.eloRule,
     computedAt: fresh.computedAt,
   };
+}
+
+/** A cached landing payload computed under an older Elo rule is stale at once. */
+export function landingStatsCurrent(prev: Partial<LandingStatsPayload>): boolean {
+  return (prev.eloRule ?? 1) === ELO_RULE_VERSION;
 }
 
 export interface CachedOptions<T> {
   /** Combine the previous cached payload (null when none or corrupt) with a fresh one before storing it. */
   merge?: (prev: T | null, fresh: T) => T;
+  /** False for a cached payload that must be recomputed however young it is (an older rule). */
+  current?: (prev: T) => boolean;
 }
 
 /**
@@ -593,7 +583,7 @@ export async function cached<T>(
     if (row) {
       try {
         prev = JSON.parse(row.payload) as T;
-        isFresh = Date.parse(row.computed_at) > now.getTime() - ttlMs;
+        isFresh = Date.parse(row.computed_at) > now.getTime() - ttlMs && (opts.current?.(prev) ?? true);
       } catch {
         // corrupt row: recompute
       }
@@ -645,6 +635,7 @@ export const handlers: RpcRegistry = {
   'landing.stats': publicRpc(async (ctx) =>
     cached(ctx.db, 'landing_stats_cache', LANDING_STATS_TTL_MS, () => computeLandingStats(ctx.db), new Date(), {
       merge: monotonicLandingStats,
+      current: landingStatsCurrent,
     }),
   ),
 };

@@ -3,6 +3,7 @@ import { useAuth } from '../auth/useAuth';
 import { getGameStatRows } from '../services/db/statRows';
 import { categoryForTimeControl } from '../services/chessApiService';
 import { goalLineFrom, type GoalLine } from '../lib/goalLine';
+import { ratingPool } from '../lib/ratingPool';
 
 /**
  * Today's goal line: current rating → target in the onboarding time control,
@@ -18,6 +19,7 @@ export function useGoalLine(): { line: GoalLine | null; isPending: boolean } {
       (await getGameStatRows(user!.id)).map((g) => ({
         platform: g.platform,
         category: categoryForTimeControl(g.time_control),
+        pool: ratingPool(g.platform, g.time_control),
         rated: g.rated,
         user_rating: g.user_rating,
         played_at: g.played_at ?? null,

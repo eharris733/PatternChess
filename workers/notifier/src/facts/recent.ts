@@ -46,7 +46,7 @@ export const recentLoader: ContentLoader<'recent'> = {
       allForUsers<RecentGameRow>(
         db,
         ids,
-        (ph) => `SELECT user_id, played_at, rated, user_rating, platform, time_category FROM games
+        (ph) => `SELECT user_id, played_at, rated, user_rating, platform, time_control, username FROM games
                  WHERE played_at >= ? AND played_at < ? AND user_id IN (${ph})
                  ORDER BY played_at, id`,
         [weekAgo, nowIso],

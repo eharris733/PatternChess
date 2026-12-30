@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PATH_RUNGS as APP_PATH_RUNGS } from '../../../../src/lib/progression';
+import * as app from '../../../../src/lib/ratingPool';
+import * as worker from './reportMath';
 import {
   addDays,
+  ratingTrend,
   motifSuccess,
   newlyMastered,
   parseMotifs,
@@ -19,6 +22,87 @@ import {
 describe('PATH_RUNGS', () => {
   it('matches the app (src/lib/progression.ts)', () => {
     expect(PATH_RUNGS).toEqual(APP_PATH_RUNGS);
+  });
+});
+
+describe('rating pools (copy of src/lib/ratingPool.ts)', () => {
+  it('has the same constants', () => {
+    for (const k of [
+      'ESTIMATE_MOVES',
+      'CHESSCOM_BLITZ_FROM',
+      'CHESSCOM_RAPID_FROM',
+      'LICHESS_BULLET_FROM',
+      'LICHESS_BLITZ_FROM',
+      'LICHESS_RAPID_FROM',
+      'LICHESS_CLASSICAL_FROM',
+      'SETTLED_SWING',
+      'SETTLED_RUN',
+      'MIN_SERIES_GAMES',
+    ] as const) {
+      expect(worker[k], k).toBe(app[k]);
+    }
+    expect(worker.RATING_POOLS).toEqual(app.RATING_POOLS);
+  });
+
+  it('gives the same pool and estimate for every kind of time control', () => {
+    const tcs = ['-', '0+1', '15+0', '30+0', '60+3', '120+1', '180+2', '300+5', '480+0', '600', '900+15', '1800', '1/86400',
+      '1 day per move', '10+0.1', '60+10', '', 'abc', null];
+    for (const tc of tcs) {
+      expect(worker.estimatedSeconds(tc), String(tc)).toBe(app.estimatedSeconds(tc));
+      for (const p of ['lichess', 'chess.com', 'pgn', null]) expect(worker.ratingPool(p, tc), `${p} ${tc}`).toBe(app.ratingPool(p, tc));
+    }
+  });
+
+  it('settles and counts series the same way', () => {
+    const series = [
+      [1500, 1652, 1741, 1705, 1760, 1731, 1745, 1752, 1740],
+      [437, 512, 640, 794],
+      [1500, 1505, 1510],
+      [1000, 1200, 1210],
+      [1500],
+      [],
+    ];
+    for (const r of series) {
+      expect(worker.settledStart(r)).toBe(app.settledStart(r));
+      for (const w of [-1, 0, 1, 2]) for (const m of [2, 3]) expect(worker.countedRange(r, w, m)).toEqual(app.countedRange(r, w, m));
+    }
+  });
+});
+
+describe('ratingTrend', () => {
+  const g = (user_rating: number, time_control = '180+2', platform = 'lichess', username = 'me') => ({
+    rated: 1,
+    user_rating,
+    platform,
+    time_control,
+    username,
+  });
+
+  it('reads the most-played series inside one site pool', () => {
+    // 5+5 is lichess rapid (500 s), so it never mixes with the 3+2 blitz games.
+    expect(ratingTrend([g(1500), g(1510), g(1700, '300+5'), g(1520), g(1705, '300+5')])).toEqual({
+      ratingNow: 1520,
+      ratingWeekAgo: 1500,
+      timeControl: 'blitz',
+    });
+    // chess.com Daily is its own rating, apart from 30-minute rapid.
+    expect(ratingTrend([g(1168, '1800', 'chess.com'), g(1820, '1/86400', 'chess.com'), g(1830, '1/86400', 'chess.com')])).toEqual({
+      ratingNow: 1830,
+      ratingWeekAgo: 1820,
+      timeControl: 'daily',
+    });
+  });
+
+  it('skips a new account\'s provisional swings', () => {
+    expect(ratingTrend([g(437), g(600), g(760), g(794), g(800), g(812)])).toEqual({ ratingNow: 812, ratingWeekAgo: 794, timeControl: 'blitz' });
+    expect(ratingTrend([g(437), g(600), g(794)])).toEqual({ ratingNow: null, ratingWeekAgo: null, timeControl: null });
+  });
+
+  it('keeps two accounts apart', () => {
+    expect(ratingTrend([g(400, '300', 'chess.com', 'Old'), g(1350, '300', 'chess.com', 'new'), g(1360, '300', 'chess.com', 'new')])).toMatchObject({
+      ratingNow: 1360,
+      ratingWeekAgo: 1350,
+    });
   });
 });
 
