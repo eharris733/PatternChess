@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MOTIF_LABEL, type Motif } from '../../chess/motifs';
@@ -18,6 +19,12 @@ import { useOpeningTable } from '../../hooks/useOpeningTable';
 import { usePathProgress } from '../../hooks/usePathProgress';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { useRatingProgress } from '../../hooks/useRatingProgress';
+import { useBrilliancies } from '../../hooks/useBrilliancies';
+import { brillianceMoveText, brillianceSide } from '../../models/brilliance';
+import { parseUciMove } from '../../chess/moveUtils';
+import { MiniBoard } from '../MiniBoard';
+import { BrilliantIcon } from '../icons/BrilliantIcon';
+import { BRILLIANT_BADGE, GREAT_BADGE } from '../../review/moveClassStyle';
 import { groupByTheme, isNamedTheme } from '../../lib/endgameThemes';
 import { wonPct } from '../../lib/openingTable';
 import { rankFor, rankId, withRenown } from '../../lib/ranks';
@@ -43,7 +50,7 @@ const RatingProgressCard = lazy(() =>
   import('../insights/RatingProgressCard').then((m) => ({ default: m.RatingProgressCard })),
 );
 
-type RowId = 'tactics' | 'openings' | 'endgames' | 'winning' | 'time' | 'progress';
+type RowId = 'tactics' | 'openings' | 'endgames' | 'winning' | 'time' | 'brilliant' | 'progress';
 
 /** Below these a share says nothing yet, so the row waits. */
 const MIN_TAGGED = 10;
@@ -86,6 +93,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
   const pathOn = useFeature('path');
   // Games rated since joining; until there are some, no chart to offer.
   const rating = useRatingProgress();
+  const brilliancies = useBrilliancies();
 
   const pending = motifs.isLoading || openings.isPending || scenarios.isLoading || states.isLoading || clock.isLoading || path.isPending;
 
@@ -305,6 +313,54 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
           )}
           {low > 0 && <Practise onClick={practise('timeTrouble')}>{t('yg.time.go', { count: low })}</Practise>}
           {timed && <RowLink onClick={practise('longThink')}>{t('yg.time.long')}</RowLink>}
+        </>
+      ),
+    });
+  }
+
+  // Brilliant moves (2026-12-30): only once there is one; never holds the rows back while it loads.
+  const moves = brilliancies.data ?? [];
+  if (moves.length > 0) {
+    const brilliantCount = moves.filter((b) => b.cls === 'brilliant').length;
+    const greatCount = moves.length - brilliantCount;
+    // Newest first (brilliancies.list): the latest Brilliant, else the latest Great.
+    const latest = moves.find((b) => b.cls === 'brilliant') ?? moves[0];
+    const mv = parseUciMove(latest.playedUci);
+    rows.push({
+      id: 'brilliant',
+      icon: <BrilliantIcon />,
+      title: t('yg.brilliant'),
+      fact: [
+        brilliantCount > 0 && t('yg.brilliant.count', { count: brilliantCount }),
+        greatCount > 0 && t('yg.brilliant.great', { count: greatCount }),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      detail: (
+        <>
+          <div className="flex items-center gap-3" data-testid="brilliant-latest">
+            <MiniBoard
+              fen={latest.fen}
+              orientation={brillianceSide(latest)}
+              arrow={mv ? { from: mv.from, to: mv.to, brush: latest.cls === 'brilliant' ? 'brilliant' : 'great' } : null}
+              className="w-28 shrink-0 border-2 border-text-primary"
+            />
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="text-sm font-semibold">{t('yg.brilliant.latest')}</span>
+              <span className="flex items-center gap-2">
+                <span className={clsx('border-2 border-text-primary px-1.5 py-0.5 font-mono text-xs', latest.cls === 'brilliant' ? BRILLIANT_BADGE : GREAT_BADGE)}>
+                  {latest.cls === 'brilliant' ? t('vault.brilliant.brilliant') : t('vault.brilliant.great')}
+                </span>
+                <span className="truncate font-mono text-sm font-bold">{brillianceMoveText(latest)}</span>
+              </span>
+            </div>
+          </div>
+          <button type="button" className="btn-primary w-full" onClick={() => navigate(`/review/${latest.gameId}`)} data-testid="brilliant-review">
+            {t('vault.brilliant.review')}
+          </button>
+          <RowLink onClick={() => navigate('/vault?tab=brilliant')} testId="brilliant-all">
+            {t('yg.brilliant.all', { count: moves.length })}
+          </RowLink>
         </>
       ),
     });

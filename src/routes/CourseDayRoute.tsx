@@ -26,14 +26,15 @@ import {
   useCourseProgress,
   useCourseToday,
   useSaveLessonPlace,
+  useFollowOnStart,
   useSetCourseFocus,
 } from '../hooks/useCourses';
 import { useSupporter } from '../hooks/useSupporter';
 import { ApiError } from '../lib/api';
 import { track } from '../lib/analytics';
 import { reloadForVideoFrames } from '../lib/videoFrames';
-import { courseAsked, markCourseAsked } from '../lib/coursePlanAsk';
-import { useAuth } from '../auth/useAuth';
+import { ChevronIcon } from '../components/icons/ChevronIcon';
+import { useT } from '../i18n/useT';
 
 function DayList({
   course,
@@ -137,10 +138,11 @@ export function CourseDayRoute() {
   const supporter = useSupporter();
   const complete = useCompleteCourseDay();
   const setFocus = useSetCourseFocus();
-  const { user } = useAuth();
-  // "Add this course to your daily plan?": once per course, after a finished
-  // lesson, and only while no course is in the plan. Null = not answered here.
-  const [planAnswer, setPlanAnswer] = useState<'added' | 'declined' | null>(null);
+  const t = useT();
+  // Starting the lesson puts the course in the daily plan (unless it was taken out before).
+  const follow = useFollowOnStart(course?.slug ?? null);
+  // Under the board: the day's lessons stay folded until asked for.
+  const [lessonsOpen, setLessonsOpen] = useState(false);
   // Replaying a finished lesson's drill.
   const [replay, setReplay] = useState(false);
   // The day whose "Lesson done" card is showing (the lesson itself counts at its last move).
@@ -191,15 +193,6 @@ export function CourseDayRoute() {
   }
 
   const isFocus = progress.data?.focus === course.slug;
-  const askPlan = planAnswer === null && !progress.data?.focus && !courseAsked(user?.id, course.slug);
-  const answerPlan = (add: boolean) => {
-    const settle = () => {
-      markCourseAsked(user?.id, course.slug);
-      setPlanAnswer(add ? 'added' : 'declined');
-    };
-    if (add) setFocus.mutate(course.slug, { onSuccess: settle });
-    else settle();
-  };
   const lessonDone = status === 'done';
   const justFinished = lessonDone && finishedView === day;
   const finishedCourse = done.length >= total;
@@ -212,6 +205,7 @@ export function CourseDayRoute() {
     );
   // The lesson counts at its last move: leaving before the button loses nothing.
   const saveDone = () => {
+    follow();
     if (lessonDone || complete.isPending) return;
     place.drop();
     complete.mutate(
@@ -332,7 +326,14 @@ export function CourseDayRoute() {
           finishLabel="Finish the lesson"
           onFinish={finishLesson}
           initialPlace={resume && !replay ? { chapter: resume.chapter, moves: resume.moves, found: resume.found, videoAt: resume.videoAt } : undefined}
-          onPlace={replay ? undefined : (p) => place.save({ day, ...p })}
+          onPlace={
+            replay
+              ? undefined
+              : (p) => {
+                  if (p.found > 0) follow();
+                  place.save({ day, ...p });
+                }
+          }
           onLastMove={saveDone}
           subscribe={subscribe}
           back={{ to: '/courses', label: 'Courses' }}
@@ -356,37 +357,6 @@ export function CourseDayRoute() {
               {dayTitleHeading}
             </div>
             {segment.takeaway && <Takeaway text={segment.takeaway} />}
-            {askPlan && nextMeta && (
-              <div className="flex flex-col gap-2 border-2 border-text-primary/20 p-4" data-testid="course-plan-ask">
-                <p className="font-semibold text-text-primary">Add this course to your daily plan? One lesson a day.</p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    onClick={() => answerPlan(true)}
-                    disabled={setFocus.isPending}
-                    data-testid="course-plan-add"
-                  >
-                    Add it
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => answerPlan(false)}
-                    disabled={setFocus.isPending}
-                    data-testid="course-plan-skip"
-                  >
-                    Not now
-                  </button>
-                </div>
-                {setFocus.isError && <p className="text-sm text-incorrect">Couldn't save that. Try again in a moment.</p>}
-              </div>
-            )}
-            {planAnswer === 'added' && (
-              <p className="text-sm text-text-primary" role="status" data-testid="course-plan-added">
-                Added to your daily plan.
-              </p>
-            )}
             {nextStep(
               lessonData && (
                 <button type="button" className="btn-outline" onClick={() => setReplay(true)} data-testid="course-replay">
@@ -437,8 +407,6 @@ export function CourseDayRoute() {
         <span className="label">Lessons</span>
         <DayList course={course} statuses={statuses} current={day} isSupporter={supporter.isSupporter} />
       </section>
-      {/* The question after the lesson already asks this. */}
-      {!(askPlan && nextMeta && lessonDone && justFinished) && (
       <section className="card flex flex-col gap-2 text-sm text-text-primary">
         {isFocus ? (
           <>
@@ -468,8 +436,75 @@ export function CourseDayRoute() {
           </>
         )}
       </section>
-      )}
     </>
+  );
+
+  // While the lesson is on the board, everything about the course is one
+  // compact panel under it (2026-12-30): the day, the credit, the plan and the
+  // folded lesson list, so nothing pushes the drill down or fills the page.
+  const doneCount = done.length;
+  const courseStrip = (
+    <section className="panel panel-rows" data-testid="course-strip">
+      <div className="flex flex-col gap-0.5 px-4 py-3">
+        <span className="truncate text-sm font-semibold text-text-primary">
+          {t('courseDay.dayOf', { day, total })} · {courseTopicLabel(course)}
+        </span>
+        <h2 className="heading-md truncate" data-testid="course-day-title">
+          {meta!.title}
+        </h2>
+        <p className="truncate text-sm font-semibold text-text-primary">{course.title}</p>
+        <p className="truncate text-sm text-text-primary" data-testid="course-credit">
+          {t('courseDay.lessonsBy')}{' '}
+          <a href={course.creator.channelUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+            {course.creator.name}
+          </a>
+        </p>
+      </div>
+      <div className="flex min-h-[3.25rem] items-center gap-3 px-4 py-2" data-testid="course-plan-row">
+        <span className="min-w-0 flex-1 truncate font-semibold text-text-primary">
+          {isFocus ? t('courseDay.inPlan') : t('courseDay.notInPlan')}
+        </span>
+        {isFocus ? (
+          <button
+            type="button"
+            className="btn-ghost h-9 shrink-0 px-2 underline"
+            onClick={() => setFocus.mutate(null)}
+            disabled={setFocus.isPending}
+            data-testid="course-unfocus"
+          >
+            {t('courseDay.removeFromPlan')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-outline h-9 shrink-0 px-3 text-xs"
+            onClick={() => setFocus.mutate(course.slug)}
+            disabled={setFocus.isPending}
+            data-testid="course-focus-button"
+          >
+            {t('courseDay.addToPlan')}
+          </button>
+        )}
+      </div>
+      <div>
+        <button
+          type="button"
+          className="panel-row"
+          aria-expanded={lessonsOpen}
+          onClick={() => setLessonsOpen((o) => !o)}
+          data-testid="course-lessons-toggle"
+        >
+          <span className="min-w-0 flex-1 truncate font-semibold">{t('courseDay.allLessons')}</span>
+          <span className="shrink-0 font-mono text-xs font-bold tabular-nums">{t('courseDay.doneOf', { done: doneCount, total })}</span>
+          <ChevronIcon className={clsx('h-4 w-4 shrink-0 transition-transform', lessonsOpen && 'rotate-90')} />
+        </button>
+        {lessonsOpen && (
+          <div className="px-4 pb-3">
+            <DayList course={course} statuses={statuses} current={day} isSupporter={supporter.isSupporter} />
+          </div>
+        )}
+      </div>
+    </section>
   );
 
   const about = (
@@ -522,9 +557,7 @@ export function CourseDayRoute() {
             {lessonStep}
             {lessonDone && nextStep()}
           </div>
-          {dayHeading}
-          {about}
-          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">{courseCards}</div>
+          {courseStrip}
         </>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">

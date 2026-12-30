@@ -9,10 +9,12 @@ interface SettingToggleCardProps {
   /** A small picture of the setting's effect (TrainingPrefPreviews), drawn for the current value. */
   preview?: ReactNode;
   testId?: string;
+  /** /profile: on a phone the picture would push every setting a screen apart, so it shows from sm up. */
+  previewFromSm?: boolean;
 }
 
 /** One /profile setting: a preview of its effect, a short description, and a switch (a styled checkbox). */
-export function SettingToggleCard({ title, description, checked, onChange, preview, testId }: SettingToggleCardProps) {
+export function SettingToggleCard({ title, description, checked, onChange, preview, testId, previewFromSm = false }: SettingToggleCardProps) {
   return (
     <label
       className={clsx(
@@ -21,7 +23,7 @@ export function SettingToggleCard({ title, description, checked, onChange, previ
       )}
       data-testid={testId}
     >
-      {preview && <div className="border border-text-primary/20">{preview}</div>}
+      {preview && <div className={clsx('border border-text-primary/20', previewFromSm && 'hidden sm:block')}>{preview}</div>}
       <span className="flex items-start justify-between gap-3">
         <span className="font-semibold text-text-primary">{title}</span>
         <input

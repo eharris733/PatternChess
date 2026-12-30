@@ -72,6 +72,10 @@ test('the Look section picks unlocked themes and pieces, and locks the rest', as
   await page.goto('/profile#look');
   const look = page.getByTestId('look-section');
   await expect(look).toBeVisible();
+  // Each picker opens in place from a row that names the current pick.
+  await expect(look.getByTestId('look-theme')).toContainText('Default');
+  await look.getByTestId('look-theme-toggle').click();
+  await look.getByTestId('look-pieces-toggle').click();
 
   // 30 positions: Walnut (10) and Chessnut (25) are open, Tournament (100) is not.
   await expect(look.getByTestId('theme-option-tournament')).toHaveAttribute('data-locked', 'true');
@@ -90,6 +94,7 @@ test('the Look section picks unlocked themes and pieces, and locks the rest', as
   await look.getByTestId('theme-option-walnut').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'walnut');
   await expect.poll(() => patches(rec)).toContainEqual({ theme: 'walnut' });
+  await expect(look.getByTestId('look-theme')).toContainText('Walnut');
 
   await expect(look.getByTestId('piece-set-option-fantasy')).toHaveAttribute('data-locked', 'true');
   await look.getByTestId('piece-set-option-chessnut').click();
@@ -104,31 +109,19 @@ test('the Look section picks unlocked themes and pieces, and locks the rest', as
 test('a legacy theme also writes board_theme; a reward theme writes only theme', async ({ page }) => {
   const rec = await stub(page, { solved: 10 });
   await page.goto('/profile#look');
+  await page.getByTestId('look-theme-toggle').click();
   await page.getByTestId('theme-option-green').click();
   await expect.poll(() => patches(rec)).toContainEqual({ theme: 'green', board_theme: 'green' });
 });
 
-test("the Face picker saves the knight's face and shows it in the sidebar and profile header", async ({ page }) => {
-  const rec = await stub(page, { solved: 0, rpc: { 'armory.look': () => ({ shown: ['kettle-hat'] }) } });
+test('/profile has no face builder: the knight row and the header bust lead to the Armory', async ({ page }) => {
+  await stub(page, { solved: 0, rpc: { 'armory.look': () => ({ shown: ['kettle-hat'] }) } });
   await page.goto('/profile#look');
-  const picker = page.getByTestId('face-picker');
-  await expect(picker).toBeVisible();
-  // The whole knight and the bust preview the face in the gear it shows.
-  await expect(picker.getByTestId('face-knight').locator('svg rect').first()).toBeVisible();
-  await expect(picker.getByTestId('face-open-armory')).toHaveAttribute('href', '/journey?tab=armory');
-  // Reward eyewear is locked at 0 positions; hats and crowns live in the armory now.
-  await picker.getByRole('tab', { name: 'Eyewear' }).click();
-  await expect(picker.getByTestId('avatar-option-accessory-shades')).toHaveAttribute('data-locked', 'true');
-  await expect(picker.getByTestId('avatar-option-accessory-crown')).toHaveCount(0);
-  await picker.getByTestId('avatar-option-accessory-glasses').click();
-  await picker.getByRole('tab', { name: 'Facial hair' }).click();
-  await picker.getByTestId('avatar-option-facialHair-beard').click();
-  await picker.getByRole('tab', { name: 'Hair', exact: true }).click();
-  await picker.getByTestId('avatar-option-hair-bob').click();
-  await picker.getByTestId('avatar-save').click();
-  const saved = await rec.waitFor('profile.update', (a) => a.patch?.avatar != null);
-  expect(saved.args.patch.avatar).toMatchObject({ accessory: 'glasses', hair: 'bob', facialHair: 'beard' });
-  await expect(picker.getByTestId('avatar-save')).toHaveText('Face saved');
+  const look = page.getByTestId('look-section');
+  await expect(look.getByTestId('look-knight-armory')).toHaveAttribute('href', '/journey?tab=armory');
+  await expect(look.getByTestId('look-knight-armory')).toContainText('Customize in the Armory');
+  await expect(page.getByTestId('face-picker')).toHaveCount(0);
+  await expect(page.getByTestId('profile-avatar')).toHaveAttribute('href', '/journey?tab=armory');
   await expect(page.getByTestId('profile-avatar').getByTestId('knight-bust').locator('svg rect').first()).toBeVisible();
   await expect(page.locator('aside').getByTestId('knight-bust').first()).toBeVisible();
 });
@@ -254,11 +247,12 @@ test('the invite card states the referral reward, and a grant shows as Baron per
   await expect(page.getByTestId('invite-earned')).toContainText('made you a Baron until');
 
   await page.goto('/profile#supporter');
-  await expect(page.getByTestId('supporter-setting')).toContainText('thanks to the friends you invited');
-  await expect(page.getByTestId('supporter-setting').getByRole('button', { name: 'Manage subscription' })).toHaveCount(0);
+  await expect(page.getByTestId('supporter-setting')).toContainText('from your invites');
+  await expect(page.getByTestId('supporter-setting').getByRole('button', { name: 'Manage billing' })).toHaveCount(0);
 
   // Perks: every reward theme is open to a supporter.
   await page.goto('/profile#look');
+  await page.getByTestId('look-theme-toggle').click();
   await expect(page.getByTestId('theme-option-midnight')).toBeEnabled();
 });
 

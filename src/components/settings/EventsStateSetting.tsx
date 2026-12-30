@@ -2,6 +2,7 @@ import { useEventsRegion } from '../../hooks/useEventsRegion';
 import { regionName } from '../../lib/eventRegions';
 import { RegionPicker } from '../insights/UpcomingEventsCard';
 import { useT } from '../../i18n/useT';
+import { SettingRow } from './SettingsUi';
 
 /**
  * "Events near you" on /profile: the country (and US state) OTB tournaments
@@ -14,20 +15,23 @@ export function EventsStateSetting() {
   const { region, saved, error, setRegion } = useEventsRegion();
 
   return (
-    <div className="flex flex-col gap-2" data-testid="profile-events-state">
-      <h3 className="label">{t('events.title')}</h3>
-      <p className="text-text-primary text-sm">{t('events.help')}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <RegionPicker value={region} onPick={setRegion} compact={false} />
-        {saved ? (
-          <button type="button" className="btn-ghost h-9 px-2 text-xs underline" onClick={() => setRegion(null)}>
-            {t('events.clear')}
-          </button>
-        ) : (
-          region && <span className="text-xs text-text-primary">{t('events.notSetShowing', { state: regionName(region) })}</span>
-        )}
-      </div>
+    <SettingRow
+      label={t('events.title')}
+      value={!saved && region ? t('events.notSetShowing', { state: regionName(region) }) : null}
+      stackOnPhone
+      testId="profile-events-state"
+      control={
+        <>
+          <RegionPicker value={region} onPick={setRegion} />
+          {saved && (
+            <button type="button" className="btn-ghost h-8 px-2 underline" onClick={() => setRegion(null)}>
+              {t('events.clear')}
+            </button>
+          )}
+        </>
+      }
+    >
       {error && <p className="text-incorrect text-sm">{error}</p>}
-    </div>
+    </SettingRow>
   );
 }

@@ -140,14 +140,16 @@ test('"Become a Baron" posts to /api/stripe/checkout and goes to Stripe', async 
   expect(method).toBe('POST');
 });
 
-test('an active supporter sees thanks, and /profile offers "Manage subscription"', async ({ page }) => {
+test('an active supporter sees thanks, and /profile shows the renewal and "Manage billing"', async ({ page }) => {
   await stub(page, { supporter: ACTIVE });
   await page.goto('/supporter');
   await expect(page.getByText("You're a Baron. Thank you.")).toBeVisible();
   await page.goto('/profile');
   const section = page.getByTestId('supporter-setting');
-  await expect(section.getByText(/You're a Baron\. Thank you!/)).toBeVisible();
-  await expect(section.getByRole('button', { name: 'Manage subscription' })).toBeVisible();
+  await expect(section.getByRole('heading', { name: "You're a Baron" })).toBeVisible();
+  await expect(section.getByTestId('supporter-status')).toContainText('Renews on');
+  await expect(section.getByRole('button', { name: 'Manage billing' })).toBeVisible();
+  await expect(section.getByTestId('profile-baron-cta')).toHaveCount(0);
 });
 
 test('the dashboard asks for support from the 4th open after a finished session', async ({ page }) => {
@@ -293,7 +295,30 @@ test('a Lifetime Baron with a founder seat sees it, with nothing to manage', asy
   await expect(page.getByRole('button', { name: 'Manage subscription' })).toHaveCount(0);
   await page.goto('/profile');
   const section = page.getByTestId('supporter-setting');
-  await expect(section.getByTestId('supporter-lifetime')).toContainText("You're a Lifetime Baron.");
-  await expect(section.getByTestId('supporter-founder-seat')).toContainText('Baron #7 of the first 100');
-  await expect(section.getByRole('button', { name: 'Manage subscription' })).toHaveCount(0);
+  await expect(section.getByTestId('supporter-lifetime')).toContainText('Lifetime Baron. Nothing to renew.');
+  await expect(section.getByTestId('supporter-founder-seat')).toContainText('Founder seat #7 of 100');
+  await expect(section.getByRole('button', { name: 'Manage billing' })).toHaveCount(0);
+});
+
+test('/profile leads with a Baron card for free players: their knight, three perks, the plans and checkout', async ({ page }) => {
+  await stub(page);
+  let body: Record<string, unknown> | null = null;
+  await page.route('**/api/stripe/checkout', async (route) => {
+    body = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: '/profile?stub=checkout', band: 'standard' }) });
+  });
+  await page.goto('/profile');
+  const card = page.getByTestId('supporter-setting');
+  await expect(card.getByTestId('profile-baron-cta')).toBeVisible();
+  // First section, above the accounts.
+  const sections = await page.locator('[data-settings-section]').evaluateAll((els) => els.map((e) => e.id));
+  expect(sections[0]).toBe('supporter');
+  await expect(card.getByTestId('knight-bust')).toHaveAttribute('data-baron', 'true');
+  await expect(card.getByTestId('baron-perks').first()).toBeAttached();
+  await expect(card).toContainText('No daily limit');
+  await expect(card).toContainText('×2 gold on everything');
+  await expect(card).toContainText('Crown squares on your journey');
+  await card.getByTestId('supporter-plan-annual').click();
+  await card.getByTestId('profile-baron-cta').click();
+  await expect.poll(() => body).toMatchObject({ plan: 'annual' });
 });

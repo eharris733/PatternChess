@@ -22,6 +22,9 @@ export default {
                 incorrect: '#C42820',
                 mistake: '#B58300',
                 inaccuracy: '#1A6BB8',
+                // Move classes (2026-12-30): Brilliant is the conventional teal-blue "!!", Great a steel blue.
+                brilliant: '#0E7490',
+                great: '#4A6F99',
             },
             fontFamily: {
                 sans: ['Inter', 'system-ui', 'sans-serif'],

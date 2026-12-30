@@ -7,7 +7,7 @@ import { ChessgroundReact } from '../chess/chessgroundReact';
 export interface MiniBoardArrow {
   from: string;
   to: string;
-  brush?: 'red' | 'green' | 'blue' | 'yellow';
+  brush?: 'red' | 'green' | 'blue' | 'yellow' | 'brilliant' | 'great';
 }
 
 /** Static non-interactive board thumbnail for list cards and previews. */
