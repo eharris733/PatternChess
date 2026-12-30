@@ -46,7 +46,7 @@ const reducedMotion = () =>
  * bumps when the combo moves mid-drill. Tapping it opens the breakdown: a
  * popover beside the sidebar on a wide screen, a bottom sheet on a phone.
  */
-export function GoldMultiplierChip({ className, compact = false }: { className?: string; compact?: boolean }) {
+export function GoldMultiplierChip({ className, compact = false, large = false }: { className?: string; compact?: boolean; large?: boolean }) {
   const t = useT();
   const live = useLiveMultiplier();
   const [open, setOpen] = useState(false);
@@ -76,12 +76,13 @@ export function GoldMultiplierChip({ className, compact = false }: { className?:
         data-testid="gold-multiplier-chip"
         data-combo={live.combo}
         className={clsx(
-          'inline-flex shrink-0 items-center gap-1 border-2 border-text-primary bg-[#FDEBDD] px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-[#1A1A1A] shadow-[2px_2px_0_rgb(var(--text-primary))] transition-transform duration-200 hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0_rgb(var(--text-primary))]',
+          'inline-flex shrink-0 items-center border-2 border-text-primary bg-[#FDEBDD] font-mono font-bold tabular-nums text-[#1A1A1A] shadow-[2px_2px_0_rgb(var(--text-primary))] transition-transform duration-200 hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0_rgb(var(--text-primary))]',
+          large ? 'h-11 gap-2 px-3 text-lg' : 'gap-1 px-1.5 py-0.5 text-xs',
           bump && 'scale-110',
           className,
         )}
       >
-        <PixelFlameIcon className={compact ? 'h-3.5 w-3' : 'h-4 w-3.5'} />
+        <PixelFlameIcon className={large ? 'h-[22px] w-[18px]' : compact ? 'h-3.5 w-3' : 'h-4 w-3.5'} />
         <span data-testid="gold-multiplier-value">{label}</span>
       </button>
       {open && <GoldMultiplierPanel anchor={btn.current} onClose={() => setOpen(false)} />}
@@ -114,7 +115,7 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
   const t = useT();
   const live = useLiveMultiplier();
   const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; bottom?: number; top?: number } | null>(null);
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
 
   useLayoutEffect(() => {
@@ -123,6 +124,8 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
       setWide(isWide);
       const r = anchor?.getBoundingClientRect();
       if (!isWide || !r) return setPos(null);
+      // A chip high on the page (the journey HUD): under it, its right edge level with the chip.
+      if (r.top < window.innerHeight / 2) return setPos({ left: Math.max(8, Math.min(r.right - 352, window.innerWidth - 360)), top: r.bottom + 8 });
       // Beside the sidebar, its foot level with the chip.
       setPos({ left: Math.min(r.right + 12, window.innerWidth - 376), bottom: Math.max(8, window.innerHeight - r.bottom - 8) });
     };
@@ -159,7 +162,7 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
         'flex flex-col gap-3 border-2 border-text-primary bg-surface p-[18px] text-text-primary shadow-[3px_3px_0_rgb(var(--text-primary))] outline-none',
         wide ? 'fixed z-[80] w-[22rem]' : 'w-full max-w-md',
       )}
-      style={wide && pos ? { left: pos.left, bottom: pos.bottom } : undefined}
+      style={wide && pos ? { left: pos.left, bottom: pos.bottom, top: pos.top } : undefined}
     >
       <div className="flex items-center gap-2.5">
         <PixelFlameIcon className="h-[27px] w-[22px] shrink-0" />

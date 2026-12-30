@@ -26,6 +26,8 @@ export interface JourneyState {
   items: OwnedItem[];
   hammers: number;
   introAt: string | null;
+  /** Slots whose item the knight's picture leaves off (still worn, perk still counts). */
+  hiddenSlots: Slot[];
   /** No square claimed yet: the next jump is free. */
   firstJump: boolean;
   /** Estate rent per training day, with the cloak perk. */
@@ -52,6 +54,7 @@ const norm = <T extends JourneyState>(s: T): T => ({
   items: Array.isArray(s.items) ? s.items : [],
   maps: Array.isArray(s.maps) ? s.maps : [],
   hammers: Number(s.hammers ?? 0),
+  hiddenSlots: Array.isArray(s.hiddenSlots) ? s.hiddenSlots : [],
   rentPerDay: Number(s.rentPerDay ?? 0),
 });
 
@@ -70,6 +73,11 @@ export async function equipItem(itemId: string): Promise<JourneyState> {
 
 export async function unequipSlot(slot: Slot): Promise<JourneyState> {
   return norm(await rpc<JourneyState>('armory.unequip', { slot }));
+}
+
+/** Shows or hides a slot's item on the knight (armory.setHidden); it stays worn either way. */
+export async function setSlotHidden(slot: Slot, hidden: boolean): Promise<JourneyState> {
+  return norm(await rpc<JourneyState>('armory.setHidden', { slot, hidden }));
 }
 
 export async function upgradeItem(itemId: string, hammer: boolean): Promise<JourneyState> {

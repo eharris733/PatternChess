@@ -11,6 +11,8 @@
  *   `spendGold`, so two jumps at once can't spend the same coins.
  * - `armory.equip({ itemId })` / `armory.unequip({ slot })`: one worn item a slot.
  * - `armory.upgrade({ itemId, hammer })`: the blacksmith, I → V, for gold or a hammer.
+ * - `armory.setHidden({ slot, hidden })`: hide a slot's item on the knight's
+ *   picture. It stays worn, so its perk still counts in every payout.
  * - `journey.collectRent({ localDate })`: estates pay on a day you trained,
  *   holding up to 7 days.
  * - `journey.introDone`: the tutorial was seen.
@@ -30,10 +32,11 @@ interface StateRow {
   hammers: number;
   rent_through: string | null;
   intro_at: string | null;
+  hidden_slots: unknown;
 }
 
 async function loadState(db: D1Database, userId: string) {
-  const st = await first<StateRow>(db, 'SELECT map, positions, hammers, rent_through, intro_at FROM journey_state WHERE user_id = ?', [userId], 'journey_state');
+  const st = await first<StateRow>(db, 'SELECT map, positions, hammers, rent_through, intro_at, hidden_slots FROM journey_state WHERE user_id = ?', [userId], 'journey_state');
   const claimed = await all<{ map: string; square: string }>(db, 'SELECT map, square FROM journey_squares WHERE user_id = ?', [userId]);
   const items = await all<{ item_id: string; level: number; equipped: boolean }>(db, 'SELECT item_id, level, equipped FROM armory_items WHERE user_id = ?', [userId], 'armory_items');
   return {
@@ -42,6 +45,7 @@ async function loadState(db: D1Database, userId: string) {
     hammers: Number(st?.hammers ?? 0),
     rentThrough: st?.rent_through ?? null,
     introAt: st?.intro_at ?? null,
+    hiddenSlots: Array.isArray(st?.hidden_slots) ? (st.hidden_slots as unknown[]).filter((x): x is Slot => SLOTS.includes(x as Slot)) : [],
     claimed,
     items: items.filter((i) => itemById(i.item_id)).map((i) => ({ id: i.item_id, level: Number(i.level) || 1, equipped: !!i.equipped })),
   };
@@ -88,6 +92,7 @@ async function view(db: D1Database, userId: string) {
     items: s.items,
     hammers: s.hammers,
     introAt: s.introAt,
+    hiddenSlots: s.hiddenSlots,
     firstJump: s.claimed.length === 0,
     rentPerDay: Math.round(rentPerDay(s.claimed) * (1 + totals.rent / 100)),
     rentThrough: s.rentThrough,
@@ -207,6 +212,20 @@ export const handlers: RpcRegistry = {
     }
     await run(ctx.db, 'UPDATE armory_items SET level = ? WHERE user_id = ? AND item_id = ? AND level = ?', [level + 1, uid, item.id, level]);
     return view(ctx.db, uid);
+  }),
+
+  'armory.setHidden': userRpc<{ slot: Slot; hidden: boolean }>(async (ctx, args) => {
+    const slot = argSlot(args);
+    const hidden = argBool(args, 'hidden');
+    const s = await loadState(ctx.db, ctx.user.id);
+    const next = SLOTS.filter((x) => (x === slot ? hidden : s.hiddenSlots.includes(x)));
+    await run(
+      ctx.db,
+      `INSERT INTO journey_state (user_id, hidden_slots, updated_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT (user_id) DO UPDATE SET hidden_slots = ?2, updated_at = ?3`,
+      [ctx.user.id, JSON.stringify(next), nowIso()],
+    );
+    return view(ctx.db, ctx.user.id);
   }),
 
   'journey.collectRent': userRpc<{ localDate: string }>(async (ctx, args) => {

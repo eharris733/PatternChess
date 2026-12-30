@@ -52,6 +52,8 @@ export type AnalyticsEvent =
   | 'square_claimed'
   | 'item_equipped'
   | 'item_upgraded'
+  // { slot, hidden }: a worn item shown or hidden on the knight's picture (it keeps its perk).
+  | 'item_hidden'
   | 'rent_collected'
   | 'crown_square_viewed'
   | 'journey_intro_step'

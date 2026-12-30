@@ -126,7 +126,7 @@ export const TABLES: Record<string, TableSpec> = {
   // D1-native (0036): Lifetime Barons and the first 100 Barons' founder seats.
   lifetime_barons: spec({ bool: ['livemode'], ts: ['reserved_until', 'created_at', 'paid_at', 'revoked_at'] }),
   founder_seats: spec({ bool: ['livemode'], ts: ['claimed_at', 'call_done_at', 'diagnosis_sent_at'] }),
-  journey_state: spec({ json: ['positions'], ts: ['intro_at', 'updated_at'] }),
+  journey_state: spec({ json: ['positions', 'hidden_slots'], ts: ['intro_at', 'updated_at'] }),
   armory_items: spec({ bool: ['equipped'], ts: ['acquired_at'] }),
   // D1-native (0011_bots_reviews.sql): the bot ladder and question-led reviews.
   bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),

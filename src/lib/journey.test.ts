@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ITEMS, PERK_SCALE, perkTotals, perkValue, loadoutFor } from './equipment';
+import { ITEMS, PERK_SCALE, perkTotals, perkValue, loadoutFor, shownItemIds } from './equipment';
 import { RARITIES } from './armoryArt';
 import { JOURNEY_MAPS, checkJump, knightMoves, mapById } from './journey';
 import { GOLD_RATES, goldMultiplier } from './gold';
@@ -27,6 +27,22 @@ describe('equipment', () => {
     expect(t.all).toBe(10);
     expect(t.positions).toBe(3);
     expect(t.endgames).toBe(12);
+  });
+
+  it('leaves hidden slots off the picture and keeps their perks', () => {
+    const pick = ['crown-helm', 'cudgel', 'tower-shield'].map((id) => ITEMS.find((i) => i.id === id)!);
+    const l = loadoutFor(pick, ['helm', 'shield']);
+    expect(l.helm).toBeNull();
+    expect(l.shield).toBeNull();
+    expect(l.weapon?.shape).toBe('club');
+    expect(perkTotals(pick).all).toBe(10);
+    const owned = [
+      { id: 'crown-helm', equipped: true },
+      { id: 'cudgel', equipped: true },
+      { id: 'straw-hood', equipped: false },
+    ];
+    expect(shownItemIds(owned, ['helm'])).toEqual(['cudgel']);
+    expect(shownItemIds(owned)).toEqual(['crown-helm', 'cudgel']);
   });
 });
 

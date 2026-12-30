@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div
             className={clsx(
               // The drill screens fit the window, so they get less padding.
-              'sm:p-6 lg:p-10 lg:has-[.drill-grid]:p-6 max-w-[1400px] mx-auto',
+              'sm:p-6 lg:p-10 lg:has-[.drill-grid]:p-6 lg:has-[.jr-fit]:p-6 max-w-[1400px] mx-auto',
               pathname.startsWith('/training') ? 'px-2 pt-2 pb-4' : 'p-4',
             )}
           >

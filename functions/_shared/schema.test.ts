@@ -50,6 +50,10 @@ describe('decodeRow', () => {
     expect(decodeRow('gold_ledger', { parts: null })).toEqual({ parts: null });
   });
 
+  it("parses the armory's hidden slots (0039)", () => {
+    expect(decodeRow('journey_state', { hidden_slots: '["helm","shield"]', positions: '{}' })).toEqual({ hidden_slots: ['helm', 'shield'], positions: {} });
+  });
+
   it('leaves malformed JSON text alone', () => {
     expect(decodeRow('games', { clock_per_ply: 'not json' })).toEqual({ clock_per_ply: 'not json' });
   });

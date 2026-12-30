@@ -14,7 +14,7 @@ import { CloseIcon } from '../icons/CloseIcon';
 import { ItemIcon } from '../journey/pixels';
 import { useJourneyWords } from '../journey/labels';
 import { RARITY_COLOR } from '../../lib/armoryArt';
-import { itemById } from '../../lib/equipment';
+import { itemById, shownItemIds } from '../../lib/equipment';
 import { useAuth } from '../../auth/useAuth';
 import { supabaseService } from '../../services/supabaseService';
 import { JOURNEY_KEY } from '../../hooks/useJourney';
@@ -123,7 +123,7 @@ function useSheetLoadout(itemId: string | null | undefined): readonly string[] {
   });
   return useMemo(() => {
     if (!item) return BARON_LOADOUT;
-    const worn = q.data ? q.data.items.filter((i) => i.equipped).map((i) => i.id) : BARON_LOADOUT;
+    const worn = q.data ? shownItemIds(q.data.items, q.data.hiddenSlots) : BARON_LOADOUT;
     return [...worn.filter((id) => itemById(id)?.slot !== item.slot), item.id];
   }, [item, q.data]);
 }

@@ -201,8 +201,8 @@ export function itemById(id: string): Item | undefined {
   return BY_ID.get(id);
 }
 
-/** The knight's look from what it wears (one item per slot; missing slots stay bare). */
-export function loadoutFor(equipped: readonly Item[]): Loadout {
+/** The knight's look from what it wears (one item per slot; missing and hidden slots stay bare). */
+export function loadoutFor(equipped: readonly Item[], hidden: readonly Slot[] = []): Loadout {
   const l: Loadout = {
     helm: null,
     torso: { shape: 'tunic', material: 'rags', trim: 'rope' },
@@ -213,8 +213,13 @@ export function loadoutFor(equipped: readonly Item[]): Loadout {
     aura: null,
     banner: null,
   };
-  for (const item of equipped) Object.assign(l, item.art);
+  for (const item of equipped) if (!hidden.includes(item.slot)) Object.assign(l, item.art);
   return l;
+}
+
+/** Ids of the worn items the knight's picture shows (worn, and its slot not hidden). */
+export function shownItemIds(items: ReadonlyArray<{ id: string; equipped: boolean }>, hidden: readonly Slot[] = []): string[] {
+  return items.filter((i) => i.equipped && !hidden.includes(itemById(i.id)?.slot as Slot)).map((i) => i.id);
 }
 
 /** Cap on all gold perks together; gear then stacks with the streak and combo bonuses under src/lib/gold.ts MAX_TOTAL_BONUS (+150%). */

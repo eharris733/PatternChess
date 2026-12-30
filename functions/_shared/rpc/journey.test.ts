@@ -130,6 +130,24 @@ describe('armory', () => {
     expect(paid.amount).toBe(Math.round(GOLD_RATES.position * 1.32));
   });
 
+  it('hides a slot on the picture, and the hidden item keeps its perk', async () => {
+    db.sqlite.prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, 'flameblade', 5, 1, 't', 'x'), (?, 'kettle-hat', 1, 1, 't', 'x')").run(alice.id, alice.id);
+    const before = await awardGold(db, alice.id, { reason: 'position', ref: 'before' });
+    const hid = await call<{ hiddenSlots: string[]; perks: { positions: number } }>('armory.setHidden', { slot: 'weapon', hidden: true });
+    expect(hid.hiddenSlots).toEqual(['weapon']);
+    await call('armory.setHidden', { slot: 'helm', hidden: true });
+    expect((await call<{ hiddenSlots: string[] }>('journey.state')).hiddenSlots).toEqual(['helm', 'weapon']);
+    // Still worn: the perk total and the payout are unchanged.
+    expect(sql('SELECT count(*) n FROM armory_items WHERE equipped = 1')[0].n).toBe(2);
+    expect(hid.perks.positions).toBeGreaterThan(0);
+    const after = await awardGold(db, alice.id, { reason: 'position', ref: 'after' });
+    expect(after.amount).toBe(before.amount);
+    const shown = await call<{ hiddenSlots: string[] }>('armory.setHidden', { slot: 'weapon', hidden: false });
+    expect(shown.hiddenSlots).toEqual(['helm']);
+    expect(await rejects(call('armory.setHidden', { slot: 'cape', hidden: true }))).toBe('bad_request');
+    expect(await rejects(call('armory.setHidden', { slot: 'helm', hidden: 'yes' }))).toBe('bad_request');
+  });
+
   it('upgrades for gold or a hammer, up to level V', async () => {
     db.sqlite.prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, 'cudgel', 1, 1, 't', 'x')").run(alice.id);
     expect(await rejects(call('armory.upgrade', { itemId: 'cudgel' }))).toBe('short');
