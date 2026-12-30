@@ -48,6 +48,19 @@ describe('knightFace', () => {
     expect(odd).toMatchObject({ hairStyle: 'short', eyes: 'dots', mouth: 'smile', facialHair: 'none' });
   });
 
+  it('maps the retired Demon red and Gold skins to a human tone, keeping the rest of the face', () => {
+    expect(AVATAR_OPTIONS.skin.map((o) => o.id)).not.toContain('demon');
+    expect(AVATAR_OPTIONS.skin.map((o) => o.id)).not.toContain('gilded');
+    expect(Object.keys(SKIN_TONES)).not.toContain('demon');
+    const saved = { ...BASE, skin: 'demon' };
+    const clean = sanitizeAvatar(saved);
+    expect(clean).toEqual({ ...BASE, skin: 's4' });
+    expect(sanitizeAvatar({ ...BASE, skin: 'gilded' })?.skin).toBe('s9');
+    expect(faceFor(saved, 'p').face.skin).toBe(SKIN_TONES.s4[0]);
+    // An unparsed avatar with the old id still paints a human tone.
+    expect(knightFace(saved as AvatarParts).skin).toBe(SKIN_TONES.s4[0]);
+  });
+
   it('uses the generated default face when nothing is saved', () => {
     const a = faceFor(null, 'player-1');
     expect(a.parts).toEqual(defaultAvatar('player-1'));

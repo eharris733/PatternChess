@@ -264,8 +264,9 @@ export default function JourneyRoute() {
   const prizeOptions = options.filter((o) => o.kind !== 'travel');
   const estateCount = s.maps.reduce((n, m) => n + m.claimed.filter((sq) => mapById(m.id)?.squares[sq]?.prize.type === 'estate').length, 0);
   const goal = (profile?.dailyGoals ?? DEFAULT_DAILY_GOALS).positionsPerDay;
-  const mult = Math.round(live.shown * 10) / 10;
-  const estimate = Math.max(5, Math.round((goal * GOLD_RATES.position * live.shown) / 5) * 5);
+  // What a solved position pays (gear on positions + the streak, a Baron's double); the combo comes on top as you train.
+  const mult = Math.round(live.positionRate * 10) / 10;
+  const estimate = Math.max(5, Math.round((goal * GOLD_RATES.position * live.positionRate) / 5) * 5);
   const nextLine = s.firstJump ? t('journey.firstJump') : next && next.kind === 'short' ? t('journey.nextJump', { count: next.cost - s.gold }) : next ? t('journey.nextJumpReady') : null;
 
   return (

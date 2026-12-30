@@ -242,6 +242,22 @@ describe('the streak bonus', () => {
     const g = await drill({ id: addBlunder({ cycle_number: 3, times_correct: 3 }), patch: solvedPatch(3, 3) });
     expect(g.breakdown).toMatchObject({ base: 40, streak: 20, total: 60 });
   });
+
+  it('stacks gear, a full streak and a full combo with no total cap (each part keeps its own ceiling)', async () => {
+    setStored(40);
+    for (let d = 1; d <= 13; d++) trainedOn(d);
+    // Legendary positions armour + an 'all' helm at level V: +32% and +18% on a position.
+    for (const item of ['kingsguard-plate', 'crown-helm']) {
+      db.sqlite
+        .prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, ?, 5, 1, 'test', ?)")
+        .run(alice.id, item, iso());
+    }
+    sql('UPDATE profiles SET gold_combo = 9 WHERE id = ?', alice.id);
+    const g = await drill({ id: addBlunder(), patch: solvedPatch(0) });
+    expect(g.combo).toBe(10);
+    // +50% gear, +50% streak, +100% combo = +200%: over the old +150% cap.
+    expect(g.breakdown).toEqual({ base: 5, gear: 3, streak: 2, combo: 5, baron: 0, total: 15 });
+  });
 });
 
 describe('srGoldEvent', () => {

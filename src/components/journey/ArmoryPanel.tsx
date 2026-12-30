@@ -6,6 +6,7 @@ import type { JourneyState, OwnedItem } from '../../services/supabaseService';
 import { CoinIcon } from '../icons/CoinIcon';
 import { ItemIcon, PixelKnight, PrizeIcon } from './pixels';
 import { useJourneyWords } from './labels';
+import { CustomizeLookDialog } from '../knight/CustomizeLookDialog';
 import type { MessageKey } from '../../i18n/i18n';
 
 interface Props {
@@ -62,6 +63,7 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
   const { t, itemPerk } = useJourneyWords();
   const [slot, setSlot] = useState<Slot | 'all'>('all');
   const [picked, setPicked] = useState<string | null>(null);
+  const [lookOpen, setLookOpen] = useState(false);
   const hidden = state.hiddenSlots ?? [];
   const ownedBy = useMemo(() => new Map(state.items.map((o) => [o.id, o] as const)), [state.items]);
   const wornBySlot = useMemo(() => {
@@ -134,10 +136,17 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-6" data-testid="armory">
       <section className="card flex min-w-0 flex-col gap-4 !p-4 sm:!p-5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="heading-md whitespace-nowrap">{t('armory.yourKnight')}</h2>
-          <span className="truncate font-mono text-xs text-text-primary">{t('armory.hiddenKeeps')}</span>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <h2 className="heading-md whitespace-nowrap">{t('armory.yourKnight')}</h2>
+            <span className="truncate font-mono text-xs text-text-primary">{t('armory.hiddenKeeps')}</span>
+          </div>
+          {/* The face lives here with the gear (2026-12-30): the profile links to it. */}
+          <button type="button" className="btn-outline h-9 shrink-0 whitespace-nowrap px-3 text-xs" onClick={() => setLookOpen(true)} data-testid="armory-customize-look">
+            {t('armory.customizeLook')}
+          </button>
         </div>
+        {lookOpen && <CustomizeLookDialog onClose={() => setLookOpen(false)} />}
         <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 sm:gap-4">
           <div className="flex flex-col gap-2">{LEFT.map(slotBox)}</div>
           <div className="mx-auto aspect-square w-full max-w-[22rem] border-2 border-text-primary bg-[#EEF2DA]" data-armory-portrait="">

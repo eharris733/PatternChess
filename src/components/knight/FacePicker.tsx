@@ -20,7 +20,23 @@ interface FacePickerProps {
   custom: boolean;
   lockHint: (item: RewardItem) => string | null;
   onSave: (parts: AvatarParts | null) => Promise<void> | void;
+  /** The part tabs to offer (default: every face part). Onboarding offers the key four. */
+  parts?: readonly AvatarPart[];
+  /** Show the "Open the armory" link (off inside the armory itself and in onboarding). */
+  armoryLink?: boolean;
+  /**
+   * Onboarding: the primary button reads Continue and always saves (the face
+   * shown is the one they chose), with Skip beside it; no "Back to default".
+   */
+  onSkip?: () => void;
+  /** Called after a successful save (the armory dialog closes). */
+  onSaved?: () => void;
+  /** Smaller previews and swatch grid, for a sheet that has to fit the window. */
+  compact?: boolean;
 }
+
+/** The parts onboarding asks about first: skin, hair, hair colour, eyes. */
+export const ONBOARDING_FACE_PARTS: readonly AvatarPart[] = ['skin', 'hair', 'hairColor', 'eyes'];
 
 /** Parts picked from a colour swatch; the rest preview on the bust. */
 const COLOR_PARTS: ReadonlySet<AvatarPart> = new Set(['background', 'skin', 'hairColor']);
@@ -33,12 +49,15 @@ const GROUP_KEY: Partial<Record<AvatarPart, [MessageKey, MessageKey]>> = {
 };
 
 /**
- * The Face picker on /profile#look (2026-12-29): the player's avatar parts are
- * their knight's face (src/lib/knightFace.ts), previewed on the bust and the
- * whole knight in the gear it shows. The gear itself lives in the armory.
+ * The Face picker (2026-12-29): the player's avatar parts are their knight's
+ * face (src/lib/knightFace.ts), previewed bare-headed on the bust and the
+ * whole knight in the rest of the gear it shows. Used by the armory's
+ * "Customize look" dialog, /profile#look and "Make your knight" (onboarding:
+ * `parts`, `onSkip`). The gear itself lives in the armory.
  * Reward choices show a lock and what unlocks them (src/lib/rewards.ts).
  */
-export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps) {
+export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKER_PARTS, armoryLink = true, onSkip, onSaved, compact = false }: FacePickerProps) {
+  const onboarding = onSkip != null;
   const t = useT();
   const label = useLabel();
   const navigate = useNavigate();
@@ -47,7 +66,7 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
   // Choices preview bare-headed, so a helm never hides the hair being picked.
   const bareHead = loadout.filter((id) => itemById(id)?.slot !== 'helm');
   const [draft, setDraft] = useState<AvatarParts>(value);
-  const [part, setPart] = useState<AvatarPart>('hair');
+  const [part, setPart] = useState<AvatarPart>(parts.includes('hair') ? (onboarding ? parts[0] : 'hair') : parts[0]);
   const [saving, setSaving] = useState(false);
   const valueKey = JSON.stringify(value);
   useEffect(() => setDraft(JSON.parse(valueKey) as AvatarParts), [valueKey]);
@@ -66,10 +85,11 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
     setDraft(next);
   };
 
-  const save = async (parts: AvatarParts | null) => {
+  const save = async (next: AvatarParts | null) => {
     setSaving(true);
     try {
-      await onSave(parts);
+      await onSave(next);
+      onSaved?.();
     } finally {
       setSaving(false);
     }
@@ -127,7 +147,7 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
             </span>
           ) : (
             <>
-              <KnightBust parts={previews[i]} loadout={bareHead} frame="none" className={clsx('h-10 w-10', locked && 'opacity-40')} />
+              <KnightBust parts={previews[i]} loadout={bareHead} frame="none" className={clsx(compact ? 'h-8 w-8' : 'h-10 w-10', locked && 'opacity-40')} />
               <span className="flex max-w-full items-center gap-0.5 truncate whitespace-nowrap text-[11px] leading-tight text-text-primary">
                 {locked && <LockIcon className="h-3 w-3 shrink-0" />}
                 {name}
@@ -140,35 +160,49 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
   };
 
   return (
-    <div className="flex flex-col gap-4 sm:flex-row" data-testid="face-picker">
-      <div className="flex shrink-0 flex-col items-center gap-2 sm:w-56">
+    <div className={clsx('flex flex-col sm:flex-row', compact ? 'gap-3' : 'gap-4')} data-testid="face-picker">
+      <div className={clsx('flex shrink-0 flex-col items-center gap-2', compact ? 'sm:w-48' : 'sm:w-56')}>
         <div className="flex items-end gap-2">
-          <KnightBust parts={draft} loadout={loadout} baron={isSupporter} className="h-24 w-24" title={t('face.bust')} />
-          <span className="block h-24 w-24 border-2 border-text-primary bg-surface" data-testid="face-knight">
-            <FacedKnight parts={draft} loadout={loadout} title={t('face.knight')} />
+          {/* Bare-headed, so a helm never hides the face being made. */}
+          <KnightBust parts={draft} loadout={bareHead} baron={isSupporter} className={compact ? 'h-20 w-20' : 'h-24 w-24'} title={t('face.bust')} />
+          <span className={clsx('block border-2 border-text-primary bg-surface', compact ? 'h-20 w-20' : 'h-24 w-24')} data-testid="face-knight">
+            <FacedKnight parts={draft} loadout={bareHead} title={t('face.knight')} />
           </span>
         </div>
         <div className="flex justify-center gap-2">
           <button type="button" className="btn-outline whitespace-nowrap px-2 py-1 text-xs" onClick={shuffle}>
             {t('avatar.shuffle')}
           </button>
-          {custom && (
+          {custom && !onboarding && (
             <button type="button" className="btn-ghost whitespace-nowrap px-2 py-1 text-xs underline" onClick={() => void save(null)} disabled={saving}>
               {t('avatar.backToDefault')}
             </button>
           )}
         </div>
-        <button type="button" className="btn-primary w-full whitespace-nowrap" disabled={!dirty || saving} data-testid="avatar-save" onClick={() => void save(draft)}>
-          {saving ? t('common.saving') : dirty ? t('face.use') : t('face.saved')}
-        </button>
-        <Link to="/journey?tab=armory" className="btn-outline w-full whitespace-nowrap text-center" data-testid="face-open-armory">
-          {t('face.openArmory')}
-        </Link>
+        {onboarding ? (
+          <div className="flex w-full gap-2">
+            <button type="button" className="btn-ghost shrink-0 whitespace-nowrap px-3" disabled={saving} data-testid="face-skip" onClick={onSkip}>
+              {t('face.skip')}
+            </button>
+            <button type="button" className="btn-primary min-w-0 flex-1 whitespace-nowrap" disabled={saving} data-testid="avatar-save" onClick={() => void save(draft)}>
+              {saving ? t('common.saving') : t('face.continue')}
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn-primary w-full whitespace-nowrap" disabled={!dirty || saving} data-testid="avatar-save" onClick={() => void save(draft)}>
+            {saving ? t('common.saving') : dirty ? t('face.use') : t('face.saved')}
+          </button>
+        )}
+        {armoryLink && !onboarding && (
+          <Link to="/journey?tab=armory" className="btn-outline w-full whitespace-nowrap text-center" data-testid="face-open-armory">
+            {t('face.openArmory')}
+          </Link>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div role="tablist" aria-label={t('face.part')} className="flex flex-wrap gap-1.5">
-          {FACE_PICKER_PARTS.map((p) => (
+          {parts.map((p) => (
             <button
               key={p}
               type="button"
@@ -194,7 +228,7 @@ export function FacePicker({ value, custom, lockHint, onSave }: FacePickerProps)
             ))}
           </div>
         ) : (
-          <ul className="grid grid-cols-4 gap-2" data-testid={`avatar-options-${part}`}>
+          <ul className={clsx('grid gap-2', compact ? 'grid-cols-4 sm:grid-cols-6' : 'grid-cols-4')} data-testid={`avatar-options-${part}`}>
             {options.map((o, i) => renderOption(o, i))}
           </ul>
         )}

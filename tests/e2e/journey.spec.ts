@@ -168,7 +168,7 @@ test('the map view fits a 1280x720 window without page scroll', async ({ page })
   await open(page, j);
   await expect(page.getByTestId('journey-hud')).toContainText('positions to');
   await expect(page.getByTestId('journey-panel')).toContainText('Your knight can reach 5 squares');
-  await expect(page.getByTestId('journey-session')).toContainText('Your next session pays');
+  await expect(page.getByTestId('journey-session')).toContainText(/Next session: ×[0-9.]+ on positions/);
   await expect(page.locator('.jr-sq[data-sq="e3"]')).toContainText('Baron');
   await expect(page.locator('.jr-sq[data-sq="a3"]')).toContainText('Claimed');
   const m = await page.evaluate(() => {

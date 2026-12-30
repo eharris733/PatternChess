@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { SidebarNav } from './SidebarNav';
+import { ARMORY_HREF, SidebarNav } from './SidebarNav';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PgnUploadModal } from './PgnUploadModal';
 import { RewardRevealHost } from './rewards/RewardRevealHost';
@@ -86,11 +86,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <BrandLockup size="md" />
           </Link>
           {!user?.isGuest && <GoldMultiplierChip className="ml-auto mr-1" compact />}
-          <Link to="/journey" className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
+          <Link to={ARMORY_HREF} className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
             <GoldChip className="px-2" compact />
           </Link>
           {!user?.isGuest && (
-            <Link to="/profile" aria-label={t('profile.yourProfile')} className="mr-0.5 shrink-0" data-testid="header-bust">
+            <Link to={ARMORY_HREF} aria-label={t('nav.yourKnight')} className="mr-0.5 shrink-0" data-testid="header-bust">
               <MyKnightBust className="h-8 w-8" />
             </Link>
           )}

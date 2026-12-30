@@ -11,7 +11,7 @@
  * armory items (src/lib/equipment.ts `earned`), and its eyewear stays on the
  * face.
  */
-import { AVATAR_OPTIONS, resolveAvatar, type AvatarPart, type AvatarParts } from './avatar';
+import { AVATAR_OPTIONS, RETIRED_SKINS, resolveAvatar, type AvatarPart, type AvatarParts } from './avatar';
 import {
   bustPixels,
   knightPixels,
@@ -48,8 +48,6 @@ export const SKIN_TONES: Record<string, [Hex, Hex]> = {
   lilac: ['#B89CDA', '#9076B8'],
   stone: ['#9C9C95', '#74746D'],
   ghost: ['#DCE8E4', '#AFC2BD'],
-  demon: ['#C8473A', '#962C22'],
-  gilded: ['#E8C25A', '#B48E2C'],
 };
 
 /** Hair as [main, shade]; black is lifted off the ink so the outline still reads. */
@@ -106,7 +104,7 @@ export const FACE_EYEWEAR: readonly Eyewear[] = ['none', 'glasses', 'shades', 'e
 
 /** The knight's face for an avatar. */
 export function knightFace(parts: AvatarParts): KnightFace {
-  const [skin, skinShade] = SKIN_TONES[parts.skin] ?? SKIN_TONES.s2;
+  const [skin, skinShade] = SKIN_TONES[parts.skin] ?? SKIN_TONES[RETIRED_SKINS[parts.skin] ?? ""] ?? SKIN_TONES.s2;
   const [hair, hairShade] = HAIR_TONES[parts.hairColor] ?? HAIR_TONES.brown;
   return {
     skin,

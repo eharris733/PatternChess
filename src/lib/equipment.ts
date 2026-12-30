@@ -243,7 +243,7 @@ export function shownItemIds(items: ReadonlyArray<{ id: string; equipped: boolea
   return items.filter((i) => i.equipped && !hidden.includes(itemById(i.id)?.slot as Slot)).map((i) => i.id);
 }
 
-/** Cap on all gold perks together; gear then stacks with the streak and combo bonuses under src/lib/gold.ts MAX_TOTAL_BONUS (+150%). */
+/** Cap on gold perks on any one payout; gear then adds to the streak and combo bonuses (src/lib/gold.ts, each with its own ceiling). */
 export const MAX_GOLD_BONUS_PCT = 100;
 export const MAX_JUMP_DISCOUNT_PCT = 50;
 
@@ -280,4 +280,9 @@ export function goldBonusFor(reason: GoldReason, totals: Record<PerkKind, number
   const kinds = REASON_PERKS[reason] ?? [];
   const pct = totals.all + kinds.reduce((a, k) => a + totals[k], 0);
   return Math.min(MAX_GOLD_BONUS_PCT, pct) / 100;
+}
+
+/** Gear's bonus on every payout (the 'all' perk alone), as a fraction: what the "on all you earn" multiplier counts. */
+export function allGoldBonus(totals: Record<PerkKind, number>): number {
+  return Math.min(MAX_GOLD_BONUS_PCT, totals.all) / 100;
 }

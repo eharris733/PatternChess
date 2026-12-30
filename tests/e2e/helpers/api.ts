@@ -516,11 +516,24 @@ export interface StubAppOptions extends SeedData {
   /** Per-test handlers, applied over the seeded ones. */
   rpc?: RpcHandlers;
   fallback?: StubRpcOptions['fallback'];
+  /**
+   * Show "Make your knight" (src/lib/knightStep.ts) to a new account with no
+   * saved face. Off by default: many specs seed `created_at: now` with no
+   * avatar, so stubApp marks the step done for the seeded profile unless a
+   * spec asks for it.
+   */
+  knightStep?: boolean;
 }
 
 /** `stubSession` + `stubRpc(seededHandlers(...))` in one call. */
 export async function stubApp(page: Page, opts: StubAppOptions = {}): Promise<RpcRecorder> {
-  const { user = E2E_USER, rpc, fallback, ...seed } = opts;
+  const { user = E2E_USER, rpc, fallback, knightStep = false, ...seed } = opts;
   await stubSession(page, user);
+  if (!knightStep) {
+    const ids = [...new Set([String(seed.profile?.id ?? DEFAULT_PROFILE_ROW.id), user?.id].filter(Boolean))];
+    await page.addInitScript((list: string[]) => {
+      for (const id of list) localStorage.setItem(`pc:knight-made:${id}`, '1');
+    }, ids as string[]);
+  }
   return stubRpc(page, { ...seededHandlers(seed), ...(rpc ?? {}) }, { fallback });
 }

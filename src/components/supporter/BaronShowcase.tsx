@@ -1,5 +1,7 @@
+import { useId, useState } from 'react';
 import clsx from 'clsx';
 import { useAuth } from '../../auth/useAuth';
+import { useMyLook } from '../../hooks/useMyLook';
 import { PixelKnight } from '../journey/pixels';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useBaronOffers } from '../../hooks/useBaronOffers';
@@ -8,9 +10,6 @@ import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { FOUNDER_SEATS } from '../../lib/baronOffers';
 import { rankFor, rankId, withRenown } from '../../lib/ranks';
 import { useT } from '../../i18n/useT';
-
-/** The Baron-only legendaries (src/lib/equipment.ts, crown squares): what a Baron's knight can wear. */
-export const BARON_LOADOUT = ['crown-helm', 'radiant-plate', 'flameblade', 'board-shield', 'flame-cloak', 'radiance', 'ember-banner'];
 
 /** Where the coins sit around the knight, as fractions of the frame: [left, top, size]. */
 const COINS: readonly [number, number, number][] = [
@@ -23,17 +22,22 @@ const COINS: readonly [number, number, number][] = [
 ];
 
 /**
- * The knight in the gold Baron frame with coins around it: a Baron's knight
- * (`equipped`, the Baron gear by default) on a dark board. Size it with
- * className; the coins scale with it.
+ * The knight in the gold Baron frame with coins around it, on a dark board
+ * (2026-12-30: personalised). Signed in, it's the player's own knight: their
+ * face and the gear it shows now (`equipped` overrides, e.g. the sheet swaps
+ * in a tapped item); signed out, the plain default knight. Never Baron-only
+ * gear the player hasn't earned. Size it with className; the coins scale.
  */
-export function BaronPortrait({ equipped = BARON_LOADOUT, className, title }: { equipped?: readonly string[]; className?: string; title?: string }) {
+export function BaronPortrait({ equipped, className, title }: { equipped?: readonly string[]; className?: string; title?: string }) {
+  const look = useMyLook();
+  const gear = equipped ?? look.data ?? [];
   return (
     <div
       className={clsx('relative shrink-0 overflow-hidden border-4 border-gold-dark bg-[#2A1A12] shadow-card', className)}
       data-testid="baron-portrait"
+      data-gear={gear.join(',')}
     >
-      <PixelKnight equipped={equipped} className="absolute inset-[7%] h-[86%] w-[86%]" title={title} />
+      <PixelKnight equipped={gear} className="absolute inset-[7%] h-[86%] w-[86%]" title={title} />
       {COINS.map(([x, y, s], i) => (
         <span
           key={i}
@@ -84,31 +88,53 @@ export function BaronNameRow({ className, rank = true, tag = true }: { className
 
 /**
  * The founder offer while seats last, as one strip: the first 100 Barons get
- * a call with a founder and a diagnosis of their games, and how many seats are
- * left (live, `baron.offers`). Hidden once they're gone and for anyone already
- * a Baron. `short` is the phone/sheet wording; `responsive` switches at lg.
+ * a call with the founders and a diagnosis of their games, and how many seats
+ * are left (live, `baron.offers`). The strip is a button: it opens three short
+ * lines on what it is, who gets it and how it's booked. Hidden once the seats
+ * are gone and for anyone already a Baron. `short` is the phone/sheet wording;
+ * `responsive` switches at lg.
  */
 export function FounderOffer({ className, variant = 'responsive' }: { className?: string; variant?: 'short' | 'responsive' }) {
   const t = useT();
   const { founderSeatsLeft } = useBaronOffers();
   const { isSupporter } = useSupporter();
+  const [open, setOpen] = useState(false);
+  const id = useId();
   if (founderSeatsLeft <= 0 || isSupporter) return null;
   const left = String(founderSeatsLeft);
   const total = String(FOUNDER_SEATS);
   const wide = variant === 'responsive';
   return (
-    <div
-      className={clsx('flex h-10 items-center justify-between gap-3 border-2 border-gold-dark bg-surface-3 px-3.5', wide && 'lg:h-11', className)}
-      data-testid="founder-offer"
-    >
-      <span className="min-w-0 truncate text-[13px] font-semibold text-text-primary lg:text-sm">
-        {wide && <span className="hidden lg:inline">{t('baron.founder.strip', { count: total })}</span>}
-        <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.stripShort')}</span>
-      </span>
-      <span className="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold text-text-primary" data-testid="founder-offer-left">
-        {wide && <span className="hidden lg:inline">{t('baron.founder.left', { left, total })}</span>}
-        <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.leftShort', { left })}</span>
-      </span>
+    <div className={clsx('flex flex-col border-2 border-gold-dark bg-surface-3', className)} data-testid="founder-offer">
+      <button
+        type="button"
+        className={clsx('flex h-10 w-full items-center gap-2 px-3.5 text-left hover:bg-gold-light/20', wide && 'lg:h-11')}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        data-testid="founder-offer-toggle"
+      >
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text-primary lg:text-sm">
+          {wide && <span className="hidden lg:inline">{t('baron.founder.strip', { count: total })}</span>}
+          <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.stripShort')}</span>
+        </span>
+        <span className="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold text-text-primary" data-testid="founder-offer-left">
+          {wide && <span className="hidden lg:inline">{t('baron.founder.left', { left, total })}</span>}
+          <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.leftShort', { left })}</span>
+        </span>
+        <svg viewBox="0 0 10 10" shapeRendering="crispEdges" className={clsx('h-3 w-3 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden="true">
+          <path d="M1 3h1v1h1v1h1v1h2V5h1V4h1V3h1v1H8v1H7v1H6v1H4V6H3V5H2V4H1z" fill="currentColor" />
+        </svg>
+        <span className="sr-only">{t('baron.founder.whatsThis')}</span>
+      </button>
+      {open && (
+        <ul id={id} className="flex flex-col gap-0.5 border-t-2 border-gold-dark/40 px-3.5 py-2 text-xs text-text-primary sm:text-[13px]" data-testid="founder-offer-details">
+          <li className="truncate whitespace-nowrap font-semibold">{t('baron.founder.what')}</li>
+          <li className="truncate whitespace-nowrap">{t('baron.founder.what2')}</li>
+          <li className="truncate whitespace-nowrap">{t('baron.founder.who', { count: total })}</li>
+          <li className="truncate whitespace-nowrap">{t('baron.founder.how')}</li>
+        </ul>
+      )}
     </div>
   );
 }

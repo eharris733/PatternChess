@@ -144,14 +144,14 @@ test('a first-try solve pays a coin into the chip and the session ends with a ta
   await expect(page.getByTestId('supporter-unlock-item')).toHaveText('Double gold on every coin');
 });
 
-test('the flame chip shows today’s multiplier, its breakdown, and the combo climbing mid-drill', async ({ page }) => {
+test('the flame chip shows what all gold is worth, the panel scopes each part, and the combo shows on the coin', async ({ page }) => {
   await stub(page, {
     rpc: {
-      // Gear +18% on positions, a 7-day streak (+35%), 2 in a row so far.
+      // Gear +18% on positions and +5% on everything, a 7-day streak (+35%), 2 in a row so far.
       'gold.multiplier': () => ({
         ...MULT,
-        perks: { ...MULT.perks, positions: 18 },
-        gear: 0.18,
+        perks: { ...MULT.perks, positions: 18, all: 5 },
+        gear: 0.23,
         streak: { days: 7, counted: 7, bonus: 0.35 },
         combo: { count: 2, bonus: 0 },
       }),
@@ -161,36 +161,50 @@ test('the flame chip shows today’s multiplier, its breakdown, and the combo cl
   });
   await page.goto('/training');
   const chipBtn = page.locator('[data-testid="gold-multiplier-chip"]:visible');
-  await expect(chipBtn.getByTestId('gold-multiplier-value')).toHaveText('×1.5');
+  // On all you earn: 1 + 5% gear + 35% streak.
+  await expect(chipBtn.getByTestId('gold-multiplier-value')).toHaveText('×1.4');
   await chipBtn.click();
   const panel = page.getByTestId('gold-multiplier-panel');
-  await expect(panel.getByTestId('gold-multiplier-title')).toHaveText('×1.5 on every coin today');
-  await expect(panel.getByTestId('gold-mult-gear')).toHaveText('Gear+18%');
-  await expect(panel.getByTestId('gold-mult-streak')).toHaveText('Streak, 7 days+35%');
-  await expect(panel.getByTestId('gold-mult-combo')).toHaveText('Combo, 2 in a row+0%');
-  await expect(panel.getByTestId('gold-mult-total')).toHaveText('Total, capped at +150%×1.53');
-  await expect(panel.getByTestId('gold-mult-baron')).toHaveText('As a Baron×3.06');
-  await expect(panel.getByTestId('gold-mult-combo-pips')).toHaveAttribute('data-filled', '2');
+  await expect(panel.getByTestId('gold-multiplier-title')).toHaveText('×1.4 on all you earn');
+  await expect(panel.getByTestId('gold-mult-items-value')).toHaveText('+5%');
+  await expect(panel.getByTestId('gold-mult-perks')).toHaveText('+5% all gold+18% positions');
+  await expect(panel.getByTestId('gold-mult-items-link')).toHaveAttribute('href', '/journey?tab=armory');
+  await expect(panel.getByTestId('gold-mult-streak')).toContainText('Streak, 7 days');
+  await expect(panel.getByTestId('gold-mult-streak-value')).toHaveText('+35%');
+  await expect(panel.getByTestId('gold-mult-streak')).toContainText('+5% each day you train, up to +50%');
+  await expect(panel.getByTestId('gold-mult-streak-next')).toHaveText('Train tomorrow: +40%');
   await expect(panel.getByTestId('gold-mult-streak-pips')).toHaveAttribute('data-filled', '7');
-  await expect(panel).toContainText('3 in a row +20% · 5 +50% · 10 +100%');
-  await page.keyboard.press('Escape');
+  await expect(panel.getByTestId('gold-mult-combo')).toContainText('Combo, while you train');
+  await expect(panel.getByTestId('gold-mult-combo-value')).toHaveText('+0%');
+  await expect(panel.getByTestId('gold-mult-combo')).toContainText('Solve 3 / 5 / 10 in a row on the first try');
+  await expect(panel.getByTestId('gold-mult-combo-next')).toHaveText('1 more for +20% on solves');
+  await expect(panel.getByTestId('gold-mult-combo-pips')).toHaveAttribute('data-filled', '2');
+  await expect(panel.getByTestId('gold-mult-baron-line')).toHaveText('Barons earn ×2: ×2.8');
+  // No ledger maths and no cap line any more.
+  await expect(panel).not.toContainText('capped');
+  await expect(panel).not.toContainText('Total');
+  // The Baron button opens the Baron sheet.
+  await panel.getByTestId('gold-mult-baron-cta').click();
   await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('supporter-unlock')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('supporter-unlock')).toHaveCount(0);
 
   await expect(page.getByText('White to play')).toBeVisible();
   await solve(page);
   await expect(page.getByTestId('drill-solved')).toBeVisible();
-  // The coin says what the combo did; the chip climbs with it.
+  // The coin says what the combo did on this solve; the chip keeps the all-gold number.
   await expect(page.getByTestId('gold-pop').first()).toContainText('+9');
-  await expect(page.getByTestId('gold-pop').first()).toContainText('×1.7');
-  await expect(chipBtn.getByTestId('gold-multiplier-value')).toHaveText('×1.7');
+  await expect(page.getByTestId('gold-pop').first()).toContainText('combo ×1.2');
+  await expect(chipBtn.getByTestId('gold-multiplier-value')).toHaveText('×1.4');
   await expect(chip(page)).toHaveText('109');
 
   await page.keyboard.press('Space');
   const tally = page.getByTestId('gold-tally');
   await expect(tally.getByTestId('gold-tally-position')).toHaveText('1 position5');
-  await expect(tally.getByTestId('gold-tally-gear')).toHaveText('Gear +18%1');
+  await expect(tally.getByTestId('gold-tally-gear')).toHaveText('Gear bonus1');
   await expect(tally.getByTestId('gold-tally-streak')).toHaveText('Streak +35%2');
-  await expect(tally.getByTestId('gold-tally-combo')).toHaveText('Combo bonus1');
+  await expect(tally.getByTestId('gold-tally-combo')).toHaveText('Combo on solves1');
   await expect(tally.getByTestId('gold-tally-total')).toHaveText('9');
   await expect(tally.getByTestId('gold-tally-pitch')).toHaveText('Barons earn double: this session pays 18', { useInnerText: true });
 });

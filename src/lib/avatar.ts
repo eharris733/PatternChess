@@ -76,8 +76,6 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
     fantasy('lilac', 'Lilac', '#B89CDA'),
     fantasy('stone', 'Stone', '#9C9C95'),
     fantasy('ghost', 'Ghost', '#DCE8E4'),
-    fantasy('demon', 'Demon red', '#C8473A'),
-    fantasy('gilded', 'Gold', '#E8C25A'),
   ],
   hair: [
     opt('short', 'Short'),
@@ -235,9 +233,18 @@ function isOption(part: AvatarPart, v: unknown): v is string {
  * (unknown part ids, missing parts, extra keys). Used by the server allowlist
  * and the client mapper alike.
  */
+/**
+ * Skin tones that were removed (2026-12-30: Demon red and Gold could read as
+ * a comment on real skin), mapped to the nearest human tone so a saved face
+ * keeps everything else.
+ */
+export const RETIRED_SKINS: Readonly<Record<string, string>> = { demon: 's4', gilded: 's9' };
+
 export function sanitizeAvatar(v: unknown): AvatarParts | null {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
-  const o = v as Record<string, unknown>;
+  const raw = v as Record<string, unknown>;
+  const retired = typeof raw.skin === 'string' ? RETIRED_SKINS[raw.skin] : undefined;
+  const o = retired ? { ...raw, skin: retired } : raw;
   if (Object.keys(o).some((k) => !(KNIGHT_ONLY_PARTS as readonly string[]).includes(k) && !(AVATAR_PARTS as readonly string[]).includes(k))) return null;
   const out = {} as AvatarParts;
   for (const part of AVATAR_PARTS) {

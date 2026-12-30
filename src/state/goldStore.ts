@@ -3,7 +3,6 @@ import {
   COMBO_REASONS,
   GOLD_RATES,
   comboBonus,
-  goldMultiplier,
   payoutBreakdown,
   streakApplies,
   type GoldBreakdown,
@@ -34,7 +33,7 @@ export interface GoldPop {
   big: boolean;
   /** Barons get a coin shower on every collection. */
   shower: boolean;
-  /** The multiplier behind it, shown as "×1.5" when a combo bonus applies. */
+  /** The combo's own multiplier (1 + combo bonus), shown as "combo ×1.5" on a drill solve it raised. */
   mult: number | null;
 }
 
@@ -154,7 +153,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
     set((s) => ({
       pops: [
         ...s.pops,
-        { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? goldMultiplier(bonuses, baron) : null },
+        { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? 1 + bonuses.combo : null },
       ],
       session: { ...s.session, [id]: { ...breakdown, reason, settled: paid != null } },
       combo: nextCombo,
