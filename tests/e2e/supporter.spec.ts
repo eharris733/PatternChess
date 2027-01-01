@@ -254,7 +254,9 @@ test('/supporter shows what a Baron is, the live founder seats and Lifetime plac
   await expect(showcase.getByTestId('baron-portrait')).toBeVisible();
   // The gold row carries the player's own name and their knight rank.
   await expect(showcase.getByTestId('baron-showcase-row')).toContainText('tester');
-  await expect(showcase.getByTestId('baron-showcase-row')).toContainText(/Baron · \w/);
+  // The coin says Baron, so the tag is the rank alone, never "Baron · Peasant" (audit 3.9).
+  await expect(showcase.getByTestId('baron-row-tag').first()).toHaveText(/^(Peasant|Page|Squire)$/i, { useInnerText: true });
+  await expect(showcase.getByTestId('baron-showcase-row').first()).not.toContainText('·');
   await expect(page.getByTestId('founder-offer')).toContainText('First 100 Barons: a founder call and a diagnosis of your games');
   await expect(page.getByTestId('founder-offer-left')).toContainText('73 of 100 left');
   await expect(page.getByTestId('baron-compare')).toContainText('×2 on everything');

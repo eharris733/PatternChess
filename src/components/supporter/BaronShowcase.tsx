@@ -65,8 +65,8 @@ export function useBaronName(): string {
 }
 
 /**
- * The player's own gold leaderboard row: name, the coin and "Baron · <rank>"
- * (their knight rank, once known; `rank={false}` leaves it at "Baron").
+ * The player's own gold leaderboard row: name, the Baron coin and their
+ * knight rank once known (`rank={false}` leaves the tag at "Baron").
  */
 export function BaronNameRow({ className, rank = true, tag = true, flair }: { className?: string; rank?: boolean | 'wide'; tag?: boolean; /** A flair title to show on the row (the Baron sheet's preview). */ flair?: string | null }) {
   const t = useT();
@@ -87,9 +87,20 @@ export function BaronNameRow({ className, rank = true, tag = true, flair }: { cl
         </span>
       )}
       {tag && (
-        <span className="ml-auto shrink-0 whitespace-nowrap font-mono text-xs font-bold uppercase text-gold-dark">
-          {t('baron.tag')}
-          {rank && rankName && <span className={clsx(rank === 'wide' && 'hidden lg:inline')}> · {rankName}</span>}
+        // The coin already says Baron: with a rank, the tag is the rank alone, never both titles (audit 3.9).
+        <span className="ml-auto shrink-0 whitespace-nowrap font-mono text-xs font-bold uppercase text-gold-dark" data-testid="baron-row-tag">
+          {rank && rankName ? (
+            rank === 'wide' ? (
+              <>
+                <span className="lg:hidden">{t('baron.tag')}</span>
+                <span className="hidden lg:inline">{rankName}</span>
+              </>
+            ) : (
+              rankName
+            )
+          ) : (
+            t('baron.tag')
+          )}
         </span>
       )}
     </div>
