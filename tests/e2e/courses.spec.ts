@@ -493,7 +493,8 @@ test.describe('courses', () => {
     // The refutation plays, then the position resets by itself: no button.
     const board = page.getByTestId('lesson-board');
     await expect(board).toHaveAttribute('data-your-move', 'true', { timeout: 8000 });
-    await expect(page.getByTestId('course-refutation-text')).toHaveCount(0);
+    // The sentence stays up for the retry (audit 4.5).
+    await expect(page.getByTestId('course-refutation-text')).toHaveText('Black mates.');
 
     // Two more misses: the third says so, then the answer shows and plays.
     await dragMove(page, { file: 6, rank: 2 }, { file: 6, rank: 4 });
