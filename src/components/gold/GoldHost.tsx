@@ -162,6 +162,7 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
   const showers = pop.shower ? (pop.big ? 28 : 12) : 0;
   return (
     <div ref={layer} data-testid="gold-pop">
+      {pop.amount > 0 && (
       <span
         data-plus=""
         className={`absolute left-0 top-0 -translate-x-1/2 whitespace-nowrap border-2 border-gold-dark bg-surface px-2.5 py-1 font-mono font-bold text-gold-dark shadow-[3px_3px_0_0_rgba(0,0,0,0.85)] ${pop.big ? 'text-3xl' : 'text-2xl'}`}
@@ -174,6 +175,7 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
           </span>
         )}
       </span>
+      )}
       {Array.from({ length: coins }, (_, i) => (
         <span key={`c${i}`} data-coin="" className="absolute left-0 top-0 -ml-3 -mt-3" style={{ opacity: 0 }}>
           <CoinIcon className="h-6 w-6" />

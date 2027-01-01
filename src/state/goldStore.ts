@@ -94,6 +94,8 @@ interface GoldStoreState {
    * is then `included`), else the client's own guess. Returns a token for `settle`.
    */
   award: (reason: GoldReason, paid?: number | GoldBreakdown, names?: string[]) => GoldAwardToken | null;
+  /** A coin shower with no gold (a new Baron). */
+  shower: () => void;
   /** The drill write answered: its real breakdown (null = it paid nothing) and the server's combo. */
   settle: (token: GoldAwardToken | null, breakdown: GoldBreakdown | null, combo?: number) => void;
   /** A coin reached the chip. */
@@ -198,6 +200,12 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
       if (!pop) return s;
       return { pops: s.pops.filter((p) => p.id !== id), display: (s.display ?? 0) + pop.amount, lastLandAt: Date.now() };
     }),
+  shower: () => {
+    // A celebration with no gold in it (a new Baron, audit 4.9): the big burst and the shower, no "+N".
+    const id = nextId++;
+    set((s) => ({ pops: [...s.pops, { id, amount: 0, reason: 'baron_bonus', big: true, shower: true, mult: null, included: true }] }));
+    playSound('coinBig', { step: 0 });
+  },
   miss: () => set((s) => (s.combo ? { combo: 0, comboSeq: s.comboSeq + 1 } : s)),
   spend: (amount) => set((s) => ({ display: Math.max(0, (s.display ?? 0) - Math.max(0, amount)), lastLandAt: 0 })),
   resetSession: () => set({ session: {} }),

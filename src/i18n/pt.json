@@ -1142,6 +1142,7 @@
   "supporterUnlock.orEarn": "{hint}, ou desbloqueie agora como Barão.",
   "supporterThanks.pending": "Obrigado! Seus benefícios de Barão são ativados em alguns segundos.",
   "supporterThanks.active": "Você é Barão. Obrigado! Tudo está desbloqueado.",
+  "supporterThanks.welcome": "Bem-vindo, Barão",
   "supporterUnlock.theme": "Tema {name}",
   "supporterUnlock.pieceSet": "Peças {name}",
   "supporterUnlock.avatar": "{name} ({part})",

@@ -143,6 +143,15 @@ test('"Become a Baron" posts to /api/stripe/checkout and goes to Stripe', async 
   expect(method).toBe('POST');
 });
 
+test('back from a paid checkout: the app welcomes the new Baron with a coin shower (audit 4.9)', async ({ page }) => {
+  await stub(page, { supporter: ACTIVE });
+  await page.goto('/dashboard?supporter=thanks');
+  const thanks = page.getByTestId('supporter-thanks');
+  await expect(thanks).toHaveAttribute('data-active', 'true');
+  await expect(thanks).toContainText('Welcome, Baron');
+  await expect(page.getByTestId('gold-pop').first()).toBeAttached();
+});
+
 test('an active supporter sees thanks, and /profile shows the renewal and "Manage billing"', async ({ page }) => {
   await stub(page, { supporter: ACTIVE });
   await page.goto('/supporter');

@@ -1073,6 +1073,7 @@
   "supporterUnlock.orEarn": "{hint}, or unlock it now as a Baron.",
   "supporterThanks.pending": "Thank you! Your Baron perks switch on in a few seconds.",
   "supporterThanks.active": "You're a Baron. Thank you! Everything is unlocked.",
+  "supporterThanks.welcome": "Welcome, Baron",
   "supporterUnlock.theme": "{name} theme",
   "supporterUnlock.pieceSet": "{name} pieces",
   "supporterUnlock.avatar": "{name} ({part})",
