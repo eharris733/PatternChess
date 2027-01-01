@@ -1,23 +1,30 @@
-import { useBlunderStats } from '../../hooks/useBlunderStats';
-import { rankFor } from '../../lib/ranks';
-import { SPACED_REPETITION_DAYS } from '../../models/blunder';
+import { useTrainingTotals } from '../../hooks/useTrainingTotals';
+import { RANKS, rankFor, type RankProgress } from '../../lib/ranks';
 import { Skeleton } from '../Skeleton';
-import { useT } from '../../i18n/useT';
+import { useT, type Translator } from '../../i18n/useT';
+
+/** "120 more positions · 3 more days trained" toward the next rank (empty once both are met). */
+export function rankNeeds(t: Translator, r: RankProgress): string {
+  const parts: string[] = [];
+  if (r.positionsToNext > 0) parts.push(t('rank.needPositions', { count: r.positionsToNext }));
+  if (r.daysToNext > 0) parts.push(t('rank.needDays', { count: r.daysToNext }));
+  return parts.join(' · ');
+}
 
 interface RankBadgeProps {
   variant?: 'compact' | 'full';
 }
 
+/** The player's knight rank (src/lib/ranks.ts) from lifetime positions and days trained. */
 export function RankBadge({ variant = 'full' }: RankBadgeProps) {
   const t = useT();
-  const stats = useBlunderStats();
-  const isInitialLoad = stats.isPending;
-  const reviewed = stats.data?.reviewed ?? 0;
-  const mastered = stats.data?.mastered ?? 0;
-  const progress = rankFor(mastered);
+  const totals = useTrainingTotals();
+  const progress = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
+  const name = t.label('rank', progress.current.name, progress.current.name);
+  const nextName = progress.next ? t.label('rank', progress.next.name, progress.next.name) : null;
 
   if (variant === 'compact') {
-    if (isInitialLoad) {
+    if (totals.isPending) {
       return (
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-none border-2 border-text-primary bg-surface">
           <Skeleton className="h-3 w-16" />
@@ -27,61 +34,42 @@ export function RankBadge({ variant = 'full' }: RankBadgeProps) {
     }
     return (
       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-none border-2 border-text-primary bg-surface">
-        <span className="font-mono uppercase text-xs tracking-tight text-gold-dark">
-          {t.label('rank', progress.current.name, progress.current.name)}
-        </span>
-        <span className="text-xs text-text-primary tabular-nums">
-          {t('rank.masteredShort', { count: mastered })}
-        </span>
+        <span className="font-semibold text-xs text-gold-dark">{name}</span>
+        <span className="text-xs text-text-primary tabular-nums">{t('rank.of', { n: progress.number, total: RANKS.length })}</span>
       </div>
     );
   }
 
-  if (isInitialLoad) {
+  if (totals.isPending) {
     return (
       <section className="card flex flex-col gap-3" aria-busy="true">
         <header className="flex items-baseline justify-between">
           <span className="label">{t('rank.label')}</span>
           <Skeleton className="h-3 w-24" />
         </header>
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-7 w-40" />
-          <Skeleton className="h-4 w-56" />
-        </div>
+        <Skeleton className="h-7 w-40" />
         <Skeleton className="h-2 w-full rounded-full" />
       </section>
     );
   }
 
   return (
-    <section className="card flex flex-col gap-3">
+    <section className="card flex flex-col gap-3" data-testid="rank-badge">
       <header className="flex items-baseline justify-between">
         <span className="label">{t('rank.label')}</span>
-        <span className="text-text-primary text-xs">
-          {progress.next
-            ? t('rank.untilNext', { count: progress.remainingToNext, name: t.label('rank', progress.next.name, progress.next.name) })
-            : t('rank.topTier')}
-        </span>
+        <span className="font-mono text-xs text-text-primary tabular-nums">{t('rank.of', { n: progress.number, total: RANKS.length })}</span>
       </header>
-      <div>
-        <p className="heading-lg text-gold-dark">{t.label('rank', progress.current.name, progress.current.name)}</p>
-        <p className="text-text-primary text-sm mt-1">
-          {t.rich(
-            'rank.mastered',
-            { count: <span className="text-text-primary tabular-nums">{mastered.toLocaleString()}</span> },
-            mastered,
-          )}
-        </p>
-      </div>
+      <p className="heading-lg text-gold-dark" data-testid="rank-name">
+        {name}
+      </p>
       <div className="h-2 rounded-none bg-text-primary/10 overflow-hidden border border-text-primary/20">
         <div
           className="h-full bg-gold-dark transition-[width] duration-300"
           style={{ width: `${Math.min(100, Math.round(progress.fraction * 100))}%` }}
         />
       </div>
-      <p className="text-text-primary text-xs">
-        {t('rank.help', { cycles: SPACED_REPETITION_DAYS.length })}
-        <span className="ml-1">{t('rank.reviews', { count: reviewed })}</span>
+      <p className="text-sm text-text-primary">
+        {nextName ? `${t('rank.next', { name: nextName })} · ${rankNeeds(t, progress)}` : t('rank.topTier')}
       </p>
     </section>
   );

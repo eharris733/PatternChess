@@ -2,16 +2,19 @@ import { useMemo } from 'react';
 import clsx from 'clsx';
 import { AVATAR_GRID, avatarPixels, resolveAvatar, type AvatarParts } from '../../lib/avatar';
 import { useAuth } from '../../auth/useAuth';
+import { useSupporter } from '../../hooks/useSupporter';
 
 interface PixelAvatarProps {
   parts: AvatarParts;
   className?: string;
   /** Accessible name; decorative (aria-hidden) when omitted. */
   title?: string;
+  /** Barons wear the gold frame (auto-equipped while perks run). */
+  baron?: boolean;
 }
 
 /** A pixel avatar as crisp SVG rects (src/lib/avatar.ts). Square; size it with className. */
-export function PixelAvatar({ parts, className, title }: PixelAvatarProps) {
+export function PixelAvatar({ parts, className, title, baron = false }: PixelAvatarProps) {
   const runs = useMemo(() => avatarPixels(parts), [parts]);
   return (
     <svg
@@ -21,7 +24,8 @@ export function PixelAvatar({ parts, className, title }: PixelAvatarProps) {
       role={title ? 'img' : undefined}
       aria-hidden={title ? undefined : true}
       aria-label={title}
-      className={clsx('block', className)}
+      className={clsx('block', className, baron && 'baron-frame')}
+      data-baron={baron || undefined}
     >
       {title && <title>{title}</title>}
       {runs.map((r, i) => (
@@ -34,6 +38,7 @@ export function PixelAvatar({ parts, className, title }: PixelAvatarProps) {
 /** The signed-in player's avatar: their own, or the default generated from their id. */
 export function MyAvatar({ className, title }: { className?: string; title?: string }) {
   const { profile } = useAuth();
+  const { isSupporter } = useSupporter();
   const parts = useMemo(() => resolveAvatar(profile?.avatar ?? null, profile?.id ?? 'player'), [profile?.avatar, profile?.id]);
-  return <PixelAvatar parts={parts} className={className} title={title} />;
+  return <PixelAvatar parts={parts} className={className} title={title} baron={isSupporter} />;
 }

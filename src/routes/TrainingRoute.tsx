@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useGoldStore } from '../state/goldStore';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -168,6 +169,9 @@ function TrainingSession({
   const autoStartRef = useRef(false);
   if (isGuest || (firstImport && totals.data?.positions === 0)) autoStartRef.current = true;
   const autoStart = autoStartRef.current;
+
+  // Each session (a restart remounts this) tallies its own gold.
+  useEffect(() => useGoldStore.getState().resetSession(), []);
 
   const setBlunders = useTrainingStore((s) => s.setBlunders);
   const setContextFilter = useTrainingStore((s) => s.setContextFilter);

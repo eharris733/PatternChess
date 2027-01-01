@@ -182,12 +182,14 @@ export async function appendCorrectMove(
   await rpc('blunders.setCorrectMoves', { id: blunderId, correctMoves: updatedMoves });
 }
 
-export async function updateBlunderAfterDrill(blunder: Blunder): Promise<void> {
+/** `solved`: a first-try solve (pays practice ahead its gold; the server checks a due row itself). */
+export async function updateBlunderAfterDrill(blunder: Blunder, opts: { solved?: boolean } = {}): Promise<void> {
   // advanceSr reschedules nextDrillAt only when the ladder moved; an early
   // (practice) drill keeps the stored date.
   const next = blunder.nextDrillAt ?? nextDrillDate(blunder);
   await rpc('blunders.updateAfterDrill', {
     id: blunder.id,
+    solved: opts.solved === true,
     patch: {
       cycle_number: blunder.cycleNumber,
       last_drilled_at: new Date().toISOString(),

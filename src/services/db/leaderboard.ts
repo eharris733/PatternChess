@@ -19,6 +19,8 @@ export interface LeaderboardRow {
   avatar: AvatarParts | null;
   /** Chess title (NM, FM…) the server read from Lichess or Chess.com. */
   title: string | null;
+  /** Knight rank number (src/lib/ranks.ts, 1-based); null from an older server. */
+  knightRank: number | null;
 }
 
 export interface Leaderboard {
@@ -41,6 +43,7 @@ function rowFromJson(j: any): LeaderboardRow {
     supporter: supporterBadgeFromJson(j.supporter),
     avatar: sanitizeAvatar(j.avatar),
     title: typeof j.title === 'string' && j.title ? j.title : null,
+    knightRank: Number.isInteger(j.knightRank) && j.knightRank >= 1 ? j.knightRank : null,
   };
 }
 

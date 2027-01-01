@@ -19,6 +19,7 @@ import * as vaultDb from './db/vault';
 import * as cosmeticsDb from './db/cosmetics';
 import * as coursesDb from './db/courses';
 import * as achievementsDb from './db/achievements';
+import * as goldDb from './db/gold';
 
 export * from './db/games';
 export * from './db/blunders';
@@ -36,6 +37,7 @@ export * from './db/vault';
 export * from './db/cosmetics';
 export * from './db/courses';
 export * from './db/achievements';
+export * from './db/gold';
 
 export const supabaseService = {
   ...gamesDb,
@@ -54,4 +56,5 @@ export const supabaseService = {
   ...cosmeticsDb,
   ...coursesDb,
   ...achievementsDb,
+  ...goldDb,
 };

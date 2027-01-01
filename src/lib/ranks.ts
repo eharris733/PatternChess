@@ -1,54 +1,75 @@
+/**
+ * The knight's ranks (2026-12-29, Baron phase 2): twelve ranks everyone earns
+ * by training, from Peasant to Blade of the Board. Each needs lifetime
+ * positions trained (`profile.trainingTotals.positions`, the daily goal's
+ * count, the same metric as /path) AND active days, about 1.65× the last
+ * rank, so no player holds the top ranks yet (the most-trained player sat at
+ * rank 8 when this shipped). Barons are a tag on top of rank, never a rank.
+ * `RANKS` is the only source of rank names and thresholds; the server pays
+ * each rank's purse from the same table (functions/_shared/rpc/gold.ts).
+ */
+
 export interface Rank {
+  /** Stable id and English name (translated via the `rank` label family). */
   name: string;
-  threshold: number;
+  /** Lifetime positions trained to hold it. */
+  positions: number;
+  /** Distinct days trained to hold it. */
+  activeDays: number;
 }
 
-/** Tiers indexed by mastered-blunder count. Threshold is the minimum to enter the tier. */
 export const RANKS: readonly Rank[] = [
-  { name: 'Pawn', threshold: 0 },
-  { name: 'Knight', threshold: 10 },
-  { name: 'Bishop', threshold: 50 },
-  { name: 'Rook', threshold: 150 },
-  { name: 'Queen', threshold: 400 },
-  { name: 'Master', threshold: 1000 },
-  { name: 'Transcendent', threshold: 2500 },
+  { name: 'Peasant', positions: 0, activeDays: 0 },
+  { name: 'Page', positions: 25, activeDays: 2 },
+  { name: 'Squire', positions: 75, activeDays: 4 },
+  { name: 'Hedge Knight', positions: 175, activeDays: 7 },
+  { name: 'Mercenary Knight', positions: 350, activeDays: 12 },
+  { name: 'Knight', positions: 650, activeDays: 20 },
+  { name: 'Knight-Errant', positions: 1100, activeDays: 35 },
+  { name: 'Knight Banneret', positions: 1800, activeDays: 55 },
+  { name: 'Exalted Knight', positions: 3000, activeDays: 90 },
+  { name: 'Champion', positions: 5000, activeDays: 150 },
+  { name: 'Juggernaut', positions: 8000, activeDays: 240 },
+  { name: 'Blade of the Board', positions: 13000, activeDays: 365 },
 ] as const;
+
+export interface TrainingTotalsLike {
+  positions: number;
+  activeDays: number;
+}
 
 export interface RankProgress {
   current: Rank;
+  /** 1-based rank number (Peasant = 1). */
+  number: number;
   next: Rank | null;
-  /** Whole number of mastered blunders into the current tier. */
-  progressIntoTier: number;
-  /** Mastered count needed to reach the next tier (0 if already at top). */
-  remainingToNext: number;
-  /** 0..1 progress within the current tier. 1.0 if at the top tier. */
+  /** Positions still needed for the next rank (0 at the top or once met). */
+  positionsToNext: number;
+  /** Active days still needed for the next rank (0 at the top or once met). */
+  daysToNext: number;
+  /** 0..1 toward the next rank: the slower of the two requirements. 1 at the top. */
   fraction: number;
 }
 
-export function rankFor(mastered: number): RankProgress {
-  let currentIdx = 0;
-  for (let i = 0; i < RANKS.length; i++) {
-    if (mastered >= RANKS[i].threshold) currentIdx = i;
-    else break;
-  }
-  const current = RANKS[currentIdx];
-  const next = RANKS[currentIdx + 1] ?? null;
-  if (!next) {
-    return {
-      current,
-      next: null,
-      progressIntoTier: mastered - current.threshold,
-      remainingToNext: 0,
-      fraction: 1,
-    };
-  }
-  const span = next.threshold - current.threshold;
-  const progressIntoTier = mastered - current.threshold;
+/** The rank a player holds: the highest whose positions and days are both met. */
+export function rankFor(totals: TrainingTotalsLike): RankProgress {
+  // An older server (or a partial read) may leave a field out: count it as 0.
+  const t = { positions: Number(totals.positions) || 0, activeDays: Number(totals.activeDays) || 0 };
+  let i = 0;
+  while (i + 1 < RANKS.length && t.positions >= RANKS[i + 1].positions && t.activeDays >= RANKS[i + 1].activeDays) i++;
+  const current = RANKS[i];
+  const next = RANKS[i + 1] ?? null;
+  if (!next) return { current, number: i + 1, next: null, positionsToNext: 0, daysToNext: 0, fraction: 1 };
+  const part = (have: number, from: number, to: number) => (to > from ? Math.min(1, Math.max(0, (have - from) / (to - from))) : 1);
   return {
     current,
+    number: i + 1,
     next,
-    progressIntoTier,
-    remainingToNext: next.threshold - mastered,
-    fraction: span > 0 ? progressIntoTier / span : 0,
+    positionsToNext: Math.max(0, next.positions - t.positions),
+    daysToNext: Math.max(0, next.activeDays - t.activeDays),
+    fraction: Math.min(
+      part(t.positions, current.positions, next.positions),
+      part(t.activeDays, current.activeDays, next.activeDays),
+    ),
   };
 }

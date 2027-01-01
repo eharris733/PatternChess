@@ -1,4 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
+import { GoldTally } from '../gold/GoldTally';
+import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import { useIsFetching } from '@tanstack/react-query';
 import { useAuth } from '../../auth/useAuth';
 import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
@@ -124,6 +126,7 @@ export function TrainingCompleteScreen({
   const { profile } = useAuth();
   const t = useT();
   const plan = useDailyPlan();
+  useDailyGoldClaim(plan.allDone);
   const { checkout, pending: checkoutPending, error: checkoutError } = useSupporterCheckout();
   const { pricing, band, ready: bandReady } = useSupporterPricing();
   const upsellPlan = defaultPlanForBand(band);
@@ -223,6 +226,7 @@ export function TrainingCompleteScreen({
     return (
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
+        <GoldTally />
         <PlanDoneSummary plan={plan} showGoal />
         <Recommended plan={plan} />
         <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
@@ -274,6 +278,7 @@ export function TrainingCompleteScreen({
             : t('train.complete.trained', { count: totalAttempted })}
       </h1>
       {results.length > 0 && <SessionSegments results={results} />}
+      <GoldTally />
       {mastered > 0 && (
         <p className="flex items-center gap-3 text-text-primary" data-testid="complete-mastered">
           <MasteryDots cycleNumber={SPACED_REPETITION_DAYS.length} pop />

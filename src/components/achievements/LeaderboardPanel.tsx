@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { RANKS } from '../../lib/ranks';
+import { useT } from '../../i18n/useT';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../../auth/useAuth';
@@ -183,6 +185,10 @@ function Row({
   own: { flair: string | null; onEdit: () => void };
 }) {
   const flair = row.isMe ? own.flair : row.flair;
+  const t = useT();
+  // An active Baron (perks running) gets the gold frame and the gold row.
+  const baron = row.supporter === 'supporter';
+  const knight = row.knightRank ? RANKS[row.knightRank - 1] : null;
   const content = (
     <>
       <span
@@ -197,10 +203,17 @@ function Row({
         {row.isMe ? (
           <MyAvatar className="h-7 w-7 shrink-0 border border-text-primary/40" />
         ) : row.avatar ? (
-          <PixelAvatar parts={row.avatar} className="h-7 w-7 shrink-0 border border-text-primary/40" />
+          <PixelAvatar parts={row.avatar} baron={baron} className="h-7 w-7 shrink-0 border border-text-primary/40" />
         ) : null}
         <ChessTitle title={row.title} />
-        <span className="truncate">{row.label}</span>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{row.label}</span>
+          {knight && (
+            <span className="truncate text-xs font-semibold text-gold-dark" data-testid="leaderboard-knight-rank">
+              {t.label('rank', knight.name, knight.name)}
+            </span>
+          )}
+        </span>
         <SupporterMark badge={row.supporter} className="shrink-0 inline-flex" />
         <FlairBadge flair={flair} className="shrink-0 hidden sm:inline-flex" />
         {row.isMe && (
@@ -215,7 +228,11 @@ function Row({
     </>
   );
   if (!row.isMe) {
-    return <li className="flex items-center gap-3 py-2 text-sm">{content}</li>;
+    return (
+      <li className={clsx('flex items-center gap-3 py-2 text-sm', baron && 'baron-row -mx-2 px-2')} data-baron={baron || undefined}>
+        {content}
+      </li>
+    );
   }
   return (
     <li className="-mx-2" data-testid="leaderboard-me">
@@ -224,7 +241,10 @@ function Row({
         onClick={own.onEdit}
         aria-label="Change your flair"
         title="Change your flair"
-        className="flex w-full items-center gap-3 bg-accent/10 px-2 py-2 text-left text-sm transition-colors hover:bg-accent/20"
+        className={clsx(
+          'flex w-full items-center gap-3 px-2 py-2 text-left text-sm transition-colors hover:bg-accent/20',
+          baron ? 'baron-row' : 'bg-accent/10',
+        )}
       >
         {content}
       </button>

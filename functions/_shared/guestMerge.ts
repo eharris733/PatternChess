@@ -45,6 +45,9 @@ export const USER_OWNED_TABLES = [
   'game_reviews',
   // The Lord of the Board story pathway (0019): a guest may start it on the free bots.
   'story_state',
+  // Gold (0034): a guest's coins come along. A one-off both accounts were paid
+  // (a rank purse, back-pay) hits UNIQUE(user_id, reason, ref) and is dropped.
+  'gold_ledger',
 ] as const;
 
 /**

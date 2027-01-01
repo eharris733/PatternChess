@@ -20,6 +20,9 @@ import { AVAILABLE_COURSES } from '../lib/courses';
 import { SettingsLink } from './SettingsLink';
 import { MyAvatar } from './avatar/PixelAvatar';
 import { CoinIcon } from './icons/CoinIcon';
+import { GoldChip } from './gold/GoldChip';
+import { useTrainingTotals } from '../hooks/useTrainingTotals';
+import { rankFor } from '../lib/ranks';
 import { useSupporter } from '../hooks/useSupporter';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
@@ -58,6 +61,9 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
     return !feature || featureVisible(feature, user?.email);
   });
   const navItems = isAdminEmail(user?.email) ? [...released, ADMIN_NAV_ITEM] : released;
+  const totals = useTrainingTotals();
+  const rank = rankFor(totals.data ?? { positions: 0, activeDays: 0 }).current;
+  const rankName = totals.data ? t.label('rank', rank.name, rank.name) : undefined;
   const firstName =
     (profile?.displayName ??
       (user?.user_metadata?.full_name as string | undefined) ??
@@ -125,6 +131,13 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
 
       <div className="mx-2 mb-1 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30">
         <StreakBadge collapsed={collapsed} />
+        <NavLink
+          to="/profile"
+          className={clsx('flex items-center py-2 hover:bg-accent/10', collapsed ? 'justify-center px-0' : 'px-3')}
+          data-testid="nav-gold"
+        >
+          <GoldChip compact={collapsed} rankName={rankName} className="w-full justify-between gap-2" />
+        </NavLink>
 
         <div className="flex items-center">
           <NavLink

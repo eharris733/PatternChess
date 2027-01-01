@@ -17,7 +17,18 @@
  * suspended context (autoplay policy before the first gesture), or a muted
  * preference all just mean silence.
  */
-export type SoundKind = 'move' | 'capture' | 'check' | 'correct' | 'incorrect' | 'achievement' | 'whisper';
+export type SoundKind =
+  | 'move'
+  | 'capture'
+  | 'check'
+  | 'correct'
+  | 'incorrect'
+  | 'achievement'
+  | 'whisper'
+  // Gold (src/state/goldStore.ts): a coin, a bigger purse, and a rank-up fanfare.
+  | 'coin'
+  | 'coinBig'
+  | 'fanfare';
 export type SoundTimbre = 'default' | 'wood' | 'stone' | 'steel' | 'ethereal' | 'void';
 
 let ctx: AudioContext | null = null;
@@ -196,7 +207,11 @@ function tones(
   }
 }
 
-export function playSound(kind: SoundKind): void {
+/**
+ * `step` raises a coin's pitch a semitone per solve in a row (capped at an
+ * octave), so a run of first-try solves climbs.
+ */
+export function playSound(kind: SoundKind, opts: { step?: number } = {}): void {
   if (!enabled) return;
   try {
     const c = getContext();
@@ -219,6 +234,19 @@ export function playSound(kind: SoundKind): void {
         return;
       case 'achievement':
         tones(c, t, [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.32]], 0.24);
+        return;
+      case 'coin': {
+        // Two bright pings, like a coin on a counter.
+        const f = 1318.5 * Math.pow(2, Math.min(12, Math.max(0, opts.step ?? 0)) / 12);
+        tones(c, t, [[f, 0], [f * 1.5, 0.055]], 0.14, { type: 'triangle', gain: 0.11 });
+        return;
+      }
+      case 'coinBig':
+        tones(c, t, [[1046.5, 0], [1318.5, 0.06], [1568, 0.12], [2093, 0.18], [1568, 0.26], [2093, 0.32]], 0.16, { type: 'triangle', gain: 0.12 });
+        return;
+      case 'fanfare':
+        tones(c, t, [[523.25, 0], [523.25, 0.14], [659.25, 0.28], [783.99, 0.42], [659.25, 0.62], [1046.5, 0.76]], 0.3, { type: 'square', gain: 0.06 });
+        tones(c, t, [[261.63, 0], [329.63, 0.42], [392, 0.76]], 0.5, { type: 'triangle', gain: 0.1 });
         return;
     }
   } catch {

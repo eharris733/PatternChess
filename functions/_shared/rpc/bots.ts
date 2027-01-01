@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { awardGold } from '../gold';
 import { BOTS, botById } from '../../../src/bots/roster';
 import {
   STORY,
@@ -235,9 +236,12 @@ export const handlers: RpcRegistry = {
     }
     const nowBeaten = new Set(beaten);
     if (won) nowBeaten.add(botId);
+    // A bot's first defeat pays once (src/lib/gold.ts bot_win).
+    const gold = firstWin ? (await awardGold(ctx.db, ctx.user.id, { reason: 'bot_win', ref: botId })).amount : 0;
     return {
       gameId,
       firstWin,
+      gold,
       // The bot this win opened for this player (a supporter-only chapter stays closed to free players).
       unlocked: firstWin && next && isAnyBotUnlocked(next, nowBeaten, supporter) ? next : null,
       next: firstWin ? next : null,

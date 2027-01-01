@@ -16,10 +16,12 @@ import {
 } from '../../hooks/useInsights';
 import { useOpeningTable } from '../../hooks/useOpeningTable';
 import { usePathProgress } from '../../hooks/usePathProgress';
+import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { useRatingProgress } from '../../hooks/useRatingProgress';
 import { groupByTheme, isNamedTheme } from '../../lib/endgameThemes';
 import { wonPct } from '../../lib/openingTable';
 import { rankFor } from '../../lib/ranks';
+import { rankNeeds } from '../insights/RankBadge';
 import { PHASE_LABEL, SR_BUCKET_LABEL, type BlunderPhase } from '../../models/blunder';
 import { SCENARIO_STATUS_LABEL } from '../../models/endgameScenario';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
@@ -80,6 +82,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
   const perMove = useTimeManagementInsight();
   const ladder = useCycleDistribution();
   const path = usePathProgress();
+  const totals = useTrainingTotals();
   const pathOn = useFeature('path');
   // Games rated since joining; until there are some, no chart to offer.
   const rating = useRatingProgress();
@@ -309,7 +312,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
 
   // Progress: the next reward, the ladder, then the rating chart on demand.
   const sr = ladder.data;
-  const rank = rankFor(sr?.mastered ?? 0);
+  const rank = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
   const srLabel = (b: keyof typeof SR_BUCKET_LABEL) => t.label('srBucket', b, SR_BUCKET_LABEL[b]);
   const learning = sr ? sr.learningByCycle.reduce((n, c) => n + c.count, 0) : 0;
   rows.push({
@@ -329,7 +332,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
             <FactBar label={srLabel('mastered')} value={sr.mastered} pct={(100 * sr.mastered) / sr.total} />
             <p className="text-sm" data-testid="rank-line">
               {t.label('rank', rank.current.name, rank.current.name)}
-              {rank.next && ` · ${t('stats.toNext', { count: rank.remainingToNext, name: t.label('rank', rank.next.name, rank.next.name) })}`}
+              {rank.next && ` · ${t('rank.next', { name: t.label('rank', rank.next.name, rank.next.name) })} · ${rankNeeds(t, rank)}`}
             </p>
           </div>
         )}
