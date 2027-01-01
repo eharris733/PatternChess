@@ -1213,7 +1213,7 @@
   "guestKnight.later": "Later",
   "guestKnight.mine": "This is my knight",
   "onb.tc.title": "Which games should we train on?",
-  "onb.tc.hint": "Pick one or more. We start with your 20 newest rated games.",
+  "onb.tc.hint": "Pick one or more. We start with your {first} newest rated games, then bring in up to {total}.",
   "onb.tc.games_one": "{count} game",
   "onb.tc.games_other": "{count} games",
   "onb.tc.noGames": "No games yet",

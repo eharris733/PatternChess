@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FIRST_BATCH_GAMES, FIRST_SYNC_GAMES } from '../services/syncService';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { BrandLockup } from '../components/BrandLogo';
@@ -372,7 +373,7 @@ function TimeControlStep() {
   };
 
   return (
-    <StepCard title={t('onb.tc.title')} hint={t('onb.tc.hint')}>
+    <StepCard title={t('onb.tc.title')} hint={t('onb.tc.hint', { first: String(FIRST_BATCH_GAMES), total: String(FIRST_SYNC_GAMES) })}>
       <div className="grid grid-cols-2 gap-3" data-testid="onb-tc-options">
         {rows.map((r) => {
           const on = picked.includes(r.tc);

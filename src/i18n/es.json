@@ -1282,7 +1282,7 @@
   "guestKnight.later": "Más tarde",
   "guestKnight.mine": "Este es mi caballero",
   "onb.tc.title": "¿Con qué partidas entrenamos?",
-  "onb.tc.hint": "Elige una o más. Empezamos con tus 20 partidas puntuadas más recientes.",
+  "onb.tc.hint": "Elige una o más. Empezamos con tus {first} partidas puntuadas más recientes y luego traemos hasta {total}.",
   "onb.tc.games_one": "{count} partida",
   "onb.tc.games_other": "{count} partidas",
   "onb.tc.noGames": "Sin partidas aún",
