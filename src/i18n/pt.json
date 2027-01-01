@@ -1789,6 +1789,7 @@
   "reveal.gate": "Ir para {name}",
   "reveal.stay": "Ficar aqui",
   "crown.title": "Uma casa da coroa",
+  "crown.tryOn": "Seu cavaleiro com {item}",
   "crown.body": "As casas da coroa abrem para Barões. Esta guarda {prize}.",
   "crown.double": "Barões também ganham o dobro de ouro, então cada salto chega duas vezes mais rápido.",
   "crown.become": "Torne-se Barão",

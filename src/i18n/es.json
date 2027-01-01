@@ -1789,6 +1789,7 @@
   "reveal.gate": "Ir a {name}",
   "reveal.stay": "Quedarme aquí",
   "crown.title": "Una casilla de la corona",
+  "crown.tryOn": "Tu caballero con {item}",
   "crown.body": "Las casillas de la corona se abren para los Barones. Esta guarda {prize}.",
   "crown.double": "Los Barones también ganan el doble de oro, así que cada salto llega el doble de rápido.",
   "crown.become": "Hazte Barón",

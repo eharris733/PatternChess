@@ -139,6 +139,8 @@ test('a crown square opens the Baron sheet for a free player', async ({ page }) 
   await expect(page.getByTestId('jump-e3')).toHaveAttribute('data-kind', 'locked');
   await page.getByTestId('jump-btn-e3').click();
   await expect(page.getByTestId('journey-crown')).toContainText('Crown squares open for Barons');
+  // e3 holds the Crown Helm: shown on the player's own knight (audit 4.3).
+  await expect(page.getByTestId('crown-try-on')).toBeVisible();
   await page.getByTestId('crown-become').click();
   await expect(page.getByTestId('supporter-unlock')).toBeVisible();
 });

@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { RARITY_COLOR } from '../../lib/armoryArt';
 import { itemById } from '../../lib/equipment';
 import type { Prize } from '../../lib/journey';
-import { PrizeIcon } from './pixels';
+import { PixelKnight, PrizeIcon } from './pixels';
+import { useMyLook } from '../../hooks/useMyLook';
 import { usePricedJourneyWords } from './labels';
 import type { MessageKey } from '../../i18n/i18n';
 
@@ -100,9 +101,19 @@ export function CrownSheet({ prize, mapId, onBecome, onClose }: { prize: Prize; 
   const { t, prizeLabel, prizeSub } = usePricedJourneyWords();
   const item = prize.type === 'item' ? itemById(prize.id) : null;
   const what = item ? `${item.name} (${t(`rarity.${item.rarity}` as MessageKey)}, ${prizeSub(prize)})` : prizeLabel(prize, mapId);
+  // Crown gear on your own knight (audit 4.3): what you'd look like, not a bare icon.
+  const look = useMyLook().data ?? [];
+  const tryOn = item ? [...look.filter((id) => itemById(id)?.slot !== item.slot), item.id] : null;
   return (
     <Shell title={t('crown.title')} onClose={onClose} testId="journey-crown">
-      <BigIcon prize={prize} glow={false} />
+      {tryOn ? (
+        <div className="flex items-end justify-center gap-3" data-testid="crown-try-on">
+          <PixelKnight equipped={tryOn} className="h-36 w-36 border-2 border-gold-dark" title={t('crown.tryOn', { item: item!.name })} />
+          <BigIcon prize={prize} glow={false} />
+        </div>
+      ) : (
+        <BigIcon prize={prize} glow={false} />
+      )}
       <h3 className="heading-md">{t('crown.title')}</h3>
       <p className="text-text-primary">{t('crown.body', { prize: what })}</p>
       <p className="text-text-primary">{t('crown.double')}</p>

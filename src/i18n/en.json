@@ -1708,6 +1708,7 @@
   "reveal.gate": "Go to the {name}",
   "reveal.stay": "Stay here",
   "crown.title": "A crown square",
+  "crown.tryOn": "Your knight in the {item}",
   "crown.body": "Crown squares open for Barons. This one holds {prize}.",
   "crown.double": "Barons also earn double gold, so every jump comes twice as fast.",
   "crown.become": "Become a Baron",
