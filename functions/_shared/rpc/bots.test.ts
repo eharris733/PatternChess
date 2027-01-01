@@ -74,8 +74,9 @@ describe('bots.recordGame', () => {
 
   it('pays a first win 100 and a repeat win 10, at most 5 paid repeats a local day', async () => {
     const first = await win(BOTS[0].id);
-    // 100 base, +5% for the day's streak.
-    expect(first).toMatchObject({ firstWin: true, gold: 105, repeatPaid: null });
+    // 100 base: a player's first training of all has no streak yet.
+    expect(first).toMatchObject({ firstWin: true, gold: 100, repeatPaid: null });
+    // From then on today is a training day: repeats pay 10 +5%.
     const repeats = [];
     for (let i = 0; i < 7; i++) repeats.push(await win(BOTS[0].id));
     expect(repeats.map((r) => r.gold)).toEqual([11, 11, 11, 11, 11, 0, 0]);

@@ -56,6 +56,8 @@ export interface MultiplierMirror {
   perks: Record<PerkKind, number> | null;
   streakDays: number;
   streakBonus: number;
+  /** Trained today already, so the streak's next day is tomorrow. */
+  streakToday?: boolean;
 }
 
 /** Big events get the bigger burst and chime. */

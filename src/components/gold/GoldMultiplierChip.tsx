@@ -46,6 +46,7 @@ export function useLiveMultiplier() {
     gearAll,
     streak,
     streakDays: mult.streakDays,
+    streakToday: mult.streakToday ?? true,
     combo,
     comboBonus: comboBonus(combo),
     baron,
@@ -269,7 +270,9 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
         <Pips n={days} of={STREAK_BONUS_DAYS} testId="gold-mult-streak-pips" />
         <span className={line}>{t('gold.mult.streakRule')}</span>
         <span className={clsx(line, 'font-semibold')} data-testid="gold-mult-streak-next">
-          {days >= STREAK_BONUS_DAYS ? t('gold.mult.streakFull') : t('gold.mult.streakTomorrow', { pct: plusPct(tomorrow) })}
+          {days >= STREAK_BONUS_DAYS
+            ? t('gold.mult.streakFull')
+            : t(live.streakToday ? 'gold.mult.streakTomorrow' : 'gold.mult.streakToday', { pct: plusPct(tomorrow) })}
         </span>
       </Part>
 

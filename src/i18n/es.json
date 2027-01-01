@@ -1888,6 +1888,7 @@
   "gold.mult.findGear": "Mejora o encuentra mejor equipo",
   "gold.mult.streakRule": "+5% cada día que entrenas, hasta +50%",
   "gold.mult.streakTomorrow": "Entrena mañana: {pct}",
+  "gold.mult.streakToday": "Entrena hoy: {pct}",
   "gold.mult.streakFull": "Bono de racha completo: no lo pierdas",
   "gold.mult.comboRule": "Resuelve 3 / 5 / 10 seguidas al primer intento",
   "gold.mult.comboNext_one": "{count} más para {pct} al resolver",

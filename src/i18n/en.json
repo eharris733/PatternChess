@@ -1807,6 +1807,7 @@
   "gold.mult.findGear": "Upgrade or find better gear",
   "gold.mult.streakRule": "+5% each day you train, up to +50%",
   "gold.mult.streakTomorrow": "Train tomorrow: {pct}",
+  "gold.mult.streakToday": "Train today: {pct}",
   "gold.mult.streakFull": "Full streak bonus: keep it going",
   "gold.mult.comboRule": "Solve 3 / 5 / 10 in a row on the first try",
   "gold.mult.comboNext_one": "{count} more for {pct} on solves",
