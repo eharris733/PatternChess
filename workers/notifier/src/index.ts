@@ -52,6 +52,7 @@ import { handleBoardImage } from './board/route';
 import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
 import { discordQueueCheck, postDailyPuzzle, previewNextPuzzle } from './discordPuzzle';
+import { postNewVideos } from './discordVideos';
 import { persistLearnedHours } from './facts/sendHour';
 import { buildLinks, isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
 import { EVENTS_SITE, regionEventsLoader } from './events';
@@ -107,6 +108,8 @@ export interface Env extends SendEnv {
   HOLDOUT_PCT?: string;
   /** Discord webhook of #daily-puzzle (secret, discordPuzzle.ts); unset = no puzzle posts. */
   DISCORD_PUZZLE_WEBHOOK?: string;
+  /** Discord webhook of #new-videos (secret, discordVideos.ts); unset = no video posts. */
+  DISCORD_VIDEOS_WEBHOOK?: string;
   /** Reply-To for every email that allows it (feature 13); unset = none. */
   REPLY_TO?: string;
 }
@@ -565,6 +568,17 @@ export default class Notifier extends WorkerEntrypoint<Env> {
           } catch (err) {
             console.error('[notifier] discord puzzle failed', err);
             discord.push({ id: 'discord-puzzle', ok: false, detail: err instanceof Error ? err.message : String(err) });
+          }
+        }
+        // New YouTube videos on Discord (discordVideos.ts). The feed fails now and then: alert after 6 hours.
+        if (env.DISCORD_VIDEOS_WEBHOOK) {
+          try {
+            const r = await postNewVideos({ DB: env.DB, DISCORD_VIDEOS_WEBHOOK: env.DISCORD_VIDEOS_WEBHOOK });
+            if (r.posted.length || r.seeded) console.log(JSON.stringify({ msg: 'discord videos', ...r }));
+            discord.push({ id: 'discord-videos', ok: true });
+          } catch (err) {
+            console.error('[notifier] discord videos failed', err);
+            discord.push({ id: 'discord-videos', ok: false, threshold: 6, detail: err instanceof Error ? err.message : String(err) });
           }
         }
         try {
