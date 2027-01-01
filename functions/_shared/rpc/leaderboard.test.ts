@@ -5,6 +5,7 @@ import {
   cachedRanking,
   computeLandingStats,
   computePublicLeaderboard,
+  generatedHandle,
   isoWeekStart,
   knightRanks,
   handlers,
@@ -238,6 +239,31 @@ describe('leaderboard (SQLite)', () => {
     expect(all.rows.map((r) => [r.label, r.value])).toEqual([['Alpha', 340], ['Beta', 200]]);
     const week = await __test.leaderboard(db, 'u1', 'gold', 'week', 20, NOW);
     expect(week.rows.map((r) => [r.label, r.value])).toEqual([['Beta', 200], ['Alpha', 40]]);
+  });
+
+  it('never shows a display name: players with no chess handle get a stable generated one', async () => {
+    addUser('u1', { lichess_username: 'Alpha', display_name: 'Real Name' });
+    addUser('u2', { display_name: 'jane.doe' });
+    addBlunder('u1', { times_correct: 5 });
+    addBlunder('u2', { times_correct: 9 });
+    const res = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
+    expect(res.rows.map((r) => r.label)).toEqual([generatedHandle('u2'), 'Alpha']);
+    expect(JSON.stringify(res)).not.toMatch(/jane\.doe|Real Name/);
+    expect(generatedHandle('u2')).toMatch(/^Knight \d{4}$/);
+    expect(generatedHandle('u2')).toBe(generatedHandle('u2'));
+    expect(generatedHandle('u1')).not.toBe(generatedHandle('u2'));
+  });
+
+  it('tells two accounts on the same chess handle apart', async () => {
+    addUser('u1', { lichess_username: 'Twin' });
+    addUser('u2', { lichess_username: 'Twin' });
+    addUser('u3', { lichess_username: 'Solo' });
+    for (const u of ['u1', 'u2', 'u3']) addBlunder(u, { times_correct: 3 });
+    const res = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
+    const labels = res.rows.map((r) => r.label).sort();
+    expect(labels).toContain('Solo');
+    expect(labels.filter((l) => l.startsWith('Twin #'))).toHaveLength(2);
+    expect(new Set(labels).size).toBe(3);
   });
 
   it("returns each player's stored avatar, and a generated one for players without", async () => {

@@ -68,7 +68,8 @@ export interface GoldMultiplierState {
   perks: Record<PerkKind, number>;
   /** Gear on a solved position, as a fraction. */
   gear: number;
-  streak: { days: number; counted: number; bonus: number };
+  /** `today`: trained today already (the server's local day). */
+  streak: { days: number; counted: number; bonus: number; today?: boolean };
   combo: { count: number; bonus: number };
 }
 

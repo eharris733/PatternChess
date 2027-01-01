@@ -47,7 +47,6 @@ export default function JourneyRoute() {
   const { apply } = q;
   const s = q.data;
   const spend = useGoldStore((st) => st.spend);
-  const sync = useGoldStore((st) => st.syncBalance);
   const [viewMap, setViewMap] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,6 +60,16 @@ export default function JourneyRoute() {
   const trainRef = useRef<HTMLAnchorElement>(null);
   // A treasure the server already paid, held back from the counter until "Collect" flies it in.
   const heldBack = useRef(0);
+  // Leaving before the reveal: the treasure still flies in, so the counter never stays short.
+  useEffect(
+    () => () => {
+      if (!heldBack.current) return;
+      useGoldStore.setState({ held: 0 });
+      awardGold('treasure', heldBack.current);
+      heldBack.current = 0;
+    },
+    [],
+  );
 
   // Rent is collected after training (the session's end and the plan card) or by hand on the Estates view.
 
@@ -113,6 +122,17 @@ export default function JourneyRoute() {
     void q.refetch();
   };
 
+  // A board tap on a square that costs gold selects it: its row's Jump button
+  // spends the gold (2026-12-30 audit: one tap spent 420 of 671). Free jumps,
+  // travel, crown and short squares act at once, like before.
+  const pickOnBoard = (o: JumpOption) => {
+    if (o.kind !== 'go' || o.cost === 0) return void doJump(o);
+    setHot(o.sq);
+    const btn = document.querySelector<HTMLButtonElement>(`[data-testid="jump-btn-${o.sq}"]`);
+    btn?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    btn?.focus({ preventScroll: true });
+  };
+
   const doJump = async (o: JumpOption) => {
     if (!s || busy) return;
     if (o.kind === 'locked') {
@@ -136,8 +156,9 @@ export default function JourneyRoute() {
       playSound('coin', { step: 0 });
       const treasure = res.prize?.type === 'gold' ? res.prize.amount : 0;
       heldBack.current = treasure;
+      // Every read from here holds the treasure; keep it off the chip until its coin flies.
+      useGoldStore.setState({ held: treasure });
       apply(res);
-      if (treasure) sync(res.gold - treasure);
       if (!res.travel && res.prize) {
         track('square_claimed', { map: mapId, square: o.sq, prize: res.prize.type, cost: res.cost, crown: o.square.crown });
         setReveal({ prize: res.prize, mapId });
@@ -165,11 +186,10 @@ export default function JourneyRoute() {
         fail(e);
       }
     }
-    if (a === 'collect' && p.type === 'gold' && heldBack.current) {
-      coinBurst(button, 12);
-      awardGold('treasure', heldBack.current);
-      heldBack.current = 0;
-    } else if (heldBack.current) {
+    if (heldBack.current) {
+      if (a === 'collect' && p.type === 'gold') coinBurst(button, 12);
+      // The coin now carries it (an included pop), so the hold ends with the award.
+      useGoldStore.setState({ held: 0 });
       awardGold('treasure', heldBack.current);
       heldBack.current = 0;
     }
@@ -265,7 +285,7 @@ export default function JourneyRoute() {
   const estateCount = s.maps.reduce((n, m) => n + m.claimed.filter((sq) => mapById(m.id)?.squares[sq]?.prize.type === 'estate').length, 0);
   const goal = (profile?.dailyGoals ?? DEFAULT_DAILY_GOALS).positionsPerDay;
   // What a solved position pays (gear on positions + the streak, a Baron's double); the combo comes on top as you train.
-  const mult = Math.round(live.positionRate * 10) / 10;
+  const mult = live.positionRate;
   const estimate = Math.max(5, Math.round((goal * GOLD_RATES.position * live.positionRate) / 5) * 5);
   const nextLine = s.firstJump ? t('journey.firstJump') : next && next.kind === 'short' ? t('journey.nextJump', { count: next.cost - s.gold }) : next ? t('journey.nextJumpReady') : null;
 
@@ -296,7 +316,11 @@ export default function JourneyRoute() {
               equipped={shown}
               hot={hot}
               onHot={setHot}
-              onPick={doJump}
+              onPick={pickOnBoard}
+              onCrown={(sq) => {
+                track('crown_square_viewed', { map: mapId, square: sq, reach: 'far' });
+                setCrown({ prize: map.squares[sq].prize, mapId });
+              }}
               locked={busy || (tour != null && tour < 2)}
               hidePaths={tour === 0}
             />

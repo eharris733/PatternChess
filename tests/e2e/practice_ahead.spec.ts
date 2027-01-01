@@ -418,7 +418,7 @@ test('a free player stops at 20 blunders a day, whatever the plan says: the lock
   await expect(done.getByTestId('training-capped')).toContainText('You fixed your 20 blunders for today.');
   await expect(done.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
   // One tap to checkout on monthly; "See plans" opens the sheet.
-  await expect(done.getByTestId('training-capped-upsell')).toHaveText('Keep training as a Baron');
+  await expect(done.getByTestId('training-capped-upsell')).toHaveText('Become a Baron');
   await expect(done.getByTestId('training-capped-terms')).toContainText('$12/month');
   await done.getByTestId('training-capped-plans').click();
 
@@ -428,13 +428,13 @@ test('a free player stops at 20 blunders a day, whatever the plan says: the lock
   // One step: the player as a Baron, Free vs Baron, the plans, the founder offer and checkout.
   await expect(sheet.getByTestId('baron-showcase')).toContainText('You, as a Baron');
   await expect(sheet.getByTestId('founder-offer')).toContainText('Founder call + game diagnosis');
-  await expect(sheet.getByTestId('founder-offer-left')).toHaveText('100 left');
+  await expect(sheet.getByTestId('founder-offer-left')).toHaveText('100 only');
   await expect(sheet.getByTestId('baron-compare')).toContainText('No limit');
-  // Monthly is preselected: $12 a month; annual is $5 a month, $60 a year.
+  // Monthly is preselected: $12 a month; annual is $5 a month, billed $60 a year.
   await expect(sheet.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
   await expect(sheet.getByTestId('supporter-plan-monthly')).toContainText('$12a month');
-  await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('$5$60 a year');
-  await expect(sheet.getByTestId('supporter-plan-lifetime')).toContainText('$25025 of 25 left');
+  await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('$5Billed $60/yr');
+  await expect(sheet.getByTestId('supporter-plan-lifetime')).toContainText('$250Limited to 25');
   await expect(sheet.getByTestId('supporter-unlock-checkout')).toHaveText('Become a Baron');
   // No session started: the board never showed and nothing was written.
   await expect(page.locator('cg-board')).toHaveCount(0);
@@ -531,8 +531,8 @@ test('opening reviews stop at 5 a day for free players on every plan, mid-sessio
   const done = page.getByTestId('training-complete');
   await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(1);
-  // One way forward: the plan's next goal.
-  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Start endgames', 'Back to the dashboard']);
+  // The checkout stays, with the plan's next goal under it (2026-12-30 audit: no way to pay here).
+  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Become a Baron', 'See plans', 'Start endgames', 'Back to the dashboard']);
 });
 
 test('with 5 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {

@@ -23,7 +23,7 @@ export function useGoldMultiplier() {
   useEffect(() => {
     const d = q.data;
     if (!d) return;
-    setMultiplier({ perks: d.perks ?? null, streakDays: d.streak?.days ?? 0, streakBonus: d.streak?.bonus ?? 0, combo: d.combo?.count ?? 0 });
+    setMultiplier({ perks: d.perks ?? null, streakDays: d.streak?.days ?? 0, streakBonus: d.streak?.bonus ?? 0, streakToday: d.streak?.today ?? true, combo: d.combo?.count ?? 0 });
   }, [q.data, setMultiplier]);
   return q;
 }

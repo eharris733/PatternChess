@@ -42,7 +42,12 @@ export function SupporterPlanChoice({
       short
     );
   const counts = { left: String(lifetimeLeft), cap: String(LIFETIME_CAP) };
-  const left = soldOut ? t('supporterPlan.soldOut') : both(t('supporterPlan.left', counts), t('supporterPlan.leftShort', counts));
+  // Until one sells, "25 of 25 left" reads as "nobody bought": say the cap instead (2026-12-30 audit).
+  const left = soldOut
+    ? t('supporterPlan.soldOut')
+    : lifetimeLeft >= LIFETIME_CAP
+      ? t('supporterPlan.limited', counts)
+      : both(t('supporterPlan.left', counts), t('supporterPlan.leftShort', counts));
   const tiles: { plan: CheckoutPlan; label: string; price: string; unit: string; sub: ReactNode; disabled?: boolean }[] = [
     {
       plan: 'monthly',

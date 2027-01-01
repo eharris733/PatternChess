@@ -657,15 +657,24 @@ export const handlers: RpcRegistry = {
   /**
    * Claim ownerless games played under `username` (RLS let any user update
    * `user_id IS NULL` rows), then the ownerless blunders of the caller's games.
+   * `platform` ('lichess' | 'chess.com') narrows it to that site's games.
+   * OR IGNORE: a game or position the player already has (their unique keys)
+   * stays where it is instead of failing the whole claim with a 500
+   * (2026-12-30 audit: saving a username on /profile errored).
    */
-  'profile.claimAnonymousData': userRpc<{ username: string }>(async (ctx, args) => {
+  'profile.claimAnonymousData': userRpc<{ username: string; platform?: string }>(async (ctx, args) => {
     const username = argString(args, 'username').trim();
     if (!username) return null;
+    const platform = args?.platform === 'lichess' || args?.platform === 'chess.com' ? args.platform : null;
     await ctx.db.batch([
-      stmt(ctx.db, 'UPDATE games SET user_id = ? WHERE username = ? AND user_id IS NULL', [ctx.user.id, username]),
+      stmt(ctx.db, 'UPDATE OR IGNORE games SET user_id = ?1 WHERE username = ?2 AND user_id IS NULL AND (?3 IS NULL OR platform = ?3)', [
+        ctx.user.id,
+        username,
+        platform,
+      ]),
       stmt(
         ctx.db,
-        'UPDATE blunders SET user_id = ?1 WHERE user_id IS NULL AND game_id IN (SELECT id FROM games WHERE user_id = ?1)',
+        'UPDATE OR IGNORE blunders SET user_id = ?1 WHERE user_id IS NULL AND game_id IN (SELECT id FROM games WHERE user_id = ?1)',
         [ctx.user.id],
       ),
     ]);

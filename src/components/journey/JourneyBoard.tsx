@@ -22,6 +22,8 @@ interface Props {
   hot: string | null;
   onHot: (sq: string | null) => void;
   onPick: (o: JumpOption) => void;
+  /** A crown square out of the knight's reach (no option): shows its Baron gear. */
+  onCrown?: (sq: string) => void;
   /** No picking (the tour's first steps). */
   locked?: boolean;
   /** Hide the dotted jump lines (the tour's first step). */
@@ -46,7 +48,7 @@ function lPath(from: string, to: string, n: number): string {
  * that jumps (src/lib/journey.ts `jumpOptions` decides what glows).
  */
 export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function JourneyBoard(
-  { map, at, claimed, options, equipped, hot, onHot, onPick, locked = false, hidePaths = false },
+  { map, at, claimed, options, equipped, hot, onHot, onPick, onCrown, locked = false, hidePaths = false },
   ref,
 ) {
   const { t, prizeLabel } = useJourneyWords();
@@ -148,6 +150,8 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
           const isClaimed = claimedSet.has(sq);
           const here = at === sq;
           const prize = sq === map.start ? null : s.prize;
+          // Out of reach but a crown square: tappable, so free players see the Baron gear (2026-12-30 audit).
+          const crownFar = !o && !here && !isClaimed && !!s.crown && !!onCrown;
           const name = prizeLabel(prize, map.id);
           const label = !prize
             ? t('journey.square.start', { square: sq })
@@ -174,11 +178,11 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
               data-sq={sq}
               data-kind={o?.kind}
               aria-label={label}
-              tabIndex={o ? 0 : -1}
-              disabled={!o || locked || jumping}
+              tabIndex={o || crownFar ? 0 : -1}
+              disabled={(!o && !crownFar) || locked || jumping}
               onPointerEnter={() => o && onHot(sq)}
               onFocus={() => o && onHot(sq)}
-              onClick={() => o && !locked && onPick(o)}
+              onClick={() => (o ? !locked && onPick(o) : crownFar && onCrown?.(sq))}
             >
               {!here && (
                 <span className="icon">

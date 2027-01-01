@@ -112,6 +112,14 @@ describe('gold rules', () => {
     }
   });
 
+  it('pays a nonzero bonus at least 1 gold, never 0 (2026-12-30 audit)', () => {
+    // A +4% Cudgel on a 5-gold solve: 5.2 rounded was 5.
+    expect(payoutBreakdown(5, { baron: false, gear: 0.04 })).toEqual({ base: 5, gear: 1, streak: 0, combo: 0, baron: 0, total: 6 });
+    expect(payoutBreakdown(5, { baron: false, streak: 0.05 })).toMatchObject({ streak: 1, total: 6 });
+    expect(payoutBreakdown(5, { baron: false })).toMatchObject({ total: 5 });
+    expect(payoutBreakdown(0, { baron: false, gear: 0.5 })).toMatchObject({ total: 0 });
+  });
+
   it('applies equipment (capped at +100%), then doubles for a Baron', () => {
     expect(payout(5, { baron: false })).toBe(5);
     expect(payout(5, { baron: true })).toBe(10);

@@ -125,7 +125,7 @@ export function StoryMapRoute() {
 
   const fromGames = story.ratingFromGames;
   const ratingLine = fromGames
-    ? `They play relative to your ${fromGames.rating} (from your recent ${fromGames.platform === 'chesscom' ? 'Chess.com' : 'Lichess'} games${fromGames.platform === 'chesscom' ? ', on the Lichess scale' : ''}).`
+    ? `They play relative to your ${fromGames.rating} (from your recent ${fromGames.platform === 'chess.com' ? 'Chess.com' : 'Lichess'} games${fromGames.platform === 'chess.com' ? ', on the Lichess scale' : ''}).`
     : story.rating != null
       ? `They play relative to your ${story.rating}.`
       : null;

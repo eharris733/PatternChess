@@ -15,7 +15,7 @@
 import { all, first } from '../db';
 import { awardGold, goldBalance, multiplierState } from '../gold';
 import { hasSupporterPerks } from '../supporterGrants';
-import { badRequest, userRpc, type RpcRegistry, type UserRpcContext } from './core';
+import { adminRpc, badRequest, userRpc, type RpcRegistry } from './core';
 import { trainingTotalsFor } from './profile';
 import { backpay, rankPurse, type GoldReason } from '../../../src/lib/gold';
 import { RENOWN_PURSE, rankFor } from '../../../src/lib/ranks';
@@ -34,9 +34,9 @@ interface Paid {
 export const RENOWN_PURSES_PER_READ = 20;
 
 /** Lifetime first-try solves and masteries, for the one-time back-pay. */
-async function lifetime(ctx: UserRpcContext) {
+async function lifetime(db: D1Database, userId: string) {
   const row = await first<{ positions: number; openings: number; endgames: number; mastered: number }>(
-    ctx.db,
+    db,
     `SELECT
        (SELECT coalesce(sum(times_correct), 0) FROM blunders WHERE user_id = ?1 AND kind = 'tactic') AS positions,
        (SELECT coalesce(sum(times_correct), 0) FROM blunders WHERE user_id = ?1 AND kind = 'opening') AS openings,
@@ -45,7 +45,7 @@ async function lifetime(ctx: UserRpcContext) {
          + (SELECT coalesce(sum(times_correct), 0) FROM endgame_practice WHERE user_id = ?1) AS endgames,
        (SELECT count(*) FROM blunders WHERE user_id = ?1 AND cycle_number >= 4)
          + (SELECT count(*) FROM endgame_scenarios WHERE user_id = ?1 AND cycle_number >= 4) AS mastered`,
-    [ctx.user.id],
+    [userId],
   );
   return {
     positions: Number(row?.positions ?? 0),
@@ -64,30 +64,85 @@ export function argToday(args: Record<string, unknown>): string {
   return v;
 }
 
+/**
+ * Pays what a player is owed once (back-pay, the purse of every rank held, the
+ * Renown stars past the top rank). Idempotent: every payout has a fixed ref.
+ * Run by gold.state on each read and by admin.goldBackfill for every account
+ * at launch, so veterans who haven't opened this build are on Richest.
+ */
+export async function settleOwedGold(db: D1Database, userId: string) {
+  const paid: Paid[] = [];
+  const owed = backpay(await lifetime(db, userId));
+  const back = await awardGold(db, userId, { reason: 'backpay', ref: 'v1', base: Math.max(owed, 0), multiply: false });
+  if (back.amount > 0) paid.push({ reason: 'backpay', amount: back.amount });
+  const rank = rankFor(await trainingTotalsFor(db, userId));
+  for (let n = 2; n <= rank.number; n++) {
+    const purse = await awardGold(db, userId, { reason: 'rank', ref: String(n), base: rankPurse(n), multiply: false });
+    if (purse.amount > 0) paid.push({ reason: 'rank', amount: purse.amount, rank: n });
+  }
+  if (rank.renown > 0) {
+    const had = new Set(
+      (await all<{ ref: string }>(db, "SELECT ref FROM gold_ledger WHERE user_id = ? AND reason = 'rank' AND ref LIKE 'renown:%'", [userId])).map((r) => r.ref),
+    );
+    let budget = RENOWN_PURSES_PER_READ;
+    for (let star = 1; star <= rank.renown && budget > 0; star++) {
+      if (had.has(`renown:${star}`)) continue;
+      budget--;
+      const purse = await awardGold(db, userId, { reason: 'rank', ref: `renown:${star}`, base: RENOWN_PURSE, multiply: false });
+      if (purse.amount > 0) paid.push({ reason: 'rank', amount: purse.amount, renown: star });
+    }
+  }
+  return { rank, paid };
+}
+
+/** Accounts per admin.goldBackfill call (each takes a few statements). */
+export const GOLD_BACKFILL_BATCH = 40;
+
 export const handlers: RpcRegistry = {
   'gold.state': userRpc(async (ctx) => {
-    const paid: Paid[] = [];
-    const owed = backpay(await lifetime(ctx));
-    const back = await awardGold(ctx.db, ctx.user.id, { reason: 'backpay', ref: 'v1', base: Math.max(owed, 0), multiply: false });
-    if (back.amount > 0) paid.push({ reason: 'backpay', amount: back.amount });
-    const rank = rankFor(await trainingTotalsFor(ctx.db, ctx.user.id));
-    for (let n = 2; n <= rank.number; n++) {
-      const purse = await awardGold(ctx.db, ctx.user.id, { reason: 'rank', ref: String(n), base: rankPurse(n), multiply: false });
-      if (purse.amount > 0) paid.push({ reason: 'rank', amount: purse.amount, rank: n });
-    }
-    if (rank.renown > 0) {
-      const had = new Set(
-        (await all<{ ref: string }>(ctx.db, "SELECT ref FROM gold_ledger WHERE user_id = ? AND reason = 'rank' AND ref LIKE 'renown:%'", [ctx.user.id])).map((r) => r.ref),
-      );
-      let budget = RENOWN_PURSES_PER_READ;
-      for (let star = 1; star <= rank.renown && budget > 0; star++) {
-        if (had.has(`renown:${star}`)) continue;
-        budget--;
-        const purse = await awardGold(ctx.db, ctx.user.id, { reason: 'rank', ref: `renown:${star}`, base: RENOWN_PURSE, multiply: false });
-        if (purse.amount > 0) paid.push({ reason: 'rank', amount: purse.amount, renown: star });
+    const { rank, paid } = await settleOwedGold(ctx.db, ctx.user.id);
+    return { balance: await goldBalance(ctx.db, ctx.user.id), rank: rank.number, renown: rank.renown, paid };
+  }),
+
+  /**
+   * Back-pay for every account that has never read gold.state (no 'backpay'
+   * ledger row), GOLD_BACKFILL_BATCH at a time in id order from `after`.
+   * `dryRun: true` (the default) only lists who is owed what (back-pay and
+   * rank purses; Renown stars are left to the player's own read). Call again
+   * with `after: next` until `next` is null. The in-app back-pay notice shows
+   * only for gold paid on the player's own read.
+   */
+  'admin.goldBackfill': adminRpc<{ dryRun?: boolean; after?: string }>(async (ctx, args) => {
+    const dryRun = args?.dryRun !== false;
+    const after = typeof args?.after === 'string' ? args.after : '';
+    const ids = (
+      await all<{ id: string }>(
+        ctx.db,
+        `SELECT p.id FROM profiles p
+          WHERE p.id > ? AND NOT EXISTS (SELECT 1 FROM gold_ledger g WHERE g.user_id = p.id AND g.reason = 'backpay')
+          ORDER BY p.id LIMIT ?`,
+        [after, GOLD_BACKFILL_BATCH],
+      )
+    ).map((r) => r.id);
+    const players: Array<{ userId: string; backpay: number; rank: number; gold: number }> = [];
+    for (const id of ids) {
+      if (dryRun) {
+        const rank = rankFor(await trainingTotalsFor(ctx.db, id));
+        let purses = 0;
+        for (let n = 2; n <= rank.number; n++) purses += rankPurse(n);
+        const owed = backpay(await lifetime(ctx.db, id));
+        players.push({ userId: id, backpay: owed, rank: rank.number, gold: owed + purses });
+      } else {
+        const { rank, paid } = await settleOwedGold(ctx.db, id);
+        players.push({ userId: id, backpay: paid.find((p) => p.reason === 'backpay')?.amount ?? 0, rank: rank.number, gold: paid.reduce((n, p) => n + p.amount, 0) });
       }
     }
-    return { balance: await goldBalance(ctx.db, ctx.user.id), rank: rank.number, renown: rank.renown, paid };
+    return {
+      dryRun,
+      players,
+      gold: players.reduce((n, p) => n + p.gold, 0),
+      next: ids.length === GOLD_BACKFILL_BATCH ? ids[ids.length - 1] : null,
+    };
   }),
 
   'gold.claimDaily': userRpc<{ localDate: string }>(async (ctx, args) => {

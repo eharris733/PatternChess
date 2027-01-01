@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { supabaseService, type JourneyState } from '../services/supabaseService';
@@ -15,6 +15,9 @@ export const JOURNEY_KEY = ['journey'] as const;
  * jump). Writes go through `apply`, which puts the server's answer in the
  * cache and the gold chip, so the map never shows a guess.
  */
+/** Journey reads whose `paid` purses already flew (the cached object is shared by every mount). */
+const celebratedReads = new WeakSet<object>();
+
 export function useJourney() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -26,11 +29,11 @@ export function useJourney() {
     enabled: !!user,
     staleTime: 30_000,
   });
-  // The Baron welcome purse, once, as a coin.
-  const celebrated = useRef(false);
+  // The Baron welcome purse, once, as a coin: once per read that paid it,
+  // however many components mount this hook on that cached read.
   useEffect(() => {
-    if (!q.data || celebrated.current) return;
-    celebrated.current = true;
+    if (!q.data || celebratedReads.has(q.data)) return;
+    celebratedReads.add(q.data);
     for (const p of q.data.paid) awardGold(p.reason, p.amount);
     sync(q.data.gold);
   }, [q.data, sync]);

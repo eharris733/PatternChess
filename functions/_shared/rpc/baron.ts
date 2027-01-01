@@ -19,7 +19,6 @@ interface SeatRow {
   contact_email: string | null;
   lichess_username: string | null;
   chesscom_username: string | null;
-  display_name: string | null;
 }
 
 export const handlers: RpcRegistry = {
@@ -39,7 +38,7 @@ export const handlers: RpcRegistry = {
     const rows = await all<SeatRow>(
       ctx.db,
       `SELECT f.seat, f.user_id, f.source, f.claimed_at, f.call_done_at, f.diagnosis_sent_at,
-              u.email, p.contact_email, p.lichess_username, p.chesscom_username, p.display_name
+              u.email, p.contact_email, p.lichess_username, p.chesscom_username
          FROM founder_seats f
          JOIN user u ON u.id = f.user_id
          LEFT JOIN profiles p ON p.id = f.user_id
@@ -50,7 +49,7 @@ export const handlers: RpcRegistry = {
     return rows.map((r) => ({
       seat: r.seat,
       userId: r.user_id,
-      label: publicLabel(r),
+      label: publicLabel({ ...r, id: r.user_id }),
       email: r.contact_email || (r.email && !r.email.endsWith('@lichess.invalid') ? r.email : null),
       source: r.source,
       claimedAt: r.claimed_at,
@@ -73,9 +72,9 @@ export const handlers: RpcRegistry = {
     const labels = new Map<string, string>();
     for (let i = 0; i < ids.length; i += 90) {
       const group = ids.slice(i, i + 90);
-      const rows = await all<{ id: string; lichess_username: string | null; chesscom_username: string | null; display_name: string | null }>(
+      const rows = await all<{ id: string; lichess_username: string | null; chesscom_username: string | null }>(
         ctx.db,
-        `SELECT id, lichess_username, chesscom_username, display_name FROM profiles WHERE id IN (${group.map(() => '?').join(', ')})`,
+        `SELECT id, lichess_username, chesscom_username FROM profiles WHERE id IN (${group.map(() => '?').join(', ')})`,
         group,
       );
       for (const r of rows) labels.set(r.id, publicLabel(r));

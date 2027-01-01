@@ -35,6 +35,13 @@ export interface GoldPop {
   shower: boolean;
   /** The combo's own multiplier (1 + combo bonus), shown as "combo ×1.5" on a drill solve it raised. */
   mult: number | null;
+  /**
+   * Gold the server already paid before this coin flew (an achievement payout,
+   * back-pay, a purse, rent, a bot win): every balance read from now on holds
+   * it, so reads leave it out until the coin lands and landing adds it once.
+   * A drill's coin is the client's guess and is false.
+   */
+  included: boolean;
 }
 
 /** One payout of this session, part by part (src/lib/gold.ts GoldBreakdown). */
@@ -49,6 +56,8 @@ export interface MultiplierMirror {
   perks: Record<PerkKind, number> | null;
   streakDays: number;
   streakBonus: number;
+  /** Trained today already, so the streak's next day is tomorrow. */
+  streakToday?: boolean;
 }
 
 /** Big events get the bigger burst and chime. */
@@ -61,6 +70,11 @@ interface GoldStoreState {
   pops: GoldPop[];
   /** What the chip shows; null until the first gold.state read. */
   display: number | null;
+  /**
+   * Gold the server paid that waits for a reveal before its coin flies (a
+   * treasure square): balance reads leave it out until `awardGold` takes it.
+   */
+  held: number;
   /** When the last coin landed (a read right after may not include it yet). */
   lastLandAt: number;
   /** This training session's payouts, by entry id (the complete screen's tally). */
@@ -74,8 +88,8 @@ interface GoldStoreState {
   setBaron: (baron: boolean) => void;
   setMultiplier: (m: MultiplierMirror & { combo: number }) => void;
   /**
-   * A payout: the server's breakdown or amount when it already said, else the
-   * client's own guess. Returns a token for `settle`.
+   * A payout: the server's breakdown or amount when it already paid (the coin
+   * is then `included`), else the client's own guess. Returns a token for `settle`.
    */
   award: (reason: GoldReason, paid?: number | GoldBreakdown) => GoldAwardToken | null;
   /** The drill write answered: its real breakdown (null = it paid nothing) and the server's combo. */
@@ -121,6 +135,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
   baron: false,
   pops: [],
   display: null,
+  held: 0,
   lastLandAt: 0,
   session: {},
   combo: 0,
@@ -153,7 +168,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
     set((s) => ({
       pops: [
         ...s.pops,
-        { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? 1 + bonuses.combo : null },
+        { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? 1 + bonuses.combo : null, included: paid != null },
       ],
       session: { ...s.session, [id]: { ...breakdown, reason, settled: paid != null } },
       combo: nextCombo,
@@ -186,9 +201,12 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
   resetSession: () => set({ session: {} }),
   syncBalance: (balance) =>
     set((s) => {
+      // A read already holds gold the server paid for coins still in flight; they add it when they land.
+      const flying = s.pops.reduce((sum, p) => sum + (p.included ? p.amount : 0), 0);
+      const held = Math.max(0, balance - flying - s.held);
       // Settled (nothing in flight, nothing landed in the last few seconds): the server is the truth.
       const settled = s.pops.length === 0 && Date.now() - s.lastLandAt > 1500;
-      const display = s.display == null || settled ? balance : Math.max(s.display, balance);
+      const display = s.display == null || settled ? held : Math.max(s.display, held);
       return display === s.display ? s : { display };
     }),
 }));

@@ -48,41 +48,67 @@ const STREAK_GAP_DAYS = 2;
 /** Payouts that show a day of real training (the streak's evidence). */
 const ACTIVE_REASONS = [...COMBO_REASONS, 'course', 'bot_win', 'bot_repeat', 'daily_plan'];
 
+/** YYYY-MM-DD of `at` in `tz` (an IANA zone; UTC when missing or unknown). */
+export function localDay(at: Date, tz: string | null | undefined): string {
+  if (tz) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+    } catch {
+      /* an unknown zone: UTC */
+    }
+  }
+  return at.toISOString().slice(0, 10);
+}
+
+/** The calendar day `n` days before YYYY-MM-DD `day`. */
+const daysBefore = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
+
 /**
  * The streak the gold bonus counts, 0..STREAK_BONUS_DAYS. The stored streak
  * (`profiles.current_streak_days`) is client-written (recordStreakActivity),
  * so it is only an upper bound: the server walks back from today over the
- * UTC days it has its own evidence of training on (gold it paid for a drill,
+ * days it has its own evidence of training on (gold it paid for a drill,
  * lesson or bot win, or a training session it opened), bridging at most two
  * missed days like the freezes do, and counts at most the stored streak + 1
- * (today). Faking a streak therefore takes real training on that many days;
- * the trust level is "server-recorded activity per UTC day", which can be a
- * day off around midnight for players far from UTC. Today always counts (the
- * bonus is for training now).
+ * (today). Faking a streak therefore takes real training on that many days.
+ *
+ * Days are the player's local days (`profiles.timezone`; a session's own
+ * `local_date`), the same day boundary as the streak badge and the daily
+ * limit, and today counts once the player has trained today, so the chip
+ * names the badge's number. A brand-new account has no streak until its
+ * first training (2026-12-30 audit: day 0 showed "Streak, 1 day +5%", and at
+ * midnight UTC the chip said 2 days beside a 1-day badge).
  */
-export async function trustedStreakDays(db: D1Database, userId: string, now: Date = new Date()): Promise<{ counted: number; days: number }> {
-  const since = new Date(now.getTime() - 14 * DAY_MS).toISOString();
-  const rows = await all<{ d: string }>(
-    db,
-    `SELECT DISTINCT substr(created_at, 1, 10) AS d FROM gold_ledger
-      WHERE user_id = ?1 AND created_at >= ?2 AND amount > 0 AND reason IN (${ACTIVE_REASONS.map(() => '?').join(', ')})
-     UNION
-     SELECT DISTINCT substr(started_at, 1, 10) AS d FROM training_sessions
-      WHERE user_id = ?1 AND started_at >= ?2 AND blunders_attempted > 0`,
-    [userId, since, ...ACTIVE_REASONS],
-  );
-  const stored = Number((await scalar<number>(db, 'SELECT current_streak_days FROM profiles WHERE id = ?', [userId])) ?? 0) || 0;
-  const active = new Set(rows.map((r) => r.d));
+export async function trustedStreakDays(db: D1Database, userId: string, now: Date = new Date()): Promise<{ counted: number; days: number; today: boolean }> {
+  // A day of margin either side of the window for zones far from UTC.
+  const since = new Date(now.getTime() - 15 * DAY_MS).toISOString();
+  const [rows, profile] = await Promise.all([
+    all<{ at: string | null; day: string | null }>(
+      db,
+      `SELECT DISTINCT substr(created_at, 1, 16) AS at, NULL AS day FROM gold_ledger
+        WHERE user_id = ?1 AND created_at >= ?2 AND amount > 0 AND reason IN (${ACTIVE_REASONS.map(() => '?').join(', ')})
+       UNION
+       SELECT DISTINCT NULL AS at, local_date AS day FROM training_sessions
+        WHERE user_id = ?1 AND started_at >= ?2 AND blunders_attempted > 0 AND local_date IS NOT NULL`,
+      [userId, since, ...ACTIVE_REASONS],
+    ),
+    first<{ current_streak_days: number | null; timezone: string | null }>(db, 'SELECT current_streak_days, timezone FROM profiles WHERE id = ?', [userId]),
+  ]);
+  const stored = Number(profile?.current_streak_days ?? 0) || 0;
+  const tz = profile?.timezone ?? null;
+  const active = new Set(rows.map((r) => r.day ?? (r.at ? localDay(new Date(`${r.at}:00.000Z`), tz) : '')).filter(Boolean));
+  const today = localDay(now, tz);
   let run = 0;
   let gaps = 0;
-  for (let i = 0; i < 14 && run < STREAK_BONUS_DAYS; i++) {
-    const day = new Date(now.getTime() - i * DAY_MS).toISOString().slice(0, 10);
-    if (i === 0 || active.has(day)) run += 1;
+  // Today isn't over: not training yet today is no missed day.
+  for (let i = active.has(today) ? 0 : 1; i < 15 && run < STREAK_BONUS_DAYS; i++) {
+    if (active.has(daysBefore(today, i))) run += 1;
     else if (++gaps > STREAK_GAP_DAYS) break;
   }
-  const counted = Math.max(1, Math.min(stored + 1, run, STREAK_BONUS_DAYS));
+  const counted = Math.max(0, Math.min(stored + 1, run, STREAK_BONUS_DAYS));
   // What the popover names: the counted days, or the real streak once it is past the cap.
-  return { counted, days: counted < STREAK_BONUS_DAYS ? counted : Math.max(counted, stored) };
+  // `today`: trained today already, so the next day that adds to it is tomorrow.
+  return { counted, days: counted < STREAK_BONUS_DAYS ? counted : Math.max(counted, stored), today: active.has(today) };
 }
 
 /** The player's combo (first-try drill solves in a row). */
@@ -102,7 +128,7 @@ export interface MultiplierState {
   perks: Record<PerkKind, number>;
   /** Gear on a solved position, as a fraction. */
   gear: number;
-  streak: { days: number; counted: number; bonus: number };
+  streak: { days: number; counted: number; bonus: number; today: boolean };
   combo: { count: number; bonus: number };
 }
 
@@ -170,7 +196,7 @@ export async function awardGold(
     const [baron, gear, streak] = await Promise.all([
       hasSupporterPerks(db, userId),
       equipmentBonusPct(db, userId, event.reason),
-      streakApplies(event.reason) ? trustedStreakDays(db, userId) : Promise.resolve({ counted: 0, days: 0 }),
+      streakApplies(event.reason) ? trustedStreakDays(db, userId) : Promise.resolve({ counted: 0, days: 0, today: false }),
     ]);
     const combo = event.combo != null && COMBO_REASONS.has(event.reason) ? comboBonus(event.combo) : 0;
     breakdown = payoutBreakdown(base, { baron, gear, streak: streakBonus(streak.counted), combo });

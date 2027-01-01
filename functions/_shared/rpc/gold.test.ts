@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
+import { ADMIN_EMAILS } from '../../../src/auth/admin';
 import type { AppEnv } from '../db';
 import { handlers as training, srGoldEvent } from './training';
 import { RENOWN_PURSES_PER_READ, handlers as gold } from './gold';
 import { openTestD1, type TestD1 } from './testD1';
 import { GOLD_RATES, backpay, payout, payoutBreakdown, rankPurse } from '../../../src/lib/gold';
-import type { DrillGold } from '../gold';
+import { localDay, trustedStreakDays, type DrillGold } from '../gold';
 import { RENOWN_PURSE } from '../../../src/lib/ranks';
 
 const DAY = 86_400_000;
@@ -72,8 +73,8 @@ const earned = async (args: Record<string, unknown>, u: SessionUser = alice) => 
 function payoutBreakdownOf(base: number, gear: number, streak: number, combo: number) {
   return payoutBreakdown(base, { baron: false, gear, streak, combo });
 }
-/** A first day's pay: a 1-day streak (+5%), no gear, no combo yet. */
-const day1 = (base: number, baron = false) => payout(base, { baron, streak: 0.05 });
+/** A brand-new player's first pay: no streak before the first training, no gear, no combo yet. */
+const day1 = (base: number, baron = false) => payout(base, { baron });
 const combo = () => Number(sql('SELECT gold_combo c FROM profiles WHERE id = ?', alice.id)[0].c);
 const missPatch = { cycle_number: 0, next_drill_at: iso(DAY), times_correct: 0, times_attempted: 1, last_drill_failed: true };
 
@@ -109,7 +110,8 @@ describe('drill gold', () => {
     const tryAgain = addBlunder({ last_drill_failed: 1 });
     expect(await earned({ id: tryAgain, patch: solvedPatch(0) })).toBe(day1(GOLD_RATES.redemption));
     const endgame = addBlunder({ kind: 'endgame' });
-    expect(await earned({ id: endgame, patch: solvedPatch(0) })).toBe(day1(GOLD_RATES.endgame));
+    // The first solve made today a training day: +5% for the 1-day streak from here on.
+    expect(await earned({ id: endgame, patch: solvedPatch(0) })).toBe(payout(GOLD_RATES.endgame, { baron: false, streak: 0.05 }));
     // Third solve in a row: +20% combo on top of the streak.
     const opening = addBlunder({ kind: 'opening' });
     expect(await earned({ id: opening, patch: solvedPatch(0) })).toBe(payout(GOLD_RATES.opening, { baron: false, streak: 0.05, combo: 0.2 }));
@@ -133,7 +135,7 @@ describe('drill gold', () => {
       .run(alice.id, iso());
     const g = await drill({ id: addBlunder({ kind: 'endgame' }), patch: solvedPatch(0) });
     expect(g.earned).toBe(day1(GOLD_RATES.endgame, true));
-    expect(g.breakdown).toMatchObject({ base: 15, streak: 1, baron: 16, total: 32 });
+    expect(g.breakdown).toMatchObject({ base: 15, streak: 0, baron: 15, total: 30 });
   });
 
   it('never pays another player for your rows', async () => {
@@ -145,8 +147,8 @@ describe('drill gold', () => {
   it('stores what each payout was made of', async () => {
     await drill({ id: addBlunder({ kind: 'endgame' }), patch: solvedPatch(0) });
     const row = sql("SELECT amount, base, parts FROM gold_ledger WHERE user_id = ? AND reason = 'endgame'", alice.id)[0];
-    expect(JSON.parse(String(row.parts))).toEqual({ base: 15, gear: 0, streak: 1, combo: 0, baron: 0, total: 16 });
-    expect(row).toMatchObject({ amount: 16, base: 15 });
+    expect(JSON.parse(String(row.parts))).toEqual({ base: 15, gear: 0, streak: 0, combo: 0, baron: 0, total: 15 });
+    expect(row).toMatchObject({ amount: 15, base: 15 });
   });
 
   it('adds worn gear and the streak to a payout', async () => {
@@ -157,7 +159,7 @@ describe('drill gold', () => {
         .run(alice.id, item, iso());
     }
     const g = await drill({ id: addBlunder({ cycle_number: 3, times_correct: 3 }), patch: solvedPatch(3, 3) });
-    expect(g.breakdown).toEqual(payoutBreakdownOf(GOLD_RATES.mastery, 0.5, 0.05, 0));
+    expect(g.breakdown).toEqual(payoutBreakdownOf(GOLD_RATES.mastery, 0.5, 0, 0));
   });
 });
 
@@ -219,26 +221,43 @@ describe('the streak bonus', () => {
 
   it('counts only days the server saw training on, up to the stored streak + today', async () => {
     setStored(7);
-    // No evidence at all: only today counts.
-    expect((await multiplier()).streak).toMatchObject({ counted: 1, bonus: 0.05 });
+    // No evidence at all (a brand-new account): no streak, no bonus.
+    expect((await multiplier()).streak).toMatchObject({ counted: 0, bonus: 0 });
     for (const d of [1, 2, 3, 4, 5, 6]) trainedOn(d);
+    // Not trained yet today: the streak so far, like the badge.
+    expect((await multiplier()).streak).toMatchObject({ counted: 6, days: 6, bonus: 0.3 });
+    trainedOn(0);
     expect((await multiplier()).streak).toMatchObject({ counted: 7, days: 7, bonus: 0.35 });
     // A claimed 3-day streak never counts more than 4, whatever the evidence.
     setStored(3);
     expect((await multiplier()).streak.counted).toBe(4);
   });
 
+  it("counts the player's local days, the badge's day boundary (2026-12-30 audit)", async () => {
+    sql("UPDATE profiles SET timezone = 'America/Los_Angeles', current_streak_days = 1 WHERE id = ?", alice.id);
+    const pay = (at: string) =>
+      db.sqlite
+        .prepare("INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at) VALUES (?, ?, 5, 5, 'position', ?, ?)")
+        .run(`g-${at}`, alice.id, at, at);
+    // Noon and 9pm on Dec 30 in Los Angeles: one local day, but two UTC days.
+    pay('2026-12-30T20:00:00.000Z');
+    pay('2026-12-31T05:00:00.000Z');
+    expect(await trustedStreakDays(db, alice.id, new Date('2026-12-31T06:00:00.000Z'))).toEqual({ counted: 1, days: 1, today: true });
+    expect(localDay(new Date('2026-12-31T05:00:00.000Z'), 'America/Los_Angeles')).toBe('2026-12-30');
+    expect(localDay(new Date('2026-12-31T05:00:00.000Z'), 'Not/AZone')).toBe('2026-12-31');
+  });
+
   it('bridges two missed days (the freezes) and stops at a third', async () => {
     setStored(30);
     for (const d of [1, 3, 4, 8, 9]) trainedOn(d);
-    // today, 1, (2 missed), 3, 4, (5, 6, 7 missed: stop).
-    expect((await multiplier()).streak.counted).toBe(4);
+    // (today not yet), 1, (2 missed), 3, 4, (5, 6, 7 missed: stop).
+    expect((await multiplier()).streak.counted).toBe(3);
   });
 
   it('caps the bonus at 10 days (+50%) and still names the real streak', async () => {
     setStored(40);
     for (let d = 1; d <= 13; d++) trainedOn(d);
-    expect((await multiplier()).streak).toEqual({ counted: 10, days: 40, bonus: 0.5 });
+    expect((await multiplier()).streak).toEqual({ counted: 10, days: 40, bonus: 0.5, today: false });
     const g = await drill({ id: addBlunder({ cycle_number: 3, times_correct: 3 }), patch: solvedPatch(3, 3) });
     expect(g.breakdown).toMatchObject({ base: 40, streak: 20, total: 60 });
   });
@@ -292,6 +311,29 @@ describe('gold.state', () => {
   });
 });
 
+describe('admin.goldBackfill', () => {
+  const admin: SessionUser = { ...alice, id: 'u-admin', email: ADMIN_EMAILS[0] };
+  type Backfill = { dryRun: boolean; players: Array<{ userId: string; backpay: number; rank: number; gold: number }>; gold: number; next: string | null };
+
+  it('dry-runs by default, then pays veterans once, the same as their own gold.state read', async () => {
+    addBlunder({ times_correct: 6, cycle_number: 4 });
+    const owed = backpay({ positions: 6, openings: 0, endgames: 0, mastered: 1 });
+    const dry = await call<Backfill>('admin.goldBackfill', {}, admin);
+    expect(dry).toMatchObject({ dryRun: true, gold: owed, next: null });
+    expect(balance()).toBe(0);
+    const paid = await call<Backfill>('admin.goldBackfill', { dryRun: false }, admin);
+    expect(paid.players).toEqual([{ userId: alice.id, backpay: owed, rank: 1, gold: owed }]);
+    expect(balance()).toBe(owed);
+    // Paid: no longer listed, and the player's own read pays nothing twice.
+    expect((await call<Backfill>('admin.goldBackfill', { dryRun: false }, admin)).players).toEqual([]);
+    expect((await call<{ paid: unknown[] }>('gold.state')).paid).toEqual([]);
+  });
+
+  it('is admin-only (the endpoint checks it)', () => {
+    expect(HANDLERS['admin.goldBackfill'].auth).toBe('admin');
+  });
+});
+
 describe('gold.state Renown', () => {
   /** 365 training days whose positions add up to `total`. */
   function trainedYear(total: number) {
@@ -338,7 +380,8 @@ describe('gold.claimDaily', () => {
     session(6);
     expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: 0 });
     session(4);
-    expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: day1(GOLD_RATES.daily_plan) });
+    // Today's sessions are the day's training: the 1-day streak applies.
+    expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: payout(GOLD_RATES.daily_plan, { baron: false, streak: 0.05 }) });
     expect(await call('gold.claimDaily', { localDate: today })).toMatchObject({ gold: 0 });
   });
 

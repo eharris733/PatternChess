@@ -147,7 +147,10 @@ export interface GoldBreakdown {
 export function payoutBreakdown(base: number, opts: GoldBonuses & { baron: boolean }): GoldBreakdown {
   const b = Math.max(0, Math.round(base));
   const parts = [clamp(opts.gear, MAX_EQUIPMENT_BONUS), clamp(opts.streak, MAX_STREAK_BONUS), clamp(opts.combo, MAX_COMBO_BONUS)];
-  const bonusGold = Math.round(b * (1 + totalBonus(opts))) - b;
+  // A bonus the player can see is never worth 0: a nonzero bonus on a nonzero
+  // base pays at least 1 gold (2026-12-30 audit: +4% on a 5-gold solve paid 0).
+  const bonus = totalBonus(opts);
+  const bonusGold = b > 0 && bonus > 0 ? Math.max(1, Math.round(b * (1 + bonus)) - b) : 0;
   // Largest remainder: whole gold per part that adds up to bonusGold.
   const exact = parts.map((p) => b * p);
   const whole = exact.map(Math.floor);

@@ -211,9 +211,11 @@ export function ProfileRoute() {
         preferredRatedOnly: ratedOnly,
         preferredTimeControls: timeControls,
       });
-      // Claim any anon games matching either username
-      if (lichess.trim()) await authService.claimAnonymousData(lichess.trim());
-      if (chesscom.trim()) await authService.claimAnonymousData(chesscom.trim());
+      // Claim any anon games matching either username: best effort, the save already worked.
+      const claim = (name: string, platform: 'lichess' | 'chess.com') =>
+        authService.claimAnonymousData(name, platform).catch((e) => console.warn('[profile] claimAnonymousData failed', e));
+      if (lichess.trim()) await claim(lichess.trim(), 'lichess');
+      if (chesscom.trim()) await claim(chesscom.trim(), 'chess.com');
       await refreshProfile();
       setSavedAt(Date.now());
     } finally {

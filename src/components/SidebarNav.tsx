@@ -26,6 +26,7 @@ import { GoldMultiplierChip } from './gold/GoldMultiplierChip';
 import { useTrainingTotals } from '../hooks/useTrainingTotals';
 import { rankFor, rankId } from '../lib/ranks';
 import { useSupporter } from '../hooks/useSupporter';
+import { useQuotaGuard } from '../hooks/useDailyQuota';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/i18n';
 
@@ -53,6 +54,7 @@ const ADMIN_NAV_ITEM = { to: '/analytics', labelKey: 'nav.analytics' as MessageK
 export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onLogoClick?: () => void }) {
   const { profile, user } = useAuth();
   const { isSupporter } = useSupporter();
+  const { guard } = useQuotaGuard();
   const t = useT();
   const location = useLocation();
   // A focused session on /training (an opening or endgame run) belongs to that
@@ -81,13 +83,14 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
       .split(/\s+/)[0];
 
   return (
-    <div className="flex flex-col h-full py-3">
+    // min-h-0 on the nav lets it scroll on a short screen (1280×495): the identity box never gets cut off.
+    <div className="flex flex-col h-full min-h-0 py-3">
       {/* The logo opens Today; AppShell's round arrow folds the sidebar. */}
       <Link
         to="/dashboard"
         onClick={onLogoClick}
         className={clsx(
-          'mx-2 mb-2 flex items-center rounded-none hover:bg-text-primary/5 transition text-left',
+          'mx-2 mb-2 flex shrink-0 items-center rounded-none hover:bg-text-primary/5 transition text-left',
           collapsed ? 'justify-center p-2' : 'px-3 py-2',
         )}
         aria-label="PatternChess"
@@ -100,12 +103,14 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
         )}
       </Link>
 
-      <nav className="flex flex-col gap-0.5 mt-2">
+      <nav className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.to === '/dashboard'}
+            // Past today's free positions, Blunders opens the same limit sheet as the plan row (2026-12-30 audit).
+            onClick={item.to === '/training' ? (e) => !guard('positions') && e.preventDefault() : undefined}
             className={({ isActive: routeActive }) => {
               const isActive = activeFor(item.to, routeActive);
               return clsx(
@@ -133,9 +138,9 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
 
       </nav>
 
-      <div className="mt-auto" />
-
-      <SyncIndicator collapsed={collapsed} />
+      <div className="shrink-0">
+        <SyncIndicator collapsed={collapsed} />
+      </div>
 
       {/*
         The identity cluster. Expanded: streak, gold + multiplier, then the
@@ -144,7 +149,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
         The gold and the knight open the armory; the gear opens settings.
       */}
       <div
-        className={clsx('mb-1 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30', collapsed ? 'mx-1' : 'mx-2')}
+        className={clsx('mb-1 shrink-0 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30', collapsed ? 'mx-1' : 'mx-2')}
         data-testid="sidebar-identity"
       >
         <StreakBadge collapsed={collapsed} />
