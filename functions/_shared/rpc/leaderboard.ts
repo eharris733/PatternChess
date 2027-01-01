@@ -57,13 +57,28 @@ export function supporterBadge(row: { status: string | null; first_supported_at:
   return null;
 }
 
-/** Public label: lichess → chess.com → display name → "Player" (never an email or id). */
-export function publicLabel(p: {
-  lichess_username: string | null;
-  chesscom_username: string | null;
-  display_name?: string | null;
-}): string {
-  return p.lichess_username || p.chesscom_username || p.display_name || 'Player';
+/**
+ * A player's stand-in name when they have no chess handle: "Knight 4821",
+ * the same every time for one account (FNV-1a of the id, folded to 1000–9999).
+ * The id itself never leaves the server.
+ */
+export function generatedHandle(id: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `Knight ${1000 + (h % 9000)}`;
+}
+
+/**
+ * Public label: lichess → chess.com → a generated "Knight 1234". Never the
+ * display name: that is the email's local part for email sign-ups and the full
+ * Google name for Google ones (2026-12-30 audit), and the board promises chess
+ * usernames only.
+ */
+export function publicLabel(p: { id: string; lichess_username: string | null; chesscom_username: string | null }): string {
+  return p.lichess_username || p.chesscom_username || generatedHandle(p.id);
 }
 
 export interface Ranked<T> {
@@ -283,7 +298,6 @@ async function computeRanking(
       id: string;
       lichess_username: string | null;
       chesscom_username: string | null;
-      display_name: string | null;
       flair: string | null;
       avatar: string | null;
       chess_title: string | null;
@@ -291,7 +305,7 @@ async function computeRanking(
       longest_streak_days: number;
     }>(
       db,
-      `SELECT id, lichess_username, chesscom_username, display_name, flair, avatar, chess_title, current_streak_days, longest_streak_days
+      `SELECT id, lichess_username, chesscom_username, flair, avatar, chess_title, current_streak_days, longest_streak_days
        FROM profiles WHERE leaderboard_opt_out = 0`,
     ),
     metricValues(db, metric, win, since),
