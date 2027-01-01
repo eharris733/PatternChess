@@ -106,6 +106,14 @@ describe('brilliancies', () => {
     expect(await call('brilliancies.list', bob)).toEqual([]);
   });
 
+  it('drops stored brilliants played at +3 or better (found before that rule); a great move there stays', async () => {
+    await call('brilliancies.upsertMany', alice, {
+      rows: [row(), row({ ply: 30, eval_before: 300 }), row({ ply: 40, eval_before: 450, class: 'great', source: 'review' })],
+    });
+    const mine = await call<Array<{ ply: number }>>('brilliancies.list', alice);
+    expect(mine.map((r) => r.ply).sort()).toEqual([20, 40]);
+  });
+
   it('a review row replaces an analysis row; an analysis row never overwrites a review row', async () => {
     await call('brilliancies.upsertMany', alice, { rows: [row()] });
     await call('brilliancies.upsertMany', alice, { rows: [row({ class: 'great', source: 'review' })] });
