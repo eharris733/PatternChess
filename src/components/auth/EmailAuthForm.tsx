@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { authClient } from '../../lib/authClient';
 import { useT } from '../../i18n/useT';
+import { captureEvent } from '../../lib/analytics';
 
 export type EmailAuthMode = 'signup' | 'signin';
 
@@ -31,6 +32,11 @@ export const AUTH_EMAIL_HANDOFF_KEY = 'pc:auth-email';
  * "Check your inbox"; the link in the email signs the player in on `next`.
  * Local test mode (AUTH_TEST_MODE=1) skips that step and signs in at once.
  */
+/** better-auth's minimum (functions/_shared/auth.ts keeps its default of 8). */
+const MIN_PASSWORD = 8;
+/** Enough of an address to send a link to; the server has the last word. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function EmailAuthForm({
   initialMode = 'signin',
   next,
@@ -60,13 +66,32 @@ export function EmailAuthForm({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const address = email.trim();
+    // Checked here, with words (2026-12-31 audit: a guest pressed "Create
+    // account" twice and nothing happened; the browser's own bubble for a
+    // short password doesn't show everywhere).
+    if (!EMAIL_SHAPE.test(address)) return setError(t('emailAuth.badEmail'));
+    if (password.length < MIN_PASSWORD) return setError(t('emailAuth.shortPassword', { count: MIN_PASSWORD }));
     setBusy(true);
     setError(null);
-    const address = email.trim();
+    try {
+      await send(address);
+    } catch (err) {
+      // A network failure never leaves the button dead.
+      captureEvent('email_auth_failed', { mode, code: 'network' });
+      console.warn('[auth] email form failed', err);
+      fail(t('emailAuth.failed'));
+    }
+  };
+
+  const send = async (address: string) => {
     if (signup) {
       onStart?.('signup');
       const res = await authClient.signUp.email({ email: address, password, name: address.split('@')[0], callbackURL: next });
-      if (res.error) return fail(res.error.message);
+      if (res.error) {
+        captureEvent('email_auth_failed', { mode, code: res.error.code ?? String(res.error.status ?? 'unknown') });
+        return fail(res.error.message);
+      }
       // No session yet: the confirmation link signs them in.
       if (!res.data?.token) {
         setSent({ email: address, what: 'verify' });
@@ -83,6 +108,7 @@ export function EmailAuthForm({
           setBusy(false);
           return;
         }
+        captureEvent('email_auth_failed', { mode, code: res.error.code ?? String(res.error.status ?? 'unknown') });
         return fail(res.error.status === 401 ? t('emailAuth.wrongPassword') : res.error.message);
       }
     }
@@ -95,7 +121,8 @@ export function EmailAuthForm({
     setBusy(true);
     setError(null);
     onStart?.('magic');
-    const res = await authClient.signIn.magicLink({ email: address, callbackURL: next });
+    const res = await authClient.signIn.magicLink({ email: address, callbackURL: next }).catch(() => null);
+    if (!res) return fail(t('emailAuth.failed'));
     if (res.error) return fail(res.error.message);
     setSent({ email: address, what: 'magic' });
     setBusy(false);
@@ -143,7 +170,7 @@ export function EmailAuthForm({
   }
 
   return (
-    <form className="flex flex-col gap-2 text-left" onSubmit={(e) => void submit(e)} data-testid="email-auth-form" data-mode={mode}>
+    <form className="flex flex-col gap-2 text-left" onSubmit={(e) => void submit(e)} noValidate data-testid="email-auth-form" data-mode={mode}>
       <label className="flex flex-col gap-1">
         <span className="label">{t('emailAuth.email')}</span>
         <input
@@ -178,6 +205,7 @@ export function EmailAuthForm({
             {showPassword ? t('emailAuth.hide') : t('emailAuth.show')}
           </button>
         </span>
+        {signup && <span className="text-xs text-text-primary">{t('emailAuth.passwordHint', { count: MIN_PASSWORD })}</span>}
       </label>
       {error && (
         <p role="alert" className="text-incorrect text-sm" data-testid="email-auth-error">
