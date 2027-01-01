@@ -242,3 +242,24 @@ test('the plan card says what rent waits before the first position, and the comp
   await page.goto('/dashboard');
   await expect(page.getByTestId('plan-rent')).toHaveText('Your Mill has 70 gold waiting. Train a position to collect it.');
 });
+
+test('the tour resumes after a reload: past the first jump it picks up at the armory step (audit 4.4)', async ({ page }) => {
+  const j = journeyStub();
+  j.st.claimed.push('a3');
+  j.st.at = 'a3';
+  j.st.items.push({ id: 'straw-hood', level: 1, equipped: true });
+  await open(page, j);
+  await expect(page.getByTestId('journey-tour')).toHaveAttribute('data-step', '4');
+});
+
+test('the armory offers to equip gear you own but don’t wear (audit 4.4)', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.claimed.push('a3');
+  j.st.at = 'a3';
+  j.st.items.push({ id: 'straw-hood', level: 1, equipped: false });
+  const rec = await open(page, j);
+  await page.getByTestId('journey-tab-armory').click();
+  await expect(page.getByTestId('armory-equip-nudge')).toContainText('Straw Hood');
+  await page.getByTestId('armory-equip-nudge-btn').click();
+  await rec.waitFor('armory.equip', (a) => a.itemId === 'straw-hood');
+});

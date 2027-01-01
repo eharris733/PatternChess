@@ -1715,6 +1715,8 @@
   "armory.yourKnight": "Seu cavaleiro",
   "armory.hiddenKeeps": "Equipamento oculto mantém o bônus",
   "armory.adds": "O que seu equipamento soma",
+  "armory.equipNudge": "Você tem {item} ({perk}), mas não está usando.",
+  "armory.equipItem": "Equipar {item}",
   "armory.chip.positions": "+{value}% posições",
   "armory.chip.openings": "+{value}% aberturas",
   "armory.chip.endgames": "+{value}% finais",

@@ -83,6 +83,14 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
   const sel = selId ? { o: ownedBy.get(selId)!, item: itemById(selId)! } : null;
   const shown = shownItemIds(state.items, hidden);
   const chips = PERK_ORDER.filter((k) => (state.perks?.[k] ?? 0) > 0);
+  // The best owned item in a slot nothing is worn in: what "Equip your Cudgel" offers.
+  const unworn = useMemo(() => {
+    const free = state.items
+      .filter((o) => !o.equipped && !wornBySlot.has(itemById(o.id)!.slot))
+      .map((o) => itemById(o.id)!)
+      .sort((x, y) => RARITIES.indexOf(y.rarity) - RARITIES.indexOf(x.rarity));
+    return free[0] ?? null;
+  }, [state.items, wornBySlot]);
 
   const slotBox = (s: Slot) => {
     const w = wornBySlot.get(s);
@@ -157,7 +165,17 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
         <div className="flex flex-col gap-2">
           <span className="label">{t('armory.adds')}</span>
           {chips.length === 0 ? (
-            <span className="text-sm text-text-primary">{t('journey.perks.none')}</span>
+            unworn ? (
+              // Gear owned but not worn (audit 4.4): say so, and equip it in one press.
+              <div className="flex flex-wrap items-center gap-2" data-testid="armory-equip-nudge">
+                <span className="text-sm text-text-primary">{t('armory.equipNudge', { item: unworn.name, perk: itemPerk(unworn) })}</span>
+                <button type="button" className="btn-primary !h-9 !px-3 !text-xs" disabled={busy} onClick={(e) => onEquip(unworn.id, e.currentTarget)} data-testid="armory-equip-nudge-btn">
+                  {t('armory.equipItem', { item: unworn.name })}
+                </button>
+              </div>
+            ) : (
+              <span className="text-sm text-text-primary">{t('journey.perks.none')}</span>
+            )
           ) : (
             <div className="flex flex-wrap gap-2" data-testid="armory-adds">
               {chips.map((k) => (

@@ -41,7 +41,7 @@ export default function JourneyRoute() {
   const { t, prizeLabel, prizeSub } = usePricedJourneyWords();
   const [params, setParams] = useSearchParams();
   const tab: JourneyView = JOURNEY_VIEWS.find((v) => v === params.get('tab')) ?? 'map';
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const live = useLiveMultiplier();
   const q = useJourney();
   const { apply } = q;
@@ -73,16 +73,30 @@ export default function JourneyRoute() {
 
   // Rent is collected after training (the session's end and the plan card) or by hand on the Estates view.
 
-  // First visit: the tour, once (journey_state.intro_at).
+  // First visit: the tour, once (journey_state.intro_at). It resumes where it
+  // stopped after a reload (audit 4.4): the step is kept per account, and once
+  // the first jump is made it picks up after the jump.
   const tourStarted = useRef(false);
+  const tourKey = user?.id ? `pc:journey-tour:${user.id}` : null;
   useEffect(() => {
     if (!s || tourStarted.current || tab !== 'map') return;
     tourStarted.current = true;
-    if (!s.introAt && s.firstJump) {
-      setTour(0);
-      track('journey_intro_step', { step: 1 });
+    if (s.introAt) return;
+    const saved = Number(tourKey ? localStorage.getItem(tourKey) : NaN);
+    const start = s.firstJump ? (Number.isInteger(saved) && saved >= 0 && saved <= 2 ? saved : 0) : Number.isInteger(saved) && saved >= 3 ? saved : 3;
+    if (start >= 5) return;
+    setTour(start);
+    track('journey_intro_step', { step: start + 1, resumed: start > 0 || undefined });
+  }, [s, tab, tourKey]);
+  useEffect(() => {
+    if (!tourKey) return;
+    try {
+      if (tour == null) return;
+      localStorage.setItem(tourKey, String(tour));
+    } catch {
+      /* private mode */
     }
-  }, [s, tab]);
+  }, [tour, tourKey]);
 
   const mapId = viewMap ?? s?.currentMap ?? 'hamlet';
   const map = mapById(mapId)!;
@@ -95,27 +109,36 @@ export default function JourneyRoute() {
     return jumpOptions(map, mapState, { gold: s.gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: s.firstJump });
   }, [s, mapState, map]);
 
+  // The tour is over for good: on the server, and here so a failed write never reopens it.
+  const doneTour = useCallback(() => {
+    void supabaseService.markJourneyIntroDone().catch(() => {});
+    try {
+      if (tourKey) localStorage.setItem(tourKey, '5');
+    } catch {
+      /* private mode */
+    }
+  }, [tourKey]);
   const finishTour = useCallback(
     (skipped: boolean) => {
       if (tour != null) track('journey_intro_step', { step: tour + 1, skipped });
       setTour(null);
-      void supabaseService.markJourneyIntroDone().catch(() => {});
+      doneTour();
     },
-    [tour],
+    [tour, doneTour],
   );
   const nextTour = useCallback(() => {
     setTour((i) => {
       if (i == null) return null;
       const n = i + 1;
       if (n >= 5) {
-        void supabaseService.markJourneyIntroDone().catch(() => {});
+        doneTour();
         track('journey_intro_step', { step: 5, done: true });
         return null;
       }
       track('journey_intro_step', { step: n + 1 });
       return n;
     });
-  }, []);
+  }, [doneTour]);
 
   const fail = (e: unknown) => {
     setError(e instanceof ApiError && e.code === 'short' ? t('armory.short') : t('journey.error'));
@@ -261,7 +284,7 @@ export default function JourneyRoute() {
   };
 
   const tourSteps: TourStep[] = [
-    { target: () => [boardRef.current?.token() ?? null] },
+    { target: () => [boardRef.current?.token() ?? null], placeBy: () => [boardRef.current?.element() ?? null] },
     { target: () => [boardRef.current?.element() ?? null] },
     { target: () => [boardRef.current?.element() ?? null, listRef.current], wait: true },
     { target: () => [armoryTabRef.current] },

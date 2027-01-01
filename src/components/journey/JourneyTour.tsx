@@ -7,6 +7,8 @@ export interface TourStep {
   target: () => Array<Element | null>;
   /** No Next button: the step ends when the player does the thing (the first jump). */
   wait?: boolean;
+  /** Place the bubble outside these instead of the spotlight (the knight's steps: outside the whole board, so it never covers the squares it points at). */
+  placeBy?: () => Array<Element | null>;
 }
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -35,16 +37,29 @@ export function JourneyTour({ steps, step, hidden, onNext, onSkip }: { steps: To
 
   const place = useCallback(() => {
     if (!s) return;
-    const r = box(s.target());
-    setSpot(r);
+    const spotBox = box(s.target());
+    setSpot(spotBox);
+    const r = (s.placeBy && box(s.placeBy())) || spotBox;
     const b = bubbleRef.current;
     if (!r || !b) return;
     const bw = b.offsetWidth;
     const bh = b.offsetHeight;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const clampTop = (y: number) => Math.max(8, Math.min(vh - bh - 8, y));
     let top = r.top + r.height + 12;
-    if (top + bh > window.innerHeight - 8) top = r.top - bh - 12;
-    if (top < 8) top = Math.min(window.innerHeight - bh - 8, r.top + 12);
-    const left = Math.max(8, Math.min(window.innerWidth - bw - 8, r.left));
+    let left = Math.max(8, Math.min(vw - bw - 8, r.left));
+    if (top + bh > vh - 8) top = r.top - bh - 12;
+    if (top < 8) {
+      // Neither below nor above fits (a short screen): beside it, right then left, before covering it.
+      if (r.left + r.width + 12 + bw <= vw - 8) {
+        left = r.left + r.width + 12;
+        top = clampTop(r.top);
+      } else if (r.left - 12 - bw >= 8) {
+        left = r.left - 12 - bw;
+        top = clampTop(r.top);
+      } else top = Math.min(vh - bh - 8, r.top + 12);
+    }
     setPos({ top, left });
   }, [s]);
 

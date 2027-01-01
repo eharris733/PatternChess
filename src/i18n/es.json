@@ -1715,6 +1715,8 @@
   "armory.yourKnight": "Tu caballero",
   "armory.hiddenKeeps": "El equipo oculto conserva su ventaja",
   "armory.adds": "Lo que suma tu equipo",
+  "armory.equipNudge": "Tienes {item} ({perk}), pero no lo llevas puesto.",
+  "armory.equipItem": "Equipar {item}",
   "armory.chip.positions": "+{value}% posiciones",
   "armory.chip.openings": "+{value}% aperturas",
   "armory.chip.endgames": "+{value}% finales",

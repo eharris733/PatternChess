@@ -1634,6 +1634,8 @@
   "armory.yourKnight": "Your knight",
   "armory.hiddenKeeps": "Hidden gear keeps its perk",
   "armory.adds": "What your gear adds",
+  "armory.equipNudge": "You own the {item} ({perk}) but aren't wearing it.",
+  "armory.equipItem": "Equip your {item}",
   "armory.chip.positions": "+{value}% positions",
   "armory.chip.openings": "+{value}% openings",
   "armory.chip.endgames": "+{value}% endgames",
