@@ -97,6 +97,8 @@ test('the tour leads to a free first jump, its reveal, and the knight wearing it
     await expect(page.getByTestId(`jump-btn-${sq}`)).toHaveText(/free jump/i);
   }
 
+  // Gear is priced in gold a day, so it compares with an estate (audit 4.2).
+  await expect(page.getByTestId('jump-a3')).toContainText(/gold a day/);
   await page.getByTestId('jump-btn-a3').click();
   const reveal = page.getByTestId('journey-reveal');
   await expect(reveal).toContainText('Straw Hood');

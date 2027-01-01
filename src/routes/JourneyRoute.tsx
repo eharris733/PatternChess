@@ -26,7 +26,7 @@ import { useLiveMultiplier } from '../components/gold/GoldMultiplierChip';
 import { PixelFlameIcon } from '../components/icons/PixelFlameIcon';
 import { CoinIcon } from '../components/icons/CoinIcon';
 import { LockIcon } from '../components/icons/LockIcon';
-import { useJourneyWords } from '../components/journey/labels';
+import { usePricedJourneyWords } from '../components/journey/labels';
 import { coinBurst, flash, nudge } from '../components/journey/fx';
 import type { MessageKey } from '../i18n/i18n';
 
@@ -38,7 +38,7 @@ import type { MessageKey } from '../i18n/i18n';
  * src/lib/journey.ts, enforced again by functions/_shared/rpc/journey.ts.
  */
 export default function JourneyRoute() {
-  const { t, prizeLabel, prizeSub } = useJourneyWords();
+  const { t, prizeLabel, prizeSub } = usePricedJourneyWords();
   const [params, setParams] = useSearchParams();
   const tab: JourneyView = JOURNEY_VIEWS.find((v) => v === params.get('tab')) ?? 'map';
   const { profile } = useAuth();

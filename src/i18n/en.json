@@ -1691,6 +1691,7 @@
   "prize.gold": "{amount} gold",
   "prize.goldSub": "A purse of gold",
   "prize.estateSub": "Pays {amount} gold a day you train",
+  "prize.perDay": "about {amount} gold a day",
   "prize.freeze": "Streak freeze",
   "prize.freezeSub": "Keeps your streak through a missed day",
   "prize.hammer": "Blacksmith's hammer",

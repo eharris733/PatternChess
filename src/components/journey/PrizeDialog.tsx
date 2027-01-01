@@ -3,7 +3,7 @@ import { RARITY_COLOR } from '../../lib/armoryArt';
 import { itemById } from '../../lib/equipment';
 import type { Prize } from '../../lib/journey';
 import { PrizeIcon } from './pixels';
-import { useJourneyWords } from './labels';
+import { usePricedJourneyWords } from './labels';
 import type { MessageKey } from '../../i18n/i18n';
 
 /** The dialog shell the reveal and the crown sheet share: pops in, Escape closes. */
@@ -50,7 +50,7 @@ export function PrizeReveal({
   wornInSlot: string | null;
   onAction: (a: RevealAction, button: HTMLElement | null) => void;
 }) {
-  const { t, prizeLabel, prizeSub, itemPerk } = useJourneyWords();
+  const { t, prizeLabel, prizeSub, itemPerk } = usePricedJourneyWords();
   const title = prizeLabel(prize, mapId);
   const item = prize.type === 'item' ? itemById(prize.id) : null;
   const cur = wornInSlot ? itemById(wornInSlot) : null;
@@ -97,7 +97,7 @@ export function PrizeReveal({
 
 /** A crown square, for a player who isn't a Baron. */
 export function CrownSheet({ prize, mapId, onBecome, onClose }: { prize: Prize; mapId: string; onBecome: () => void; onClose: () => void }) {
-  const { t, prizeLabel, prizeSub } = useJourneyWords();
+  const { t, prizeLabel, prizeSub } = usePricedJourneyWords();
   const item = prize.type === 'item' ? itemById(prize.id) : null;
   const what = item ? `${item.name} (${t(`rarity.${item.rarity}` as MessageKey)}, ${prizeSub(prize)})` : prizeLabel(prize, mapId);
   return (

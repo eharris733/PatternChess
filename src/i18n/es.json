@@ -1772,6 +1772,7 @@
   "prize.gold": "{amount} de oro",
   "prize.goldSub": "Una bolsa de oro",
   "prize.estateSub": "Paga {amount} de oro cada día que entrenas",
+  "prize.perDay": "unos {amount} de oro al día",
   "prize.freeze": "Protector de racha",
   "prize.freezeSub": "Mantiene tu racha si te saltas un día",
   "prize.hammer": "Martillo de herrero",
