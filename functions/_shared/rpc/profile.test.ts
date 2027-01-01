@@ -451,4 +451,30 @@ describe('claimAnonymousData', () => {
     ]);
     expect(sql("SELECT user_id FROM blunders WHERE id = 'b1'")[0].user_id).toBe('u-alice');
   });
+
+  it("never fails on a game or position the player already has, and keeps to the platform (2026-12-30 audit: a 500)", async () => {
+    db.sqlite.exec(`
+      INSERT INTO games (id, user_id, platform, external_game_id, username, opponent, pgn) VALUES
+        ('mine', 'u-alice', 'lichess', 'x1', 'knightrider', 'o', ''),
+        ('dup', NULL, 'lichess', 'x1', 'knightrider', 'o', ''),
+        ('new', NULL, 'lichess', 'x2', 'knightrider', 'o', ''),
+        ('cc', NULL, 'chess.com', 'x3', 'knightrider', 'o', '');
+      INSERT INTO blunders (id, user_id, game_id, fen, kind, move_number, side_to_move, played_move, eval_before, eval_after, eval_swing, correct_moves) VALUES
+        ('held', 'u-alice', 'mine', 'f', 'tactic', 1, 'white', 'e4', 0, 0, 0, '[]'),
+        ('same', NULL, 'new', 'f', 'tactic', 1, 'white', 'e4', 0, 0, 0, '[]'),
+        ('other', NULL, 'new', 'g', 'tactic', 1, 'white', 'e4', 0, 0, 0, '[]');
+    `);
+    await call('profile.claimAnonymousData', alice, { username: 'knightrider', platform: 'lichess' });
+    expect(sql('SELECT id, user_id FROM games ORDER BY id')).toEqual([
+      { id: 'cc', user_id: null },
+      { id: 'dup', user_id: null },
+      { id: 'mine', user_id: 'u-alice' },
+      { id: 'new', user_id: 'u-alice' },
+    ]);
+    expect(sql('SELECT id, user_id FROM blunders ORDER BY id')).toEqual([
+      { id: 'held', user_id: 'u-alice' },
+      { id: 'other', user_id: 'u-alice' },
+      { id: 'same', user_id: null },
+    ]);
+  });
 });

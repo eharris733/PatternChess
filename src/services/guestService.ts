@@ -67,7 +67,7 @@ export async function startAccountImport(
     preferred_time_controls: timeControls,
   });
   // Games analyzed before this account existed: best effort, never in the way.
-  void authService.claimAnonymousData(username).catch((e) => console.warn('[onboarding] claimAnonymousData failed', e));
+  void authService.claimAnonymousData(username, platform === 'lichess' ? 'lichess' : 'chess.com').catch((e) => console.warn('[onboarding] claimAnonymousData failed', e));
 }
 
 /** Milliseconds since this tab started the guest, null when unknown. */

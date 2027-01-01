@@ -161,9 +161,9 @@ export const authService = {
    * Claim ownerless games played under `username`, then the ownerless
    * blunders of the user's games (one server-side batch).
    */
-  async claimAnonymousData(username: string): Promise<void> {
+  async claimAnonymousData(username: string, platform?: 'lichess' | 'chess.com'): Promise<void> {
     const userId = await currentUserId();
     if (!userId) return;
-    await rpc('profile.claimAnonymousData', { username });
+    await rpc('profile.claimAnonymousData', { username, platform });
   },
 };
