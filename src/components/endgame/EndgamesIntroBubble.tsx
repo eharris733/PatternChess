@@ -1,15 +1,15 @@
 import { useT } from '../../i18n/useT';
 
 /**
- * The first visit's bubble over the board (2026-12-16 review, item 7). It
- * sits over the board until "Play it out"; once dismissed nothing covers it.
+ * The first visit's note (2026-12-16 review, item 7), in the side panel since
+ * 2027-01-01 (audit 4.14): it stays until "Play it out" or the first move.
  */
 export function EndgamesIntroBubble({ onDismiss }: { onDismiss: () => void }) {
   const t = useT();
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-text-primary/10 p-4">
+    <div className="flex">
       <div
-        className="w-full max-w-sm border-2 border-text-primary bg-text-primary px-4 py-3 text-bg shadow-[4px_4px_0_rgb(var(--gold-light))]"
+        className="w-full border-2 border-text-primary bg-text-primary px-4 py-3 text-bg shadow-[4px_4px_0_rgb(var(--gold-light))]"
         role="dialog"
         aria-label={t('eg.intro.title')}
         data-testid="endgames-intro"

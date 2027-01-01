@@ -242,3 +242,38 @@ export function shortGold(n: number): string {
   if (v < 1_000_000) return fmt(v / 1000, 'k');
   return fmt(v / 1_000_000, 'M');
 }
+
+/** What a player's usual day earns, by source (perkGoldPerDay's input). */
+export interface TypicalDay {
+  positions: number;
+  openings: number;
+  endgames: number;
+  /** Estate rent a day, before any rent perk. */
+  rent: number;
+}
+
+/**
+ * A gear perk in gold a day for this player's usual day (2026-12-30 audit,
+ * row 4.2: a Mill says "10 gold a day", a Cudgel only "+5%", so the first
+ * jump's prizes couldn't be compared). Null for perks that aren't daily
+ * (mastery, cheaper jumps). Never below 1 for a perk that pays anything.
+ */
+export function perkGoldPerDay(kind: 'positions' | 'endgames' | 'openings' | 'mastery' | 'all' | 'rent' | 'jumps', pct: number, day: TypicalDay): number | null {
+  const positions = day.positions * GOLD_RATES.position;
+  const openings = day.openings * GOLD_RATES.opening;
+  const endgames = day.endgames * GOLD_RATES.endgame;
+  const base =
+    kind === 'positions'
+      ? positions
+      : kind === 'openings'
+        ? openings
+        : kind === 'endgames'
+          ? endgames
+          : kind === 'all'
+            ? positions + openings + endgames
+            : kind === 'rent'
+              ? day.rent
+              : null;
+  if (base == null || !(base > 0) || !(pct > 0)) return null;
+  return Math.max(1, Math.round((base * pct) / 100));
+}

@@ -31,7 +31,7 @@ export function TomorrowLine() {
           id: 'rent',
           text:
             estates.length === 1
-              ? t('tomorrow.rentOne', { estate: ESTATE_NAME[estates[0].id] ?? estates[0].id, count: rent })
+              ? t('tomorrow.rentOne', { estate: t.label('estate', estates[0].id, ESTATE_NAME[estates[0].id] ?? estates[0].id), count: rent })
               : t('tomorrow.rentMany', { count: rent }),
         }
       : null,

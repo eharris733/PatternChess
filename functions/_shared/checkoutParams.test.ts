@@ -80,6 +80,14 @@ describe('supporterCheckoutParams', () => {
     expect(p.success_url).toBe('https://patternchess.com/profile?tab=look&supporter=thanks');
     expect(p.cancel_url).toBe('https://patternchess.com/profile?tab=look');
   });
+
+  it('from a sales page, a paid checkout lands in the app; Back stays on the page (audit 4.9)', () => {
+    for (const page of ['/supporter', '/baron']) {
+      const p = supporterCheckoutParams({ ...base, returnPath: page, origin: 'https://patternchess.com' });
+      expect(p.success_url).toBe('https://patternchess.com/dashboard?supporter=thanks');
+      expect(p.cancel_url).toBe(`https://patternchess.com${page}`);
+    }
+  });
 });
 
 describe('checkoutReturnPath', () => {

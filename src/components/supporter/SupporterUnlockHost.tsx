@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useSupporterUnlockStore, type DailyLimitInfo, type SupporterUnlockRequest } from '../../state/supporterUnlockStore';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
@@ -22,6 +22,8 @@ import { JOURNEY_KEY } from '../../hooks/useJourney';
 import { useT } from '../../i18n/useT';
 import { OtherWaysToUnlock } from './OtherWaysToUnlock';
 import { track } from '../../lib/analytics';
+import { sessionTotals, useGoldStore } from '../../state/goldStore';
+import { BARON_MULTIPLIER } from '../../lib/gold';
 import { useCycleDistribution } from '../../hooks/useCycleDistribution';
 import { usePlanChoice, useSupporterPricing } from '../../hooks/useSupporterPricing';
 import type { MessageKey, TKey } from '../../i18n/i18n';
@@ -139,7 +141,8 @@ function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
   const equipped = request.face ? (itemLoadout ?? look.data ?? []).filter((id) => itemById(id)?.slot !== 'helm') : itemLoadout;
   return (
     <div className="flex items-center gap-3" data-testid="baron-showcase">
-      <BaronPortrait equipped={equipped} face={request.face} className="h-[132px] w-[132px]" title={t('baron.knight')} />
+      {/* Smaller on phones, so the name row beside it has room (audit 4.14: it read "au…"). */}
+      <BaronPortrait equipped={equipped} face={request.face} className="h-24 w-24 shrink-0 sm:h-[132px] sm:w-[132px]" title={t('baron.knight')} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="truncate text-sm font-semibold text-text-primary">
           {item
@@ -152,6 +155,24 @@ function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
         <span className="truncate font-mono text-xs text-text-primary">{t('baronSheet.frameRow')}</span>
       </div>
     </div>
+  );
+}
+
+/**
+ * What this session would have paid a Baron (audit 4.10): the player's own
+ * number, which says more than "double gold". Nothing before any gold is earned.
+ */
+function SessionAsBaron() {
+  const t = useT();
+  const session = useGoldStore((s) => s.session);
+  const baron = useGoldStore((s) => s.baron);
+  const total = useMemo(() => sessionTotals(session).total, [session]);
+  if (baron || !(total > 0)) return null;
+  return (
+    <p className="flex items-center gap-2 border-2 border-gold-dark bg-gold-light/20 px-3 py-2 text-sm font-semibold text-text-primary" data-testid="sheet-session-baron">
+      <CoinIcon className="h-5 w-5 shrink-0" />
+      <span>{t('baronSheet.sessionAsBaron', { gold: String(total), baron: String(total * BARON_MULTIPLIER) })}</span>
+    </p>
   );
 }
 
@@ -194,6 +215,16 @@ export function SupporterUnlockHost() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [request, close]);
 
+  // Never a modal on a modal (audit 4.12): while the sheet is up, the dialog it
+  // was opened from (flair, face, plan) hides, and comes back when it closes.
+  useEffect(() => {
+    if (!request) return;
+    document.body.dataset.baronSheet = '1';
+    return () => {
+      delete document.body.dataset.baronSheet;
+    };
+  }, [request]);
+
   if (!request) return null;
   const limit = request.limit ?? null;
   const title = limit ? t(LIMIT_TITLE[limit.kind]) : t('supporterUnlock.title');
@@ -212,6 +243,7 @@ export function SupporterUnlockHost() {
       aria-modal="true"
       aria-label={title}
       data-testid={limit ? 'daily-limit' : 'supporter-unlock'}
+      data-baron-sheet-root=""
       onClick={close}
     >
       <div
@@ -240,6 +272,7 @@ export function SupporterUnlockHost() {
           <div className="flex flex-col gap-3">
             {limit ? <DailyLimitContext limit={limit} /> : <ItemContext request={request} />}
             <SheetKnight request={request} />
+            <SessionAsBaron />
             <BaronCompare variant="short" />
           </div>
           <div className="flex flex-col gap-3">
@@ -263,6 +296,18 @@ export function SupporterUnlockHost() {
             >
               {t('baronSheet.keepFree')}
             </button>
+            {/* The full page is where payers decided (audit 4.7: 2 of 3 recent payers came from /supporter). */}
+            <Link
+              to="/supporter"
+              className="-my-1 min-h-9 self-center text-sm font-semibold text-text-primary underline underline-offset-2 hover:text-gold-dark"
+              onClick={() => {
+                track('supporter_page_opened', { source: limit ? 'daily_limit' : 'unlock_sheet' });
+                close();
+              }}
+              data-testid="supporter-unlock-see-all"
+            >
+              {t('baronSheet.seeAll')}
+            </Link>
             <OtherWaysToUnlock />
           </div>
         </div>

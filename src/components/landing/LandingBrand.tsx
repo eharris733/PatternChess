@@ -6,10 +6,11 @@ import { Link } from 'react-router-dom';
  * inset that reads as "cropped" at small sizes against thick borders).
  */
 export function LandingBrand({ small = false }: { small?: boolean }) {
-  const markSize = small ? 'h-7 w-7' : 'h-9 w-9';
-  const textSize = small ? 'text-xl' : 'text-2xl';
+  // `small` steps down once more under 380 px, so the header buttons fit a narrow phone (audit 4.14).
+  const markSize = small ? 'h-6 w-6 min-[380px]:h-7 min-[380px]:w-7' : 'h-9 w-9';
+  const textSize = small ? 'text-lg min-[380px]:text-xl' : 'text-2xl';
   return (
-    <Link to="/" aria-label="PatternChess home" className="inline-flex items-center gap-2.5">
+    <Link to="/" aria-label="PatternChess home" className="inline-flex min-w-0 items-center gap-2 min-[380px]:gap-2.5">
       <svg
         viewBox="0 0 80 120"
         className={`${markSize} shrink-0`}

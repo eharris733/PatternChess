@@ -22,6 +22,7 @@ import { BOOK_TIER_LABEL } from '../chess/bookFormat';
 import { AVATAR_PART_LABEL } from '../lib/avatar';
 import { FACE_OPTION_LABEL } from '../lib/knightFace';
 import { RANKS } from '../lib/ranks';
+import { ESTATE_NAME, JOURNEY_MAP_NAME } from '../lib/journey';
 
 /**
  * Every English label map that `useLabel(family, id, english)` translates.
@@ -45,6 +46,8 @@ const LABEL_FAMILIES: Record<string, Record<string, string>> = {
   faceOption: FACE_OPTION_LABEL,
   // Ranks key on their number (src/lib/ranks.ts rankId), so a rename never orphans a translation.
   rank: Object.fromEntries(RANKS.map((r) => [String(r.n), r.name])),
+  journeyMap: JOURNEY_MAP_NAME,
+  estate: ESTATE_NAME,
 };
 
 const labelKeys = Object.entries(LABEL_FAMILIES).flatMap(([family, map]) =>

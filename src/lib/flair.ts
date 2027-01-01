@@ -6,6 +6,9 @@
  * kept for grandfathering and the tile's theme). The supporter track is
  * unlocked by the barony (`SUPPORTER_UNLOCK`), the story track in the story.
  *
+ * A sold title never repeats an achievement's name (audit 4.14: "Endgame
+ * Medic" was both, so earning the achievement looked like owning the flair).
+ *
  * `profiles.flair` stores the chosen id; the server refuses a sold title the
  * player doesn't own. Unknown ids are never rendered.
  */
@@ -55,13 +58,13 @@ export const FLAIR_TRACK_ORDER: readonly FlairTrack[] = ['supporter', 'consisten
 
 export const FLAIRS: readonly FlairDef[] = [
   { id: 'regular', title: 'Regular', track: 'consistency', icon: 'flame', tone: 'mistake', unlockedBy: 'streak-7' },
-  { id: 'unstoppable', title: 'Unstoppable', track: 'consistency', icon: 'flame', tone: 'gold', unlockedBy: 'streak-30' },
-  { id: 'clockwork', title: 'Clockwork', track: 'consistency', icon: 'calendar', tone: 'accent', unlockedBy: 'active-days-100' },
-  { id: 'committed', title: 'Committed', track: 'time', icon: 'clock', tone: 'inaccuracy', unlockedBy: 'time-10h' },
-  { id: 'grinder', title: 'Grinder', track: 'time', icon: 'clock', tone: 'gold', unlockedBy: 'time-50h' },
+  { id: 'unstoppable', title: 'Iron Will', track: 'consistency', icon: 'flame', tone: 'gold', unlockedBy: 'streak-30' },
+  { id: 'clockwork', title: 'Metronome', track: 'consistency', icon: 'calendar', tone: 'accent', unlockedBy: 'active-days-100' },
+  { id: 'committed', title: 'Steady Hand', track: 'time', icon: 'clock', tone: 'inaccuracy', unlockedBy: 'time-10h' },
+  { id: 'grinder', title: 'Marathoner', track: 'time', icon: 'clock', tone: 'gold', unlockedBy: 'time-50h' },
   { id: 'theorist', title: 'Theorist', track: 'skill', icon: 'opening', tone: 'correct', unlockedBy: 'opening-master-10' },
-  { id: 'endgame-medic', title: 'Endgame Medic', track: 'skill', icon: 'endgame', tone: 'inaccuracy', unlockedBy: 'endgame-rescue-5' },
-  { id: 'pattern-master', title: 'Pattern Master', track: 'skill', icon: 'trophy', tone: 'gold', unlockedBy: 'master-50' },
+  { id: 'endgame-medic', title: 'Escape Artist', track: 'skill', icon: 'endgame', tone: 'inaccuracy', unlockedBy: 'endgame-rescue-5' },
+  { id: 'pattern-master', title: 'Pattern Seer', track: 'skill', icon: 'trophy', tone: 'gold', unlockedBy: 'master-50' },
   { id: 'early-supporter', title: 'Founding Baron', track: 'supporter', icon: 'coin', tone: 'gold', unlockedBy: SUPPORTER_UNLOCK.early },
   { id: 'patron', title: 'Baron', track: 'supporter', icon: 'coin', tone: 'accent', unlockedBy: SUPPORTER_UNLOCK.active },
   { id: 'adept', title: 'Adept', track: 'story', icon: 'portal', tone: 'correct', unlockedBy: 'story:loche' },

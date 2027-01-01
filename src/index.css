@@ -445,3 +445,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rank-up-pop { animation: none; }
 }
+
+/* The Baron sheet never sits on another modal (SupporterUnlockHost): the one it was opened from hides until it closes. */
+body[data-baron-sheet] [aria-modal='true']:not([data-baron-sheet-root]) {
+  visibility: hidden;
+}

@@ -43,6 +43,7 @@ export type AnalyticsEvent =
   | 'onboarding_connection_completed'
   | 'pgn_import_completed'
   | 'supporter_checkout_started'
+  | 'supporter_page_opened'
   // Baron paywall seen outside a daily limit (2026-12-29; a limit logs daily_cap_hit): { surface, band }.
   | 'paywall_viewed'
   // Gold (2026-12-29): every payout { reason, amount, baron }, and each new knight rank { rank, name }.

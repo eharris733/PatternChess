@@ -9,6 +9,7 @@ import { BotPortrait, type PortraitId } from '../components/bots/BotPortrait';
 import { StoryPortrait, type StoryPortraitId } from '../components/story/StoryPortrait';
 import { Pips, useStartAtTop } from '../components/play/Pathway';
 import { Rain, Signal, Skyline } from '../components/play/CityArt';
+import { useT } from '../i18n/useT';
 
 const SceneArt = lazy(() => import('../components/story/StoryScene').then((m) => ({ default: m.SceneArt })));
 
@@ -19,6 +20,7 @@ const SceneArt = lazy(() => import('../components/story/StoryScene').then((m) =>
  * waiting there.
  */
 export function PlayHubRoute() {
+  const t = useT();
   useStartAtTop();
   const { user } = useAuth();
   const progress = useBotProgress();
@@ -34,19 +36,20 @@ export function PlayHubRoute() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4" data-testid="play-hub">
-      <h1 className="heading-xl">Play</h1>
+      <h1 className="heading-xl">{t('playHub.title')}</h1>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Door
           to="/play/lord-of-the-board"
           testId="lord-of-the-board"
-          kicker="A story by Kaleth"
+          kicker={t('playHub.storyKicker')}
           title={<span className="font-serif font-normal">{STORY.title}</span>}
-          you={`You are ${STORY.hero.name}, far from home.`}
+          you={t('playHub.storyYou', { name: STORY.hero.name })}
           name={challenger.name}
           says={storyDone ? challenger.quotes.loss[0] : challenger.quotes.greet[0]}
           done={storyBeaten}
           of={STORY_BOTS.length}
           pending={pending}
+          enter={t('playHub.enter')}
           face={<StoryPortrait id={challenger.id as StoryPortraitId} expr="smug" className="h-24 w-24 shrink-0" title={challenger.name} />}
           art={
             <Suspense fallback={<span className="absolute inset-0 bg-[#2A1A40]" />}>
@@ -57,14 +60,15 @@ export function PlayHubRoute() {
         <Door
           to="/play/checkham-city"
           testId="checkham-city"
-          kicker="A comic-book city"
+          kicker={t('playHub.cityKicker')}
           title={CITY}
-          you={cityDone ? `You are ${HERO.name}.` : `You are ${HERO.name}. The signal is lit.`}
+          you={cityDone ? t('playHub.cityYouDone', { name: HERO.name }) : t('playHub.cityYou', { name: HERO.name })}
           name={villain.name}
           says={cityDone ? villain.quotes.loss[1] : villain.quotes.greet[0]}
           done={cityBeaten}
           of={BOTS.length}
           pending={pending}
+          enter={t('playHub.enter')}
           face={<BotPortrait id={villain.id as PortraitId} expr="smug" className="h-24 w-24 shrink-0" title={villain.name} />}
           art={
             <>
@@ -90,6 +94,7 @@ function Door(p: {
   done: number;
   of: number;
   pending: boolean;
+  enter: string;
   face: ReactNode;
   art: ReactNode;
 }) {
@@ -115,7 +120,7 @@ function Door(p: {
           </span>
         </span>
         <Pips done={p.done} of={p.of} testId={`pathway-${p.testId}-progress`} />
-        <span className="btn-primary w-full">Enter</span>
+        <span className="btn-primary w-full">{p.enter}</span>
       </span>
     </Link>
   );

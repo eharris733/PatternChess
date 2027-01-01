@@ -65,6 +65,13 @@ export function GoldTally() {
   // The streak's rate (gold.multiplier) names its line; gear differs by kind
   // and the combo by run, so those lines name no rate. The amounts are what was paid.
   const streakPct = mult.streakBonus > 0 ? Math.round(mult.streakBonus * 100) : pct(totals.streak, baseTotal);
+  // Achievement gold names what paid it (audit 4.6): "Achievement: Lichess Linked", "Achievements: Lichess Linked and 2 more".
+  const namedLine = (reason: GoldReason, names: string[]) =>
+    reason === 'achievement' && names.length > 0
+      ? names.length === 1
+        ? t('gold.tally.achievementOne', { name: names[0] })
+        : t('gold.tally.achievementMany', { name: names[0], count: names.length - 1 })
+      : t(`gold.reason.${reason}` as MessageKey);
   const rows: Array<{ id: string; label: string; amount: number }> = [
     ...ORDER.flatMap((r) => {
       const l = byReason.get(r);
@@ -74,7 +81,7 @@ export function GoldTally() {
     }),
     ...totals.lines
       .filter((l) => !ORDER.includes(l.reason) && l.base > 0)
-      .map((l) => ({ id: l.reason, label: t(`gold.reason.${l.reason}` as MessageKey), amount: l.base })),
+      .map((l) => ({ id: l.reason, label: namedLine(l.reason, l.names), amount: l.base })),
     ...(totals.gear > 0 ? [{ id: 'gear', label: t('gold.tally.gear'), amount: totals.gear }] : []),
     ...(totals.streak > 0 ? [{ id: 'streak', label: t('gold.tally.streak', { pct: streakPct }), amount: totals.streak }] : []),
     ...(totals.combo > 0 ? [{ id: 'combo', label: t('gold.tally.combo'), amount: totals.combo }] : []),

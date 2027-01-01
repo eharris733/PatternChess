@@ -92,9 +92,18 @@ export function checkoutReturnPath(raw: unknown): string {
   return url.pathname + url.search;
 }
 
-/** `path` with `supporter=thanks` added (the app shell shows the thank-you notice). */
+/** The sales pages: a checkout started there comes back to the app, never to the pitch again (audit 4.9). */
+const SALES_PAGES = new Set(['/supporter', '/baron']);
+
+/**
+ * Where a paid checkout lands: `path` with `supporter=thanks` added (the app
+ * shell celebrates). From a sales page that's the dashboard; Back/cancel
+ * still returns to the page itself.
+ */
 export function withThanks(path: string): string {
-  return path + (path.includes('?') ? '&' : '?') + 'supporter=thanks';
+  const pathname = path.split('?')[0];
+  const to = SALES_PAGES.has(pathname) ? '/dashboard' : path;
+  return to + (to.includes('?') ? '&' : '?') + 'supporter=thanks';
 }
 
 export interface CheckoutInput {

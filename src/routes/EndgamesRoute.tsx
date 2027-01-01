@@ -537,9 +537,7 @@ export function EndgamesRoute() {
           <BoardStage
             paused={paused}
             overlay={
-              intro === 'showing' && playout.history.length === 0 && playing ? (
-                <EndgamesIntroBubble onDismiss={() => setIntro('done')} />
-              ) : (
+              (
                 overlay.enabled &&
                 finished && (
                   <BoardActionOverlay
@@ -597,6 +595,9 @@ export function EndgamesRoute() {
         </div>
 
         <aside className="card drill-panel flex min-w-0 flex-col gap-4 overflow-x-hidden [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+          {/* In the side panel, never over the board or above it (audit 4.14: it covered the middle
+              of the board; above it, it moved the board when it closed). */}
+          {intro === 'showing' && playout.history.length === 0 && playing && <EndgamesIntroBubble onDismiss={() => setIntro('done')} />}
           <header className="flex min-w-0 items-center justify-between gap-3">
             <span className="min-w-0 flex-1 truncate text-base font-bold" data-testid="endgame-title">
               {t(planRun ? 'train.bar.today.endgames' : 'eg.panel.title')}

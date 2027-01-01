@@ -23,32 +23,32 @@ export function LandingTopBar({ wide = false }: { wide?: boolean } = {}) {
       >
         {t('landing.skip')}
       </a>
-      <div className={`${wide ? 'max-w-[1280px] lg:px-10' : 'max-w-6xl'} mx-auto px-6 py-4 flex items-center justify-between`}>
+      <div className={`${wide ? 'max-w-[1280px] lg:px-10' : 'max-w-6xl'} mx-auto px-4 py-4 sm:px-6 flex items-center justify-between gap-3`}>
         <LandingBrand small />
         {session ? (
           <nav className="flex items-center gap-3">
             <Link
               to="/dashboard"
               data-testid="topbar-back-to-app"
-              className="inline-flex items-center gap-2 font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-3 py-1.5 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
+              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-3 py-1.5 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
             >
               <MyKnightBust className="h-6 w-6" frame="none" />
               {t('landing.backToApp')}
             </Link>
           </nav>
         ) : (
-          <nav className="flex items-center gap-3">
+          <nav className="flex shrink-0 items-center gap-2 sm:gap-3">
             <Link
               to="/login"
               onClick={() => trackCtaClick('topbar_login')}
-              className="font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-transparent text-text-primary px-4 py-2 rounded-none hover:bg-text-primary hover:text-bg transition-colors"
+              className="whitespace-nowrap font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-transparent text-text-primary px-3 sm:px-4 py-2 rounded-none hover:bg-text-primary hover:text-bg transition-colors"
             >
               {t('landing.login')}
             </Link>
             <Link
               to={SIGNUP_PATH}
               onClick={() => trackCtaClick('topbar_signup')}
-              className="font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-4 py-2 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
+              className="whitespace-nowrap font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-3 sm:px-4 py-2 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
             >
               {t('landing.signup')}
             </Link>

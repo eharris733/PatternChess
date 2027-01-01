@@ -48,11 +48,11 @@ import type { MessageKey } from '../i18n/i18n';
 
 /** In-page sections, in order; the chips at the top jump to them (also reachable as /profile#<id>). */
 const SECTIONS: readonly { id: string; label: MessageKey }[] = [
-  { id: 'supporter', label: 'profile.section.supporter' },
   { id: 'settings', label: 'profile.section.accounts' },
   { id: 'commitment', label: 'profile.section.dailyPlan' },
   { id: 'training', label: 'profile.section.training' },
   { id: 'look', label: 'profile.section.look' },
+  { id: 'supporter', label: 'profile.section.supporter' },
   { id: 'language', label: 'profile.section.language' },
   { id: 'email', label: 'profile.section.email' },
   { id: 'community', label: 'profile.section.community' },
@@ -308,8 +308,6 @@ export function ProfileRoute() {
         </nav>
 
         <div className="flex min-w-0 flex-col gap-8">
-          <BaronSetting />
-
           <SettingsSection id="settings" title={t('profile.section.accounts')} bare>
             <div className="flex flex-col gap-1.5">
               <h3 className="label">{t('profile.linkedAccounts')}</h3>
@@ -506,6 +504,8 @@ export function ProfileRoute() {
             </DisclosureRow>
             {cosmetics.error && <p className="px-4 py-3 text-incorrect text-sm">{cosmetics.error}</p>}
           </SettingsSection>
+
+          <BaronSetting />
 
           <LanguageSetting />
 

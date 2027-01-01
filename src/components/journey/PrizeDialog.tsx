@@ -2,8 +2,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { RARITY_COLOR } from '../../lib/armoryArt';
 import { itemById } from '../../lib/equipment';
 import type { Prize } from '../../lib/journey';
-import { PrizeIcon } from './pixels';
-import { useJourneyWords } from './labels';
+import { PixelKnight, PrizeIcon } from './pixels';
+import { useMyLook } from '../../hooks/useMyLook';
+import { usePricedJourneyWords } from './labels';
 import type { MessageKey } from '../../i18n/i18n';
 
 /** The dialog shell the reveal and the crown sheet share: pops in, Escape closes. */
@@ -50,7 +51,7 @@ export function PrizeReveal({
   wornInSlot: string | null;
   onAction: (a: RevealAction, button: HTMLElement | null) => void;
 }) {
-  const { t, prizeLabel, prizeSub, itemPerk } = useJourneyWords();
+  const { t, prizeLabel, prizeSub, itemPerk } = usePricedJourneyWords();
   const title = prizeLabel(prize, mapId);
   const item = prize.type === 'item' ? itemById(prize.id) : null;
   const cur = wornInSlot ? itemById(wornInSlot) : null;
@@ -97,12 +98,22 @@ export function PrizeReveal({
 
 /** A crown square, for a player who isn't a Baron. */
 export function CrownSheet({ prize, mapId, onBecome, onClose }: { prize: Prize; mapId: string; onBecome: () => void; onClose: () => void }) {
-  const { t, prizeLabel, prizeSub } = useJourneyWords();
+  const { t, prizeLabel, prizeSub } = usePricedJourneyWords();
   const item = prize.type === 'item' ? itemById(prize.id) : null;
   const what = item ? `${item.name} (${t(`rarity.${item.rarity}` as MessageKey)}, ${prizeSub(prize)})` : prizeLabel(prize, mapId);
+  // Crown gear on your own knight (audit 4.3): what you'd look like, not a bare icon.
+  const look = useMyLook().data ?? [];
+  const tryOn = item ? [...look.filter((id) => itemById(id)?.slot !== item.slot), item.id] : null;
   return (
     <Shell title={t('crown.title')} onClose={onClose} testId="journey-crown">
-      <BigIcon prize={prize} glow={false} />
+      {tryOn ? (
+        <div className="flex items-end justify-center gap-3" data-testid="crown-try-on">
+          <PixelKnight equipped={tryOn} className="h-36 w-36 border-2 border-gold-dark" title={t('crown.tryOn', { item: item!.name })} />
+          <BigIcon prize={prize} glow={false} />
+        </div>
+      ) : (
+        <BigIcon prize={prize} glow={false} />
+      )}
       <h3 className="heading-md">{t('crown.title')}</h3>
       <p className="text-text-primary">{t('crown.body', { prize: what })}</p>
       <p className="text-text-primary">{t('crown.double')}</p>
