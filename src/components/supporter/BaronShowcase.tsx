@@ -129,8 +129,18 @@ export function FounderOffer({ className, variant = 'responsive' }: { className?
           <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.stripShort')}</span>
         </span>
         <span className="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold text-text-primary" data-testid="founder-offer-left">
-          {wide && <span className="hidden lg:inline">{t('baron.founder.left', { left, total })}</span>}
-          <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.leftShort', { left })}</span>
+          {founderSeatsLeft >= FOUNDER_SEATS ? (
+            // No seat taken yet: the cap, never "100 of 100 left".
+            <>
+              {wide && <span className="hidden lg:inline">{t('baron.founder.limited', { total })}</span>}
+              <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.limitedShort', { total })}</span>
+            </>
+          ) : (
+            <>
+              {wide && <span className="hidden lg:inline">{t('baron.founder.left', { left, total })}</span>}
+              <span className={clsx(wide && 'lg:hidden')}>{t('baron.founder.leftShort', { left })}</span>
+            </>
+          )}
         </span>
         <svg viewBox="0 0 10 10" shapeRendering="crispEdges" className={clsx('h-3 w-3 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden="true">
           <path d="M1 3h1v1h1v1h1v1h2V5h1V4h1V3h1v1H8v1H7v1H6v1H4V6H3V5H2V4H1z" fill="currentColor" />

@@ -428,13 +428,13 @@ test('a free player stops at 20 blunders a day, whatever the plan says: the lock
   // One step: the player as a Baron, Free vs Baron, the plans, the founder offer and checkout.
   await expect(sheet.getByTestId('baron-showcase')).toContainText('You, as a Baron');
   await expect(sheet.getByTestId('founder-offer')).toContainText('Founder call + game diagnosis');
-  await expect(sheet.getByTestId('founder-offer-left')).toHaveText('100 left');
+  await expect(sheet.getByTestId('founder-offer-left')).toHaveText('100 only');
   await expect(sheet.getByTestId('baron-compare')).toContainText('No limit');
-  // Monthly is preselected: $12 a month; annual is $5 a month, $60 a year.
+  // Monthly is preselected: $12 a month; annual is $5 a month, billed $60 a year.
   await expect(sheet.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
   await expect(sheet.getByTestId('supporter-plan-monthly')).toContainText('$12a month');
-  await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('$5$60 a year');
-  await expect(sheet.getByTestId('supporter-plan-lifetime')).toContainText('$25025 of 25 left');
+  await expect(sheet.getByTestId('supporter-plan-annual')).toContainText('$5Billed $60/yr');
+  await expect(sheet.getByTestId('supporter-plan-lifetime')).toContainText('$250Limited to 25');
   await expect(sheet.getByTestId('supporter-unlock-checkout')).toHaveText('Become a Baron');
   // No session started: the board never showed and nothing was written.
   await expect(page.locator('cg-board')).toHaveCount(0);

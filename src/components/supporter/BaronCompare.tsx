@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useT } from '../../i18n/useT';
 import type { MessageKey } from '../../i18n/i18n';
+import { FREE_MAX_POSITIONS } from '../../lib/dailyGoal';
 
 /** Free vs Baron, row by row: what the money changes. `short` cells are the phone/sheet wording. */
 const ROWS: { label: MessageKey; labelShort?: MessageKey; free: MessageKey; freeShort: MessageKey; baron: MessageKey; baronShort: MessageKey }[] = [
@@ -53,13 +54,15 @@ const CELL = 'h-9 whitespace-nowrap px-3 text-left align-middle';
 export function BaronCompare({ className, variant = 'responsive' }: { className?: string; variant?: 'short' | 'responsive' }) {
   const t = useT();
   const wide = variant === 'responsive';
+  // {count}: the free daily positions (2026-12-30 audit: "Daily plan" hid the 20-a-day cap).
+  const vars = { count: FREE_MAX_POSITIONS };
   const text = (long: MessageKey, short: MessageKey) =>
     !wide || long === short ? (
-      t(short)
+      t(short, vars)
     ) : (
       <>
-        <span className="hidden lg:inline">{t(long)}</span>
-        <span className="lg:hidden">{t(short)}</span>
+        <span className="hidden lg:inline">{t(long, vars)}</span>
+        <span className="lg:hidden">{t(short, vars)}</span>
       </>
     );
   const cell = clsx(CELL, wide && 'lg:h-10');
