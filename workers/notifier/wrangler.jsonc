@@ -5,6 +5,7 @@
 //   LINK_SECRET (optional)     signs tracked /r/ links (src/links.ts); unset =
 //                              derived from ADMIN_SECRET. Changing it sends old
 //                              links to the app home, untracked.
+//   DISCORD_PUZZLE_WEBHOOK (optional)  #daily-puzzle webhook URL (src/discordPuzzle.ts); unset = no posts
 //
 // Data lives in the app D1 `patternchess-app` (binding DB), shared with the
 // Pages Functions. DO NOT deploy this version before the Supabase -> Cloudflare

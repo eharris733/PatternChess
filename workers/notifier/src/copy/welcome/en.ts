@@ -7,7 +7,7 @@
 //   how      how the ladder works (new in v2)
 //   emails   what we'll send and how to change it (e1 = the original copy)
 //   closer   a last line; c2–c4 invite a reply (see below)
-// Fixed: cta.
+// Fixed: cta, discord, discordCta.
 //
 // Replies: welcome keeps Reply-To. With REPLY_TO unset a reply goes to the
 // From address (elliot@patternchess.com), which is a real inbox, so asking a
@@ -124,6 +124,9 @@ export const welcomeEn = {
   /** Branded-layout label (unused by the plain layout welcome renders in). */
   label: 'Welcome',
   cta: "Start today's plan",
+  /** /discord also unlocks the "Join the Discord" achievement for a signed-in player (functions/discord.ts). */
+  discord: "There's also a PatternChess Discord, with a new puzzle every day and a channel for sharing your blunders. Joining unlocks an achievement.",
+  discordCta: 'Join the Discord',
 };
 
 export type WelcomeCopy = typeof welcomeEn;

@@ -30,6 +30,7 @@ function makeProfile(usedTrainingFilter: boolean, extra: Record<string, unknown>
     followed_instagram: false,
     followed_tiktok: false,
     followed_youtube: false,
+    joined_discord: false,
     shares_count: 0,
     opening_reviews_opened: 0,
     learn_chapters_done: [],
@@ -384,4 +385,15 @@ test('achievements show how many players have them, and new unlocks are recorded
   // Not earned yet: the share still shows.
   await expect(page.getByTestId('achievement-rarity-streak-3')).toHaveText('42% of players');
   await expect.poll(() => recorded.flat()).toContain('connect-lichess');
+});
+
+test('the Discord tile opens the invite and unlocks itself', async ({ page, context }) => {
+  await context.route('https://discord.gg/**', (r) => r.fulfill({ contentType: 'text/html', body: 'invite' }));
+  await stubAuth(page, { usedTrainingFilter: false, blunders: [], scenarios: [] });
+  await page.goto('/achievements');
+
+  const tile = page.getByTestId('achievement-join-discord');
+  const [popup] = await Promise.all([page.waitForEvent('popup'), tile.getByRole('link', { name: 'Join the Discord' }).click()]);
+  expect(popup.url()).toContain('https://discord.gg/');
+  await expect(page.getByTestId('share-achievement-join-discord')).toBeVisible();
 });

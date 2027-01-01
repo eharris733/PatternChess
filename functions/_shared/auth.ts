@@ -183,6 +183,7 @@ export function defaultProfileRow(user: NewAuthUser): Record<string, unknown> {
     followed_instagram: false,
     followed_tiktok: false,
     followed_youtube: false,
+    joined_discord: false,
     shares_count: 0,
     show_answer_on_miss: false,
     opening_reviews_opened: 0,

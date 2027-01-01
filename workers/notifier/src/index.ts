@@ -29,6 +29,7 @@
 //   POST /admin/alerts/run?dryRun=1     run the health checks (alerts.ts)
 //   GET  /admin/supporter-thanks[?locale=es][&source=apple][&name=Ada][&format=text]  preview
 //   POST /admin/supporter-thanks?user=<uuid>[&force=1][&dryRun=1]  send it (once only; force = past the 7-day window)
+//   POST /admin/discord-puzzle?dryRun=1   post today's Discord puzzle now (dry run by default)
 //   POST /admin/alert                   { check, ok, detail? } from an outside reporter
 //
 // scheduled also sends any Supporter thank-you the immediate call missed
@@ -50,6 +51,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { handleBoardImage } from './board/route';
 import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
+import { discordQueueCheck, postDailyPuzzle, previewNextPuzzle } from './discordPuzzle';
 import { persistLearnedHours } from './facts/sendHour';
 import { buildLinks, isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
 import { EVENTS_SITE, regionEventsLoader } from './events';
@@ -103,6 +105,8 @@ export interface Env extends SendEnv {
   LINK_SECRET?: string;
   /** Percent of players held out of reminder kinds (holdout.ts); unset = 5, "0" = off. */
   HOLDOUT_PCT?: string;
+  /** Discord webhook of #daily-puzzle (secret, discordPuzzle.ts); unset = no puzzle posts. */
+  DISCORD_PUZZLE_WEBHOOK?: string;
   /** Reply-To for every email that allows it (feature 13); unset = none. */
   REPLY_TO?: string;
 }
@@ -272,6 +276,13 @@ async function handleAdmin(req: Request, env: Env, url: URL): Promise<Response> 
   // Probe every check now (dryRun=0 also records and mails transitions).
   if (url.pathname === '/admin/alerts/run' && req.method === 'POST') {
     return json(await runAlerts(env, now, [], url.searchParams.get('dryRun') !== '0'));
+  }
+
+  // Today's Discord puzzle now, whatever the hour (still at most one a day).
+  if (url.pathname === '/admin/discord-puzzle' && req.method === 'POST') {
+    if (url.searchParams.get('dryRun') !== '0') return json(await previewNextPuzzle(env));
+    if (!env.DISCORD_PUZZLE_WEBHOOK) return json({ error: 'DISCORD_PUZZLE_WEBHOOK is not set' }, 400);
+    return json(await postDailyPuzzle({ ...env, DISCORD_PUZZLE_WEBHOOK: env.DISCORD_PUZZLE_WEBHOOK }, now, { force: true }));
   }
 
   // An outside reporter's result (the social-daily workflow): JSON
@@ -544,8 +555,20 @@ export default class Notifier extends WorkerEntrypoint<Env> {
         } catch (err) {
           console.error('[notifier] guest cleanup failed', err);
         }
+        // The daily puzzle on Discord (discordPuzzle.ts), from PUZZLE_HOUR_UTC on.
+        const discord: CheckResult[] = [];
+        if (env.DISCORD_PUZZLE_WEBHOOK) {
+          try {
+            const r = await postDailyPuzzle({ ...env, DISCORD_PUZZLE_WEBHOOK: env.DISCORD_PUZZLE_WEBHOOK }, now);
+            if (r.status !== 'not-due') console.log(JSON.stringify({ msg: 'discord puzzle', ...r }));
+            discord.push({ id: 'discord-puzzle', ok: true }, await discordQueueCheck(env.DB));
+          } catch (err) {
+            console.error('[notifier] discord puzzle failed', err);
+            discord.push({ id: 'discord-puzzle', ok: false, detail: err instanceof Error ? err.message : String(err) });
+          }
+        }
         try {
-          const a = await runAlerts(env, now, runChecks(summary, runError));
+          const a = await runAlerts(env, now, [...runChecks(summary, runError), ...discord]);
           const failing = a.results.filter((r) => !r.ok).map((r) => r.id);
           console.log(JSON.stringify({ msg: 'health checks', failing, notices: a.notices.length, mailed: a.mailed }));
         } catch (err) {

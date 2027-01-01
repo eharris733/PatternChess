@@ -113,7 +113,7 @@ function AchievementTile({
           onClick={() => onAction?.(a)}
           className="btn-outline inline-flex items-center gap-2 self-start text-xs"
         >
-          <InstagramIcon className="h-4 w-4" />
+          {a.id === 'follow-instagram' && <InstagramIcon className="h-4 w-4" />}
           {a.action.label}
         </a>
       )}
@@ -146,7 +146,7 @@ export function AchievementsSection({ id }: { id?: string }) {
   const playerLabel =
     profile?.lichessUsername ?? profile?.chesscomUsername ?? profile?.displayName?.split(/\s+/)[0] ?? null;
 
-  // The follow tiles (Instagram, TikTok, YouTube): the click opens the
+  // The follow tiles (Instagram, TikTok, YouTube, Discord): the click opens the
   // link (new tab) and flags the profile so the achievement unlocks.
   const onTileAction = (a: EvaluatedAchievement) => {
     const column = FOLLOW_ACHIEVEMENT_COLUMN[a.id];

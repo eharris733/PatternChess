@@ -26,7 +26,7 @@ enum AchievementCategory: String, CaseIterable, Sendable {
 enum AchievementMetric: String, CaseIterable, Sendable {
     case reviewed, mastered, totalBlunders, gamesAnalyzed, currentStreakDays, longestStreakDays
     case connectedLichess, connectedChesscom, ratingGained, endgamesRescued, usedTrainingFilter
-    case followedInstagram, followedTiktok, followedYoutube, sharesCount, referralsCount, minutesTrained, activeDays
+    case followedInstagram, followedTiktok, followedYoutube, joinedDiscord, sharesCount, referralsCount, minutesTrained, activeDays
     case openingReviewsOpened, openingSolved, openingMastered, bookDepthGames, learnChapters
     case endgamePlayouts, endgameSolved, endgameMastered
 }
@@ -77,6 +77,7 @@ enum Achievements {
     static let instagramURL = "https://www.instagram.com/patternchess/"
     static let tiktokURL = "https://www.tiktok.com/@patternchess"
     static let youtubeURL = "https://www.youtube.com/channel/UC8FcImbyL8bp-lxk-g_C3hQ"
+    static let discordURL = "https://discord.gg/hj6wkHB26V"
 
     /// `FOLLOW_ACHIEVEMENT_COLUMN`: the follow achievements unlock on the first
     /// click-through, which sets this profile column.
@@ -84,6 +85,7 @@ enum Achievements {
         .followedInstagram: .followedInstagram,
         .followedTiktok: .followedTiktok,
         .followedYoutube: .followedYoutube,
+        .joinedDiscord: .joinedDiscord,
     ]
 
     private static func a(_ id: String, _ title: String, _ description: String, _ category: AchievementCategory,
@@ -104,6 +106,8 @@ enum Achievements {
           action: .init(label: "Follow @patternchess", href: tiktokURL)),
         a("follow-youtube", "Subscribe on YouTube", "Subscribe to PatternChess on YouTube for daily puzzles.", .setup, .followedYoutube, 1,
           action: .init(label: "Subscribe on YouTube", href: youtubeURL)),
+        a("join-discord", "Join the Discord", "Talk chess, share your blunders and solve the daily puzzle on our Discord.", .setup, .joinedDiscord, 1,
+          action: .init(label: "Join the Discord", href: discordURL)),
         // Consistency
         a("streak-3", "Getting Started", "Reach a 3-day training streak.", .consistency, .longestStreakDays, 3),
         a("streak-7", "Weekly Habit", "Reach a 7-day training streak.", .consistency, .longestStreakDays, 7),
@@ -355,6 +359,7 @@ enum AchievementMetricsBuilder {
             m[.followedInstagram] = p.followedInstagram == true ? 1 : 0
             m[.followedTiktok] = p.followedTiktok == true ? 1 : 0
             m[.followedYoutube] = p.followedYoutube == true ? 1 : 0
+            m[.joinedDiscord] = p.joinedDiscord == true ? 1 : 0
             m[.sharesCount] = p.sharesCount ?? 0
             m[.referralsCount] = p.referralsCount ?? 0
             m[.openingReviewsOpened] = p.openingReviewsOpened ?? 0

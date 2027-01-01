@@ -66,7 +66,7 @@ final class AchievementTests: XCTestCase {
     }
 
     func testCatalogMatchesTheWeb() {
-        XCTAssertEqual(Achievements.all.count, 63)
+        XCTAssertEqual(Achievements.all.count, 64)
         XCTAssertEqual(Set(Achievements.all.map(\.id)).count, Achievements.all.count)
         // Learn isn't released on any surface, so its achievements stay hidden.
         XCTAssertFalse(Achievements.shown.contains { $0.metric == .learnChapters })
@@ -75,9 +75,9 @@ final class AchievementTests: XCTestCase {
 
     /// Each follow achievement opens its channel and writes its own column.
     func testFollowAchievementsUnlockFromTheirOwnColumn() throws {
-        let ids = ["follow-instagram", "follow-tiktok", "follow-youtube"]
+        let ids = ["follow-instagram", "follow-tiktok", "follow-youtube", "join-discord"]
         let setup = Achievements.all.filter { $0.category == .setup }.map(\.id)
-        XCTAssertEqual(Array(setup.drop { !ids.contains($0) }.prefix(3)), ids)
+        XCTAssertEqual(Array(setup.drop { !ids.contains($0) }.prefix(4)), ids)
         for id in ids {
             let def = try XCTUnwrap(Achievements.def(id))
             XCTAssertNotNil(Achievements.followField[def.metric])

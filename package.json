@@ -18,6 +18,8 @@
     "email:notes": "node scripts/email/notes.ts",
     "typecheck:email": "tsc -p scripts/email",
     "typecheck:social": "tsc -p scripts/social",
+    "typecheck:discord": "tsc -p scripts/discord",
+    "discord:puzzles": "npx tsx scripts/discord/queue-puzzles.ts",
     "social:plan": "node scripts/social/plan.ts",
     "social:publish": "node scripts/social/publish.ts",
     "social:render": "node scripts/social/render.ts",

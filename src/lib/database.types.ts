@@ -664,6 +664,7 @@ export type Database = {
           followed_instagram: boolean
           followed_tiktok: boolean
           followed_youtube: boolean
+          joined_discord: boolean
           id: string
           last_drill_local_date: string | null
           last_synced_chesscom_at: string | null
@@ -727,6 +728,7 @@ export type Database = {
           followed_instagram?: boolean
           followed_tiktok?: boolean
           followed_youtube?: boolean
+          joined_discord?: boolean
           id: string
           last_drill_local_date?: string | null
           last_synced_chesscom_at?: string | null
@@ -790,6 +792,7 @@ export type Database = {
           followed_instagram?: boolean
           followed_tiktok?: boolean
           followed_youtube?: boolean
+          joined_discord?: boolean
           id?: string
           last_drill_local_date?: string | null
           last_synced_chesscom_at?: string | null
