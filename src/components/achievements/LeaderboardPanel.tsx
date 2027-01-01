@@ -12,6 +12,8 @@ import type {
 } from '../../services/db/leaderboard';
 import { Skeleton } from '../Skeleton';
 import { SupporterMark } from '../SupporterMark';
+import { CoinIcon } from '../icons/CoinIcon';
+import { useSupporter } from '../../hooks/useSupporter';
 import { ChessTitle } from '../ChessTitle';
 import { FlairBadge } from '../FlairBadge';
 import { FlairPickerModal } from '../FlairPicker';
@@ -49,6 +51,7 @@ function windowHint(metric: LeaderboardMetric, window: LeaderboardWindow): strin
 
 export function LeaderboardPanel() {
   const { profile } = useAuth();
+  const { isSupporter } = useSupporter();
   const [metric, setMetric] = useState<LeaderboardMetric>('solved');
   const [window, setWindow] = useState<LeaderboardWindow>('all');
   const query = useLeaderboard(metric, window);
@@ -147,6 +150,20 @@ export function LeaderboardPanel() {
               </>
             )}
           </ol>
+        )}
+
+        {board?.rows.some((r) => r.supporter === 'supporter') && (
+          <p className="flex items-center gap-1.5 text-xs text-text-primary" data-testid="leaderboard-baron-legend">
+            <span className="baron-row inline-flex items-center gap-1 px-1.5 py-0.5">
+              <CoinIcon className="h-3.5 w-3.5" /> Baron
+            </span>
+            Barons wear the coin and a gold row.
+            {!isSupporter && (
+              <Link to="/supporter" className="underline hover:no-underline">
+                What&rsquo;s a Baron?
+              </Link>
+            )}
+          </p>
         )}
 
         <p className="text-text-secondary text-xs">

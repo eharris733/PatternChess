@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabaseService } from '../services/supabaseService';
 import { BAND_PRICING, defaultPlanForBand } from '../lib/regionalPricing';
-import type { SupporterPlan } from '../lib/supporterPricing';
+import type { CheckoutPlan } from '../lib/supporterPricing';
 import type { SupporterPricingInfo } from '../services/db/supporters';
 
 /** What a checkout charges before the server answers: band A. */
@@ -26,11 +26,11 @@ export function useSupporterPricing(): SupporterPricingInfo & { ready: boolean }
 
 /**
  * The plan picker's value: the player's pick, else their band's default
- * (`defaultPlanForBand`: annual in band D, monthly elsewhere), so the default
+ * (`defaultPlanForBand`: annual in band D, monthly elsewhere; Lifetime only when picked), so the default
  * follows the band once the server answers.
  */
-export function usePlanChoice(initial?: SupporterPlan | null): [SupporterPlan, (plan: SupporterPlan) => void] {
+export function usePlanChoice(initial?: CheckoutPlan | null): [CheckoutPlan, (plan: CheckoutPlan) => void] {
   const { band } = useSupporterPricing();
-  const [picked, setPicked] = useState<SupporterPlan | null>(initial ?? null);
+  const [picked, setPicked] = useState<CheckoutPlan | null>(initial ?? null);
   return [picked ?? defaultPlanForBand(band), setPicked];
 }

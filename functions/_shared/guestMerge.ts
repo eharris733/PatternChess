@@ -68,6 +68,9 @@ export const NOT_MERGED_TABLES = [
   'email_clicks',
   'email_notes',
   'supporter_thanks',
+  // Baron offers (0036): paid only from a real account.
+  'lifetime_barons',
+  'founder_seats',
 ] as const;
 
 /**

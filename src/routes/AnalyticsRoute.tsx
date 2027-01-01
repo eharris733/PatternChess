@@ -21,6 +21,7 @@ import { RetentionCard } from '../components/admin/RetentionCard';
 import { EmailStatsCard } from '../components/admin/EmailStatsCard';
 import { SocialQueueCard } from '../components/admin/SocialQueueCard';
 import { SupportersCard } from '../components/admin/SupportersCard';
+import { FounderSeatsCard } from '../components/admin/FounderSeatsCard';
 import {
   chesscomProfileUrl,
   lichessProfileUrl,
@@ -89,6 +90,7 @@ function AnalyticsContent() {
           <RetentionCard />
           <EmailStatsCard />
           <SupportersCard />
+          <FounderSeatsCard />
           {data.trainingAnalytics && (
             <TrainingAnalyticsCard
               analytics={data.trainingAnalytics}

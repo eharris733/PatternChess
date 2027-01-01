@@ -14,7 +14,7 @@ import { useT } from '../../i18n/useT';
 export function SupporterThanksNotice() {
   const [params, setParams] = useSearchParams();
   const thanks = params.get('supporter') === 'thanks';
-  const { isSupporter } = useSupporter();
+  const { isSupporter, status } = useSupporter();
   const queryClient = useQueryClient();
   const t = useT();
 
@@ -45,7 +45,14 @@ export function SupporterThanksNotice() {
       className="fixed bottom-4 right-4 z-40 max-w-sm card flex items-start gap-3 pr-10"
     >
       <CoinIcon className="h-5 w-5 shrink-0 mt-0.5" />
-      <p className="text-sm text-text-primary">{isSupporter ? t('supporterThanks.active') : t('supporterThanks.pending')}</p>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-text-primary">{isSupporter ? t('supporterThanks.active') : t('supporterThanks.pending')}</p>
+        {isSupporter && status?.founderSeat && (
+          <p className="text-sm font-semibold text-text-primary" data-testid="supporter-thanks-seat">
+            {t('supporterThanks.seat', { seat: String(status.founderSeat.seat) })}
+          </p>
+        )}
+      </div>
       <button type="button" aria-label={t('common.close')} className="btn-ghost absolute top-2 right-2 p-1" onClick={dismiss}>
         <CloseIcon className="h-4 w-4" />
       </button>

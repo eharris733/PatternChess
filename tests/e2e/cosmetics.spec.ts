@@ -81,6 +81,8 @@ test('the Look section picks unlocked themes and pieces, and locks the rest', as
   const sheet = page.getByTestId('supporter-unlock');
   await expect(sheet).toContainText('Tournament theme');
   await expect(sheet).toContainText('Unlocks at 100 positions trained, or unlock it now as a Baron.');
+  await expect(sheet.getByTestId('baron-showcase')).toBeVisible();
+  await sheet.getByTestId('supporter-unlock-next').click();
   await expect(sheet.getByTestId('supporter-unlock-checkout')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();

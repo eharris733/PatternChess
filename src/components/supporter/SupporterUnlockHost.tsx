@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSupporterUnlockStore, type DailyLimitInfo } from '../../state/supporterUnlockStore';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
 import { useCountdown } from '../../hooks/useCountdown';
 import { formatCountdown } from '../../lib/dailyLimit';
 import { SupporterPlanChoice } from './SupporterPlanChoice';
+import { BaronShowcase, FounderOffer } from './BaronShowcase';
+import { ChevronIcon } from '../icons/ChevronIcon';
 import { CoinIcon } from '../icons/CoinIcon';
 import { LockIcon } from '../icons/LockIcon';
 import { CloseIcon } from '../icons/CloseIcon';
@@ -82,17 +84,58 @@ function SocialProof() {
   );
 }
 
+/** Free vs Baron, row by row: what the money changes, in numbers where there are numbers. */
+const COMPARE: { label: MessageKey; free: MessageKey; baron: MessageKey }[] = [
+  { label: 'baron.compare.training', free: 'baron.compare.trainingFree', baron: 'baron.compare.trainingBaron' },
+  { label: 'baron.compare.gold', free: 'baron.compare.goldFree', baron: 'baron.compare.goldBaron' },
+  { label: 'baron.compare.journey', free: 'baron.compare.journeyFree', baron: 'baron.compare.journeyBaron' },
+  { label: 'baron.compare.courses', free: 'baron.compare.coursesFree', baron: 'baron.compare.coursesBaron' },
+  { label: 'baron.compare.mark', free: 'baron.compare.markFree', baron: 'baron.compare.markBaron' },
+];
+
+export function BaronCompare({ className }: { className?: string }) {
+  const t = useT();
+  return (
+    <table className={'w-full border-collapse text-sm ' + (className ?? '')} data-testid="baron-compare">
+      <thead>
+        <tr>
+          <th className="sr-only">{t('baron.compare.what')}</th>
+          <th className="label pb-1 text-left font-semibold">{t('baron.compare.free')}</th>
+          <th className="label pb-1 text-left font-semibold">
+            <span className="inline-flex items-center gap-1">
+              <CoinIcon className="h-3.5 w-3.5" /> {t('baron.tag')}
+            </span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {COMPARE.map((r) => (
+          <tr key={r.label} className="border-t border-text-primary/15 align-top">
+            <th scope="row" className="py-1.5 pr-2 text-left font-semibold text-text-primary">
+              {t(r.label)}
+            </th>
+            <td className="py-1.5 pr-2 text-text-primary">{t(r.free)}</td>
+            <td className="py-1.5 font-semibold text-text-primary">{t(r.baron)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /**
- * The one "Unlock as a Baron" sheet: names what the player tried to use
- * (or which daily limit they reached, with the countdown to its reset), how to
- * earn it for free when that's possible, the annual/monthly choice and a
- * checkout button (Stripe returns to this page; see checkoutParams.ts).
+ * The one "Unlock as a Baron" sheet, in two steps (the "value, then price"
+ * pattern): first what the player tried to use (or which daily limit they
+ * reached, with the countdown) and what a Baron is (BaronShowcase, the
+ * founder offer); then Free vs Baron, the plans (monthly, annual, the
+ * one-time Lifetime) and checkout. Stripe returns to this page.
  */
 export function SupporterUnlockHost() {
   const request = useSupporterUnlockStore((s) => s.request);
   const close = useSupporterUnlockStore((s) => s.close);
   const { checkout, pending, error } = useSupporterCheckout();
   const [plan, setPlan] = usePlanChoice();
+  const [step, setStep] = useState<'why' | 'plans'>('why');
   const { band, ready: bandReady } = useSupporterPricing();
   const t = useT();
 
@@ -104,6 +147,9 @@ export function SupporterUnlockHost() {
     if (request.limit) track('daily_cap_hit', { kind: request.limit.kind, source: 'sheet', band });
     else track('paywall_viewed', { surface: 'unlock_sheet', band });
   }, [request, bandReady, band]);
+
+  // Every opening starts on the first step.
+  useEffect(() => setStep('why'), [request]);
 
   useEffect(() => {
     if (!request) return;
@@ -139,45 +185,81 @@ export function SupporterUnlockHost() {
         >
           <CloseIcon className="h-5 w-5" />
         </button>
-        {limit ? (
-          <DailyLimitHeader limit={limit} />
+        {step === 'why' ? (
+          <>
+            {limit ? (
+              <DailyLimitHeader limit={limit} />
+            ) : (
+              <>
+                <h2 className="heading-md flex items-center gap-2 pr-8">
+                  <CoinIcon className="h-5 w-5" />
+                  {title}
+                </h2>
+                <p className="text-text-primary font-semibold" data-testid="supporter-unlock-item">
+                  {request.item}
+                </p>
+                {request.earnHint && <p className="text-sm text-text-primary">{request.earnHint}</p>}
+              </>
+            )}
+            <BaronShowcase />
+            <FounderOffer />
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                setStep('plans');
+                track('paywall_step', { step: 'plans', surface: limit ? 'daily_limit' : 'unlock_sheet', band });
+              }}
+              data-testid="supporter-unlock-next"
+            >
+              {limit ? t('limit.cta') : t('supporterUnlock.cta')}
+            </button>
+            <OtherWaysToUnlock />
+            {limit && (
+              <button type="button" className="btn-outline" onClick={close} data-testid="daily-limit-dismiss">
+                {t('limit.notNow')}
+              </button>
+            )}
+            {limit && <KeepPlayingFree source="sheet" onNavigate={close} className="items-center text-center" />}
+          </>
         ) : (
           <>
+            <button
+              type="button"
+              className="btn-ghost self-start -ml-2 flex items-center gap-1 px-2 py-1 text-sm"
+              onClick={() => setStep('why')}
+              data-testid="supporter-unlock-back"
+            >
+              <ChevronIcon className="h-4 w-4 rotate-180" /> {t('common.back')}
+            </button>
             <h2 className="heading-md flex items-center gap-2 pr-8">
               <CoinIcon className="h-5 w-5" />
-              {title}
+              {t('baron.plans.title')}
             </h2>
-            <p className="text-text-primary font-semibold" data-testid="supporter-unlock-item">
-              {request.item}
+            <BaronCompare />
+            <SupporterPlanChoice value={plan} onChange={setPlan} lifetime className="mt-2" />
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={pending != null}
+              onClick={() => checkout(plan, limit ? 'daily_limit' : 'unlock_sheet')}
+              data-testid="supporter-unlock-checkout"
+            >
+              {pending === 'checkout'
+                ? t('supporterUnlock.opening')
+                : plan === 'lifetime'
+                  ? t('baron.plans.ctaLifetime')
+                  : t('baron.plans.cta')}
+            </button>
+            <p className="-mt-1 text-center text-xs text-text-primary" data-testid="supporter-unlock-terms">
+              {plan === 'lifetime' ? t('supporterPlan.lifetimeTerms') : t('supporterPlan.cancelKeep')}
             </p>
-            {request.earnHint && <p className="text-sm text-text-primary">{request.earnHint}</p>}
+            <SocialProof />
+            <Link to="/supporter" className="text-xs underline self-start" onClick={close}>
+              {t('supporterUnlock.more')}
+            </Link>
           </>
         )}
-        <p className="text-sm text-text-primary">{limit ? t('limit.perks') : t('supporterUnlock.perks')}</p>
-        <SocialProof />
-        <SupporterPlanChoice value={plan} onChange={setPlan} className="mt-1" />
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={pending != null}
-          onClick={() => checkout(plan)}
-          data-testid="supporter-unlock-checkout"
-        >
-          {pending === 'checkout' ? t('supporterUnlock.opening') : limit ? t('limit.cta') : t('supporterUnlock.cta')}
-        </button>
-        <p className="-mt-1 text-center text-xs text-text-primary" data-testid="supporter-unlock-terms">
-          {t('supporterPlan.cancel')}
-        </p>
-        <OtherWaysToUnlock />
-        {limit && (
-          <button type="button" className="btn-outline" onClick={close} data-testid="daily-limit-dismiss">
-            {t('limit.notNow')}
-          </button>
-        )}
-        {limit && <KeepPlayingFree source="sheet" onNavigate={close} className="items-center text-center" />}
-        <Link to="/supporter" className="text-xs underline self-start" onClick={close}>
-          {t('supporterUnlock.more')}
-        </Link>
         {error && <p className="text-incorrect text-sm">{error}</p>}
       </div>
     </div>

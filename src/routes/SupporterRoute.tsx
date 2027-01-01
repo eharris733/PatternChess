@@ -11,7 +11,11 @@ import { useSupporterCheckout } from '../hooks/useSupporterCheckout';
 import { useHead } from '../seo/useHead';
 import { breadcrumbJsonLd } from '../seo/jsonLd';
 import { loginUrlWithNext, supporterCheckoutResume } from '../lib/nextPath';
-import { isSupporterPlan } from '../lib/supporterPricing';
+import { isCheckoutPlan } from '../lib/supporterPricing';
+import { FOUNDER_SEATS, LIFETIME_CAP, LIFETIME_PRICE_USD } from '../lib/baronOffers';
+import { useBaronOffers } from '../hooks/useBaronOffers';
+import { BaronShowcase, FounderOffer } from '../components/supporter/BaronShowcase';
+import { BaronCompare } from '../components/supporter/SupporterUnlockHost';
 import { formatUsd } from '../lib/regionalPricing';
 import { track } from '../lib/analytics';
 import { usePlanChoice, useSupporterPricing } from '../hooks/useSupporterPricing';
@@ -19,11 +23,34 @@ import { SupporterPlanChoice } from '../components/supporter/SupporterPlanChoice
 
 const PERKS: { title: string; body: string }[] = [
   { title: 'Unlimited training', body: 'No daily limit on positions, opening reviews or endgames, and a daily goal past 20 blunders.' },
-  { title: 'Every course lesson', body: 'Day 3 onward of every course, every new course as it launches, and the article at each path milestone.' },
-  { title: 'Every look', body: 'All board themes, piece sets and avatar items, without waiting for path milestones.' },
-  { title: 'The Baron coin', body: 'The Baron title and a gold coin next to your name, on your profile and the leaderboards.' },
-  { title: 'Mobile app', body: 'First in line for the beta when it opens.' },
-  { title: 'Cancel any time', body: 'Monthly by default. Stop whenever you like from your profile, and keep your perks to the end of the month.' },
+  { title: 'Double gold', body: 'Every coin you earn counts twice, so your knight climbs the journey twice as fast.' },
+  { title: 'Crown squares', body: 'The journey squares only Barons can claim, with gear no one else can wear: Crown Helm, Cloak of Flame, Blade of the Board.' },
+  { title: 'Every course lesson', body: 'Day 3 onward of every course, every new course as it launches, and the article at each milestone.' },
+  { title: 'The Baron look', body: 'A gold coin by your name, a gold frame on your avatar and a gold row on every leaderboard.' },
+  { title: 'Web and app', body: 'One barony on patternchess.com and in the iPhone app, with its higher limits.' },
+];
+
+const FAQ: { q: string; a: string }[] = [
+  {
+    q: 'What is a Baron?',
+    a: 'A Baron is a PatternChess member who pays to train without limits. Your rank (Peasant to Blade of the Board) is earned by training and stays yours either way; Baron is the coin and gold frame on top of it.',
+  },
+  {
+    q: 'What happens if I cancel?',
+    a: 'Nothing is deleted. You keep your gold, gear, rank and every position you trained, and your daily plan goes back to the free limits at the end of the month you paid for.',
+  },
+  {
+    q: 'I already pay for Chess.com or Lichess Patron.',
+    a: 'Keep it: PatternChess trains the blunders from those games. Chess.com and Lichess are where you play; this is where your mistakes from there become drills that come back until you stop making them.',
+  },
+  {
+    q: 'What are the founder call and diagnosis?',
+    a: `The first ${FOUNDER_SEATS} Barons get a video call with a founder about their chess and a written diagnosis of their own games: the patterns behind their losses and what to train first. We email you to book it within 2 days of joining.`,
+  },
+  {
+    q: 'What is Lifetime Baron?',
+    a: `One payment of $${LIFETIME_PRICE_USD}, and you're a Baron for as long as PatternChess runs, with every future course. Only ${LIFETIME_CAP} will ever be sold, and while founder seats last, Lifetime Barons get one.`,
+  },
 ];
 
 const CTA =
@@ -41,10 +68,11 @@ export function SupporterRoute() {
   const [params, setParams] = useSearchParams();
   // `supporter=thanks` from Checkout (checkoutParams.withThanks); `thanks=1` from older sessions.
   const thanks = params.get('supporter') === 'thanks' || params.get('thanks') === '1';
-  // `checkout=1` (older links) means the default plan; `checkout=monthly|annual` names one.
+  // `checkout=1` (older links) means the default plan; `checkout=monthly|annual|lifetime` names one.
   const resumeParam = params.get('checkout');
-  const resumeCheckout = resumeParam === '1' || isSupporterPlan(resumeParam);
-  const [plan, setPlan] = usePlanChoice(isSupporterPlan(resumeParam) ? resumeParam : null);
+  const resumeCheckout = resumeParam === '1' || isCheckoutPlan(resumeParam);
+  const [plan, setPlan] = usePlanChoice(isCheckoutPlan(resumeParam) ? resumeParam : null);
+  const { lifetimeLeft } = useBaronOffers();
   const { status, isSupporter, isPending: supporterPending } = useSupporter();
   const { checkout, manage, pending, error } = useSupporterCheckout();
   const resumed = useRef(false);
@@ -62,7 +90,7 @@ export function SupporterRoute() {
   useHead({
     title: 'Become a Baron',
     description:
-      'PatternChess is a free daily chess-training plan. Barons train without a daily limit, open every course lesson and look, and wear the Baron coin, from $5 a month billed annually.',
+      'PatternChess is a free daily chess-training plan. Barons train without a daily limit, earn double gold, claim the crown squares and open every course lesson, from $5 a month billed annually. Lifetime Baron: $250 once, 25 places.',
     canonical: '/supporter',
     jsonLd: [
       breadcrumbJsonLd([
@@ -109,11 +137,12 @@ export function SupporterRoute() {
             <span className="font-mono uppercase text-xs tracking-tight text-gold-dark flex items-center gap-1.5">
               <CoinIcon className="h-4 w-4" /> Become a Baron
             </span>
-            <h1 className="text-3xl font-bold tracking-tight">No daily limit on your own blunders.</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Train without limits. Wear the coin.</h1>
             <p className="text-lg text-text-primary leading-relaxed">
-              Your daily plan on PatternChess stays free for everyone. Barons train as much as they want, open
-              every course lesson and every look, and wear the Baron coin. ${formatUsd(pricing.monthly.perMonth)} a month, or $
-              {formatUsd(pricing.annual.perMonth)} a month billed annually.
+              Your daily plan on PatternChess stays free for everyone. Barons train as much as they want, earn
+              double gold, claim the crown squares on the journey and open every course lesson. $
+              {formatUsd(pricing.monthly.perMonth)} a month, ${formatUsd(pricing.annual.perMonth)} a month billed
+              annually, or ${formatUsd(LIFETIME_PRICE_USD)} once for life.
             </p>
             {elo > 0 && (
               <p className="text-text-primary">
@@ -121,6 +150,9 @@ export function SupporterRoute() {
               </p>
             )}
           </header>
+
+          <BaronShowcase size="lg" />
+          <FounderOffer />
 
           <section className="border-2 border-text-primary bg-surface p-6 flex flex-col gap-4" data-testid="supporter-cta">
             {authLoading || (session && supporterPending) ? (
@@ -134,8 +166,18 @@ export function SupporterRoute() {
                 <p className="flex items-center gap-2 text-lg font-semibold">
                   <CoinIcon className="h-5 w-5" /> You're a Baron. Thank you.
                 </p>
+                {status?.founderSeat && (
+                  <p className="text-sm text-text-primary" data-testid="supporter-founder-seat">
+                    Baron #{status.founderSeat.seat} of the first {FOUNDER_SEATS}.{' '}
+                    {status.founderSeat.callDone && status.founderSeat.diagnosisSent
+                      ? 'Your founder call and diagnosis are done.'
+                      : "We'll email you to book your founder call and your games diagnosis."}
+                  </p>
+                )}
                 <p className="text-sm text-text-primary">
-                  {status?.cancelAtPeriodEnd && status.currentPeriodEnd
+                  {status?.lifetime
+                    ? "You're a Lifetime Baron: nothing to renew, ever."
+                    : status?.cancelAtPeriodEnd && status.currentPeriodEnd
                     ? `Your barony ends on ${status.currentPeriodEnd.toLocaleDateString()}. You keep the Founding Baron flair after that.`
                     : 'Pick your Baron flair from your profile.'}
                 </p>
@@ -143,14 +185,16 @@ export function SupporterRoute() {
                   <Link to="/profile" className="btn-outline">
                     Choose flair
                   </Link>
-                  <button type="button" className="btn-ghost" disabled={pending != null} onClick={manage}>
-                    {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
-                  </button>
+                  {!status?.lifetime && status?.subscribed && (
+                    <button type="button" className="btn-ghost" disabled={pending != null} onClick={manage}>
+                      {pending === 'portal' ? 'Opening…' : 'Manage subscription'}
+                    </button>
+                  )}
                 </div>
               </>
             ) : session ? (
               <>
-                <SupporterPlanChoice value={plan} onChange={setPlan} className="max-w-md" />
+                <SupporterPlanChoice value={plan} onChange={setPlan} lifetime className="max-w-md" />
                 <div>
                   <button
                     type="button"
@@ -159,14 +203,18 @@ export function SupporterRoute() {
                     onClick={() => checkout(plan)}
                     data-testid="supporter-checkout"
                   >
-                    {pending === 'checkout' ? 'Opening checkout…' : 'Become a Baron'}
+                    {pending === 'checkout' ? 'Opening checkout…' : plan === 'lifetime' ? 'Become a Lifetime Baron' : 'Become a Baron'}
                   </button>
                 </div>
-                <p className="text-sm text-text-primary">Cancel any time. Your daily training stays free either way.</p>
+                <p className="text-sm text-text-primary">
+                  {plan === 'lifetime'
+                    ? `One payment. ${lifetimeLeft} of ${LIFETIME_CAP} Lifetime places left.`
+                    : 'Cancel any time. You keep your gold, gear and rank, and your daily training stays free either way.'}
+                </p>
               </>
             ) : (
               <>
-                <SupporterPlanChoice value={plan} onChange={setPlan} className="max-w-md" />
+                <SupporterPlanChoice value={plan} onChange={setPlan} lifetime className="max-w-md" />
                 <p className="text-text-primary">Sign in and we'll take you straight to checkout.</p>
                 <div>
                   <Link to={loginUrlWithNext(supporterCheckoutResume(plan))} className={CTA} data-testid="supporter-sign-in">
@@ -176,6 +224,13 @@ export function SupporterRoute() {
               </>
             )}
             {error && <p className="text-incorrect text-sm">{error}</p>}
+          </section>
+
+          <section className="flex flex-col gap-3">
+            <h2 className="font-mono uppercase tracking-tight text-xl">Free or Baron</h2>
+            <div className="border-2 border-text-primary bg-surface p-4">
+              <BaronCompare />
+            </div>
           </section>
 
           <section className="flex flex-col gap-4">
@@ -190,18 +245,30 @@ export function SupporterRoute() {
             </ul>
           </section>
 
+          <section className="flex flex-col gap-3" data-testid="supporter-faq">
+            <h2 className="font-mono uppercase tracking-tight text-xl">Questions</h2>
+            <dl className="flex flex-col gap-3">
+              {FAQ.map((f) => (
+                <div key={f.q} className="border-2 border-text-primary bg-surface p-4 flex flex-col gap-1">
+                  <dt className="font-semibold">{f.q}</dt>
+                  <dd className="text-sm text-text-primary">{f.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
           <section className="flex flex-col gap-2">
             <h2 className="font-mono uppercase tracking-tight text-xl">Where the money goes</h2>
             <p className="text-text-primary">
-              Hosting, the database, and the email reminders. Stockfish runs in your own browser, so your
-              games never cost us a server.
+              Hosting, the database, new courses, and ads to bring more players in. Stockfish runs in your own
+              browser, so your games never cost us a server.
             </p>
             <p className="text-sm text-text-primary">
               Payments are handled by Stripe for EH Solutions LLC. See the{' '}
               <Link to="/terms#supporter" className="underline">
                 terms
               </Link>{' '}
-              for cancellation and refunds.
+              for cancellation and Lifetime Baron.
             </p>
           </section>
         </div>

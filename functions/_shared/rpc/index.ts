@@ -16,6 +16,7 @@ import { handlers as bots } from './bots';
 import { handlers as reviews } from './reviews';
 import { handlers as gold } from './gold';
 import { handlers as journey } from './journey';
+import { handlers as baron } from './baron';
 
 export * from './core';
 
@@ -40,6 +41,7 @@ const DOMAINS: Record<string, RpcRegistry> = {
   reviews,
   gold,
   journey,
+  baron,
 };
 
 export function mergeRegistries(domains: Record<string, RpcRegistry>): RpcRegistry {
