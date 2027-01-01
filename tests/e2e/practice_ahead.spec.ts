@@ -531,8 +531,8 @@ test('opening reviews stop at 5 a day for free players on every plan, mid-sessio
   const done = page.getByTestId('training-complete');
   await expect(done.getByTestId('complete-headline')).toHaveText("King's Pawn Game: 1 position trained");
   expect(rec.callsTo('blunders.updateAfterDrill')).toHaveLength(1);
-  // One way forward: the plan's next goal.
-  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Start endgames', 'Back to the dashboard']);
+  // The checkout stays, with the plan's next goal under it (2026-12-30 audit: no way to pay here).
+  await expect(done.locator('button:not([data-testid="gold-tally-pitch"])')).toHaveText(['Become a Baron', 'See plans', 'Start endgames', 'Back to the dashboard']);
 });
 
 test('with 5 openings reviewed today, Review on /openings opens the daily-limit sheet', async ({ page }) => {

@@ -88,6 +88,8 @@ export async function stubSession(
   await page.route('**/api/auth/**', async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/get-session')) return route.fulfill(json(sessionBody(current)));
+    // The linked accounts (analytics' sign-in provider, Profile → Accounts): specs that care stub their own.
+    if (path.endsWith('/list-accounts')) return route.fulfill(json([]));
     if (path.endsWith('/sign-out')) {
       current = null;
       return route.fulfill(json({ success: true }));
