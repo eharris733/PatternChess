@@ -1929,6 +1929,8 @@
   "baronSheet.youWith": "Tú, con {item}",
   "baronSheet.frameRow": "Marco dorado · fila dorada",
   "baronSheet.keepFree": "Seguir jugando gratis",
+  "baronSheet.sessionAsBaron": "Esta sesión te pagó {gold} de oro. Como Barón te habría pagado {baron}.",
+  "baronSheet.seeAll": "Ver todo lo que reciben los Barones",
   "baron.compare.journeyBaronShort": "+ Casillas corona",
   "supporterPlan.leftShort": "Quedan {left}/{cap}",
   "supporterPlan.limited": "Solo {cap}",

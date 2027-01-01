@@ -143,6 +143,10 @@ test('a crown square opens the Baron sheet for a free player', async ({ page }) 
   await expect(page.getByTestId('crown-try-on')).toBeVisible();
   await page.getByTestId('crown-become').click();
   await expect(page.getByTestId('supporter-unlock')).toBeVisible();
+  // The full page is one tap away (audit 4.7).
+  await page.getByTestId('supporter-unlock-see-all').click();
+  await expect(page).toHaveURL(/\/supporter$/);
+  await expect(page.getByTestId('supporter-unlock')).toHaveCount(0);
 });
 
 test('a Baron can claim a crown square', async ({ page }) => {

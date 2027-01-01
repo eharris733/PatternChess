@@ -1929,6 +1929,8 @@
   "baronSheet.youWith": "Você, com {item}",
   "baronSheet.frameRow": "Moldura dourada · linha dourada",
   "baronSheet.keepFree": "Continuar jogando grátis",
+  "baronSheet.sessionAsBaron": "Esta sessão te pagou {gold} de ouro. Como Barão teria pago {baron}.",
+  "baronSheet.seeAll": "Ver tudo o que os Barões ganham",
   "baron.compare.journeyBaronShort": "+ Casas da coroa",
   "supporterPlan.leftShort": "Restam {left}/{cap}",
   "supporterPlan.limited": "Só {cap}",

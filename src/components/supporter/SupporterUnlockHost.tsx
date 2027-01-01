@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useSupporterUnlockStore, type DailyLimitInfo, type SupporterUnlockRequest } from '../../state/supporterUnlockStore';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
@@ -22,6 +22,8 @@ import { JOURNEY_KEY } from '../../hooks/useJourney';
 import { useT } from '../../i18n/useT';
 import { OtherWaysToUnlock } from './OtherWaysToUnlock';
 import { track } from '../../lib/analytics';
+import { sessionTotals, useGoldStore } from '../../state/goldStore';
+import { BARON_MULTIPLIER } from '../../lib/gold';
 import { useCycleDistribution } from '../../hooks/useCycleDistribution';
 import { usePlanChoice, useSupporterPricing } from '../../hooks/useSupporterPricing';
 import type { MessageKey, TKey } from '../../i18n/i18n';
@@ -156,6 +158,24 @@ function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
 }
 
 /**
+ * What this session would have paid a Baron (audit 4.10): the player's own
+ * number, which says more than "double gold". Nothing before any gold is earned.
+ */
+function SessionAsBaron() {
+  const t = useT();
+  const session = useGoldStore((s) => s.session);
+  const baron = useGoldStore((s) => s.baron);
+  const total = useMemo(() => sessionTotals(session).total, [session]);
+  if (baron || !(total > 0)) return null;
+  return (
+    <p className="flex items-center gap-2 border-2 border-gold-dark bg-gold-light/20 px-3 py-2 text-sm font-semibold text-text-primary" data-testid="sheet-session-baron">
+      <CoinIcon className="h-5 w-5 shrink-0" />
+      <span>{t('baronSheet.sessionAsBaron', { gold: String(total), baron: String(total * BARON_MULTIPLIER) })}</span>
+    </p>
+  );
+}
+
+/**
  * The one "Unlock as a Baron" sheet (2026-12-29 round 2, one step): what was
  * tapped (an armory item in its rarity frame, any other locked thing, or the
  * daily limit with its countdown), the player's knight wearing it as a Baron,
@@ -240,6 +260,7 @@ export function SupporterUnlockHost() {
           <div className="flex flex-col gap-3">
             {limit ? <DailyLimitContext limit={limit} /> : <ItemContext request={request} />}
             <SheetKnight request={request} />
+            <SessionAsBaron />
             <BaronCompare variant="short" />
           </div>
           <div className="flex flex-col gap-3">
@@ -263,6 +284,18 @@ export function SupporterUnlockHost() {
             >
               {t('baronSheet.keepFree')}
             </button>
+            {/* The full page is where payers decided (audit 4.7: 2 of 3 recent payers came from /supporter). */}
+            <Link
+              to="/supporter"
+              className="-my-1 min-h-9 self-center text-sm font-semibold text-text-primary underline underline-offset-2 hover:text-gold-dark"
+              onClick={() => {
+                track('supporter_page_opened', { source: limit ? 'daily_limit' : 'unlock_sheet' });
+                close();
+              }}
+              data-testid="supporter-unlock-see-all"
+            >
+              {t('baronSheet.seeAll')}
+            </Link>
             <OtherWaysToUnlock />
           </div>
         </div>

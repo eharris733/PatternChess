@@ -1848,6 +1848,8 @@
   "baronSheet.youWith": "You, with {item}",
   "baronSheet.frameRow": "Gold frame · gold row",
   "baronSheet.keepFree": "Keep playing free",
+  "baronSheet.sessionAsBaron": "This session paid you {gold} gold. As a Baron it would have paid {baron}.",
+  "baronSheet.seeAll": "See everything Barons get",
   "baron.compare.journeyBaronShort": "+ Crown squares",
   "supporterPlan.leftShort": "{left} of {cap} left",
   "supporterPlan.limited": "Limited to {cap}",
