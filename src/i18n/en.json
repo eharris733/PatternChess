@@ -1813,7 +1813,7 @@
   "gold.mult.comboNext_one": "{count} more for {pct} on solves",
   "gold.mult.comboNext_other": "{count} more for {pct} on solves",
   "gold.mult.comboTop": "Top combo: +100% on every solve",
-  "gold.mult.baronLine": "Barons earn ×2: {mult}",
+  "gold.mult.baronLine": "Barons double it: {mult}",
   "gold.mult.baronCta": "Become a Baron",
   "gold.mult.baronIncluded": "Baron double included: {mult}",
   "gold.pop.combo": "combo {mult}",

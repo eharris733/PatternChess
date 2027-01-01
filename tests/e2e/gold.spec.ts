@@ -179,7 +179,7 @@ test('the flame chip shows what all gold is worth, the panel scopes each part, a
   await expect(panel.getByTestId('gold-mult-combo')).toContainText('Solve 3 / 5 / 10 in a row on the first try');
   await expect(panel.getByTestId('gold-mult-combo-next')).toHaveText('1 more for +20% on solves');
   await expect(panel.getByTestId('gold-mult-combo-pips')).toHaveAttribute('data-filled', '2');
-  await expect(panel.getByTestId('gold-mult-baron-line')).toHaveText('Barons earn ×2: ×2.8');
+  await expect(panel.getByTestId('gold-mult-baron-line')).toHaveText('Barons double it: ×2.8');
   // No ledger maths and no cap line any more.
   await expect(panel).not.toContainText('capped');
   await expect(panel).not.toContainText('Total');

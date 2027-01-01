@@ -1894,7 +1894,7 @@
   "gold.mult.comboNext_one": "Mais {count} para {pct} ao resolver",
   "gold.mult.comboNext_other": "Mais {count} para {pct} ao resolver",
   "gold.mult.comboTop": "Combo máximo: +100% em cada acerto",
-  "gold.mult.baronLine": "Barões ganham ×2: {mult}",
+  "gold.mult.baronLine": "Barões dobram: {mult}",
   "gold.mult.baronCta": "Seja Barão",
   "gold.mult.baronIncluded": "Dobro de Barão incluído: {mult}",
   "gold.pop.combo": "combo {mult}",

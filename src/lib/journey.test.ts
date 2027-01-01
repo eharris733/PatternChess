@@ -8,6 +8,8 @@ describe('equipment', () => {
   it('gives every item a perk that grows with rarity', () => {
     for (const scale of Object.values(PERK_SCALE)) for (let i = 1; i < scale.length; i++) expect(scale[i]).toBeGreaterThan(scale[i - 1]);
     for (const item of ITEMS) expect(perkValue(item.perk, item.rarity)).toBeGreaterThan(0);
+    // Every blacksmith level raises the perk (no "+4% → +4%" upgrade).
+    for (const item of ITEMS) for (let lv = 2; lv <= 5; lv++) expect(perkValue(item.perk, item.rarity, lv)).toBeGreaterThan(perkValue(item.perk, item.rarity, lv - 1));
   });
 
   it('has unique ids and every slot from common to legendary', () => {

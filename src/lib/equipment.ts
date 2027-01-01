@@ -65,13 +65,17 @@ export const PERK_SCALE: Record<PerkKind, readonly [number, number, number, numb
   jumps: [3, 5, 8, 12, 18],
 };
 
-/** Blacksmith levels: I (as found) to V. Each level adds a fifth of the item's base perk. */
+/**
+ * Blacksmith levels: I (as found) to V. Each level adds a fifth of the item's
+ * base perk, and at least 1, so no upgrade is "+4% → +4%" (2026-12-30 audit:
+ * a common +3% perk rounded to the same value at II and III).
+ */
 export const MAX_LEVEL = 5;
 
 export function perkValue(kind: PerkKind, rarity: Rarity, level = 1): number {
   const base = PERK_SCALE[kind][RARITIES.indexOf(rarity)];
   const lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)));
-  return Math.round(base * (1 + 0.2 * (lv - 1)));
+  return base + Math.max(lv - 1, Math.round(base * 0.2 * (lv - 1)));
 }
 
 /** Gold to raise an item from `level` to `level + 1` (a hammer pays one instead). Doubles each level. */

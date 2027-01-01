@@ -60,7 +60,6 @@ export function useLiveMultiplier() {
 }
 
 const plusPct = (f: number) => `+${Math.round(f * 100)}%`;
-const oneDecimal = (m: number) => formatMultiplier(Math.round(m * 10) / 10);
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -79,7 +78,7 @@ export function GoldMultiplierChip({ className, compact = false, large = false, 
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const [bump, setBump] = useState(false);
-  const label = oneDecimal(live.shown);
+  const label = formatMultiplier(live.shown);
   const last = useRef(label);
   useEffect(() => {
     if (label === last.current) return;
@@ -190,7 +189,7 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
     };
   }, [anchor, onClose]);
 
-  const title = t('gold.mult.title', { mult: oneDecimal(live.shown) });
+  const title = t('gold.mult.title', { mult: formatMultiplier(live.shown) });
   const perks = GOLD_PERKS.flatMap((k) => {
     const v = live.perks?.[k] ?? 0;
     return v > 0 ? [{ kind: k, pct: Math.round(v) }] : [];
@@ -226,7 +225,8 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
       <Part
         icon={<ItemsGlyph />}
         title={t('gold.mult.items')}
-        value={plusPct(live.gearAll)}
+        // Only 'all' gear raises every coin; per-kind gear shows as its chips below, never as "+0%".
+        value={live.gearAll > 0 || perks.length === 0 ? plusPct(live.gearAll) : ''}
         testId="gold-mult-items"
         extra={
           goldItems.length > 0 && (
@@ -298,7 +298,7 @@ export function GoldMultiplierPanel({ anchor, onClose }: { anchor: HTMLElement |
         <div className="flex items-center gap-1.5 border-2 border-gold-dark bg-gold-light/25 py-1.5 pl-2 pr-1.5" data-testid="gold-mult-baron">
           <CoinIcon className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[13px] font-semibold" data-testid="gold-mult-baron-line">
-            {t('gold.mult.baronLine', { mult: oneDecimal(live.allGold * BARON_MULTIPLIER) })}
+            {t('gold.mult.baronLine', { mult: formatMultiplier(live.allGold * BARON_MULTIPLIER) })}
           </span>
           <button
             type="button"

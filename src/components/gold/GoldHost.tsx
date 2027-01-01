@@ -166,7 +166,7 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
         +{pop.amount}
         {pop.mult != null && (
           <span className="ml-1.5 text-[0.8em] text-[#C2410C]" data-testid="gold-pop-combo">
-            {t('gold.pop.combo', { mult: formatMultiplier(Math.round(pop.mult * 10) / 10) })}
+            {t('gold.pop.combo', { mult: formatMultiplier(pop.mult) })}
           </span>
         )}
       </span>
