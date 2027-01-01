@@ -122,6 +122,17 @@ export default function JourneyRoute() {
     void q.refetch();
   };
 
+  // A board tap on a square that costs gold selects it: its row's Jump button
+  // spends the gold (2026-12-30 audit: one tap spent 420 of 671). Free jumps,
+  // travel, crown and short squares act at once, like before.
+  const pickOnBoard = (o: JumpOption) => {
+    if (o.kind !== 'go' || o.cost === 0) return void doJump(o);
+    setHot(o.sq);
+    const btn = document.querySelector<HTMLButtonElement>(`[data-testid="jump-btn-${o.sq}"]`);
+    btn?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    btn?.focus({ preventScroll: true });
+  };
+
   const doJump = async (o: JumpOption) => {
     if (!s || busy) return;
     if (o.kind === 'locked') {
@@ -305,7 +316,11 @@ export default function JourneyRoute() {
               equipped={shown}
               hot={hot}
               onHot={setHot}
-              onPick={doJump}
+              onPick={pickOnBoard}
+              onCrown={(sq) => {
+                track('crown_square_viewed', { map: mapId, square: sq, reach: 'far' });
+                setCrown({ prize: map.squares[sq].prize, mapId });
+              }}
               locked={busy || (tour != null && tour < 2)}
               hidePaths={tour === 0}
             />
