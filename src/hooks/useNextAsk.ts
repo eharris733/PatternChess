@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { useTrainingTotals } from './useTrainingTotals';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { useSupporter } from './useSupporter';
@@ -50,6 +51,9 @@ export function useAppOpens(): number | null {
   return data ?? null;
 }
 
+/** Distinct days trained before the Baron ask shows. */
+export const SUPPORTER_ASK_MIN_DAYS = 2;
+
 export interface NextAsk {
   kind: AskKind | null;
   /** Set when `kind` is 'email'. */
@@ -63,6 +67,8 @@ export function useNextAsk(): NextAsk {
   const { user, profile } = useAuth();
   const opens = useAppOpens();
   const supporter = useSupporter();
+  // The Baron ask waits for a second day of training (2026-12-31 audit: it could show on day 0).
+  const activeDays = useTrainingTotals().data?.activeDays ?? 0;
   const [closed, setClosed] = useState(() => readSession(ANSWERED_KEY) === '1');
   const close = useCallback(() => {
     writeSession(ANSWERED_KEY, '1');
@@ -90,9 +96,9 @@ export function useNextAsk(): NextAsk {
     eligible: {
       // Someone who unsubscribed from an email has answered for good.
       email: emailVariant != null && !profile.emailUnsubscribedAt,
-      // After a finished session, never to someone who is (or was) a supporter.
+      // Trained on two different days, never to someone who is (or was) a supporter.
       supporter:
-        !supporter.isPending && !supporter.status?.active && !supporter.status?.early && profile.lastDrillLocalDate != null,
+        !supporter.isPending && !supporter.status?.active && !supporter.status?.early && activeDays >= SUPPORTER_ASK_MIN_DAYS,
     },
   });
   return { kind, emailVariant: kind === 'email' ? emailVariant : null, close };

@@ -5,7 +5,7 @@ import { defaultPlanForBand } from '../../lib/regionalPricing';
 import { CloseIcon } from '../icons/CloseIcon';
 import { CoinIcon } from '../icons/CoinIcon';
 
-/** The dashboard's Baron (supporter) ask (src/lib/asks.ts: open 4+, after a finished session). */
+/** The dashboard's Baron (supporter) ask (src/lib/asks.ts: open 4+, trained on 2 different days). */
 export function SupporterAskCard({ onClose }: { onClose: () => void }) {
   const { checkout, pending, error } = useSupporterCheckout();
   const { band } = useSupporterPricing();
@@ -25,8 +25,8 @@ export function SupporterAskCard({ onClose }: { onClose: () => void }) {
         <span className="label">Become a Baron</span>
         <h2 className="heading-md">Train past the daily limit.</h2>
         <p className="text-sm text-text-primary">
-          Your daily plan stays free. Barons train as many of their own blunders as they want, open every
-          course lesson and look, and wear the Baron coin next to their name.
+          Your daily plan stays free. Barons train as many of their own blunders as they want, earn double
+          gold, open every lesson of every course, and wear the Baron coin next to their name.
         </p>
         <p className="text-sm text-text-primary">
           {annual ? 'Billed once a year' : 'Monthly'}, and you can cancel any time from your profile.

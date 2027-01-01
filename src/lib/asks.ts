@@ -3,7 +3,7 @@
 // today's goals, never a modal and never mid-drill:
 //
 //   open ≥ 2  email      turn reminders on / add an address (Lichess sign-ins)
-//   open ≥ 4  supporter  after at least one finished session
+//   open ≥ 4  supporter  trained on at least 2 different days (never on day 0)
 //
 // (The course ask is gone since 2026-12-19: the dashboard's recommendations
 // name a course that fits your games.)
