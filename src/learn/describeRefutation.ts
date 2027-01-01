@@ -33,7 +33,6 @@ export function lineFromUci(fen: string, uciList: string[]): LineMove[] {
 }
 
 const VALUE: Record<PieceLetter, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-const NAME: Record<PieceLetter, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 
 function side(fen: string): 'white' | 'black' {
   return fen.split(' ')[1] === 'b' ? 'black' : 'white';
@@ -59,25 +58,34 @@ export interface RefutationFacts {
   evalAfter?: number | null;
 }
 
-/** "Black wins the queen." and the like; null when there's nothing plain to say. */
-export function describeRefutation(f: RefutationFacts): string | null {
+/** What the line after a wrong move does, as data (translated by the caller; describeRefutation says it in English). */
+export type RefutationFact =
+  | { kind: 'mates'; by: 'white' | 'black' }
+  | { kind: 'stalemate' }
+  | { kind: 'mateIn'; by: 'white' | 'black'; n: number | null }
+  | { kind: 'hadMate'; n: number | null }
+  | { kind: 'promotes'; by: 'white' | 'black' }
+  | { kind: 'wins'; by: 'white' | 'black'; what: 'queen' | 'rook' | 'knight' | 'bishop' | 'material' | 'twoPawns' | 'pawn' }
+  | { kind: 'chances'; pct: number };
+
+/** The fact behind describeRefutation; null when there's nothing plain to say. */
+export function refutationFact(f: RefutationFacts): RefutationFact | null {
   const learner = side(f.fenBefore);
   const opponent = learner === 'white' ? 'black' : 'white';
-  const opp = sideName(opponent);
 
   // The line itself ends the game.
   const last = f.line.at(-1)?.fen ?? f.wrong.fen;
   const end = new Chess(last);
-  if (end.isCheckmate()) return side(last) === learner ? `${opp} mates.` : null;
-  if (new Chess(f.wrong.fen).isStalemate()) return "That's stalemate: the win is gone.";
+  if (end.isCheckmate()) return side(last) === learner ? { kind: 'mates', by: opponent } : null;
+  if (new Chess(f.wrong.fen).isStalemate()) return { kind: 'stalemate' };
 
   if (f.evalAfter != null && f.evalAfter >= MATE_CP_THRESHOLD) {
     const n = 10000 - f.evalAfter;
-    return `${opp} has ${mateInPhrase(Number.isInteger(n) && n >= 1 ? n : null)}.`;
+    return { kind: 'mateIn', by: opponent, n: Number.isInteger(n) && n >= 1 ? n : null };
   }
   if (f.evalBefore != null && f.evalBefore >= MATE_CP_THRESHOLD && (f.evalAfter == null || f.evalAfter > -MATE_CP_THRESHOLD)) {
     const n = 10000 - f.evalBefore;
-    return `You had ${mateInPhrase(Number.isInteger(n) && n >= 1 ? n : null)}.`;
+    return { kind: 'hadMate', n: Number.isInteger(n) && n >= 1 ? n : null };
   }
 
   // Material at the end of the line, cut so the learner's recapture is in.
@@ -89,23 +97,75 @@ export function describeRefutation(f: RefutationFacts): string | null {
   const theirs = (x: typeof a) => (learner === 'white' ? x.black : x.white);
   const net = value(mine(a)) - value(theirs(a)) - (value(mine(b)) - value(theirs(b)));
   if (net >= 1) {
-    if (theirs(b).q > theirs(a).q && theirs(b).p < theirs(a).p) return `${opp} gets a new queen.`;
+    if (theirs(b).q > theirs(a).q && theirs(b).p < theirs(a).p) return { kind: 'promotes', by: opponent };
     // The biggest piece the learner lost that the opponent didn't give back.
     const lost = (k: PieceLetter) => mine(a)[k] - mine(b)[k] - (theirs(a)[k] - theirs(b)[k]);
     const minor = lost('n') + lost('b');
-    if (lost('q') > 0) return `${opp} wins the queen.`;
-    if (lost('r') > 0) return `${opp} wins a rook.`;
-    if (minor > 0) {
-      const k: PieceLetter = lost('n') > 0 ? 'n' : 'b';
-      return `${opp} wins a ${NAME[k]}.`;
-    }
-    if (net >= 3) return `${opp} wins material.`;
-    return net >= 2 ? `${opp} wins two pawns.` : `${opp} wins a pawn.`;
+    if (lost('q') > 0) return { kind: 'wins', by: opponent, what: 'queen' };
+    if (lost('r') > 0) return { kind: 'wins', by: opponent, what: 'rook' };
+    if (minor > 0) return { kind: 'wins', by: opponent, what: lost('n') > 0 ? 'knight' : 'bishop' };
+    if (net >= 3) return { kind: 'wins', by: opponent, what: 'material' };
+    return { kind: 'wins', by: opponent, what: net >= 2 ? 'twoPawns' : 'pawn' };
   }
 
   if (f.evalBefore != null && f.evalAfter != null) {
     const lost = winningChancesLost(f.evalBefore, f.evalAfter);
-    if (lost >= 5) return `That gives away ${Math.round(lost)}% of your winning chances.`;
+    if (lost >= 5) return { kind: 'chances', pct: Math.round(lost) };
   }
   return null;
+}
+
+/**
+ * What the right line wins for the side to move at `fenBefore` (the drill's
+ * answer, "It wins the queen."): mate, a new queen or the material at the end
+ * of `line`, cut after the opponent's reply so a recapture is counted. Null
+ * when it wins nothing plain (a positional answer).
+ */
+export function answerFact(fenBefore: string, line: LineMove[]): RefutationFact | null {
+  if (line.length === 0) return null;
+  const learner = side(fenBefore);
+  const last = line.at(-1)!.fen;
+  if (new Chess(last).isCheckmate()) return side(last) !== learner ? { kind: 'mates', by: learner } : null;
+  const cut = line.length % 2 === 0 ? line : line.length > 1 ? line.slice(0, -1) : line;
+  const endFen = cut.at(-1)!.fen;
+  const a = pieceCounts(fenBefore);
+  const b = pieceCounts(endFen);
+  const mine = (x: typeof a) => (learner === 'white' ? x.white : x.black);
+  const theirs = (x: typeof a) => (learner === 'white' ? x.black : x.white);
+  const net = value(mine(b)) - value(theirs(b)) - (value(mine(a)) - value(theirs(a)));
+  if (net < 1) return null;
+  if (mine(b).q > mine(a).q && mine(b).p < mine(a).p) return { kind: 'promotes', by: learner };
+  const won = (k: PieceLetter) => theirs(a)[k] - theirs(b)[k] - (mine(a)[k] - mine(b)[k]);
+  if (won('q') > 0) return { kind: 'wins', by: learner, what: 'queen' };
+  if (won('r') > 0) return { kind: 'wins', by: learner, what: 'rook' };
+  if (won('n') + won('b') > 0) return { kind: 'wins', by: learner, what: won('n') > 0 ? 'knight' : 'bishop' };
+  if (net >= 3) return { kind: 'wins', by: learner, what: 'material' };
+  return { kind: 'wins', by: learner, what: net >= 2 ? 'twoPawns' : 'pawn' };
+}
+
+/** "Black wins the queen." and the like; null when there's nothing plain to say. */
+export function describeRefutation(f: RefutationFacts): string | null {
+  const fact = refutationFact(f);
+  if (!fact) return null;
+  switch (fact.kind) {
+    case 'mates':
+      return `${sideName(fact.by)} mates.`;
+    case 'stalemate':
+      return "That's stalemate: the win is gone.";
+    case 'mateIn':
+      return `${sideName(fact.by)} has ${mateInPhrase(fact.n)}.`;
+    case 'hadMate':
+      return `You had ${mateInPhrase(fact.n)}.`;
+    case 'promotes':
+      return `${sideName(fact.by)} gets a new queen.`;
+    case 'wins': {
+      const who = sideName(fact.by);
+      if (fact.what === 'queen') return `${who} wins the queen.`;
+      if (fact.what === 'material') return `${who} wins material.`;
+      if (fact.what === 'twoPawns') return `${who} wins two pawns.`;
+      return `${who} wins a ${fact.what}.`;
+    }
+    case 'chances':
+      return `That gives away ${fact.pct}% of your winning chances.`;
+  }
 }
