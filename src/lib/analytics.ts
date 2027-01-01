@@ -48,6 +48,13 @@ export type AnalyticsEvent =
   // Gold (2026-12-29): every payout { reason, amount, baron }, and each new knight rank { rank, name }.
   | 'gold_earned'
   | 'rank_up'
+  // The knight's journey (2026-12-29): { map, square, prize, cost, crown } / { item, slot, rarity } / { item, level, hammer } / { gold } / { map, square } / { step, skipped }.
+  | 'square_claimed'
+  | 'item_equipped'
+  | 'item_upgraded'
+  | 'rent_collected'
+  | 'crown_square_viewed'
+  | 'journey_intro_step'
   | 'course_day_completed'
   | 'course_subscribe_clicked'
   | 'app_opened'

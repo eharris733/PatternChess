@@ -48,6 +48,11 @@ export const USER_OWNED_TABLES = [
   // Gold (0034): a guest's coins come along. A one-off both accounts were paid
   // (a rank purse, back-pay) hits UNIQUE(user_id, reason, ref) and is dropped.
   'gold_ledger',
+  // The knight's journey (0035): squares, gear and the knight's place come along.
+  // A square both accounts claimed collides on its key and the guest's copy is dropped.
+  'journey_squares',
+  'journey_state',
+  'armory_items',
 ] as const;
 
 /**
