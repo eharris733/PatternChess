@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
+import { ADMIN_EMAILS } from '../../../src/auth/admin';
 import type { AppEnv } from '../db';
 import { handlers as training, srGoldEvent } from './training';
 import { RENOWN_PURSES_PER_READ, handlers as gold } from './gold';
@@ -307,6 +308,29 @@ describe('gold.state', () => {
     const again = await call<{ balance: number; paid: unknown[] }>('gold.state');
     expect(again.paid).toEqual([]);
     expect(again.balance).toBe(first.balance);
+  });
+});
+
+describe('admin.goldBackfill', () => {
+  const admin: SessionUser = { ...alice, id: 'u-admin', email: ADMIN_EMAILS[0] };
+  type Backfill = { dryRun: boolean; players: Array<{ userId: string; backpay: number; rank: number; gold: number }>; gold: number; next: string | null };
+
+  it('dry-runs by default, then pays veterans once, the same as their own gold.state read', async () => {
+    addBlunder({ times_correct: 6, cycle_number: 4 });
+    const owed = backpay({ positions: 6, openings: 0, endgames: 0, mastered: 1 });
+    const dry = await call<Backfill>('admin.goldBackfill', {}, admin);
+    expect(dry).toMatchObject({ dryRun: true, gold: owed, next: null });
+    expect(balance()).toBe(0);
+    const paid = await call<Backfill>('admin.goldBackfill', { dryRun: false }, admin);
+    expect(paid.players).toEqual([{ userId: alice.id, backpay: owed, rank: 1, gold: owed }]);
+    expect(balance()).toBe(owed);
+    // Paid: no longer listed, and the player's own read pays nothing twice.
+    expect((await call<Backfill>('admin.goldBackfill', { dryRun: false }, admin)).players).toEqual([]);
+    expect((await call<{ paid: unknown[] }>('gold.state')).paid).toEqual([]);
+  });
+
+  it('is admin-only (the endpoint checks it)', () => {
+    expect(HANDLERS['admin.goldBackfill'].auth).toBe('admin');
   });
 });
 

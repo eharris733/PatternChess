@@ -347,9 +347,14 @@ async function computeRanking(
     ),
     metricValues(db, metric, win, since),
   ]);
-  const scores = profiles.map((p) => ({
+  // Two accounts on one chess handle (a player's second sign-in) both read
+  // "eharris733": the same handle gets its generated number after it.
+  const labels = profiles.map((p) => publicLabel(p));
+  const seen = new Map<string, number>();
+  for (const l of labels) seen.set(l, (seen.get(l) ?? 0) + 1);
+  const scores = profiles.map((p, i) => ({
     user_id: p.id,
-    label: publicLabel(p),
+    label: (seen.get(labels[i]) ?? 0) > 1 ? `${labels[i]} #${generatedHandle(p.id).slice('Knight '.length)}` : labels[i],
     flair: p.flair || null,
     avatar: p.avatar,
     title: p.chess_title || null,

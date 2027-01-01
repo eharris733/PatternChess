@@ -254,6 +254,18 @@ describe('leaderboard (SQLite)', () => {
     expect(generatedHandle('u1')).not.toBe(generatedHandle('u2'));
   });
 
+  it('tells two accounts on the same chess handle apart', async () => {
+    addUser('u1', { lichess_username: 'Twin' });
+    addUser('u2', { lichess_username: 'Twin' });
+    addUser('u3', { lichess_username: 'Solo' });
+    for (const u of ['u1', 'u2', 'u3']) addBlunder(u, { times_correct: 3 });
+    const res = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
+    const labels = res.rows.map((r) => r.label).sort();
+    expect(labels).toContain('Solo');
+    expect(labels.filter((l) => l.startsWith('Twin #'))).toHaveLength(2);
+    expect(new Set(labels).size).toBe(3);
+  });
+
   it("returns each player's stored avatar, and a generated one for players without", async () => {
     const base = defaultAvatar('u1');
     const pick = AVATAR_OPTIONS.hair.find((o) => o.id !== base.hair)!.id;
