@@ -10,12 +10,12 @@ enum API {
 
     /// AuthProvider after sign-in: the profile, created if the sign-up hook didn't. Throws 400 `no_user` for an orphaned session.
     static func getOrCreateProfile(anonId: String? = nil) async throws -> ProfileRow {
-        try await rpc.call("profile.getOrCreate", ["anonId": anonId.map(RPCValue.string)], as: ProfileRow.self)
+        try await rpc.call("profile.getOrCreate", ["anonId": anonId.map(RPCValue.string), "faces": .bool(true)], as: ProfileRow.self)
     }
 
     /// `authService.getProfile`: the profile row, or nil when there is none yet.
     static func getProfile() async throws -> ProfileRow? {
-        try await rpc.call("profile.get", as: ProfileRow?.self)
+        try await rpc.call("profile.get", ["faces": .bool(true)], as: ProfileRow?.self)
     }
 
     /// `updateProfile` / prefs / goals / cosmetics / email settings: allowlisted columns; returns the new row.
@@ -24,7 +24,7 @@ enum API {
     static func updateProfile(_ patch: [ProfileField: RPCValue?]) async throws -> ProfileRow? {
         var object: [String: RPCValue?] = [:]
         for (field, value) in patch { object[field.rawValue] = .some(value) }
-        return try await rpc.call("profile.update", ["patch": .object(object)], as: ProfileRow?.self)
+        return try await rpc.call("profile.update", ["patch": .object(object), "faces": .bool(true)], as: ProfileRow?.self)
     }
 
     /// `getTrainingTotals`: lifetime minutes, active days and positions (the /path metric).

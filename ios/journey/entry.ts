@@ -10,7 +10,8 @@ import { ESTATES, KNIGHT_GRID, PRIZE_ICONS, RARITY_COLOR, itemIconPixels, rankBa
 import { bustWithFace, knightWithFace } from '../../src/lib/knightFace';
 import { GOLD_RATES, formatMultiplier, rankPurse, shortGold } from '../../src/lib/gold';
 import { RANKS, RENOWN_PURSE, rankFor } from '../../src/lib/ranks';
-import type { AvatarParts } from '../../src/lib/avatar';
+import { AVATAR_OPTIONS, type AvatarParts } from '../../src/lib/avatar';
+import { shopItems } from '../../src/lib/cosmeticShop';
 
 const json = (v: unknown) => JSON.stringify(v);
 const loadout = (ids: string[]) => loadoutFor(ids.map((id) => itemById(id)).filter((i): i is Item => !!i));
@@ -35,6 +36,8 @@ export const data = () =>
     rankPurses: RANKS.map((r) => rankPurse(r.n)),
     rentHoldDays: RENT_HOLD_DAYS,
     positionGold: GOLD_RATES.position,
+    shop: shopItems().filter((i) => i.kind !== 'flair'),
+    faces: AVATAR_OPTIONS,
   });
 
 /** `view` = { at, claimed, open }, `ctx` = { gold, baron, discountPct, firstJump }. */

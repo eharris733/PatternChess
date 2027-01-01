@@ -114,6 +114,15 @@ extension API {
         return (r.gold, r.breakdown)
     }
 
+    private struct Owned: Decodable { var owned: [String] }
+    private struct Bought: Decodable { var balance: Int }
+    /// The themes and piece sets bought with gold (`<kind>:<id>` keys).
+    static func ownedCosmetics() async throws -> Set<String> { Set(try await RPCClient.shared.call("cosmetics.owned", as: Owned.self).owned) }
+    /// Buys one; returns the balance left. Throws `short` when it isn't covered.
+    static func buyCosmetic(kind: String, id: String) async throws -> Int {
+        try await RPCClient.shared.call("cosmetics.buy", ["kind": .string(kind), "id": .string(id)], as: Bought.self).balance
+    }
+
     static func journeyState() async throws -> JourneyState { try await RPCClient.shared.call("journey.state", as: JourneyState.self) }
     static func journeyJump(map: String, square: String) async throws -> JourneyJump {
         try await RPCClient.shared.call("journey.jump", ["map": .string(map), "square": .string(square)], as: JourneyJump.self)

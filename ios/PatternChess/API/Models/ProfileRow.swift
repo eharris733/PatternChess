@@ -15,6 +15,9 @@ struct AvatarParts: Codable, Hashable, Sendable {
     var outfitColor: String
     var accessory: String
     var back: String
+    /// The knight's own parts; nil = none.
+    var facialHair: String?
+    var cheeks: String?
 
     init(background: String, skin: String, hair: String, hairColor: String, eyes: String, mouth: String,
          outfit: String, outfitColor: String, accessory: String, back: String = "none") {
@@ -42,10 +45,12 @@ struct AvatarParts: Codable, Hashable, Sendable {
         outfitColor = try c.decode(String.self, forKey: .outfitColor)
         accessory = try c.decode(String.self, forKey: .accessory)
         back = try c.decodeIfPresent(String.self, forKey: .back) ?? "none"
+        facialHair = try c.decodeIfPresent(String.self, forKey: .facialHair)
+        cheeks = try c.decodeIfPresent(String.self, forKey: .cheeks)
     }
 
     enum CodingKeys: String, CodingKey {
-        case background, skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, back
+        case background, skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, back, facialHair, cheeks
     }
 }
 

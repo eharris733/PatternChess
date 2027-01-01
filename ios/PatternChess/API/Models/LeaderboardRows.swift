@@ -25,6 +25,8 @@ struct LeaderboardRow: Codable, Hashable, Sendable {
     @Lenient var title: String?
     /// Their avatar or the id-seeded default.
     @Lenient var avatar: AvatarParts?
+    /// Their whole face, newer options included; nil when they made none or the server is older.
+    @Lenient var face: AvatarParts?
     /// Their knight: rank 1...12, Renown stars and the gear it shows (a server with the journey).
     @Lenient var knightRank: Int?
     @Lenient var renown: Int?

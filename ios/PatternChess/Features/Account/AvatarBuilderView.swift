@@ -70,11 +70,15 @@ struct AvatarBuilderView: View {
 
     /// With gear, clothes, wings and crowns come from the armory: the builder makes the face.
     private var parts: [AvatarPart] {
-        app.gold.on ? Avatar.builderParts.filter { ![.outfit, .outfitColor, .back].contains($0) } : Avatar.builderParts
+        guard app.gold.on else { return Avatar.builderParts }
+        let face = Avatar.builderParts.filter { ![.outfit, .outfitColor, .back].contains($0) }
+        return app.gold.shopOn ? face.flatMap { $0 == .mouth ? [$0, .facialHair, .cheeks] : [$0] } : face
     }
 
-    private var choices: [AvatarOption] {
-        let all = Avatar.options(part)
+    private var choices: [AvatarOption] { choices(part) }
+
+    private func choices(_ part: AvatarPart) -> [AvatarOption] {
+        let all = app.gold.on && app.gold.shopOn ? Avatar.allOptions(part) : Avatar.options(part)
         guard app.gold.on, part == .accessory else { return all }
         return all.filter { ["none", "glasses", "shades", "eyepatch"].contains($0.id) }
     }
@@ -181,8 +185,8 @@ struct AvatarBuilderView: View {
     private func shuffle() {
         let state = achievements.rewardState(app)
         var next = current
-        for p in AvatarPart.allCases {
-            let open = Avatar.options(p).filter { Rewards.available(.avatar(p, $0.id), state) }
+        for p in parts {
+            let open = choices(p).filter { Rewards.available(.avatar(p, $0.id), state) }
             if let pick = open.randomElement() { next[p] = pick.id }
         }
         draft = next

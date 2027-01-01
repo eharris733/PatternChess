@@ -41,7 +41,7 @@ final class AchievementsModel {
 
     /// What the player has for cosmetic unlocks (`useRewardState`).
     func rewardState(_ app: AppModel) -> RewardState {
-        RewardState(trained: app.totals?.positions ?? 0, achievements: earnedIds, isSupporter: app.isSupporter, story: storyEarned)
+        RewardState(trained: app.totals?.positions ?? 0, achievements: earnedIds, isSupporter: app.isSupporter, story: storyEarned, bought: app.gold.owned)
     }
 
     func flairs(_ app: AppModel) -> [EvaluatedFlair] {

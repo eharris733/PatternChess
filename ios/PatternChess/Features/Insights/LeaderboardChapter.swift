@@ -74,7 +74,7 @@ struct LeaderboardChapter: View {
                 .frame(width: 34, height: 28)
                 .background(row.rank <= 3 ? PC.action : .clear)
                 .overlay { if row.rank <= 3 { Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline) } }
-            let parts = Avatar.resolve(row.avatar, seed: row.label)
+            let parts = Avatar.resolve(row.face ?? row.avatar, seed: row.label)
             if let loadout = row.loadout, app.gold.on {
                 KnightBust(parts: parts, loadout: loadout, baron: row.supporter == "supporter", size: 40)
             } else {

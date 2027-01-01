@@ -27,6 +27,9 @@ final class GoldStore {
     private(set) var latest: GoldPayout?
     /// Back pay from the first read, shown once.
     var backpay: Int?
+    /// The server sells looks for gold and keeps the newer faces (`cosmetics.owned` answers).
+    private(set) var shopOn = false
+    private(set) var owned: Set<String> = []
     private var claimedDay: String?
     private var claimTries = 0
 
@@ -41,12 +44,39 @@ final class GoldStore {
             if let b = s.paid.first(where: { $0.reason == "backpay" }) { backpay = b.amount }
         } catch let e as APIError where e.code == "unknown_rpc" {
             on = false
+            shopOn = false
             return
         } catch {
             // Offline: keep what's on screen.
             return
         }
+        async let shop: Void = loadShop()
         await loadJourney()
+        await shop
+    }
+
+    private func loadShop() async {
+        do {
+            owned = try await API.ownedCosmetics()
+            shopOn = true
+        } catch let e as APIError where e.code == "unknown_rpc" {
+            shopOn = false
+        } catch {}
+    }
+
+    enum Purchase { case bought, short, failed }
+
+    func buy(_ item: RewardItem) async -> Purchase {
+        guard let key = item.shopKey else { return .failed }
+        let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+        do {
+            balance = try await API.buyCosmetic(kind: parts[0], id: parts[1])
+            owned.insert(key)
+            return .bought
+        } catch {
+            if let s = try? await API.goldState() { balance = s.balance }
+            return (error as? APIError)?.code == "short" ? .short : .failed
+        }
     }
 
     @discardableResult

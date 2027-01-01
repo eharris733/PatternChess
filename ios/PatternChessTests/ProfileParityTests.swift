@@ -55,7 +55,7 @@ final class AvatarTests: XCTestCase {
 
     func testEveryPartHasOptions() {
         for part in AvatarPart.allCases { XCTAssertFalse(Avatar.options(part).isEmpty, part.rawValue) }
-        XCTAssertEqual(Set(Avatar.builderParts), Set(AvatarPart.allCases))
+        XCTAssertEqual(Set(Avatar.builderParts), Set(AvatarPart.allCases).subtracting([.facialHair, .cheeks]))
     }
 }
 

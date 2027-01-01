@@ -115,4 +115,49 @@ final class JourneyTests: XCTestCase {
         let new = try JSONDecoder().decode(RecordedBotGame.self, from: Data(#"{"gameId":"g","firstWin":false,"unlocked":null,"next":null,"gold":20,"gear":[],"repeatPaid":true}"#.utf8))
         XCTAssertEqual(new.gold, 20)
     }
+
+    /// The Swift list of face options is the web's, in its order and colours.
+    func testFaceOptionsMatchTheWeb() {
+        for part in AvatarPart.allCases {
+            XCTAssertEqual(Avatar.allOptions(part).map { "\($0.id)|\($0.label)|\($0.color ?? "")" },
+                           JourneyEngine.shared.faceOptions(part).map { "\($0.id)|\($0.label)|\($0.color ?? "")" }, part.rawValue)
+        }
+    }
+
+    func testANewFaceSurvivesAndEveryOptionDraws() throws {
+        var p = Avatar.defaultAvatar("x")
+        let plain = JourneyEngine.shared.bust([], p, baron: false)
+        for part in [AvatarPart.facialHair, .cheeks] {
+            for o in Avatar.allOptions(part) where o.id != "none" {
+                var q = p
+                q[part] = o.id
+                XCTAssertNotEqual(JourneyEngine.shared.bust([], q, baron: false), plain, o.id)
+            }
+        }
+        p.skin = "orc"; p.hair = "braid"; p.hairColor = "teal"; p.eyes = "lashes"; p.mouth = "lips"
+        p[.facialHair] = "beard"; p[.cheeks] = "freckles"
+        XCTAssertEqual(Avatar.sanitize(p), p)
+        XCTAssertEqual(try JSONDecoder().decode(AvatarParts.self, from: JSONEncoder().encode(p)), p)
+        XCTAssertFalse(Avatar.runs(p).isEmpty)
+        // None is left out of the JSON: an older server refuses keys it doesn't know.
+        p[.facialHair] = "none"; p[.cheeks] = "none"
+        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any]).keys
+        XCTAssertFalse(keys.contains("facialHair") || keys.contains("cheeks"))
+    }
+
+    func testGoldOpensWhatItBought() {
+        var s = RewardState(trained: 0, achievements: [], isSupporter: false, story: [])
+        XCTAssertFalse(Rewards.available(.theme("walnut"), s))
+        s.bought = ["theme:walnut"]
+        XCTAssertTrue(Rewards.available(.theme("walnut"), s))
+        XCTAssertFalse(Rewards.available(.pieceSet("chessnut"), s))
+        XCTAssertEqual(JourneyEngine.shared.price(.theme("walnut")), 250)
+        XCTAssertEqual(JourneyEngine.shared.price(.pieceSet("spatial")), 900)
+        // Story sets, free looks and avatar items have no price.
+        XCTAssertNil(JourneyEngine.shared.price(.pieceSet("chaos")))
+        XCTAssertNil(JourneyEngine.shared.price(.theme("default")))
+        XCTAssertNil(JourneyEngine.shared.price(.avatar(.accessory, "crown")))
+        // Everything locked by the path or an achievement has one.
+        for r in Rewards.all where r.item.shopKey != nil && !r.unlock.isStory { XCTAssertNotNil(JourneyEngine.shared.price(r.item), r.id) }
+    }
 }

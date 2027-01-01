@@ -27,6 +27,7 @@ enum AccountPage: String, Identifiable {
 struct AccountView: View {
     @Environment(AppModel.self) private var app
     @Environment(AuthStore.self) private var auth
+    @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var achievements = AchievementsModel.shared
@@ -38,6 +39,7 @@ struct AccountView: View {
     @State private var showLicences = false
     @State private var deleting = false
     @State private var page: AccountPage?
+    @State private var buying: LookForSale?
 
     var body: some View {
         ZStack {
@@ -51,6 +53,16 @@ struct AccountView: View {
             }
         }
         .pcScreen()
+        .overlay {
+            if let look = buying {
+                BuyLookDialog(
+                    look: look,
+                    onBought: { buying = nil; Task { await wear(look.item) } },
+                    onBaron: { buying = nil; router.paywall = .item(look.name) },
+                    onClose: { withAnimation(.snappy) { buying = nil } }
+                )
+            }
+        }
         .achievementCelebration()
         .task(id: app.profile?.id) { await achievements.load(app) }
         .onChange(of: app.profile) { _, p in if let p { achievements.refreshProfileMetrics(p) } }
@@ -78,6 +90,14 @@ struct AccountView: View {
             #if DEBUG
             if let raw = ProcessInfo.processInfo.environment["PC_DEBUG_ACCOUNT_SUB"], let p = AccountPage(rawValue: raw) { page = p }
             #endif
+        }
+    }
+
+    private func wear(_ item: RewardItem) async {
+        switch item {
+        case .theme(let id): await app.update([.theme: .string(id)])
+        case .pieceSet(let id): await app.update([.pieceSet: .string(id)])
+        default: break
         }
     }
 
@@ -113,7 +133,7 @@ struct AccountView: View {
                     AccountsSection()
                     AccountSection(title: "Daily plan", card: false) { CommitmentPicker() }
                     TrainingSection()
-                    LookSection(openAvatar: { open(.avatar) })
+                    LookSection(onBuy: { look in withAnimation(.snappy) { buying = look } }, openAvatar: { open(.avatar) })
                     EmailSection()
                     SupporterSection()
                     CommunitySection()

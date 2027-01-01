@@ -261,7 +261,9 @@ The rules and pixel art are the web's own code: `journey/entry.ts` bundles `src/
 into `PatternChess/Resources/journey.js` (run `scripts/build-journey.sh` after changing any of them and commit the result), which
 `Core/Journey/JourneyEngine.swift` runs in JavaScriptCore. `Core/Journey/GoldStore.swift` holds the balance, the map and the session's
 payouts. Everything is hidden while the server answers `unknown_rpc` to `gold.state`; each launch and return to the app asks again, so a
-server that ships the journey turns it on with no new build. Screens: `Features/Journey/`. `PC_DEBUG_SHEET=journey` opens it
+server that ships the journey turns it on with no new build. Buying themes and piece sets with
+gold (`BuyLookDialog`) and the newer face options work the same way, on `cosmetics.owned` (`GoldStore.shopOn`); `Avatar.allOptions` must match
+the web's `AVATAR_OPTIONS` (`JourneyTests`). Screens: `Features/Journey/`. `PC_DEBUG_SHEET=journey` opens it
 (`PC_DEBUG_JOURNEY=armory|estates`). Tests: `JourneyTests`, `JourneyLiveUITests` (local backend).
 
 | Folder | What |

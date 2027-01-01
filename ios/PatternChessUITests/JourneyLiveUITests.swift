@@ -225,4 +225,100 @@ final class JourneyLiveUITests: XCTestCase {
         waitFor(el("rank-badge"))
         shot("81-account-old-server")
     }
+
+    /// Gold buys a theme, which is worn at once; one it can't cover says how far off it is.
+    func test9BuyAThemeAndPieces() throws {
+        try launch(["PC_DEBUG_ACCOUNT_SCROLL": "Look"])
+        waitFor(el("account-button"))
+        sleep(3)
+        el("account-button").tap()
+        let slate = el("theme-slate")
+        waitFor(slate)
+        reach(slate)
+        sleep(1)
+        shot("90-look")
+        slate.tap()
+        sleep(2)
+        shot("91-buy")
+        waitFor(el("buy-look"))
+        sleep(1)
+        shot("91-buy")
+        el("buy-confirm").tap()
+        sleep(4)
+        shot("92-worn")
+        XCTAssertTrue(slate.waitForExistence(timeout: 10))
+        let worn = NSPredicate(format: "label CONTAINS 'selected'")
+        expectation(for: worn, evaluatedWith: slate)
+        waitForExpectations(timeout: 15)
+        sleep(1)
+        shot("92-worn")
+        // 2,000 - 400 = 1,600 left; every piece set is covered, so spend down to one that isn't.
+        for set in ["rhosgfx", "celtic"] {
+            buyPieces(set)
+        }
+        // 450 left: Spatial costs 900.
+        reachPieces("spatial")
+        el("pieces-spatial").tap()
+        waitFor(el("buy-baron"))
+        XCTAssertEqual(el("buy-balance").label, "You have 450. 450 more to go.")
+        sleep(1)
+        shot("93-short")
+    }
+
+    private func reachPieces(_ set: String) {
+        let e = el("pieces-\(set)")
+        for _ in 0..<8 where !e.isHittable {
+            let y = app.scrollViews.containing(.any, identifier: "pieces-\(set)").allElementsBoundByIndex.last!
+            y.swipeLeft(velocity: .slow)
+        }
+        XCTAssertTrue(e.isHittable, set)
+    }
+
+    private func buyPieces(_ set: String) {
+        reachPieces(set)
+        el("pieces-\(set)").tap()
+        waitFor(el("buy-confirm"))
+        el("buy-confirm").tap()
+        expectation(for: NSPredicate(format: "label CONTAINS 'selected'"), evaluatedWith: el("pieces-\(set)"))
+        waitForExpectations(timeout: 15)
+    }
+
+    /// The newer faces: pick some, save, and they are still there on a fresh launch.
+    func testANewFace() throws {
+        try launch(["PC_DEBUG_ACCOUNT_SUB": "avatar"])
+        waitFor(el("account-button"))
+        sleep(3)
+        el("account-button").tap()
+        for (part, option) in [("skin", "orc"), ("hair", "braid"), ("hairColor", "teal"), ("facialHair", "beard"), ("cheeks", "freckles")] {
+            waitFor(el("avatar-part-\(part)"))
+            reach(el("avatar-part-\(part)"))
+            el("avatar-part-\(part)").tap()
+            reach(el("avatar-option-\(part)-\(option)"))
+            if part == "hair" { shot("95-hair") }
+            el("avatar-option-\(part)-\(option)").tap()
+        }
+        XCTAssertTrue(el("avatar-save").isHittable)
+        shot("96-face")
+        el("avatar-save").tap()
+        sleep(3)
+        XCTAssertEqual(el("avatar-save").label.lowercased(), "avatar saved")
+        try launch()
+        waitFor(el("account-button"))
+        sleep(4)
+        shot("97-today-face")
+    }
+
+    /// A server without the shop: no prices, no newer faces.
+    func testBNoShopNoNewFaces() throws {
+        try launch(["PC_DEBUG_ACCOUNT_SUB": "avatar"])
+        waitFor(el("account-button"))
+        sleep(3)
+        el("account-button").tap()
+        waitFor(el("avatar-part-skin"))
+        XCTAssertFalse(el("avatar-part-facialHair").exists)
+        el("avatar-part-skin").tap()
+        waitFor(el("avatar-option-skin-s1"))
+        XCTAssertFalse(el("avatar-option-skin-orc").exists)
+        shot("98-old-builder")
+    }
 }

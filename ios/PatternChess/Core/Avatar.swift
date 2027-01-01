@@ -6,6 +6,8 @@ import Foundation
 /// `profiles.avatar` NULL means "the default one", generated from the user id.
 enum AvatarPart: String, CaseIterable, Sendable {
     case background, skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, back
+    /// Only the knight draws these; none = absent.
+    case facialHair, cheeks
 
     /// `AVATAR_PART_LABEL`.
     var label: String {
@@ -20,6 +22,8 @@ enum AvatarPart: String, CaseIterable, Sendable {
         case .outfitColor: "Outfit colour"
         case .accessory: "Extra"
         case .back: "Wings"
+        case .facialHair: "Facial hair"
+        case .cheeks: "Cheeks"
         }
     }
 
@@ -27,7 +31,7 @@ enum AvatarPart: String, CaseIterable, Sendable {
     var isColor: Bool { [.background, .skin, .hairColor, .outfitColor].contains(self) }
 }
 
-struct AvatarOption: Hashable, Sendable {
+struct AvatarOption: Hashable, Sendable, Decodable {
     var id: String
     var label: String
     /// Swatch colour for colour parts ("#E4C36A").
@@ -48,6 +52,8 @@ extension AvatarParts {
             case .outfitColor: outfitColor
             case .accessory: accessory
             case .back: back
+            case .facialHair: facialHair ?? "none"
+            case .cheeks: cheeks ?? "none"
             }
         }
         set {
@@ -62,6 +68,8 @@ extension AvatarParts {
             case .outfitColor: outfitColor = newValue
             case .accessory: accessory = newValue
             case .back: back = newValue
+            case .facialHair: facialHair = newValue == "none" ? nil : newValue
+            case .cheeks: cheeks = newValue == "none" ? nil : newValue
             }
         }
     }
@@ -111,6 +119,59 @@ enum Avatar {
             opt("dispossessed-crown", "Dispossessed Crown"),
         ],
         .back: [opt("none", "None"), opt("angel-wings", "Angel wings"), opt("fallen-wings", "Fallen wings")],
+        .facialHair: [opt("none", "None")],
+        .cheeks: [opt("none", "None")],
+    ]
+
+    /// The face parts with the newer choices (2027-01-01), in the web's order. Offered only
+    /// once the server keeps them (`GoldStore.shopOn`); JourneyTests checks them against the web's list.
+    private static let faces: [AvatarPart: [AvatarOption]] = [
+        .skin: [
+            opt("s7", "Porcelain", "#FCE4D8"), opt("s1", "Light", "#F8D9C0"), opt("s2", "Fair", "#EEC19E"),
+            opt("s3", "Medium", "#D9A27A"), opt("s8", "Olive", "#C9A26E"), opt("s9", "Golden", "#D08E52"),
+            opt("s4", "Tan", "#B97D55"), opt("s5", "Brown", "#8D5A3B"), opt("s10", "Umber", "#6E4126"),
+            opt("s6", "Deep", "#5E3B27"), opt("s11", "Very deep", "#4A2C1B"), opt("orc", "Orc green", "#7FAF5A"),
+            opt("frost", "Frost blue", "#86AEDC"), opt("lilac", "Lilac", "#B89CDA"), opt("stone", "Stone", "#9C9C95"),
+            opt("ghost", "Ghost", "#DCE8E4"),
+        ],
+        .hair: [
+            opt("short", "Short"), opt("spiky", "Spiky"), opt("long", "Long"),
+            opt("bob", "Bob"), opt("curly", "Curly"), opt("mohawk", "Mohawk"),
+            opt("bun", "Bun"), opt("none", "None"), opt("flowing", "Flowing"),
+            opt("ringlets", "Ringlets"), opt("ponytail", "Ponytail"), opt("braid", "Braid"),
+            opt("pigtails", "Pigtails"), opt("updo", "Updo"), opt("buzz", "Buzz"),
+            opt("afro", "Afro"), opt("sidepart", "Side part"),
+        ],
+        .hairColor: [
+            opt("black", "Black", "#1F1A17"), opt("brown", "Brown", "#5B3A22"), opt("auburn", "Auburn", "#8E3B1E"),
+            opt("ginger", "Ginger", "#C5602A"), opt("strawberry", "Strawberry blond", "#E59A6A"), opt("blond", "Blond", "#E2B84F"),
+            opt("platinum", "Platinum", "#EDE3C0"), opt("grey", "Grey", "#A9A9A4"), opt("white", "White", "#F2F0EA"),
+            opt("red", "Red", "#C8242E"), opt("pink", "Pink", "#E070A8"), opt("purple", "Purple", "#8A4FC8"),
+            opt("blue", "Blue", "#3A6FD0"), opt("teal", "Teal", "#2AA39A"), opt("green", "Green", "#4FAE4A"),
+        ],
+        .eyes: [
+            opt("dots", "Dots"), opt("wide", "Wide"), opt("sleepy", "Sleepy"),
+            opt("wink", "Wink"), opt("lashes", "Lashes"),
+        ],
+        .mouth: [
+            opt("smile", "Smile"), opt("grin", "Grin"), opt("flat", "Flat"),
+            opt("open", "Surprised"), opt("lips", "Lips"), opt("pout", "Pout"),
+        ],
+        .facialHair: [
+            opt("none", "None"), opt("stubble", "Stubble"), opt("moustache", "Moustache"),
+            opt("beard", "Beard"), opt("goatee", "Goatee"),
+        ],
+        .cheeks: [
+            opt("none", "None"), opt("blush", "Blush"), opt("freckles", "Freckles"),
+            opt("mark", "Beauty mark"),
+        ],
+    ]
+    static func allOptions(_ part: AvatarPart) -> [AvatarOption] { faces[part] ?? options(part) }
+
+    /// The 16×16 portrait has no art for the newer hair; these stand in (`PORTRAIT_HAIR`).
+    private static let portraitHair = [
+        "flowing": "long", "ringlets": "long", "braid": "long", "ponytail": "short", "pigtails": "bob",
+        "updo": "bun", "buzz": "short", "afro": "curly", "sidepart": "short",
     ]
 
     static func options(_ part: AvatarPart) -> [AvatarOption] { options[part] ?? [] }
@@ -159,7 +220,7 @@ enum Avatar {
     /// `sanitizeAvatar`: the avatar when every part is a known id, else nil.
     static func sanitize(_ parts: AvatarParts?) -> AvatarParts? {
         guard let parts else { return nil }
-        for part in AvatarPart.allCases where !options(part).contains(where: { $0.id == parts[part] }) {
+        for part in AvatarPart.allCases where !allOptions(part).contains(where: { $0.id == parts[part] }) {
             return nil
         }
         return parts
@@ -175,7 +236,7 @@ enum Avatar {
     static let grid = 16
 
     private static func color(_ part: AvatarPart, _ id: String) -> String {
-        options(part).first { $0.id == id }?.color ?? "#888888"
+        (options(part).first { $0.id == id } ?? allOptions(part).first { $0.id == id })?.color ?? "#888888"
     }
 
     /// `shade(hex, amount)`: each channel × (1 + amount), rounded and clamped.

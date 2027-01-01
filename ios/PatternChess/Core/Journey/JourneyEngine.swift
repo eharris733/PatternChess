@@ -129,7 +129,10 @@ final class JourneyEngine {
         var rankPurses: [Int] = []
         var rentHoldDays = 7
         var positionGold = 5
+        var shop: [ShopItem] = []
+        var faces: [String: [AvatarOption]] = [:]
     }
+    struct ShopItem: Decodable { var kind: String; var id: String; var price: Int }
     struct Options: Decodable { var options: [JumpOption]; var cheapest: JumpOption? }
 
     private let root: JSValue?
@@ -180,6 +183,13 @@ final class JourneyEngine {
     var renownPurse: Int { tables.renownPurse }
     var rentHoldDays: Int { tables.rentHoldDays }
     var positionGold: Int { tables.positionGold }
+    /// What a theme or piece set costs in gold (src/lib/cosmeticShop.ts); nil when it isn't sold.
+    func price(_ item: RewardItem) -> Int? {
+        guard let key = item.shopKey else { return nil }
+        return tables.shop.first { "\($0.kind):\($0.id)" == key }?.price
+    }
+    /// The web's face options, the newer ones included (`AVATAR_OPTIONS`).
+    func faceOptions(_ part: AvatarPart) -> [AvatarOption] { tables.faces[part.rawValue] ?? [] }
     func map(_ id: String) -> JourneyMapDef? { maps.first { $0.id == id } }
     func item(_ id: String?) -> GearItem? { id.flatMap { itemsById[$0] } }
     func estate(_ id: String) -> Estate? { estatesById[id] }
