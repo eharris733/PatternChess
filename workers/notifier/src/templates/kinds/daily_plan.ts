@@ -7,6 +7,7 @@ import { daySection } from '../sections/day';
 import { featuredSection } from '../sections/featured';
 import { planSection } from '../sections/plan';
 import { recentSection } from '../sections/recent';
+import { journeySection } from '../sections/journey';
 import { hi, num } from '../format';
 import type { EmailData, EmailLinks, RenderedEmail } from '../types';
 
@@ -34,6 +35,7 @@ export function renderDailyPlan(d: EmailData, links: EmailLinks): RenderedEmail 
             ],
           },
         ]),
+        ...journeySection(d),
         ...daySection(d),
         { kind: 'p', html: s.closer },
         { kind: 'cta', label: copy.cta, href: links.train },
