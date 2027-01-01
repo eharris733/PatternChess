@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import type { NotifierRpc } from '../../_shared/db';
 import { json, stripeClient, supporterBy, syncSubscriptionFor, type StripeEnv, type SyncResult } from '../../_shared/supporters';
 import { requestSupporterThanks } from '../../_shared/supporterThanks';
+import { bandMismatch } from '../../_shared/checkoutParams';
 
 type WebhookEnv = StripeEnv & { NOTIFIER?: NotifierRpc };
 
@@ -55,6 +56,9 @@ export const onRequestPost: PagesFunction<WebhookEnv> = async ({ request, env, w
       const session = event.data.object;
       const subId = session.mode === 'subscription' ? idOf(session.subscription) : null;
       if (subId) outcome = await sync(subId);
+      const mismatch = bandMismatch(session);
+      // Logged, never blocked: a VPN discount is an acceptable leak at this scale.
+      if (mismatch) console.warn(`[stripe] price band mismatch on ${session.id}: ${mismatch}`);
       break;
     }
     case 'customer.subscription.created':

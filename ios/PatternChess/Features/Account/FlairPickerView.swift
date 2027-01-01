@@ -95,7 +95,7 @@ struct FlairPickerView: View {
         if f.unlocked { return "Unlocked" }
         if f.def.track == .story { return Rewards.unlockHint(.flair(f.def.id)) ?? "Locked" }
         if let req = f.requirement { return "\(req.def.description) (\(Achievements.progressLabel(req)))" }
-        if f.def.track == .supporter { return "For supporters: tap to unlock" }
+        if f.def.track == .supporter { return "For Barons: tap to unlock" }
         return "Locked"
     }
 

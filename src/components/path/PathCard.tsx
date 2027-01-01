@@ -5,7 +5,7 @@ import type { PathState } from '../../hooks/usePathProgress';
 import { useT } from '../../i18n/useT';
 import { ProgressLine } from '../today/FactBar';
 import { CheckIcon } from '../icons/CheckIcon';
-import { HeartIcon } from '../icons/HeartIcon';
+import { CoinIcon } from '../icons/CoinIcon';
 import { RewardPreview } from '../rewards/RewardPreview';
 import { rewardTitle, rewardsForRung } from '../../lib/rewards';
 
@@ -63,7 +63,7 @@ export function PathProgressBlock({ path, startOpen = false }: { path: PathState
             </Link>
             {!path.isSupporter && (
               <Link to="/supporter" className="btn-ghost h-10 gap-1.5 px-3 text-xs">
-                <HeartIcon className="h-3.5 w-3.5" /> {t('path.openAll')}
+                <CoinIcon className="h-3.5 w-3.5" /> {t('path.openAll')}
               </Link>
             )}
           </div>
@@ -116,7 +116,7 @@ function PathLadder({ path }: { path: PathState }) {
                   open ? (
                     <Link to={`/path/${rung.article.slug}`} className="inline-flex items-center gap-1.5 font-semibold text-text-primary underline-offset-4 hover:underline">
                       {rung.article.title}
-                      {!path.isSupporter && <HeartIcon className="h-3 w-3" title={t('path.supporterArticle')} />}
+                      {!path.isSupporter && <CoinIcon className="h-3 w-3" title={t('path.supporterArticle')} />}
                     </Link>
                   ) : (
                     <span className="font-semibold text-text-primary">{rung.article.title}</span>

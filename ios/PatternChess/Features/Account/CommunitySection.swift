@@ -139,14 +139,14 @@ private struct InviteCard: View {
         let earned = summary?.rewardsEarned ?? 0
         VStack(alignment: .leading, spacing: 10) {
             Text("Invite a friend to compete").font(PCFont.headingMD)
-            (Text("Send your link. When a friend joins and trains their first \(needed) positions, you get 3 months of Supporter perks and they get a month.")
+            (Text("Send your link. When a friend joins and trains their first \(needed) positions, you're a Baron for 3 months and they get a month.")
              + Text(joined > 0 ? " \(joined) \(joined == 1 ? "friend has" : "friends have") joined so far." : "").font(PCFont.bodyStrong))
                 .font(PCFont.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("invite-reward")
             if earned > 0 {
                 Text(summary?.perksUntil.flatMap(ISODate.parse).map {
-                    "Your invites have earned you Supporter perks until \($0.formatted(date: .long, time: .omitted))."
+                    "Your invites have made you a Baron until \($0.formatted(date: .long, time: .omitted))."
                 } ?? "Your invites earned \(earned) \(earned == 1 ? "reward" : "rewards") so far.")
                     .font(PCFont.bodyStrong)
                     .fixedSize(horizontal: false, vertical: true)

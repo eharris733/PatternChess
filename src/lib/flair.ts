@@ -12,7 +12,7 @@
 import type { EvaluatedAchievement } from './achievements';
 
 export type FlairTrack = 'consistency' | 'time' | 'skill' | 'supporter' | 'story';
-export type FlairIcon = 'flame' | 'calendar' | 'clock' | 'opening' | 'endgame' | 'trophy' | 'heart' | 'portal';
+export type FlairIcon = 'flame' | 'calendar' | 'clock' | 'opening' | 'endgame' | 'trophy' | 'coin' | 'portal';
 export type FlairTone = 'gold' | 'accent' | 'correct' | 'inaccuracy' | 'mistake';
 
 export interface FlairDef {
@@ -29,7 +29,7 @@ export const FLAIR_TRACK_LABEL: Record<FlairTrack, string> = {
   consistency: 'Consistency',
   time: 'Time put in',
   skill: 'Skill',
-  supporter: 'Supporter',
+  supporter: 'Baron',
   story: 'The Lord of the Board',
 };
 
@@ -46,7 +46,7 @@ export const SUPPORTER_UNLOCK = { early: 'supporter:early', active: 'supporter:a
 export interface SupporterFlairStatus {
   /** Perks on now (`is_supporter`). */
   active: boolean;
-  /** Ever subscribed (`first_supported_at`); keeps Early Supporter after lapsing. */
+  /** Ever subscribed (`first_supported_at`); keeps Founding Baron after lapsing. */
   early: boolean;
 }
 
@@ -61,8 +61,8 @@ export const FLAIRS: readonly FlairDef[] = [
   { id: 'theorist', title: 'Theorist', track: 'skill', icon: 'opening', tone: 'correct', unlockedBy: 'opening-master-10' },
   { id: 'endgame-medic', title: 'Endgame Medic', track: 'skill', icon: 'endgame', tone: 'inaccuracy', unlockedBy: 'endgame-rescue-5' },
   { id: 'pattern-master', title: 'Pattern Master', track: 'skill', icon: 'trophy', tone: 'gold', unlockedBy: 'master-50' },
-  { id: 'early-supporter', title: 'Early Supporter', track: 'supporter', icon: 'heart', tone: 'gold', unlockedBy: SUPPORTER_UNLOCK.early },
-  { id: 'patron', title: 'Patron', track: 'supporter', icon: 'heart', tone: 'accent', unlockedBy: SUPPORTER_UNLOCK.active },
+  { id: 'early-supporter', title: 'Founding Baron', track: 'supporter', icon: 'coin', tone: 'gold', unlockedBy: SUPPORTER_UNLOCK.early },
+  { id: 'patron', title: 'Baron', track: 'supporter', icon: 'coin', tone: 'accent', unlockedBy: SUPPORTER_UNLOCK.active },
   { id: 'adept', title: 'Adept', track: 'story', icon: 'portal', tone: 'correct', unlockedBy: 'story:loche' },
   { id: 'class-clown', title: 'Class Clown', track: 'story', icon: 'portal', tone: 'inaccuracy', unlockedBy: 'story:ida-valaris' },
   { id: 'hunter', title: 'Hunter', track: 'story', icon: 'portal', tone: 'mistake', unlockedBy: 'story:graegan' },

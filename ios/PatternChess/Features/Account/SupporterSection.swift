@@ -10,7 +10,7 @@ struct SupporterSection: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        AccountSection(title: "Supporter") {
+        AccountSection(title: "Baron") {
             let status = app.supporter
             let grantEnd = status?.runningGrantEnd()
             HStack(alignment: .top, spacing: 10) {
@@ -29,7 +29,7 @@ struct SupporterSection: View {
                 } label: {
                     HStack(spacing: 8) {
                         Icon(.supporter, size: 26)
-                        Text(status?.early == true ? "Support again" : "Become a supporter")
+                        Text(status?.early == true ? "Become a Baron again" : "Become a Baron")
                     }
                 }
                 .buttonStyle(.pcPrimary)
@@ -50,29 +50,29 @@ struct SupporterSection: View {
     private func day(_ d: Date) -> String { d.formatted(date: .long, time: .omitted) }
 
     private func lines(_ s: SupporterStatus?, grantEnd: Date?) -> [String] {
-        guard let s else { return ["Supporters train without a daily limit and unlock every look, flair, course and article."] }
+        guard let s else { return ["Barons train without a daily limit and unlock every look, flair, course and article."] }
         var out: [String] = []
         if s.subscribed {
             let end = s.currentPeriodEndDate
             if s.status == "past_due" {
                 out.append("Your last payment didn't go through. Stripe will try again.")
             } else if s.cancelAtPeriodEnd == true, let end {
-                out.append("Your support ends on \(day(end)). You keep the Early Supporter flair after that.")
+                out.append("Your barony ends on \(day(end)). You keep the Founding Baron flair after that.")
             } else if let end {
-                out.append("Thank you for supporting PatternChess. Next payment \(day(end)).")
+                out.append("You're a Baron. Thank you! Next payment \(day(end)).")
             } else {
-                out.append("Thank you for supporting PatternChess.")
+                out.append("You're a Baron. Thank you!")
             }
             if let grantEnd { out.append("Your invite rewards add perks until \(day(grantEnd)).") }
         } else if s.appleActive() {
-            out.append("Thank you for supporting PatternChess.")
+            out.append("You're a Baron. Thank you!")
             if let grantEnd { out.append("Your invite rewards add perks until \(day(grantEnd)).") }
         } else if let grantEnd {
-            out.append("You have Supporter perks until \(day(grantEnd)), thanks to the friends you invited.")
+            out.append("You are a Baron until \(day(grantEnd)), thanks to the friends you invited.")
         } else if s.early {
-            out.append("Thank you for supporting PatternChess. Your Early Supporter flair stays yours.")
+            out.append("Thank you for being a Baron. Your Founding Baron flair stays yours.")
         } else {
-            out.append("Supporters train without a daily limit and unlock every look, flair, course and article.")
+            out.append("Barons train without a daily limit and unlock every look, flair, course and article.")
         }
         return out
     }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKOUT_BRANDING, checkoutReturnPath, supporterCheckoutParams } from './checkoutParams';
+import { CHECKOUT_BRANDING, bandMismatch, checkoutReturnPath, supporterCheckoutParams } from './checkoutParams';
+import { BAND_PRICING } from '../../src/lib/regionalPricing';
 
 const base = { returnPath: '/dashboard', customerId: 'cus_1', userId: 'u-1', priceId: 'price_1', plan: 'annual' as const, integrationSuffix: 'abcdefgh' };
 
@@ -12,7 +13,7 @@ describe('supporterCheckoutParams', () => {
       button_color: CHECKOUT_BRANDING.button_color,
       icon: { type: 'url', url: 'https://feat-x.patternchess-1et.pages.dev/app-icon-512.png' },
     });
-    expect(p.custom_text?.submit).toMatchObject({ message: expect.stringContaining('PatternChess Supporter') });
+    expect(p.custom_text?.submit).toMatchObject({ message: expect.stringContaining('PatternChess Baron') });
     expect(p.custom_text?.after_submit).toMatchObject({ message: expect.stringContaining('EH Solutions LLC') });
     for (const t of [p.custom_text?.submit, p.custom_text?.after_submit]) {
       expect((t as { message: string }).message.length).toBeLessThanOrEqual(1200); // Stripe's limit
@@ -21,9 +22,35 @@ describe('supporterCheckoutParams', () => {
 
   it('names the plan and its billing above the pay button', () => {
     const annual = supporterCheckoutParams({ ...base, origin: 'https://patternchess.com' });
-    expect((annual.custom_text?.submit as { message: string }).message).toContain('$60 a year ($5 a month, billed annually)');
+    expect((annual.custom_text?.submit as { message: string }).message).toContain('US$60 a year (US$5 a month, billed annually)');
     const monthly = supporterCheckoutParams({ ...base, plan: 'monthly', origin: 'https://patternchess.com' });
-    expect((monthly.custom_text?.submit as { message: string }).message).toContain('$12 a month');
+    expect((monthly.custom_text?.submit as { message: string }).message).toContain('US$12 a month');
+  });
+
+  it("states the band's price, with no trial", () => {
+    const p = supporterCheckoutParams({
+      ...base,
+      plan: 'monthly',
+      band: 'C',
+      pricing: BAND_PRICING.C,
+      origin: 'https://patternchess.com',
+    });
+    const msg = (p.custom_text?.submit as { message: string }).message;
+    expect(msg).toContain(`PatternChess Baron: US$${BAND_PRICING.C.monthly.perMonth} a month.`);
+    expect(p.subscription_data).not.toHaveProperty('trial_period_days');
+    expect(p.metadata).toEqual({ band: 'C' });
+  });
+
+  it('prints band D cents in the checkout copy', () => {
+    const p = supporterCheckoutParams({ ...base, origin: 'https://patternchess.com', plan: 'annual', band: 'D', pricing: BAND_PRICING.D });
+    const msg = (p.custom_text?.submit as { message: string }).message;
+    expect(msg).toContain('US$18 a year (US$1.50 a month, billed annually)');
+  });
+
+  it('turns on Adaptive Pricing', () => {
+    const p = supporterCheckoutParams({ ...base, origin: 'https://patternchess.com' });
+    expect(p.adaptive_pricing).toEqual({ enabled: true });
+    expect(p.metadata).toEqual({ band: 'A' });
   });
 
   it('keeps the subscription wiring unchanged', () => {
@@ -66,5 +93,26 @@ describe('checkoutReturnPath', () => {
     for (const bad of [undefined, 42, '', 'https://evil.example/', '//evil.example', '/\\evil', '/login', '/']) {
       expect(checkoutReturnPath(bad)).toBe('/dashboard');
     }
+  });
+});
+
+describe('bandMismatch', () => {
+  const session = (band: string | undefined, country: string | null) =>
+    ({
+      metadata: band ? { band } : {},
+      customer_details: country ? { address: { country } } : null,
+    }) as unknown as Parameters<typeof bandMismatch>[0];
+
+  it('flags a discounted band paid from a dearer country', () => {
+    expect(bandMismatch(session('C', 'US'))).toBe('band C, billing US (band A)');
+    expect(bandMismatch(session('C', 'BR'))).toBe('band C, billing BR (band B)');
+  });
+
+  it('is quiet when the band matches, is full price, or the country is unknown', () => {
+    expect(bandMismatch(session('C', 'IN'))).toBeNull();
+    expect(bandMismatch(session('B', 'IN'))).toBeNull();
+    expect(bandMismatch(session('A', 'IN'))).toBeNull();
+    expect(bandMismatch(session(undefined, 'US'))).toBeNull();
+    expect(bandMismatch(session('C', null))).toBeNull();
   });
 });

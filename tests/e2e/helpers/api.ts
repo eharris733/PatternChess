@@ -300,6 +300,14 @@ export async function stubRpc(page: Page, handlers: RpcHandlers = {}, opts: Stub
   const recorder = rec;
   const fallback = opts.fallback ?? defaultRpcValue;
 
+  // Baron prices (functions/api/stripe/pricing.ts): band A,
+  // unless a spec routes it itself (later routes win).
+  await page.route('**/api/stripe/pricing*', (route: Route) =>
+    route.fulfill({
+      json: { band: 'A', pricing: { annual: { perMonth: 5, perYear: 60 }, monthly: { perMonth: 12 } } },
+    }),
+  );
+
   await page.route('**/api/rpc/*', async (route: Route) => {
     const req = route.request();
     const name = decodeURIComponent(new URL(req.url()).pathname.split('/').pop() ?? '');

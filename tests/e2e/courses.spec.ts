@@ -671,7 +671,7 @@ test.describe('courses', () => {
     });
     await page.goto('/courses/avoid-knight-forks');
     await expect(page).toHaveURL(/\/3$/);
-    await expect(page.getByTestId('course-supporter-gate')).toContainText('Day 3 onward is for supporters');
+    await expect(page.getByTestId('course-supporter-gate')).toContainText('Day 3 onward is for Barons');
     await expect(page.getByTestId('course-video')).toHaveCount(0);
     await expect(page.getByTestId('course-drill')).toHaveCount(0);
     expect(state.rec.callsTo('courses.dayContent')).toHaveLength(0);

@@ -212,7 +212,7 @@ export function StoryMapRoute() {
                       lock === 'guest'
                         ? 'Sign up to continue the story'
                         : lock === 'supporter'
-                          ? 'Chapter 2 is for supporters'
+                          ? 'Chapter 2 is for Barons'
                           : lock === 'previous'
                             ? `Beat ${midSentence(STORY_BOTS[i - 1].name)} to continue`
                             : null
@@ -301,7 +301,7 @@ function ChapterCard({ chapter, isSupporter }: { chapter: StoryChapter; isSuppor
       {chapter.requiresSupporter && (
         <span className="mt-1 flex items-center gap-1.5 text-sm text-[#F2C94C]">
           {!isSupporter && <LockIcon className="h-3.5 w-3.5" />}
-          Supporter chapter
+          Baron chapter
         </span>
       )}
     </li>

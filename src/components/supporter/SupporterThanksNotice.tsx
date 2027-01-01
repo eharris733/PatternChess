@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSupporter } from '../../hooks/useSupporter';
-import { HeartIcon } from '../icons/HeartIcon';
+import { CoinIcon } from '../icons/CoinIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { useT } from '../../i18n/useT';
 
@@ -44,7 +44,7 @@ export function SupporterThanksNotice() {
       data-testid="supporter-thanks"
       className="fixed bottom-4 right-4 z-40 max-w-sm card flex items-start gap-3 pr-10"
     >
-      <HeartIcon className="h-5 w-5 shrink-0 mt-0.5" />
+      <CoinIcon className="h-5 w-5 shrink-0 mt-0.5" />
       <p className="text-sm text-text-primary">{isSupporter ? t('supporterThanks.active') : t('supporterThanks.pending')}</p>
       <button type="button" aria-label={t('common.close')} className="btn-ghost absolute top-2 right-2 p-1" onClick={dismiss}>
         <CloseIcon className="h-4 w-4" />

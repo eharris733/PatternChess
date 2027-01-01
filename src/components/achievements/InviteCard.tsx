@@ -38,8 +38,8 @@ export function InviteCard() {
       <div className="flex flex-col gap-1">
         <h2 className="heading-md">Invite a friend to compete</h2>
         <p className="text-text-primary text-sm" data-testid="invite-reward">
-          Send your link. When a friend joins and trains their first {needed} positions, you get 3
-          months of Supporter perks and they get a month.
+          Send your link. When a friend joins and trains their first {needed} positions, you're a Baron
+          for 3 months and they get a month.
           {joined > 0 && (
             <span className="font-semibold">
               {' '}
@@ -50,7 +50,7 @@ export function InviteCard() {
         {earned > 0 && (
           <p className="text-text-primary text-sm font-semibold" data-testid="invite-earned">
             {perksUntil
-              ? `Your invites have earned you Supporter perks until ${perksUntil.toLocaleDateString()}.`
+              ? `Your invites have made you a Baron until ${perksUntil.toLocaleDateString()}.`
               : `Your invites earned ${earned} ${earned === 1 ? 'reward' : 'rewards'} so far.`}
           </p>
         )}

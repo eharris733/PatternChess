@@ -70,18 +70,20 @@ export function TermsRoute() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="6. Supporter subscription" id="supporter">
+      <LegalSection heading="6. Baron subscription" id="supporter">
         <p>
           PatternChess is free to use, up to a daily training limit. You may choose to become a
-          supporter for $60 (USD) a year, billed annually (shown as $5 a month), or $12 (USD) a month,
-          billed monthly. Supporters who joined on the original $5 a month plan keep it.
+          Baron (our supporter subscription) for $12 (USD) a month, billed monthly, or $60 (USD) a
+          year, billed annually (shown as $5 a month). Prices are lower in some countries, based on
+          where you subscribe from, and checkout may show them in your local currency. Subscribers who
+          joined on the original $5 a month plan keep it.
           Payments on the website are processed by Stripe on behalf of EH Solutions LLC; we never see or store your
           card number.
         </p>
         <p>
           Your subscription renews automatically at the end of each billing period (a year or a month)
           until you cancel. You can cancel any time
-          from "Manage subscription" in your profile; you keep supporter perks until the end of the
+          from "Manage subscription" in your profile; you keep Baron perks until the end of the
           period you have paid for, and you are not charged again. Payments already made are not
           refunded, except where the law requires it. If you think you were charged in error, email us
           within 30 days and we will look into it.
@@ -94,8 +96,8 @@ export function TermsRoute() {
           cancel an App Store subscription.
         </p>
         <p>
-          Supporter perks (such as flair, early access to the mobile app beta, and supporter-only
-          content) may change over time. The Early Supporter flair stays on your account after your
+          Baron perks (such as flair, early access to the mobile app beta, and Baron-only content)
+          may change over time. The Founding Baron flair stays on your account after your
           subscription ends.
         </p>
       </LegalSection>

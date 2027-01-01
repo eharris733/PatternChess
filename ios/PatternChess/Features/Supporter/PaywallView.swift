@@ -11,11 +11,11 @@ enum PaywallReason: Equatable {
 
     var title: String {
         switch self {
-        case .general: "Become a supporter"
-        case .dailyLimit(.positions): "Today's blunders: done"
-        case .dailyLimit(.openings): "Today's opening reviews: done"
-        case .dailyLimit(.endgames): "Today's endgames: done"
-        case .item(let name): "\(name) is a supporter perk"
+        case .general: "Become a Baron"
+        case .dailyLimit(.positions): "Today's free blunders are used"
+        case .dailyLimit(.openings): "Today's free opening reviews are used"
+        case .dailyLimit(.endgames): "Today's free endgames are used"
+        case .item(let name): "\(name) is a Baron perk"
         case .biggerPlan: "A bigger plan"
         case .villain(let name): "Play \(name) now"
         }
@@ -28,7 +28,7 @@ enum PaywallReason: Equatable {
     }
 }
 
-/// The Supporter sheet (Chessigma's paywall layout, our copy and look): what
+/// The Baron (supporter) sheet (Chessigma's paywall layout, our copy and look): what
 /// you get, yearly vs monthly with real App Store prices, Continue, Restore.
 struct PaywallView: View {
     var reason: PaywallReason = .general
@@ -45,12 +45,12 @@ struct PaywallView: View {
         (.play, "Every villain", "Play any of them now, in any order."),
         (.lesson, "Every course lesson", "Every day of every course, past the free ones."),
         (.theme, "Every look", "All board themes and piece sets."),
-        (.supporter, "Supporter heart", "Next to your name on the leaderboards."),
+        (.supporter, "The Baron coin", "Next to your name on the leaderboards."),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
-            PCTopBar(title: "Supporter", leading: .close) { dismiss() }
+            PCTopBar(title: "Baron", leading: .close) { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
@@ -169,7 +169,7 @@ struct PaywallView: View {
 
     private var thanks: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("You're a supporter. Thank you.").font(PCFont.headingMD)
+            Text("You're a Baron. Thank you.").font(PCFont.headingMD)
             Button("Manage subscription") {
                 if let url = URL(string: "https://apps.apple.com/account/subscriptions") { openURL(url) }
             }

@@ -28,7 +28,7 @@ const FAQS: FaqItem[] = [
   {
     question: 'Is PatternChess free?',
     answer:
-      "Yes, your daily plan is free, every day. Sign in with Google or Lichess, connect your Chess.com or Lichess username, and start training on your own games. If you'd like to help keep it running, you can become a supporter for $5 a month, billed annually ($12 if you pay monthly). Supporters train without a daily limit and get flair and early access to the mobile app beta.",
+      "Yes, your daily plan is free, every day. Sign in with Google or Lichess, connect your Chess.com or Lichess username, and start training on your own games. Barons train without a daily limit, for $12 a month or $5 a month billed annually (lower in some countries). They also get every course lesson, every article on the path, and Baron flair.",
   },
   {
     question: 'How much time does it take each day?',

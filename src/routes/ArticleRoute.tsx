@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BackLink } from '../components/BackLink';
 import { Skeleton } from '../components/Skeleton';
-import { HeartIcon } from '../components/icons/HeartIcon';
+import { CoinIcon } from '../components/icons/CoinIcon';
 import { articleBySlug, rungOpen } from '../lib/progression';
 import { usePathProgress } from '../hooks/usePathProgress';
 import { supabaseService } from '../services/supabaseService';
@@ -53,17 +53,17 @@ export function ArticleRoute() {
           <p className="text-lg text-text-primary leading-relaxed" dangerouslySetInnerHTML={{ __html: article.teaserHtml }} />
           <section className="card flex flex-col gap-3 border-gold-dark" data-testid="article-supporter-gate">
             <p className="flex items-center gap-2 font-semibold">
-              <HeartIcon className="h-4 w-4" />
-              {open ? 'The rest of this article is for supporters.' : `Unlocks at ${article.unlockAt.toLocaleString()} positions.`}
+              <CoinIcon className="h-4 w-4" />
+              {open ? 'The rest of this article is for Barons.' : `Unlocks at ${article.unlockAt.toLocaleString()} positions.`}
             </p>
             <p className="text-sm text-text-primary">
               {open
-                ? 'From $5 a month (billed annually), supporters keep PatternChess running and read every article on the path.'
-                : `${(article.unlockAt - path.trained).toLocaleString()} positions to go. Supporters can read every article now.`}
+                ? 'Barons read every article on the path and train without a daily limit.'
+                : `${(article.unlockAt - path.trained).toLocaleString()} positions to go. Barons can read every article now.`}
             </p>
             <div>
               <Link to="/supporter" className="btn-primary">
-                Become a supporter
+                Become a Baron
               </Link>
             </div>
           </section>

@@ -16,7 +16,8 @@ export const ANNUAL_SAVING_PCT = Math.round(
   (1 - SUPPORTER_PRICING.annual.perYear / (SUPPORTER_PRICING.monthly.perMonth * 12)) * 100,
 );
 
-export const DEFAULT_SUPPORTER_PLAN: SupporterPlan = 'annual';
+/** Monthly since 2026-12-29: every abandoned checkout was the $60 annual screen; the one monthly checkout paid. */
+export const DEFAULT_SUPPORTER_PLAN: SupporterPlan = 'monthly';
 
 export function isSupporterPlan(v: unknown): v is SupporterPlan {
   return v === 'annual' || v === 'monthly';

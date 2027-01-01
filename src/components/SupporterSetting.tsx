@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useSupporter } from '../hooks/useSupporter';
 import { useSupporterCheckout } from '../hooks/useSupporterCheckout';
-import { HeartIcon } from './icons/HeartIcon';
+import { CoinIcon } from './icons/CoinIcon';
 import { useT } from '../i18n/useT';
 
 /**
@@ -21,7 +21,7 @@ export function SupporterSetting() {
   return (
     <section className="card flex flex-col gap-3 scroll-mt-6" id="supporter" data-testid="supporter-setting">
       <h2 className="heading-md flex items-center gap-2">
-        {isSupporter && <HeartIcon className="h-5 w-5" />}
+        {isSupporter && <CoinIcon className="h-5 w-5" />}
         {t('supporter.title')}
       </h2>
       {subscribed ? (

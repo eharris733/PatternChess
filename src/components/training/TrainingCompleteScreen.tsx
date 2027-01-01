@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { useAuth } from '../../auth/useAuth';
 import { useDailyPlan, type PlanStepId } from '../../hooks/useDailyPlan';
@@ -24,6 +24,10 @@ import { openingPicks, openingSession } from '../../lib/openingPicks';
 import { useDrillsOfKind } from '../../hooks/useDrillsOfKind';
 import { useOpeningTable } from '../../hooks/useOpeningTable';
 import { useQuotaGuard } from '../../hooks/useDailyQuota';
+import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
+import { useSupporterPricing } from '../../hooks/useSupporterPricing';
+import { defaultPlanForBand, formatUsd } from '../../lib/regionalPricing';
+import { useCycleDistribution } from '../../hooks/useCycleDistribution';
 
 // The first session that finishes the whole plan says so; later ones say "Session done".
 const PLAN_DONE_KEY = 'pc:plan-done-shown';
@@ -120,6 +124,11 @@ export function TrainingCompleteScreen({
   const { profile } = useAuth();
   const t = useT();
   const plan = useDailyPlan();
+  const { checkout, pending: checkoutPending, error: checkoutError } = useSupporterCheckout();
+  const { pricing, band, ready: bandReady } = useSupporterPricing();
+  const upsellPlan = defaultPlanForBand(band);
+  // Never-trained positions from the player's games (openings have their own limit).
+  const backlog = useCycleDistribution().data?.newPositions ?? 0;
   const today = plan.today;
 
   // The account's first day: say what they fixed and why to come back tomorrow.
@@ -139,10 +148,16 @@ export function TrainingCompleteScreen({
       plan_run: planRun,
       first_day: firstDay,
     });
-    if (cappedOut && !unlimited) track('daily_cap_hit', { kind: cappedKind ?? 'positions', source: 'session' });
     // Once per completed session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The paywall view, once the band is the server's.
+  const capLogged = useRef(false);
+  useEffect(() => {
+    if (!cappedOut || unlimited || !bandReady || capLogged.current) return;
+    capLogged.current = true;
+    track('daily_cap_hit', { kind: cappedKind ?? 'positions', source: 'session', band });
+  }, [cappedOut, unlimited, bandReady, cappedKind, band]);
 
   // Every drill write lands first, then the plan's counts refetch, so the
   // verdict (and the next session's caps) include this session.
@@ -200,6 +215,7 @@ export function TrainingCompleteScreen({
 
   const limitKind = cappedKind ?? 'positions';
   const limitCount = FREE_DAILY_LIMIT[limitKind];
+  const backlogDays = Math.ceil(backlog / Math.max(1, limitCount));
 
   // The whole plan is done (the session that finished it, or any run of it):
   // one screen with the summary and what to explore (2026-12-16 review, item 10).
@@ -274,6 +290,12 @@ export function TrainingCompleteScreen({
           <p className="text-text-primary">
             {t(limitKind === 'positions' ? 'limit.body.positions' : 'limit.body.openings', { count: limitCount })}
           </p>
+          {limitKind === 'positions' && backlog > 0 && (
+            <p className="text-text-primary" data-testid="training-capped-backlog">
+              {t('limit.backlog.body', { count: backlog })}
+              {backlogDays >= 2 ? ` ${t('limit.backlog.pace', { limit: limitCount, days: backlogDays })}` : ''}
+            </p>
+          )}
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
@@ -285,16 +307,35 @@ export function TrainingCompleteScreen({
           {t(`planRun.go.${goOn}`)}
         </button>
       ) : cappedOut && !unlimited ? (
-        <button
-          type="button"
-          className="btn-primary"
-          data-testid="training-capped-upsell"
-          onClick={() =>
-            openDailyLimit({ kind: limitKind, limit: limitCount, resetsAt: limitResetsAt ?? Date.now() })
-          }
-        >
-          {t('limit.cta')}
-        </button>
+        // One tap to Stripe on the band's default plan (annual in band D); "See plans" opens the full sheet.
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="training-capped-upsell"
+            disabled={checkoutPending != null}
+            onClick={() => checkout(upsellPlan, 'complete_screen')}
+          >
+            {checkoutPending === 'checkout' ? t('supporterUnlock.opening') : t('supporterUnlock.oneClick')}
+          </button>
+          <p className="text-center text-xs text-text-primary" data-testid="training-capped-terms">
+            {upsellPlan === 'annual'
+              ? t('supporterPlan.perYear', { amount: formatUsd(pricing.annual.perYear) })
+              : t('supporterPlan.perMonth', { amount: formatUsd(pricing.monthly.perMonth) })}
+ · {t('supporterPlan.cancel')}{' '}
+            <button
+              type="button"
+              className="underline underline-offset-2"
+              data-testid="training-capped-plans"
+              onClick={() =>
+                openDailyLimit({ kind: limitKind, limit: limitCount, resetsAt: limitResetsAt ?? Date.now() })
+              }
+            >
+              {t('supporterUnlock.seePlans')}
+            </button>
+          </p>
+          {checkoutError && <p className="text-incorrect text-sm">{checkoutError}</p>}
+        </div>
       ) : openings ? (
         <>
           <button type="button" className="btn-primary" onClick={keepGoing} data-testid="keep-training">

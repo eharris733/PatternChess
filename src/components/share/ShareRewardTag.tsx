@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { useShareReferral } from '../../hooks/useShareReferral';
 import { useT } from '../../i18n/useT';
-import { HeartIcon } from '../icons/HeartIcon';
+import { CoinIcon } from '../icons/CoinIcon';
 
 /**
  * A small "Earn Supporter" tag on a Share button: shared links carry the
@@ -22,7 +22,7 @@ export function ShareRewardTag({ badge = false }: { badge?: boolean }) {
       )}
       data-testid="share-reward-tag"
     >
-      <HeartIcon className="h-3 w-3" />
+      <CoinIcon className="h-3 w-3" />
       {t('share.rewardTag')}
     </span>
   );

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
 import { LandingFooter } from '../components/landing/LandingFooter';
-import { HeartIcon } from '../components/icons/HeartIcon';
+import { CoinIcon } from '../components/icons/CoinIcon';
 import { useAuth } from '../auth/useAuth';
 import { LANDING_STATS_SNAPSHOT, useLandingStats } from '../hooks/useLandingStats';
 import { useSupporter } from '../hooks/useSupporter';
@@ -11,23 +11,28 @@ import { useSupporterCheckout } from '../hooks/useSupporterCheckout';
 import { useHead } from '../seo/useHead';
 import { breadcrumbJsonLd } from '../seo/jsonLd';
 import { loginUrlWithNext, supporterCheckoutResume } from '../lib/nextPath';
-import { DEFAULT_SUPPORTER_PLAN, SUPPORTER_PRICING, isSupporterPlan, type SupporterPlan } from '../lib/supporterPricing';
+import { isSupporterPlan } from '../lib/supporterPricing';
+import { formatUsd } from '../lib/regionalPricing';
+import { track } from '../lib/analytics';
+import { usePlanChoice, useSupporterPricing } from '../hooks/useSupporterPricing';
 import { SupporterPlanChoice } from '../components/supporter/SupporterPlanChoice';
 
 const PERKS: { title: string; body: string }[] = [
   { title: 'Unlimited training', body: 'No daily limit on positions, opening reviews or endgames, and a daily goal past 20 blunders.' },
+  { title: 'Every course lesson', body: 'Day 3 onward of every course, every new course as it launches, and the article at each path milestone.' },
   { title: 'Every look', body: 'All board themes, piece sets and avatar items, without waiting for path milestones.' },
-  { title: 'Courses + articles', body: 'Every course lesson and the article at each path milestone.' },
-  { title: 'Flair', body: 'A badge next to your name on your profile and on the leaderboards.' },
+  { title: 'The Baron coin', body: 'The Baron title and a gold coin next to your name, on your profile and the leaderboards.' },
   { title: 'Mobile app', body: 'First in line for the beta when it opens.' },
-  { title: 'Thanks', body: "You're the reason this exists." },
+  { title: 'Cancel any time', body: 'Monthly by default. Stop whenever you like from your profile, and keep your perks to the end of the month.' },
 ];
 
 const CTA =
   'inline-block font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-gold-dark text-bg px-5 py-3 rounded-none shadow-card hover:shadow-card-hover hover:translate-x-[2px] hover:translate-y-[2px] transition-all disabled:opacity-60';
 
 /**
- * Public: the supporter tier ($5/month billed annually, or $12 monthly). Checkout and the Customer Portal are
+ * Public: the Baron (supporter) tier, $12 monthly (the default) or $5/month
+ * billed annually, in the visitor's price band (useSupporterPricing).
+ * Checkout and the Customer Portal are
  * Stripe-hosted (functions/api/stripe/*); perks switch on from the webhook,
  * so the thank-you state polls until the `supporters` row turns active.
  */
@@ -39,23 +44,30 @@ export function SupporterRoute() {
   // `checkout=1` (older links) means the default plan; `checkout=monthly|annual` names one.
   const resumeParam = params.get('checkout');
   const resumeCheckout = resumeParam === '1' || isSupporterPlan(resumeParam);
-  const [plan, setPlan] = useState<SupporterPlan>(isSupporterPlan(resumeParam) ? resumeParam : DEFAULT_SUPPORTER_PLAN);
+  const [plan, setPlan] = usePlanChoice(isSupporterPlan(resumeParam) ? resumeParam : null);
   const { status, isSupporter, isPending: supporterPending } = useSupporter();
   const { checkout, manage, pending, error } = useSupporterCheckout();
   const resumed = useRef(false);
   const { data: stats } = useLandingStats();
   const elo = (stats ?? LANDING_STATS_SNAPSHOT).eloGained;
   const queryClient = useQueryClient();
+  const { pricing, band, ready: bandReady } = useSupporterPricing();
+  const viewLogged = useRef(false);
+  useEffect(() => {
+    if (!bandReady || viewLogged.current) return;
+    viewLogged.current = true;
+    track('paywall_viewed', { surface: 'supporter_page', band, signed_in: !!session });
+  }, [bandReady, band, session]);
 
   useHead({
-    title: 'Support PatternChess',
+    title: 'Become a Baron',
     description:
-      'PatternChess is a free daily chess-training plan. Supporters chip in from $5 a month (billed annually) to keep it running, train without a daily limit, unlock every look and course, and get flair and early access to the mobile app.',
+      'PatternChess is a free daily chess-training plan. Barons train without a daily limit, open every course lesson and look, and wear the Baron coin, from $5 a month billed annually.',
     canonical: '/supporter',
     jsonLd: [
       breadcrumbJsonLd([
         { name: 'Home', url: '/' },
-        { name: 'Support', url: '/supporter' },
+        { name: 'Baron', url: '/supporter' },
       ]),
     ],
   });
@@ -94,12 +106,14 @@ export function SupporterRoute() {
       <main id="main" className="flex-1 scroll-mt-20">
         <div className="max-w-3xl mx-auto px-6 py-12 flex flex-col gap-10">
           <header className="flex flex-col gap-3">
-            <span className="font-mono uppercase text-xs tracking-tight text-gold-dark">Support PatternChess</span>
-            <h1 className="text-3xl font-bold tracking-tight">Back the thing that's backing your chess.</h1>
+            <span className="font-mono uppercase text-xs tracking-tight text-gold-dark flex items-center gap-1.5">
+              <CoinIcon className="h-4 w-4" /> Become a Baron
+            </span>
+            <h1 className="text-3xl font-bold tracking-tight">No daily limit on your own blunders.</h1>
             <p className="text-lg text-text-primary leading-relaxed">
-              Your daily plan on PatternChess is free for everyone. Supporters chip in $
-              {SUPPORTER_PRICING.annual.perMonth} a month, billed annually, to keep it running, train without a
-              daily limit, and unlock everything.
+              Your daily plan on PatternChess stays free for everyone. Barons train as much as they want, open
+              every course lesson and every look, and wear the Baron coin. ${formatUsd(pricing.monthly.perMonth)} a month, or $
+              {formatUsd(pricing.annual.perMonth)} a month billed annually.
             </p>
             {elo > 0 && (
               <p className="text-text-primary">
@@ -113,17 +127,17 @@ export function SupporterRoute() {
               <div className="h-12" aria-busy="true" data-testid="supporter-cta-loading" />
             ) : thanks && !isSupporter && session ? (
               <p className="text-text-primary" role="status">
-                Thank you! Your supporter perks switch on in a few seconds.
+                Thank you! Your Baron perks switch on in a few seconds.
               </p>
             ) : isSupporter ? (
               <>
                 <p className="flex items-center gap-2 text-lg font-semibold">
-                  <HeartIcon className="h-5 w-5" /> You're a supporter. Thank you.
+                  <CoinIcon className="h-5 w-5" /> You're a Baron. Thank you.
                 </p>
                 <p className="text-sm text-text-primary">
                   {status?.cancelAtPeriodEnd && status.currentPeriodEnd
-                    ? `Your support ends on ${status.currentPeriodEnd.toLocaleDateString()}. You keep the Early Supporter flair after that.`
-                    : 'Pick your supporter flair from your profile.'}
+                    ? `Your barony ends on ${status.currentPeriodEnd.toLocaleDateString()}. You keep the Founding Baron flair after that.`
+                    : 'Pick your Baron flair from your profile.'}
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <Link to="/profile" className="btn-outline">
@@ -145,7 +159,7 @@ export function SupporterRoute() {
                     onClick={() => checkout(plan)}
                     data-testid="supporter-checkout"
                   >
-                    {pending === 'checkout' ? 'Opening checkout…' : 'Become a supporter'}
+                    {pending === 'checkout' ? 'Opening checkout…' : 'Become a Baron'}
                   </button>
                 </div>
                 <p className="text-sm text-text-primary">Cancel any time. Your daily training stays free either way.</p>
@@ -156,7 +170,7 @@ export function SupporterRoute() {
                 <p className="text-text-primary">Sign in and we'll take you straight to checkout.</p>
                 <div>
                   <Link to={loginUrlWithNext(supporterCheckoutResume(plan))} className={CTA} data-testid="supporter-sign-in">
-                    Sign in to support
+                    Sign in to become a Baron
                   </Link>
                 </div>
               </>
@@ -165,7 +179,7 @@ export function SupporterRoute() {
           </section>
 
           <section className="flex flex-col gap-4">
-            <h2 className="font-mono uppercase tracking-tight text-xl">What supporters get</h2>
+            <h2 className="font-mono uppercase tracking-tight text-xl">What Barons get</h2>
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {PERKS.map((p) => (
                 <li key={p.title} className="border-2 border-text-primary bg-surface p-4 flex flex-col gap-1">

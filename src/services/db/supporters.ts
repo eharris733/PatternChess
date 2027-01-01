@@ -1,5 +1,6 @@
 import { rpc } from '../../lib/api';
 import { DEFAULT_SUPPORTER_PLAN, type SupporterPlan } from '../../lib/supporterPricing';
+import { BAND_PRICING, isPriceBand, type BandPricing, type PriceBand } from '../../lib/regionalPricing';
 
 interface SupporterRow {
   status: string;
@@ -54,28 +55,57 @@ export async function getMySupporterStatus(): Promise<SupporterStatus | null> {
 }
 
 // Same-origin Pages Functions: the better-auth session cookie authenticates.
-async function postStripe(path: 'checkout' | 'portal', payload?: Record<string, unknown>): Promise<string> {
+async function postStripe(path: 'checkout' | 'portal', payload?: Record<string, unknown>): Promise<CheckoutStart> {
   const res = await fetch(`/api/stripe/${path}`, {
     method: 'POST',
     credentials: 'same-origin',
     ...(payload ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) } : {}),
   });
-  const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string; band?: unknown };
   if (res.status === 401) throw new Error('Sign in first.');
   if (!res.ok || !body.url) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body.url;
+  return { url: body.url, band: isPriceBand(body.band) ? body.band : 'A' };
 }
 
-/** URL of a Stripe Checkout page for the supporter subscription on `plan` (returns to the current page). */
-export function createSupporterCheckout(plan: SupporterPlan = DEFAULT_SUPPORTER_PLAN): Promise<string> {
+export interface CheckoutStart {
+  url: string;
+  /** The price band the session charges (src/lib/regionalPricing.ts). */
+  band: PriceBand;
+}
+
+/** `?country=XX` on the page, passed on so test-key deployments can try a band (production ignores it). */
+function countryOverride(): string | undefined {
+  return new URLSearchParams(window.location.search).get('country') ?? undefined;
+}
+
+/** A Stripe Checkout page for the Baron subscription on `plan` (returns to the current page). */
+export function createSupporterCheckout(plan: SupporterPlan = DEFAULT_SUPPORTER_PLAN): Promise<CheckoutStart> {
   // Back/cancel on Stripe returns to this page; success adds ?supporter=thanks
   // (SupporterThanksNotice). The server only keeps same-origin paths.
-  return postStripe('checkout', { returnTo: window.location.pathname + window.location.search, plan });
+  return postStripe('checkout', { returnTo: window.location.pathname + window.location.search, plan, country: countryOverride() });
+}
+
+export interface SupporterPricingInfo {
+  band: PriceBand;
+  pricing: BandPricing;
+}
+
+/** The prices this visitor would pay (functions/api/stripe/pricing.ts). */
+export async function getSupporterPricing(): Promise<SupporterPricingInfo> {
+  const q = countryOverride();
+  const res = await fetch(`/api/stripe/pricing${q ? `?country=${encodeURIComponent(q)}` : ''}`, { credentials: 'same-origin' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = (await res.json()) as { band?: unknown; pricing?: BandPricing };
+  const band = isPriceBand(body.band) ? body.band : 'A';
+  return {
+    band,
+    pricing: body.pricing ?? BAND_PRICING[band],
+  };
 }
 
 /** URL of the Stripe Customer Portal (update card, cancel, invoices). */
-export function createSupporterPortal(): Promise<string> {
-  return postStripe('portal');
+export async function createSupporterPortal(): Promise<string> {
+  return (await postStripe('portal')).url;
 }
 
 export interface AdminSupporter {

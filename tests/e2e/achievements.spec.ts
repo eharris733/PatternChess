@@ -233,10 +233,10 @@ test('an unlocked flair can be picked on the profile and shows on leaderboards',
   const picker = page.getByTestId('flair-picker');
   await expect(picker).toBeVisible();
   await expect(picker.getByTestId('flair-option-grinder')).toHaveAttribute('data-locked', 'true');
-  // Supporter flair is locked for a free player, and leads to checkout.
+  // Baron flair is locked for a free player, and leads to checkout.
   await picker.getByTestId('flair-option-patron').click();
   const sheet = page.getByTestId('supporter-unlock');
-  await expect(sheet).toContainText('Patron flair');
+  await expect(sheet).toContainText('Baron flair');
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(picker).toBeVisible();
