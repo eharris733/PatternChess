@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import type { NotifierRpc } from '../../_shared/db';
 import { json, stripeClient, supporterBy, syncSubscriptionFor, type StripeEnv, type SyncResult } from '../../_shared/supporters';
+import { requestDiscordSync } from '../../_shared/rpc/discord';
 import { requestSupporterThanks } from '../../_shared/supporterThanks';
 
 type WebhookEnv = StripeEnv & { NOTIFIER?: NotifierRpc };
@@ -82,6 +83,8 @@ export const onRequestPost: PagesFunction<WebhookEnv> = async ({ request, env, w
     }
   }
   const done = synced as SyncResult | null;
+  // Started, renewed or ended: their Baron role on Discord follows.
+  if (done?.userId) waitUntil(requestDiscordSync(env, done.userId));
   if (done?.perks && done.userId) {
     const userId = done.userId;
     waitUntil(requestSupporterThanks(env, userId).then((r) => console.log(`[stripe] ${event.id}: ${r}`)));

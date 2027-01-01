@@ -28,6 +28,7 @@ export const onRequestPost: PagesFunction<StripeEnv & AppEnv> = async ({ request
         if (!env.STRIPE_SECRET_KEY) throw new Error('Stripe is not configured');
         await stripeClient(env).subscriptions.cancel(id);
       },
+      unlinkDiscord: async (id) => env.NOTIFIER?.unlinkDiscord?.(id),
     });
     if (appleCode && appleSubject) {
       const revoked = await revokeAppleAuthorization(env, appleCode, appleSubject);

@@ -52,6 +52,7 @@ import { handleBoardImage } from './board/route';
 import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
 import { discordQueueCheck, postDailyPuzzle, previewNextPuzzle } from './discordPuzzle';
+import { linkDiscord, sweepDiscord, syncDiscord, unlinkDiscord, type LinkStatus } from './discordLink';
 import { postNewVideos } from './discordVideos';
 import { persistLearnedHours } from './facts/sendHour';
 import { buildLinks, isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
@@ -110,6 +111,10 @@ export interface Env extends SendEnv {
   DISCORD_PUZZLE_WEBHOOK?: string;
   /** Discord webhook of #new-videos (secret, discordVideos.ts); unset = no video posts. */
   DISCORD_VIDEOS_WEBHOOK?: string;
+  /** The Discord bot (secret, discordLink.ts): gives connected players their server roles; unset = off. */
+  DISCORD_BOT_TOKEN?: string;
+  /** OAuth secret of the same Discord application (secret): needed to connect an account. */
+  DISCORD_CLIENT_SECRET?: string;
   /** Reply-To for every email that allows it (feature 13); unset = none. */
   REPLY_TO?: string;
 }
@@ -123,14 +128,15 @@ const MAX_PER_RUN = 300;
  * statements per opted-in player (chunks of 90: ~190 for 900 players); each
  * send costs up to QUERIES_PER_SEND (confirm token, the pending insert, the
  * 'sent' update; a holdout row 1); QUERIES_AFTER_OUTBOX is kept for the
- * learned send hours and the health checks that run after it (~40 today).
+ * learned send hours, the health checks (~40 today) and the Discord role
+ * sweep (up to ~60) that run after it.
  * runOutbox counts what it issues and stops sending before a send could go
  * over, so a large Sunday run ends early ("over the query budget" in the
  * summary) instead of failing mid-send. At 300 sends (600–900 statements)
  * that only happens past ~1,000 opted-in players: then split the run.
  */
 const QUERIES_PER_SEND = 3;
-const QUERIES_AFTER_OUTBOX = 100;
+const QUERIES_AFTER_OUTBOX = 180;
 
 /** A fresh per-run events loader (one API call per region per run). */
 function eventsLoader(env: Env) {
@@ -581,6 +587,17 @@ export default class Notifier extends WorkerEntrypoint<Env> {
             discord.push({ id: 'discord-videos', ok: false, threshold: 6, detail: err instanceof Error ? err.message : String(err) });
           }
         }
+        // Server roles of connected players (discordLink.ts).
+        if (env.DISCORD_BOT_TOKEN) {
+          try {
+            const r = await sweepDiscord(env, now);
+            if (r.synced || r.failed) console.log(JSON.stringify({ msg: 'discord roles', ...r }));
+            discord.push({ id: 'discord-roles', ok: true });
+          } catch (err) {
+            console.error('[notifier] discord roles failed', err);
+            discord.push({ id: 'discord-roles', ok: false, detail: err instanceof Error ? err.message : String(err) });
+          }
+        }
         try {
           const a = await runAlerts(env, now, [...runChecks(summary, runError), ...discord]);
           const failing = a.results.filter((r) => !r.ok).map((r) => r.id);
@@ -610,6 +627,37 @@ export default class Notifier extends WorkerEntrypoint<Env> {
     } catch (err) {
       console.error('[notifier] sendSupporterThanks failed', err);
       return { sent: false, reason: 'error' };
+    }
+  }
+
+  /** RPC (Pages → NOTIFIER binding): connect a Discord account (functions/api/discord/callback.ts). */
+  async linkDiscord(input: { userId: string; code: string; redirectUri: string }): Promise<{ status: LinkStatus }> {
+    try {
+      return { status: await linkDiscord(this.env, input) };
+    } catch (err) {
+      console.error('[notifier] linkDiscord failed', err);
+      return { status: 'failed' };
+    }
+  }
+
+  /** RPC (Pages → NOTIFIER binding): a connected player's roles may have changed (flair, Baron). */
+  async syncDiscord(userId: string): Promise<{ ok: boolean }> {
+    try {
+      return { ok: await syncDiscord(this.env, userId) };
+    } catch (err) {
+      console.error('[notifier] syncDiscord failed', err);
+      return { ok: false };
+    }
+  }
+
+  /** RPC (Pages → NOTIFIER binding): take our roles back and forget the account. */
+  async unlinkDiscord(userId: string): Promise<{ ok: boolean }> {
+    try {
+      await unlinkDiscord(this.env, userId);
+      return { ok: true };
+    } catch (err) {
+      console.error('[notifier] unlinkDiscord failed', err);
+      return { ok: false };
     }
   }
 

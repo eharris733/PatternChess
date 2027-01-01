@@ -1,3 +1,4 @@
+import { requestDiscordSync } from './discord';
 import { appleSubscriptionUntil } from '../appleIap';
 import { createProfileForUser } from '../auth';
 import { all, first, nowIso, run, scalar, stmt, type SqlParam } from '../db';
@@ -456,6 +457,7 @@ export const handlers: RpcRegistry = {
     if (addressChanged) {
       ctx.waitUntil(takeResendSlot(ctx).then((ok) => (ok ? sendConfirmation(ctx) : null)));
     }
+    if ('flair' in patch && !ctx.user.isGuest) ctx.waitUntil(requestDiscordSync(ctx.env, ctx.user.id));
     if (('lichess_username' in patch || 'chesscom_username' in patch) && !ctx.user.isGuest) {
       ctx.waitUntil(refreshChessTitle(ctx.db, ctx.user.id));
     }

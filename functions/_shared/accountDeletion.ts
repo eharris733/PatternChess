@@ -16,6 +16,8 @@ import { first, run } from './db';
 
 export interface DeletionDeps {
   cancelStripeSubscription: (subscriptionId: string) => Promise<void>;
+  /** Takes our roles back on Discord. Best effort: it never blocks the deletion. */
+  unlinkDiscord?: (userId: string) => Promise<unknown>;
 }
 
 /** Stripe statuses that can still charge. */
@@ -40,6 +42,7 @@ export async function deleteAccount(db: D1Database, userId: string, deps: Deleti
     stripeCanceled = true;
   }
   const appleSubscriptionActive = (await appleSubscriptionUntil(db, userId)) != null;
+  await deps.unlinkDiscord?.(userId).catch((e: unknown) => console.error('[account/delete] Discord roles not removed', e));
   const meta = await run(db, 'DELETE FROM user WHERE id = ?', [userId]);
   return { deleted: (meta.changes ?? 0) > 0, stripeCanceled, appleSubscriptionActive };
 }
