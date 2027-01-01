@@ -235,6 +235,24 @@ test('Prodigy (20 a day) is a free plan since 2026-12-16: it saves without the u
     .toEqual({ commitment_level: 'obsessed', daily_positions_goal: 20, daily_games_goal: 2 });
 });
 
+test('past the free plans, "Unlimited" shows the Baron price and opens the unlock sheet without saving', async ({ page }) => {
+  const rec = await stub(page);
+  await page.goto('/profile#commitment');
+  const row = page.getByTestId('commitment-picker').getByTestId('commitment-unlimited');
+  await expect(row).toContainText('Unlimited');
+  await expect(row).toContainText('Baron, from $5/month. Or 20 a day free.');
+  await row.click();
+  await expect(page.getByTestId('supporter-unlock')).toBeVisible();
+  expect(profilePatches(rec).find((p) => p.commitment_level)).toBeUndefined();
+});
+
+test('a Baron sees no Unlimited row (no daily limit already)', async ({ page }) => {
+  await stub(page, { supporter: true });
+  await page.goto('/profile#commitment');
+  await expect(page.getByTestId('commitment-picker')).toBeVisible();
+  await expect(page.getByTestId('commitment-unlimited')).toHaveCount(0);
+});
+
 test('picking a commitment on /profile saves it', async ({ page }) => {
   const rec = await stub(page, { supporter: true });
   await page.goto('/profile#commitment');

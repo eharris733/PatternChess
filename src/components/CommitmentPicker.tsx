@@ -24,6 +24,8 @@ import { useSupporter } from '../hooks/useSupporter';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { LockIcon } from './icons/LockIcon';
 import { track } from '../lib/analytics';
+import { useSupporterPricing } from '../hooks/useSupporterPricing';
+import { formatUsd } from '../lib/regionalPricing';
 
 const UNIT_STEP: Record<PlanUnit, PlanStepId> = { positions: 'train', openings: 'openings', endgames: 'endgames', games: 'play' };
 
@@ -53,6 +55,9 @@ export function CommitmentPicker() {
       item: t('commitment.supporterPlan', { name: label('commitment', level, COMMITMENT_LABEL[level]) }),
       earnHint: t('commitment.freeMax', { count: FREE_MAX_POSITIONS }),
     });
+  // The fifth stop (2026-12-31 audit): past the free plans, no daily limit, with its price.
+  const pricing = useSupporterPricing().pricing;
+  const fromPrice = t('commitment.unlimited.from', { amount: formatUsd(pricing.annual.perMonth) });
   const stored = profile?.dailyGoals ?? DEFAULT_DAILY_GOALS;
   const [goals, setGoals] = useState<DailyGoals>(stored);
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +170,30 @@ export function CommitmentPicker() {
             </button>
           );
         })}
+        {!isSupporter && !supporterPending && (
+          <button
+            type="button"
+            data-testid="commitment-unlimited"
+            onClick={() => {
+              track('paywall_viewed', { surface: 'plan_unlimited' });
+              openSupporterUnlock({
+                item: t('commitment.unlimited.item'),
+                earnHint: t('commitment.freeMax', { count: FREE_MAX_POSITIONS }),
+              });
+            }}
+            className="panel-row !min-h-0 !py-2.5"
+          >
+            {radio(false)}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1 font-semibold">
+                <LockIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t('commitment.unlimited.name')}</span>
+              </span>
+              <span className="block truncate text-sm">{t('commitment.unlimited.tagline', { price: fromPrice, count: FREE_MAX_POSITIONS })}</span>
+            </span>
+            <span className="shrink-0 font-mono text-xs font-bold uppercase tabular-nums">{t('commitment.unlimited.short')}</span>
+          </button>
+        )}
         <div className={clsx(goals.level === 'custom' && 'bg-gold-light/25')}>
           <button
             type="button"

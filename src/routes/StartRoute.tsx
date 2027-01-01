@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FREE_MAX_POSITIONS } from '../lib/dailyGoal';
+import { useSupporterPricing } from '../hooks/useSupporterPricing';
+import { formatUsd } from '../lib/regionalPricing';
 import { FIRST_BATCH_GAMES, FIRST_SYNC_GAMES } from '../services/syncService';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -512,6 +515,7 @@ function MinutesStep() {
   const label = useLabel();
   const { level, target, patch } = useGuestOnboardingStore();
   const index = Math.max(0, LEVELS.indexOf(level));
+  const pricing = useSupporterPricing().pricing;
 
   const next = (skip: boolean) => {
     const chosen = skip ? 'regular' : level;
@@ -547,6 +551,12 @@ function MinutesStep() {
             <span key={l}>{COMMITMENT_MINUTES[l]}</span>
           ))}
         </div>
+        {level === 'obsessed' && (
+          // The top free plan meets the price of more (2026-12-31 audit: 30% picked it and never saw one).
+          <p className="text-sm text-text-primary" data-testid="onb-minutes-unlimited">
+            {t('onb.minutes.unlimited', { price: t('commitment.unlimited.from', { amount: formatUsd(pricing.annual.perMonth) }), count: FREE_MAX_POSITIONS })}
+          </p>
+        )}
       </div>
       <StepButtons testId="onb-minutes" onNext={() => next(false)} nextLabel={t('onb.continue')} onSkip={() => next(true)} />
     </StepCard>
