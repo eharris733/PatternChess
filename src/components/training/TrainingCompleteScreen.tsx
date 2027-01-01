@@ -263,6 +263,38 @@ export function TrainingCompleteScreen({
     missed > 0 ? t('train.complete.backTomorrow', { count: missed }) : null,
   ].filter(Boolean);
 
+  const upsell = (
+    // One tap to Stripe on the band's default plan (annual in band D); "See plans" opens the full sheet.
+    <div className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        className="btn-primary"
+        data-testid="training-capped-upsell"
+        disabled={checkoutPending != null}
+        onClick={() => checkout(upsellPlan, 'complete_screen')}
+      >
+        {checkoutPending === 'checkout' ? t('supporterUnlock.opening') : t('supporterUnlock.oneClick')}
+      </button>
+      <p className="text-center text-xs text-text-primary" data-testid="training-capped-terms">
+        {upsellPlan === 'annual'
+          ? t('supporterPlan.perYear', { amount: formatUsd(pricing.annual.perYear) })
+          : t('supporterPlan.perMonth', { amount: formatUsd(pricing.monthly.perMonth) })}
+ · {t('supporterPlan.cancel')}{' '}
+        <button
+          type="button"
+          className="underline underline-offset-2"
+          data-testid="training-capped-plans"
+          onClick={() =>
+            openDailyLimit({ kind: limitKind, limit: limitCount, resetsAt: limitResetsAt ?? Date.now() })
+          }
+        >
+          {t('supporterUnlock.seePlans')}
+        </button>
+      </p>
+      {checkoutError && <p className="text-incorrect text-sm">{checkoutError}</p>}
+    </div>
+  );
+
   return (
     <div className="max-w-md mx-auto card flex flex-col gap-4" data-testid="training-complete">
       {extra && (
@@ -309,40 +341,21 @@ export function TrainingCompleteScreen({
       {!settled && !waited ? (
         // The plan's counts decide which button this is: never swap it under a finger.
         <Skeleton className="h-11 w-full" />
+      ) : goOn && limited ? (
+        // Capped with another step to go: the checkout stays, the next step sits under it
+        // (2026-12-30 audit: the sidebar's limit page offered only "Start endgames").
+        <div className="flex flex-col gap-3">
+          {upsell}
+          <button type="button" className="btn-outline" onClick={() => startStep(goOn)} data-testid="plan-run-go" data-step={goOn}>
+            {t(`planRun.go.${goOn}`)}
+          </button>
+        </div>
       ) : goOn ? (
         <button type="button" className="btn-primary" onClick={() => startStep(goOn)} data-testid="plan-run-go" data-step={goOn}>
           {t(`planRun.go.${goOn}`)}
         </button>
       ) : cappedOut && !unlimited ? (
-        // One tap to Stripe on the band's default plan (annual in band D); "See plans" opens the full sheet.
-        <div className="flex flex-col gap-1.5">
-          <button
-            type="button"
-            className="btn-primary"
-            data-testid="training-capped-upsell"
-            disabled={checkoutPending != null}
-            onClick={() => checkout(upsellPlan, 'complete_screen')}
-          >
-            {checkoutPending === 'checkout' ? t('supporterUnlock.opening') : t('supporterUnlock.oneClick')}
-          </button>
-          <p className="text-center text-xs text-text-primary" data-testid="training-capped-terms">
-            {upsellPlan === 'annual'
-              ? t('supporterPlan.perYear', { amount: formatUsd(pricing.annual.perYear) })
-              : t('supporterPlan.perMonth', { amount: formatUsd(pricing.monthly.perMonth) })}
- · {t('supporterPlan.cancel')}{' '}
-            <button
-              type="button"
-              className="underline underline-offset-2"
-              data-testid="training-capped-plans"
-              onClick={() =>
-                openDailyLimit({ kind: limitKind, limit: limitCount, resetsAt: limitResetsAt ?? Date.now() })
-              }
-            >
-              {t('supporterUnlock.seePlans')}
-            </button>
-          </p>
-          {checkoutError && <p className="text-incorrect text-sm">{checkoutError}</p>}
-        </div>
+        upsell
       ) : openings ? (
         <>
           <button type="button" className="btn-primary" onClick={keepGoing} data-testid="keep-training">
