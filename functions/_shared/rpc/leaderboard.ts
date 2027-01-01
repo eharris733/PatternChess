@@ -17,6 +17,7 @@ import { all, chunk, first, nowIso, placeholders, run } from '../db';
 import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
+import { sanitizeFace, websiteAvatar, type KnightFace } from '../knightFaces';
 
 export type LeaderboardMetric = 'gold' | 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
 export type LeaderboardWindow = 'all' | 'week';
@@ -287,6 +288,8 @@ export interface LeaderboardRowOut {
   supporter: SupporterBadge | null;
   /** Pixel avatar parts (src/lib/avatar.ts): the player's own, or the default generated from their id. */
   avatar: AvatarParts;
+  /** The whole face for the iOS app, newer options included (knightFaces.ts); null when they made none. */
+  face: KnightFace | null;
   /** Chess title read from Lichess or Chess.com (functions/_shared/chessTitle.ts); null when none. */
   title: string | null;
   /** Knight rank number (src/lib/ranks.ts); null when the lookup failed. */
@@ -496,7 +499,8 @@ async function leaderboard(
     isMe,
     flair: p.flair,
     supporter: badges.get(p.user_id) ?? null,
-    avatar: resolveAvatar(parseJson(p.avatar), p.user_id),
+    avatar: resolveAvatar(websiteAvatar(parseJson(p.avatar)), p.user_id),
+    face: sanitizeFace(parseJson(p.avatar)),
     title: p.title ?? null,
     knightRank: knights.get(p.user_id)?.rank ?? 1,
     renown: knights.get(p.user_id)?.renown ?? 0,

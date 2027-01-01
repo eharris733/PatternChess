@@ -229,8 +229,8 @@ describe('leaderboard (SQLite)', () => {
     const all = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
     expect(all.since).toBeNull();
     expect(all.rows).toEqual([
-      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object), knightRank: 1, renown: 0, loadout: [] },
-      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object), knightRank: 1, renown: 0, loadout: [] },
+      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object), face: null, knightRank: 1, renown: 0, loadout: [] },
+      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object), face: null, knightRank: 1, renown: 0, loadout: [] },
     ]);
     expect(all.me).toMatchObject({ rank: 2, value: 7, isMe: true });
 
