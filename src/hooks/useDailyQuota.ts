@@ -2,7 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useDailyPlan } from './useDailyPlan';
 import { useSupporter } from './useSupporter';
 import { openingsPerDay } from '../lib/dailyGoal';
-import { FREE_DAILY_LIMIT, GUEST_FREE_POSITIONS, nextLocalMidnight, type QuotaKind } from '../lib/dailyLimit';
+import {
+  DAY0_GENEROUS_LIMIT,
+  FREE_DAILY_LIMIT,
+  GUEST_FREE_POSITIONS,
+  isAccountDay0,
+  nextLocalMidnight,
+  type QuotaKind,
+} from '../lib/dailyLimit';
+import { DAY0_LIMIT, variantFor } from '../lib/experiments';
+import { localDate } from '../services/streakService';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { useGuestWallStore } from '../state/guestWallStore';
 import { useAuth } from '../auth/useAuth';
@@ -51,9 +60,13 @@ export function useDailyQuota() {
   const supporter = useSupporter();
   const resetsAt = useLimitReset(plan.tz, plan.today);
   // A landing guest trains GUEST_FREE_POSITIONS, then signs up (the wall).
-  const guest = !!useAuth().user?.isGuest;
+  const user = useAuth().user;
+  const guest = !!user?.isGuest;
 
   const unlimited = !guest && supporter.isSupporter;
+  // The day-0 test (audit 3.1): only a free account on its first local day is asked for its arm.
+  const day0 = !!user && !guest && !unlimited && isAccountDay0(user.createdAt, plan.tz, plan.today, localDate);
+  const limits = day0 && variantFor(DAY0_LIMIT, user.id) === 'generous' ? DAY0_GENEROUS_LIMIT : FREE_DAILY_LIMIT;
   const ready = !supporter.isPending;
   const state = (used: number, limit: number, countPending: boolean, known: boolean): QuotaState => ({
     used,
@@ -66,11 +79,11 @@ export function useDailyQuota() {
 
   const positions = state(
     plan.drillsToday,
-    guest ? GUEST_FREE_POSITIONS : FREE_DAILY_LIMIT.positions,
+    guest ? GUEST_FREE_POSITIONS : limits.positions,
     plan.drillsPending,
     plan.drillsLoaded,
   );
-  const openings = state(plan.openingsReviewedToday, FREE_DAILY_LIMIT.openings, plan.openingsPending, plan.openingsLoaded);
+  const openings = state(plan.openingsReviewedToday, limits.openings, plan.openingsPending, plan.openingsLoaded);
   const left = (goal: number, used: number, q: QuotaState) => Math.min(Math.max(0, goal - used), q.remaining ?? Infinity);
 
   return {
@@ -78,9 +91,11 @@ export function useDailyQuota() {
     ready,
     resetsAt,
     guest,
+    /** Today's free limits (the day-0 test's generous arm raises them on an account's first day). */
+    limits,
     positions,
     openings,
-    endgames: state(plan.playoutsToday, FREE_DAILY_LIMIT.endgames, plan.scenariosPending, !plan.scenariosPending),
+    endgames: state(plan.playoutsToday, limits.endgames, plan.scenariosPending, !plan.scenariosPending),
     /** What today's plan still asks for (never more than the limit leaves). */
     planLeft: {
       positions: guest ? (positions.remaining ?? 0) : left(plan.goals.positionsPerDay, plan.drillsToday, positions),

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubApp, type RpcHandlers } from './helpers/api';
+import { E2E_USER, stubApp, type RpcHandlers, type StubUser } from './helpers/api';
 
 // The training loop never dead-ends: an openings session stays in openings
 // through "Keep training", every empty queue offers "Practice ahead"
@@ -182,9 +182,11 @@ async function stub(
     sessions?: Record<string, unknown>[];
     supporter?: boolean;
     rpc?: RpcHandlers;
+    user?: StubUser;
   } = {},
 ) {
   const rec = await stubApp(page, {
+    ...(opts.user ? { user: opts.user } : {}),
     profile: { ...PROFILE, ...opts.profile },
     blunders,
     games: [GAME],
@@ -471,6 +473,31 @@ test('the limit sheet leads with the blunders never trained, and how long the fr
   await expect(sheet.getByRole('heading', { level: 2 })).toHaveText('45 blunders still waiting');
   await expect(sheet.getByTestId('daily-limit-body')).toHaveText("You have 45 blunders from your own games you've never trained.");
   await expect(sheet.getByTestId('daily-limit-pace')).toHaveText('At 20 a day, that takes 3 days. Barons can clear them today.');
+});
+
+test('the day-0 test: a generous-arm account trains past 20 on its first day only', async ({ page }) => {
+  // The arm is pinned the way PostHog would leave it (the flag is flag-only).
+  await page.addInitScript(() => localStorage.setItem('pc:exp:day0-limit:e2e-user', 'generous'));
+  await stub(page, [tactic(), UPCOMING_OPENING], {
+    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
+    sessions: goalMetToday(20),
+  });
+  await page.goto('/dashboard');
+  await page.getByTestId('plan-step-train-open').click();
+  await expect(page.getByTestId('daily-limit')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/training/);
+});
+
+test('the day-0 test never raises the limit after the first day', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pc:exp:day0-limit:e2e-user', 'generous'));
+  await stub(page, [tactic(), UPCOMING_OPENING], {
+    profile: { commitment_level: 'custom', daily_positions_goal: 1, daily_games_goal: 0 },
+    sessions: goalMetToday(20),
+    user: { ...E2E_USER, createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+  });
+  await page.goto('/dashboard');
+  await page.getByTestId('plan-step-train-open').click();
+  await expect(page.getByTestId('daily-limit')).toContainText("Today's free blunders are used");
 });
 
 test('supporters keep training past the goal with no lock', async ({ page }) => {

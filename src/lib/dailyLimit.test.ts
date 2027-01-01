@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCountdown, nextLocalMidnight } from './dailyLimit';
+import { formatCountdown, isAccountDay0, nextLocalMidnight } from './dailyLimit';
 
 describe('nextLocalMidnight', () => {
   it('is the coming midnight in the player timezone', () => {
@@ -22,5 +22,16 @@ describe('formatCountdown', () => {
     expect(formatCountdown((12 * 60 + 5) * 1000)).toBe('12m 05s');
     expect(formatCountdown(45_000)).toBe('45s');
     expect(formatCountdown(-5)).toBe('0s');
+  });
+});
+
+describe('isAccountDay0', () => {
+  const dateIn = (tz: string, d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d);
+  it('is the account’s first local day only', () => {
+    expect(isAccountDay0('2027-01-01T03:00:00.000Z', 'UTC', '2027-01-01', dateIn)).toBe(true);
+    expect(isAccountDay0('2027-01-01T03:00:00.000Z', 'America/New_York', '2027-01-01', dateIn)).toBe(false);
+    expect(isAccountDay0('2026-12-31T10:00:00.000Z', 'UTC', '2027-01-01', dateIn)).toBe(false);
+    expect(isAccountDay0(null, 'UTC', '2027-01-01', dateIn)).toBe(false);
+    expect(isAccountDay0('not a date', 'UTC', '2027-01-01', dateIn)).toBe(false);
   });
 });

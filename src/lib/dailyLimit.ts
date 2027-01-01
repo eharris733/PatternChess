@@ -21,6 +21,24 @@ export const FREE_DAILY_LIMIT: Record<QuotaKind, number> = {
   endgames: FREE_MAX_ENDGAMES,
 };
 
+/**
+ * The generous arm of the day-0 test (DAY0_LIMIT in src/lib/experiments.ts):
+ * a new account's first local day only, free, with no Baron perks.
+ */
+export const DAY0_GENEROUS_LIMIT: Record<QuotaKind, number> = {
+  positions: 40,
+  openings: 10,
+  endgames: FREE_MAX_ENDGAMES,
+};
+
+/** Whether an account made at `createdAt` is on its first local day (`today` = localDate(tz)). */
+export function isAccountDay0(createdAt: string | null | undefined, tz: string, today: string, dateIn: (tz: string, d: Date) => string): boolean {
+  if (!createdAt) return false;
+  const made = new Date(createdAt);
+  if (Number.isNaN(made.getTime())) return false;
+  return dateIn(tz, made) === today;
+}
+
 /** Wall-clock parts of `now` in `tz` (falls back to UTC for an unknown zone). */
 function wallClock(tz: string, now: Date): { h: number; m: number; s: number } {
   let parts: Intl.DateTimeFormatPart[];

@@ -10,7 +10,6 @@ import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { refreshPlanCounts } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
-import { FREE_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
 import { MasteryDots } from '../MasteryDots';
 import { Skeleton } from '../Skeleton';
@@ -219,7 +218,7 @@ export function TrainingCompleteScreen({
   };
 
   const limitKind = cappedKind ?? 'positions';
-  const limitCount = FREE_DAILY_LIMIT[limitKind];
+  const limitCount = quota.limits[limitKind];
   const backlogDays = Math.ceil(backlog / Math.max(1, limitCount));
 
   // The whole plan is done (the session that finished it, or any run of it):
