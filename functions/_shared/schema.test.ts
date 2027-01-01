@@ -42,6 +42,27 @@ describe('decodeRow', () => {
     expect(decodeRow('profiles', { id: 'p' })).toEqual({ id: 'p' });
   });
 
+  it("parses a gold payout's parts (0038)", () => {
+    expect(decodeRow('gold_ledger', { amount: 7, parts: '{"base":5,"gear":0,"streak":1,"combo":1,"baron":0,"total":7}' })).toEqual({
+      amount: 7,
+      parts: { base: 5, gear: 0, streak: 1, combo: 1, baron: 0, total: 7 },
+    });
+    expect(decodeRow('gold_ledger', { parts: null })).toEqual({ parts: null });
+  });
+
+  it("parses the armory's hidden slots (0039)", () => {
+    expect(decodeRow('journey_state', { hidden_slots: '["helm","shield"]', positions: '{}' })).toEqual({ hidden_slots: ['helm', 'shield'], positions: {} });
+  });
+
+  it('knows the cosmetics shop table (0041)', () => {
+    expect(decodeRow('owned_cosmetics', { kind: 'theme', item_id: 'walnut', acquired_at: '2026-12-30T00:00:00.000Z' })).toEqual({
+      kind: 'theme',
+      item_id: 'walnut',
+      acquired_at: '2026-12-30T00:00:00.000Z',
+    });
+    expect(TABLES.profiles.ts).toContain('cosmetics_grandfathered_at');
+  });
+
   it('leaves malformed JSON text alone', () => {
     expect(decodeRow('games', { clock_per_ply: 'not json' })).toEqual({ clock_per_ply: 'not json' });
   });

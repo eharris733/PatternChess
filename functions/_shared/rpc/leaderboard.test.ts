@@ -6,6 +6,7 @@ import {
   computeLandingStats,
   computePublicLeaderboard,
   isoWeekStart,
+  knightRanks,
   handlers,
   mainCategoryRating,
   monotonicLandingStats,
@@ -156,6 +157,63 @@ describe('leaderboard (SQLite)', () => {
     expect((await computePublicLeaderboard(db, NOW)).rows.map((r) => r.title)).toEqual(['NM']);
   });
 
+  it('knight ranks: lifetime positions plus days with a solve, batched per player', async () => {
+    addUser('u1', { lichess_username: 'Alpha' });
+    addUser('u2', { lichess_username: 'Beta' });
+    addSession('u1', '2026-11-16T10:00:00.000Z', 20);
+    addSession('u1', '2026-11-17T10:00:00.000Z', 10);
+    addSession('u2', '2026-11-17T10:00:00.000Z', 300); // one day: positions alone never climb
+    const ranks = await knightRanks(db, ['u1', 'u2', 'u3']);
+    expect(ranks.get('u1')).toEqual({ rank: 2, renown: 0 }); // Page: 25 positions, 2 days
+    expect(ranks.get('u2')).toEqual({ rank: 1, renown: 0 });
+    expect(ranks.has('u3')).toBe(false);
+  });
+
+  it("rows carry each knight's shown gear (worn, hidden slots left off) and never an id or email", async () => {
+    addUser('u1', { lichess_username: 'Alpha' });
+    addUser('u2', { lichess_username: 'Beta' });
+    addBlunder('u1', { times_correct: 3 });
+    addBlunder('u2', { times_correct: 2 });
+    const gear = (uid: string, item: string, equipped: number) =>
+      db.sqlite
+        .prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, ?, 1, ?, 'test', '2026-12-01T00:00:00.000Z')")
+        .run(uid, item, equipped);
+    gear('u1', 'kettle-hat', 1);
+    gear('u1', 'hauberk', 1);
+    gear('u1', 'royal-cloak', 0); // owned, not worn
+    gear('u2', 'great-helm', 1);
+    gear('u2', 'cudgel', 1);
+    db.sqlite.prepare(`INSERT INTO journey_state (user_id, hidden_slots, updated_at) VALUES ('u2', '["helm"]', '2026-12-01T00:00:00.000Z')`).run();
+    const board = await __test.leaderboard(db, 'u2', 'solved', 'all', 20, NOW);
+    expect(board.rows.map((r) => [r.label, [...r.loadout].sort()])).toEqual([
+      ['Alpha', ['hauberk', 'kettle-hat']],
+      ['Beta', ['cudgel']],
+    ]);
+    const json = JSON.stringify(board);
+    for (const leak of ['u1', 'u2', '@']) expect(json).not.toContain(leak);
+  });
+
+  it('gold: earned gold (all time and since Monday); spending never lowers it, opt-outs excluded', async () => {
+    addUser('u1', { lichess_username: 'Alpha' });
+    addUser('u2', { lichess_username: 'Beta' });
+    addUser('u3', { lichess_username: 'Hidden', leaderboard_opt_out: 1 });
+    const pay = (uid: string, amount: number, at: string, reason = 'position') => {
+      n += 1;
+      db.sqlite
+        .prepare('INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(`l${n}`, uid, amount, Math.abs(amount), reason, `r${n}`, at);
+    };
+    pay('u1', 300, '2026-11-02T10:00:00.000Z');
+    pay('u1', 40, '2026-11-18T10:00:00.000Z');
+    pay('u1', -320, '2026-11-19T10:00:00.000Z', 'jump'); // spent nearly all of it
+    pay('u2', 200, '2026-11-17T10:00:00.000Z', 'mastery'); // a Baron's doubled 100 counts as 200
+    pay('u3', 9999, '2026-11-17T10:00:00.000Z');
+    const all = await __test.leaderboard(db, 'u1', 'gold', 'all', 20, NOW);
+    expect(all.rows.map((r) => [r.label, r.value])).toEqual([['Alpha', 340], ['Beta', 200]]);
+    const week = await __test.leaderboard(db, 'u1', 'gold', 'week', 20, NOW);
+    expect(week.rows.map((r) => [r.label, r.value])).toEqual([['Beta', 200], ['Alpha', 40]]);
+  });
+
   it('solved: lifetime sums times_correct, week sums sessions since Monday; opt-outs excluded', async () => {
     addUser('u1', { lichess_username: 'Alpha', flair: 'f1' });
     addUser('u2', { chesscom_username: 'beta' });
@@ -171,8 +229,8 @@ describe('leaderboard (SQLite)', () => {
     const all = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
     expect(all.since).toBeNull();
     expect(all.rows).toEqual([
-      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object) },
-      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object) },
+      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object), knightRank: 1, renown: 0, loadout: [] },
+      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object), knightRank: 1, renown: 0, loadout: [] },
     ]);
     expect(all.me).toMatchObject({ rank: 2, value: 7, isMe: true });
 

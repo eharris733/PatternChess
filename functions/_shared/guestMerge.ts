@@ -45,6 +45,16 @@ export const USER_OWNED_TABLES = [
   'game_reviews',
   // The Lord of the Board story pathway (0019): a guest may start it on the free bots.
   'story_state',
+  // Gold (0034): a guest's coins come along. A one-off both accounts were paid
+  // (a rank purse, back-pay) hits UNIQUE(user_id, reason, ref) and is dropped.
+  'gold_ledger',
+  // The knight's journey (0035): squares, gear and the knight's place come along.
+  // A square both accounts claimed collides on its key and the guest's copy is dropped.
+  'journey_squares',
+  'journey_state',
+  'armory_items',
+  // Cosmetics bought with gold (0040) come along with the gold that paid for them.
+  'owned_cosmetics',
 ] as const;
 
 /**
@@ -60,6 +70,9 @@ export const NOT_MERGED_TABLES = [
   'email_clicks',
   'email_notes',
   'supporter_thanks',
+  // Baron offers (0036): paid only from a real account.
+  'lifetime_barons',
+  'founder_seats',
 ] as const;
 
 /**

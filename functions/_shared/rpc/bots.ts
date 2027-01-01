@@ -1,4 +1,8 @@
 import { Chess } from 'chess.js';
+import { grantEarnedGear } from '../earnedGear';
+import { awardGold, payOrSkip } from '../gold';
+import { localDay } from './admin';
+import { REPEAT_WINS_PER_DAY } from '../../../src/lib/gold';
 import { BOTS, botById } from '../../../src/bots/roster';
 import {
   STORY,
@@ -235,9 +239,41 @@ export const handlers: RpcRegistry = {
     }
     const nowBeaten = new Set(beaten);
     if (won) nowBeaten.add(botId);
+    // A bot's first defeat pays once (src/lib/gold.ts bot_win); a repeat win
+    // pays bot_repeat, at most REPEAT_WINS_PER_DAY a local day (the player's
+    // stored timezone, so the client can't pick the date). The ref carries
+    // that date and the game id: one game never pays twice.
+    let gold = 0;
+    let repeat = false;
+    // A story win can earn armory gear (the old avatar's story skins, src/lib/equipment.ts `earned`).
+    let gear: string[] = [];
+    // The game is already saved: a failed payout never fails it.
+    if (firstWin) {
+      gold = await payOrSkip(async () => (await awardGold(ctx.db, ctx.user.id, { reason: 'bot_win', ref: botId })).amount, 0);
+      if (story) gear = await payOrSkip(() => grantEarnedGear(ctx.db, ctx.user.id), []);
+    } else if (won) {
+      const tz = await scalar<string>(ctx.db, 'SELECT timezone FROM profiles WHERE id = ?', [ctx.user.id]);
+      const day = localDay(new Date(), tz);
+      gold = await payOrSkip(
+        async () =>
+          (
+            await awardGold(ctx.db, ctx.user.id, {
+              reason: 'bot_repeat',
+              ref: `${day}:${gameId}`,
+              dailyCap: { prefix: `${day}:`, max: REPEAT_WINS_PER_DAY },
+            })
+          ).amount,
+        0,
+      );
+      repeat = true;
+    }
     return {
       gameId,
       firstWin,
+      gold,
+      gear,
+      // A repeat win: whether it paid (false once today's paid repeat wins are used up).
+      repeatPaid: repeat ? gold > 0 : null,
       // The bot this win opened for this player (a supporter-only chapter stays closed to free players).
       unlocked: firstWin && next && isAnyBotUnlocked(next, nowBeaten, supporter) ? next : null,
       next: firstWin ? next : null,
