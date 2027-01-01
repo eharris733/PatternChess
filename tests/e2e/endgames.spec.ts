@@ -370,6 +370,9 @@ test('take-back rewinds the user move and the bot reply', async ({ page }) => {
 
   await takeBack.click();
   await expect(takeBack).toBeDisabled();
+  // One press acts and says so; a disabled Take back looks disabled (audit 3.13).
+  await expect(page.getByTestId('playout-tookback-flash')).toHaveText('Move taken back');
+  await expect(takeBack).toHaveCSS('opacity', '0.4');
   await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
 });
 

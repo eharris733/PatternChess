@@ -1034,6 +1034,7 @@
   "eg.result.resigned": "{name} resigned",
   "eg.result.drawAccepted": "{name} accepted the draw",
   "eg.result.tookBack": "You took back a move, so this one counts as practice.",
+  "eg.tookBackNow": "Move taken back",
   "eg.result.backTomorrow": "It comes back tomorrow.",
   "eg.result.backIn_one": "It comes back in {count} day.",
   "eg.result.backIn_other": "It comes back in {count} days.",

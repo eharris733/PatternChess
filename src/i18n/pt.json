@@ -1034,6 +1034,7 @@
   "eg.result.resigned": "{name} abandonou",
   "eg.result.drawAccepted": "{name} aceitou o empate",
   "eg.result.tookBack": "Você voltou um lance, então esta conta como prática.",
+  "eg.tookBackNow": "Lance desfeito",
   "eg.result.backTomorrow": "Volta amanhã.",
   "eg.result.backIn_one": "Volta em {count} dia.",
   "eg.result.backIn_other": "Volta em {count} dias.",

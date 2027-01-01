@@ -188,6 +188,13 @@ export function EndgamesRoute() {
   // it started (null = due).
   const [earlyUntil, setEarlyUntil] = useState<Date | null>(null);
   const [resultNote, setResultNote] = useState<ResultNote | null>(null);
+  // "Move taken back" for a moment after each press (audit 3.13: no feedback on press).
+  const [tookBackFlash, setTookBackFlash] = useState(0);
+  useEffect(() => {
+    if (!tookBackFlash) return;
+    const id = window.setTimeout(() => setTookBackFlash(0), 2000);
+    return () => window.clearTimeout(id);
+  }, [tookBackFlash]);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState<SlipPreview | null>(null);
   // The failed play-out's sentence: which of its two moves is on the board.
@@ -322,7 +329,9 @@ export function EndgamesRoute() {
   const takeBack = () => {
     hint.reset();
     setPreview(null);
+    const before = useEndgamePlayoutStore.getState().history.length;
     playout.takeBack();
+    if (useEndgamePlayoutStore.getState().history.length < before) setTookBackFlash((n) => n + 1);
   };
 
   const backToList = () => {
@@ -632,6 +641,11 @@ export function EndgamesRoute() {
           {playing && (
             <p className="break-words text-lg font-semibold text-text-primary" role="status" data-testid="playout-status">
               {playout.phase === 'solving' ? t('eg.status.yourMove') : t('eg.status.thinking', { name: botName })}
+            </p>
+          )}
+          {playing && tookBackFlash > 0 && (
+            <p className="font-mono text-sm font-bold text-text-primary" role="status" data-testid="playout-tookback-flash">
+              {t('eg.tookBackNow')}
             </p>
           )}
 

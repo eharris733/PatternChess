@@ -1034,6 +1034,7 @@
   "eg.result.resigned": "{name} abandonó",
   "eg.result.drawAccepted": "{name} aceptó las tablas",
   "eg.result.tookBack": "Deshiciste una jugada, así que esta cuenta como práctica.",
+  "eg.tookBackNow": "Jugada deshecha",
   "eg.result.backTomorrow": "Vuelve mañana.",
   "eg.result.backIn_one": "Vuelve en {count} día.",
   "eg.result.backIn_other": "Vuelve en {count} días.",
