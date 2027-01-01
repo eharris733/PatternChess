@@ -22,6 +22,9 @@ import { trackCtaClick } from '../services/funnelService';
 import { GUEST_STORY_BOTS, isStoryBotUnlocked, storyBotById, storyIndex, type StoryBot } from '../bots/pathways';
 import { useStoryState } from '../hooks/useStoryState';
 import { StoryGame } from './StoryGame';
+import { CoinIcon } from '../components/icons/CoinIcon';
+import { GOLD_RATES } from '../lib/gold';
+import { useT } from '../i18n/useT';
 
 const CITY_PATH = '/play/checkham-city';
 
@@ -69,6 +72,7 @@ function StoryGameGate({ bot, guest }: { bot: StoryBot; guest: boolean }) {
 }
 
 function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean; guest: boolean }) {
+  const t = useT();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { profile } = useAuth();
@@ -194,6 +198,12 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
                   </span>
                   <ColorPicker value={pick} onPick={setPick} />
                 </div>
+                {!beatenBefore && !guest && (
+                  <span className="flex items-center gap-2 text-sm font-bold" data-testid="bot-first-win">
+                    <CoinIcon className="h-4 w-4 shrink-0" />
+                    {t('bots.firstWin', { count: GOLD_RATES.bot_win })}
+                  </span>
+                )}
                 <button type="button" className="btn-primary w-full" onClick={start} data-testid="bot-start">
                   {beatenBefore ? 'Rematch' : 'Start the game'}
                 </button>
@@ -319,6 +329,12 @@ function BotGame({ bot, beatenBefore, guest }: { bot: Bot; beatenBefore: boolean
               </div>
             </div>
             <BotGoldPaid recorded={recorded} />
+            {result !== 'win' && !beatenBefore && !guest && (
+              <span className="flex items-center gap-2 text-sm font-bold" data-testid="bot-first-win">
+                <CoinIcon className="h-4 w-4 shrink-0" />
+                {t('bots.firstWinLater', { name: bot.name, count: GOLD_RATES.bot_win })}
+              </span>
+            )}
             {recorded?.firstWin && (
               <p className="speech ml-3 p-3 text-sm text-text-primary" data-testid="bot-defeat">
                 {bot.defeat}

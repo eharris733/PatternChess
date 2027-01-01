@@ -393,6 +393,8 @@ test('"Today\'s plan: done" shows once every plan step is done', async ({ page }
       // Today's two endgames (practice ones) are already played.
       'endgamePractice.list': () =>
         ['lucena', 'philidor'].map((position_id) => ({ position_id, status: 'passed', attempts: 1, last_played_at: new Date().toISOString() })),
+      'reviews.candidate': () => ({ game_id: 'g-last', opponent: 'rival99' }),
+      'bots.progress': () => ({ progress: [], beaten: [], story: { rating: null, selfRating: null, dealAcceptedAt: null, solved: 0 } }),
     },
   });
   await page.goto('/training');
@@ -402,6 +404,13 @@ test('"Today\'s plan: done" shows once every plan step is done', async ({ page }
   // The collapsed summary and Explore (2026-12-16 review, item 10).
   await expect(done.getByTestId('plan-done')).toContainText("Today's workout is done");
   await expect(done.getByTestId('plan-run-go')).toHaveCount(0);
+  // Day 0, no bot beaten yet: the first villain and its gold lead, then the last game (audit 3.3, 3.4).
+  const rows = done.getByTestId('recommended').getByRole('listitem');
+  await expect(rows.first()).toContainText('Play Pawnguin');
+  await expect(rows.first()).toContainText('+100 gold for a first win');
+  await expect(rows.nth(1)).toContainText('Review your last game');
+  await rows.first().getByRole('button').click();
+  await expect(page).toHaveURL(/\/play\/pawnguin$/);
 });
 
 test('a free player stops at 20 blunders a day, whatever the plan says: the lock, its countdown and the sheet', async ({ page }) => {
