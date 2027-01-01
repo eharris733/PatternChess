@@ -76,6 +76,8 @@ test('signed out, /supporter sends sign-in back to checkout', async ({ page }) =
   await page.goto('/supporter');
   await expect(page.getByRole('heading', { name: 'Train without limits. Lord it over the leaderboards.' })).toBeVisible();
   await expect(page.getByTestId('baron-compare')).toContainText('No daily limit');
+  // Signed out, gold, the journey and crown squares get a line each (audit 4.11).
+  await expect(page.getByTestId('baron-explainer')).toContainText('Only Barons can land on them.');
   // Monthly is preselected; picking annual carries through sign-in.
   await expect(page.getByTestId('supporter-plan-monthly')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('supporter-plan-annual').click();
@@ -156,6 +158,7 @@ test('an active supporter sees thanks, and /profile shows the renewal and "Manag
   await stub(page, { supporter: ACTIVE });
   await page.goto('/supporter');
   await expect(page.getByText("You're a Baron. Thank you.")).toBeVisible();
+  await expect(page.getByTestId('baron-explainer')).toHaveCount(0);
   await page.goto('/profile');
   const section = page.getByTestId('supporter-setting');
   await expect(section.getByRole('heading', { name: "You're a Baron" })).toBeVisible();

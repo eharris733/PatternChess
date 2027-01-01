@@ -217,6 +217,17 @@ export function SupporterRoute() {
               <span className="block whitespace-nowrap">{t('baronPage.titleA')}</span> <span className="block whitespace-nowrap">{t('baronPage.titleB')}</span>
             </h1>
             <BaronCompare />
+            {!session && (
+              // Signed out, "Gold ×2" and "Crown squares" mean nothing yet (audit 4.11): one line each.
+              <dl className="flex flex-col gap-1.5 text-sm text-text-primary" data-testid="baron-explainer">
+                {(['gold', 'journey', 'crown'] as const).map((k) => (
+                  <div key={k} className="flex gap-2">
+                    <dt className="w-[84px] shrink-0 font-semibold lg:w-[120px]">{t(`baronPage.explain.${k}Term` as MessageKey)}</dt>
+                    <dd className="min-w-0">{t(`baronPage.explain.${k}` as MessageKey)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <div className="flex flex-col gap-3" data-testid="supporter-cta">
               {cta}
               {error && <p className="text-sm text-incorrect">{error}</p>}
