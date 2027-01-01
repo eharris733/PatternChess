@@ -245,6 +245,8 @@ const analytics = createAnalytics({
       defaults: '2026-08-30',
       person_profiles: 'identified_only',
       session_recording: { maskAllInputs: true },
+      // Clicks that change nothing (2026-12-30 audit: a locked board, a disabled square).
+      capture_dead_clicks: true,
       // Browser-injected and opaque cross-origin errors aren't ours (errorNoise.ts).
       before_send: (event) => (isBrowserNoiseException(event as ExceptionLike) ? null : event),
     });

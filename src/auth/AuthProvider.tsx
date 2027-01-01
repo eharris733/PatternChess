@@ -114,6 +114,25 @@ function iso(v: Date | string | null | undefined): string | null {
   return v instanceof Date ? v.toISOString() : String(v);
 }
 
+/**
+ * How the player signs in, for analytics: better-auth's linked accounts
+ * (google / lichess / credential). A verified email is no sign of Google
+ * (2026-12-30 audit: email sign-ups were reported as Google). Falls back to
+ * the session's guess when the list can't be read.
+ */
+async function resolveSignInProvider(user: AuthUser): Promise<AuthProviderId> {
+  if (user.provider === 'guest' || user.provider === 'lichess') return user.provider;
+  try {
+    const { data } = await authClient.listAccounts();
+    const ids = new Set(((data ?? []) as Array<{ providerId: string }>).map((a) => a.providerId));
+    if (ids.has('google')) return 'google';
+    if (ids.size > 0) return ids.has('lichess') && !ids.has('credential') ? 'lichess' : 'email';
+  } catch {
+    /* the guess below */
+  }
+  return user.provider;
+}
+
 export function toAuthUser(raw: RawUser): AuthUser {
   const guest = !!raw.isAnonymous || isGuestEmail(raw.email);
   const lichess = isLichessPlaceholderEmail(raw.email);
@@ -342,8 +361,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // the funnel in two when the real account (a new id) signs in.
     if (!user.isGuest) {
       markReturningPlayer();
-      identifyUser({ id: user.id, provider: user.provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
-      trackSignupOnce(user);
+      // The session can't tell Google from an email sign-in (both verified): the linked accounts can.
+      void resolveSignInProvider(user).then((provider) => {
+        identifyUser({ id: user.id, provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
+        trackSignupOnce({ ...user, provider });
+      });
     }
     if (user.id === loadedUserId.current) return;
     loadedUserId.current = user.id;

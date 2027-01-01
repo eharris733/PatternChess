@@ -418,7 +418,7 @@ test('a free player stops at 20 blunders a day, whatever the plan says: the lock
   await expect(done.getByTestId('training-capped')).toContainText('You fixed your 20 blunders for today.');
   await expect(done.getByTestId('daily-limit-countdown')).toContainText(/Unlocks in (\d+h \d\dm|\d+m \d\ds|\d+s)/);
   // One tap to checkout on monthly; "See plans" opens the sheet.
-  await expect(done.getByTestId('training-capped-upsell')).toHaveText('Keep training as a Baron');
+  await expect(done.getByTestId('training-capped-upsell')).toHaveText('Become a Baron');
   await expect(done.getByTestId('training-capped-terms')).toContainText('$12/month');
   await done.getByTestId('training-capped-plans').click();
 

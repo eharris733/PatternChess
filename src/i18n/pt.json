@@ -1522,7 +1522,7 @@
   "limit.backlog.body_one": "Você tem {count} erro grave das suas próprias partidas que nunca treinou.",
   "limit.backlog.body_other": "Você tem {count} erros graves das suas próprias partidas que nunca treinou.",
   "limit.backlog.pace": "A {limit} por dia, são {days} dias. Barões podem terminar hoje.",
-  "supporterUnlock.oneClick": "Continue treinando como Barão",
+  "supporterUnlock.oneClick": "Torne-se Barão",
   "supporterUnlock.seePlans": "Ver planos",
   "supporterPlan.cancel": "Cancele quando quiser.",
   "supporterPlan.perYear": "US$ {amount}/ano",

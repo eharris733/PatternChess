@@ -1453,7 +1453,7 @@
   "limit.backlog.body_one": "You have {count} blunder from your own games you've never trained.",
   "limit.backlog.body_other": "You have {count} blunders from your own games you've never trained.",
   "limit.backlog.pace": "At {limit} a day, that takes {days} days. Barons can clear them today.",
-  "supporterUnlock.oneClick": "Keep training as a Baron",
+  "supporterUnlock.oneClick": "Become a Baron",
   "supporterUnlock.seePlans": "See plans",
   "supporterPlan.cancel": "Cancel any time.",
   "supporterPlan.perYear": "${amount}/year",
