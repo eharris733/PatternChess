@@ -214,6 +214,16 @@ export function SupporterUnlockHost() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [request, close]);
 
+  // Never a modal on a modal (audit 4.12): while the sheet is up, the dialog it
+  // was opened from (flair, face, plan) hides, and comes back when it closes.
+  useEffect(() => {
+    if (!request) return;
+    document.body.dataset.baronSheet = '1';
+    return () => {
+      delete document.body.dataset.baronSheet;
+    };
+  }, [request]);
+
   if (!request) return null;
   const limit = request.limit ?? null;
   const title = limit ? t(LIMIT_TITLE[limit.kind]) : t('supporterUnlock.title');
@@ -232,6 +242,7 @@ export function SupporterUnlockHost() {
       aria-modal="true"
       aria-label={title}
       data-testid={limit ? 'daily-limit' : 'supporter-unlock'}
+      data-baron-sheet-root=""
       onClick={close}
     >
       <div

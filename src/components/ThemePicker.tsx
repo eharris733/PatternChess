@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useCosmeticShop } from '../hooks/useCosmeticShop';
 import { CosmeticBuyBar, ShopPrice } from './shop/ShopPrice';
@@ -6,6 +6,7 @@ import { useT } from '../i18n/useT';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { BOARD_THEMES, BOARD_THEME_LABEL, type BoardTheme } from '../state/themeStore';
 import { LockIcon } from './icons/LockIcon';
+import { THEME_PRICES } from '../lib/cosmeticShop';
 
 export interface ThemeSwatchPalette {
   bg: string;
@@ -100,6 +101,9 @@ export const THEME_SWATCHES: Record<BoardTheme, ThemeSwatchPalette> = {
   },
 };
 
+/** Free themes first, then the ones sold for gold, cheapest first (audit 4.12: the prices read out of order). */
+const ORDERED_THEMES: readonly BoardTheme[] = [...BOARD_THEMES].sort((a, b) => (THEME_PRICES[a] ?? 0) - (THEME_PRICES[b] ?? 0));
+
 interface ThemePickerProps {
   value: BoardTheme;
   onChange: (theme: BoardTheme) => void;
@@ -117,10 +121,14 @@ export function ThemePicker({ value, onChange, locked }: ThemePickerProps) {
   const shop = useCosmeticShop();
   const [picked, setPicked] = useState<BoardTheme | null>(null);
   const pickedStatus = picked ? shop.status('theme', picked) : null;
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked) barRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [picked]);
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" data-testid="theme-picker">
-        {BOARD_THEMES.map((theme) => {
+        {ORDERED_THEMES.map((theme) => {
           const palette = THEME_SWATCHES[theme];
           const active = value === theme;
           const sale = shop.status('theme', theme);
@@ -180,6 +188,8 @@ export function ThemePicker({ value, onChange, locked }: ThemePickerProps) {
         })}
       </div>
       {picked && pickedStatus && (pickedStatus.state === 'buy' || pickedStatus.state === 'short') && (
+        // Brought into view when a theme is picked, so a tap never opens it off screen (audit 4.12).
+        <div ref={barRef} className="scroll-mb-4" data-testid="theme-buy-bar">
         <CosmeticBuyBar
           name={t('supporterUnlock.theme', { name: BOARD_THEME_LABEL[picked] })}
           status={pickedStatus}
@@ -194,6 +204,7 @@ export function ThemePicker({ value, onChange, locked }: ThemePickerProps) {
             })
           }
         />
+        </div>
       )}
     </div>
   );
