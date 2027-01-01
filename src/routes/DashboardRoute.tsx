@@ -1,4 +1,5 @@
 import { JourneyNudge } from '../components/journey/JourneyNudge';
+import { greetingName } from '../lib/greetingName';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth';
 import { useGameCount } from '../hooks/useGameCount';
@@ -68,20 +69,20 @@ export function DashboardRoute() {
   // count as games, so a PGN-only user falls out of this state once they
   // import).
   const isFirstRun = !gamesLoading && !hasAccount && gamesCount === 0;
-  const firstName =
-    (profile?.displayName ??
-      (user?.user_metadata?.full_name as string | undefined) ??
-      user?.email?.split('@')[0] ??
-      'there')
-      .trim()
-      .split(/\s+/)[0];
+  const firstName = greetingName({
+    displayName: profile?.displayName,
+    fullName: user?.user_metadata?.full_name as string | undefined,
+    email: user?.email,
+    lichess: profile?.lichessUsername,
+    chesscom: profile?.chesscomUsername,
+  });
 
   if (isFirstRun) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-5">
         <header className="flex flex-col gap-1">
           <span className="label">{t('dash.welcome')}</span>
-          <h1 className="heading-xl">{t('dash.getStarted', { name: firstName })}</h1>
+          <h1 className="heading-xl">{firstName ? t('dash.getStarted', { name: firstName }) : t('dash.getStartedNoName')}</h1>
         </header>
         <GetStartedHero />
       </div>
@@ -126,7 +127,7 @@ export function DashboardRoute() {
 }
 
 // The most-seen line carries the streak; a lapsed streak gets a welcome back.
-function greeting(profile: UserProfile | null, firstName: string, t: Translator): string {
+function greeting(profile: UserProfile | null, firstName: string | null, t: Translator): string {
   if (profile && profile.currentStreakDays > 0) {
     const { alive } = streakStatus({
       currentStreakDays: profile.currentStreakDays,
@@ -134,8 +135,11 @@ function greeting(profile: UserProfile | null, firstName: string, t: Translator)
       timezone: profile.timezone,
       streakFreezes: profile.streakFreezes,
     });
-    if (!alive) return t('dash.welcomeBack', { name: firstName });
-    if (profile.currentStreakDays >= 2) return t('dash.dayStreak', { count: profile.currentStreakDays, name: firstName });
+    if (!alive) return firstName ? t('dash.welcomeBack', { name: firstName }) : t('dash.welcomeBackNoName');
+    if (profile.currentStreakDays >= 2)
+      return firstName
+        ? t('dash.dayStreak', { count: profile.currentStreakDays, name: firstName })
+        : t('dash.dayStreakNoName', { count: profile.currentStreakDays });
   }
-  return t('dash.hey', { name: firstName });
+  return firstName ? t('dash.hey', { name: firstName }) : t('dash.heyNoName');
 }
