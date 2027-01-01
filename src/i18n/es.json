@@ -1609,6 +1609,8 @@
   "label.rank.12": "Hoja del Tablero",
   "rank.of": "Rango {n} de {total}",
   "rank.next": "Siguiente: {name}",
+  "rank.reward_one": "Próxima recompensa en {count} posición",
+  "rank.reward_other": "Próxima recompensa en {count} posiciones",
   "rank.needPositions_one": "{count} posición más",
   "rank.needPositions_other": "{count} posiciones más",
   "rank.needDays_one": "{count} día más de entrenamiento",

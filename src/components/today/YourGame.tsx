@@ -28,14 +28,14 @@ import { BRILLIANT_BADGE, GREAT_BADGE } from '../../review/moveClassStyle';
 import { groupByTheme, isNamedTheme } from '../../lib/endgameThemes';
 import { wonPct } from '../../lib/openingTable';
 import { rankFor, rankId, withRenown } from '../../lib/ranks';
-import { rankNeeds } from '../insights/RankBadge';
 import { PHASE_LABEL, SR_BUCKET_LABEL, type BlunderPhase } from '../../models/blunder';
 import { SCENARIO_STATUS_LABEL } from '../../models/endgameScenario';
 import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import type { MessageKey } from '../../i18n/i18n';
 import { useT } from '../../i18n/useT';
 import { Skeleton } from '../Skeleton';
-import { PathProgressBlock } from '../path/PathCard';
+import { RankProgressBlock } from './RankProgressBlock';
+import { rankNeeds } from '../insights/RankBadge';
 import { ClockIcon } from '../icons/ClockIcon';
 import { EndgameIcon } from '../icons/EndgameIcon';
 import { OpeningIcon } from '../icons/OpeningIcon';
@@ -375,10 +375,19 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
     id: 'progress',
     icon: <PathIcon />,
     title: t('yg.progress'),
-    fact: pathOn && path.next ? t('yg.progress.fact', { count: path.remaining ?? 0 }) : t('newToday.pathPill', { count: path.trained }),
+    // One meter (audit 3.8): the rank, then what it still needs.
+    fact: [
+      withRenown(t.label('rank', rankId(rank.current), rank.current.name), rank.renown),
+      rank.next &&
+        (rank.positionsToNext > 0
+          ? t('rank.toNext', { count: rank.positionsToNext, name: t.label('rank', rankId(rank.next), rank.next.name) })
+          : rankNeeds(t, rank)),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     detail: (
       <>
-        {pathOn && <PathProgressBlock path={path} startOpen={hash === '#path'} />}
+        <RankProgressBlock rank={rank} path={path} pathOn={pathOn} startOpen={hash === '#path'} />
         {sr && sr.total > 0 && (
           <div className="flex flex-col gap-1.5" data-testid="ladder-bars">
             <h3 className="font-semibold">{t('yg.progress.positions', { count: sr.total })}</h3>
@@ -386,10 +395,6 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
             <FactBar label={srLabel('learning')} value={learning} pct={(100 * learning) / sr.total} />
             {sr.tryAgain > 0 && <FactBar label={srLabel('tryAgain')} value={sr.tryAgain} pct={(100 * sr.tryAgain) / sr.total} />}
             <FactBar label={srLabel('mastered')} value={sr.mastered} pct={(100 * sr.mastered) / sr.total} />
-            <p className="text-sm" data-testid="rank-line">
-              {withRenown(t.label('rank', rankId(rank.current), rank.current.name), rank.renown)}
-              {rank.next && ` · ${t('rank.next', { name: t.label('rank', rankId(rank.next), rank.next.name) })} · ${rankNeeds(t, rank)}`}
-            </p>
           </div>
         )}
         {showRating && rating.progress.length > 0 && (

@@ -16,13 +16,16 @@ import { rewardTitle, rewardsForRung } from '../../lib/rewards';
  * Progress row (2026-12-19): the bar to the next reward, and every rung one
  * tap away. /path opens both.
  */
-export function PathProgressBlock({ path, startOpen = false }: { path: PathState; startOpen?: boolean }) {
+export function PathProgressBlock({ path, startOpen = false, ladderOnly = false }: { path: PathState; startOpen?: boolean; ladderOnly?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(startOpen);
   const nextRewards = path.next ? rewardsForRung(path.next.at) : [];
 
   return (
     <div className="flex flex-col gap-3" data-testid="path-card">
+      {/* ladderOnly: the rank block (RankProgressBlock) already shows the next reward, one meter only (audit 3.8). */}
+      {!ladderOnly && (
+      <>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-3">
           <span data-testid="path-trained">{t('newToday.pathPill', { count: path.trained })}</span>
@@ -45,6 +48,8 @@ export function PathProgressBlock({ path, startOpen = false }: { path: PathState
         )
       ) : (
         <p>{t('path.top')}</p>
+      )}
+      </>
       )}
       <button
         type="button"

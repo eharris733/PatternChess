@@ -1528,6 +1528,8 @@
   "supporterPlan.perYear": "${amount}/year",
   "rank.of": "Rank {n} of {total}",
   "rank.next": "Next: {name}",
+  "rank.reward_one": "Next reward in {count} position",
+  "rank.reward_other": "Next reward in {count} positions",
   "rank.needPositions_one": "{count} more position",
   "rank.needPositions_other": "{count} more positions",
   "rank.needDays_one": "{count} more day trained",

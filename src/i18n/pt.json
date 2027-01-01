@@ -1609,6 +1609,8 @@
   "label.rank.12": "Lâmina do Tabuleiro",
   "rank.of": "Patente {n} de {total}",
   "rank.next": "Próxima: {name}",
+  "rank.reward_one": "Próxima recompensa em {count} posição",
+  "rank.reward_other": "Próxima recompensa em {count} posições",
   "rank.needPositions_one": "mais {count} posição",
   "rank.needPositions_other": "mais {count} posições",
   "rank.needDays_one": "mais {count} dia de treino",

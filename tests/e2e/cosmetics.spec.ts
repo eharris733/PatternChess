@@ -134,7 +134,7 @@ test('reaching a rung reveals its reward once', async ({ page }) => {
   // Seen: a reload doesn't show it again.
   await page.keyboard.press('Escape');
   await page.reload();
-  await expect(page.getByTestId('path-trained').getByText('352 positions trained')).toBeVisible();
+  await expect(page.getByTestId('rank-progress')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });
@@ -154,7 +154,7 @@ test('a reward never opens over the onboarding screen', async ({ page }) => {
 test('first visit seeds the seen-set silently (history never pops up)', async ({ page }) => {
   await stub(page, { solved: 120 });
   await page.goto('/path');
-  await expect(page.getByTestId('path-trained').getByText('120 positions trained')).toBeVisible();
+  await expect(page.getByTestId('rank-progress')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByTestId('reward-reveal')).toHaveCount(0);
 });
