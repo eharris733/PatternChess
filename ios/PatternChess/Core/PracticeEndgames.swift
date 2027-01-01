@@ -90,7 +90,8 @@ extension API {
 
     /// `updatePracticeSr`: a practice result on the ladder. A play-out with a
     /// take back on a position never scheduled keeps it due: no next date.
-    static func updateEndgamePracticeSr(positionId: String, patch: EndgameScenarioSrPatch, scheduled: Bool) async throws {
+    static func updateEndgamePracticeSr(positionId: String, patch: EndgameScenarioSrPatch, scheduled: Bool,
+                                          solved: Bool = false, missed: Bool = false) async throws -> DrillGold? {
         var fields: [String: RPCValue?] = [
             "status": .string(patch.status.rawValue), "attempts": .int(patch.attempts),
             "last_played_at": .string(patch.lastPlayedAt), "cycle_number": .int(patch.cycleNumber),
@@ -98,7 +99,9 @@ extension API {
             "last_drill_failed": .bool(patch.lastDrillFailed), "last_drilled_at": .string(patch.lastDrilledAt),
         ]
         if scheduled { fields["next_drill_at"] = .string(patch.nextDrillAt) }
-        try await RPCClient.shared.send("endgamePractice.updateSr", ["positionId": .string(positionId), "patch": .object(fields)])
+        return try await RPCClient.shared.call("endgamePractice.updateSr", [
+            "positionId": .string(positionId), "patch": .object(fields), "solved": .bool(solved), "missed": .bool(missed),
+        ], as: DrillWriteReply?.self)?.gold
     }
 
     /// The named endings whose lesson the player finished.

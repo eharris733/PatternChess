@@ -6,6 +6,7 @@ import SwiftUI
 struct AccountHeader: View {
     @Environment(AppModel.self) private var app
     @Environment(AuthStore.self) private var auth
+    @Environment(AppRouter.self) private var router
     @State private var achievements = AchievementsModel.shared
     var open: (AccountPage?) -> Void
 
@@ -34,7 +35,11 @@ struct AccountHeader: View {
                 Spacer(minLength: 0)
                 trophy
             }
-            if let mastered = achievements.mastered { RankBadge(mastered: mastered) }
+            if app.gold.on {
+                Button { router.openJourney() } label: { RankPanel() }
+                    .buttonStyle(PCRowButtonStyle())
+                    .accessibilityHint("Opens your knight's journey")
+            } else if let mastered = achievements.mastered { RankBadge(mastered: mastered) }
         }
         .foregroundStyle(PC.ink)
         .pcCard()

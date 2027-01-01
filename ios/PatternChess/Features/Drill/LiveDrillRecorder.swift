@@ -19,15 +19,18 @@ final class LiveDrillRecorder: DrillRecorder {
     func record(_ item: BlunderRow, success: Bool, isFirstAttempt: Bool) async -> DrillRecordNote? {
         var state = SrState(of: item)
         let result = SpacedRepetition.applyDrillResult(&state, success: success, isFirstAttempt: isFirstAttempt)
+        let solved = success && isFirstAttempt, missed = !success && isFirstAttempt
         do {
+            let gold: DrillGold?
             if result.outcome.practice {
                 // Practice ahead: only last_drilled_at moves (the server keeps the rung).
                 var patch = result.patch
                 patch.nextDrillAt = item.nextDrillAt ?? patch.nextDrillAt
-                try await API.updateBlunderAfterDrill(id: item.id, patch: patch)
+                gold = try await API.updateBlunderAfterDrill(id: item.id, patch: patch, solved: solved, missed: missed)
             } else {
-                try await API.updateBlunderAfterDrill(id: item.id, patch: result.patch)
+                gold = try await API.updateBlunderAfterDrill(id: item.id, patch: result.patch, solved: solved, missed: missed)
             }
+            app.gold.paid(gold)
         } catch {
             failedWrites += 1
             #if DEBUG

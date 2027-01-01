@@ -35,7 +35,13 @@ struct MyAvatar: View {
     var bordered = false
 
     var body: some View {
-        PixelAvatar(parts: Avatar.resolve(app.profile?.avatar, seed: app.profile?.id ?? "player"), size: size, bordered: bordered)
+        let parts = Avatar.resolve(app.profile?.avatar, seed: app.profile?.id ?? "player")
+        // One knight = your avatar: the face you made, in the gear you show.
+        if app.gold.on, app.gold.journey != nil {
+            KnightBust(parts: parts, loadout: app.gold.shown, baron: app.isSupporter, size: size)
+        } else {
+            PixelAvatar(parts: parts, size: size, bordered: bordered)
+        }
     }
 }
 

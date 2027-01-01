@@ -251,7 +251,12 @@ struct RewardPreview: View {
             case .board(let id):
                 BoardSkinStrip(skin: PCBoardSkin(rawValue: id) ?? .roughWooden, width: 80)
             case .avatar(let part, let id):
-                PixelAvatar(parts: preview(part, id), size: 48, bordered: true)
+                // With the armory, the old skins, wings and crowns are gear.
+                if app.gold.on, JourneyEngine.shared.item(id) != nil {
+                    GearIcon(id: id, size: 48).background(.white).overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                } else {
+                    PixelAvatar(parts: preview(part, id), size: 48, bordered: true)
+                }
             case .flair(let id):
                 FlairBadge(flair: id)
             case .streakFreeze:

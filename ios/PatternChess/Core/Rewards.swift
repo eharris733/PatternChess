@@ -13,6 +13,15 @@ enum RewardItem: Hashable, Sendable {
     case avatar(AvatarPart, String)
     case flair(String)
     case streakFreeze
+
+    /// The key gold buys it under (`shopKey`); nil for what gold never buys.
+    var shopKey: String? {
+        switch self {
+        case .theme(let id): "theme:\(id)"
+        case .pieceSet(let id): "pieceSet:\(id)"
+        default: nil
+        }
+    }
 }
 
 enum RewardUnlock: Hashable, Sendable {
@@ -43,6 +52,8 @@ struct RewardState: Hashable, Sendable {
     var isSupporter: Bool
     /// Story challengers whose rewards are earned; nil = not loaded.
     var story: Set<String>?
+    /// `shopKey`s bought with gold.
+    var bought: Set<String> = []
 }
 
 enum Rewards {
@@ -119,6 +130,7 @@ enum Rewards {
 
     /// `itemAvailable`: free, or unlocked by any reward that grants it.
     static func available(_ item: RewardItem, _ state: RewardState) -> Bool {
+        if let key = item.shopKey, state.bought.contains(key) { return true }
         let gates = rewardsFor(item)
         return gates.isEmpty || gates.contains { unlocked($0, state) }
     }

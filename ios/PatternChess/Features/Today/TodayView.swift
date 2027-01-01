@@ -46,6 +46,7 @@ struct TodayView: View {
                     } else {
                         TodayPlanCard { changing = true }
                     }
+                    JourneyCard()
                     YourGame(facts: today.facts).id("your-game")
                     if done { Recommended(model: today).id("recommended") }
                     Explore(model: today).id("explore")
@@ -84,6 +85,8 @@ struct TodayView: View {
         .achievementCelebration()
         // So are new rewards; held while a drill or the endgames screen covers Today.
         .rewardReveal(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount && !changing)
+        .rankUp(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount
+                && router.courses == nil && router.openings == nil && router.journey == nil && !changing)
         .task(id: "\(app.profile?.id ?? "")-\(app.totals?.positions ?? -1)") {
             guard !app.isSignedOut else { return }
             await AchievementsModel.shared.load(app)
@@ -141,12 +144,12 @@ struct TopBar: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: app.gold.on ? 8 : 12) {
             Text(title)
                 .font(PCFont.headingXL)
                 .foregroundStyle(PC.ink)
                 .lineLimit(2)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             if app.isSignedOut {
@@ -155,6 +158,7 @@ struct TopBar: View {
                     .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
                     .accessibilityIdentifier("guest-sign-in")
             } else {
+                GoldChip()
                 StreakBadge()
                 Button { router.showAccount = true } label: {
                     MyAvatar(size: 40, bordered: true)

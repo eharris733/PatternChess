@@ -649,8 +649,10 @@ final class EndgamePlayoutSession {
 
 extension API {
     /// `updateEndgameScenarioSr`: a play-out result on the SR ladder (the server re-checks it with `guardSrPatch`).
-    static func updateEndgameScenarioSr(id: String, patch: EndgameScenarioSrPatch) async throws {
-        try await RPCClient.shared.send("endgameScenarios.updateSr", ["id": .string(id), "patch": .of(patch)])
+    static func updateEndgameScenarioSr(id: String, patch: EndgameScenarioSrPatch, solved: Bool = false, missed: Bool = false) async throws -> DrillGold? {
+        try await RPCClient.shared.call("endgameScenarios.updateSr", [
+            "id": .string(id), "patch": .of(patch), "solved": .bool(solved), "missed": .bool(missed),
+        ], as: DrillWriteReply?.self)?.gold
     }
 }
 
@@ -719,12 +721,15 @@ enum EndgameResultRecorder {
         #if DEBUG
         if EndgamesFixture.active { return (updated, outcome) }
         #endif
+        // A take-back is help: that play-out pays no gold.
+        let solved = success && isFirstAttempt && !tookBack, missed = !success && isFirstAttempt
         do {
-            if let practice = row.practice {
-                try await API.updateEndgamePracticeSr(positionId: practice.positionId, patch: patch, scheduled: scheduled)
+            let gold = if let practice = row.practice {
+                try await API.updateEndgamePracticeSr(positionId: practice.positionId, patch: patch, scheduled: scheduled, solved: solved, missed: missed)
             } else {
-                try await API.updateEndgameScenarioSr(id: row.id, patch: patch)
+                try await API.updateEndgameScenarioSr(id: row.id, patch: patch, solved: solved, missed: missed)
             }
+            app?.gold.paid(gold)
         } catch {
             #if DEBUG
             print("[endgames] failed to save result", error)
@@ -733,6 +738,7 @@ enum EndgameResultRecorder {
         if let app {
             await app.recordStreakActivity()
             await app.refreshCounts()
+            await app.gold.sessionEnded(plan: app.plan)
         }
         return (updated, outcome)
     }

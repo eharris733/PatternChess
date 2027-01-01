@@ -66,6 +66,29 @@ struct EndgamesRequest: Identifiable {
         var key: String?
     }
 
+    struct JourneyRequest: Identifiable {
+        let id = UUID()
+        var tab: JourneyTab = .map
+    }
+
+    /// The knight's journey (map, armory, estates), full screen.
+    var journey: JourneyRequest?
+
+    /// Opens the journey. Anything full screen closes first: one cover at a time.
+    func openJourney(_ tab: JourneyTab = .map) {
+        let covered = drill != nil || showEndgames || botGame != nil || showAccount || courses != nil || openings != nil
+        drill = nil
+        endgames = nil
+        botGame = nil
+        showAccount = false
+        courses = nil
+        openings = nil
+        Task { @MainActor in
+            if covered { try? await Task.sleep(for: .milliseconds(450)) }
+            journey = JourneyRequest(tab: tab)
+        }
+    }
+
     /// The Openings screens (list → opening), full screen.
     var openings: OpeningsRequest?
 
@@ -309,11 +332,19 @@ struct SignedInRoot: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, onboarding == false, !auth.isGuest, app.profile != nil else { return }
             if app.hasLinkedAccount { sync.startIfStale(app: app) }
-            Task { await app.refreshCounts() }
+            Task {
+                await app.refreshCounts()
+                // Also how a server that just got the journey turns it on here.
+                await app.gold.load()
+            }
+        }
+        // A plan finished anywhere (a game, a lesson) pays its bonus.
+        .onChange(of: app.plan.allDone) { _, done in
+            if done { Task { await app.gold.sessionEnded(plan: app.plan) } }
         }
         // Inside the environment below: the sheet reads `app` and `store`.
         .paywallSheet(when: router.drill == nil && router.botGame == nil && !router.showEndgames && !router.showAccount
-                       && router.courses == nil && router.openings == nil)
+                       && router.courses == nil && router.openings == nil && router.journey == nil)
         .environment(app)
         .environment(router)
         .environment(store)
@@ -325,6 +356,7 @@ struct SignedInRoot: View {
         }
         .fullScreenCover(item: $router.drill) { request in
             NavigationStack { DrillView(focus: request.focus, planRun: request.planRun, lead: request.lead) }
+                .goldPop()
                 .overlay(alignment: .top) { ResumedToast() }
                 .paywallSheet()
                 .environment(sync)
@@ -342,6 +374,7 @@ struct SignedInRoot: View {
                     StoryGameView(bot: challenger)
                 }
             }
+            .goldPop()
             .paywallSheet()
             .environment(app)
             .environment(router)
@@ -360,6 +393,7 @@ struct SignedInRoot: View {
         }
         .fullScreenCover(item: $router.courses) { request in
             CoursesRoot(request: request)
+                .goldPop()
                 .environment(app)
                 .environment(router)
                 .environment(store)
@@ -376,8 +410,18 @@ struct SignedInRoot: View {
                 .environment(sync)
                 .onDisappear { Task { await app.refreshCounts() } }
         }
+        .fullScreenCover(item: $router.journey) { request in
+            JourneyView(tab: request.tab) { router.journey = nil }
+                .paywallSheet()
+                .environment(app)
+                .environment(router)
+                .environment(store)
+                .environment(auth)
+                .environment(sync)
+        }
         .fullScreenCover(item: $router.endgames) { request in
             EndgamesView(planRun: request.planRun, theme: request.theme) { router.endgames = nil }
+            .goldPop()
             .paywallSheet()
             .environment(app)
             .environment(router)
@@ -402,7 +446,8 @@ struct SignedInRoot: View {
         onboarding = new
         let resume = router.resumeTraining
         router.resumeTraining = false
-        guard !new else { return }
+        if new { return }
+        Task { await app.gold.load() }
         // Returning players: pick up new games quietly, like the web on each visit.
         if app.hasLinkedAccount { sync.start(app: app, analyzeLimit: 20) }
         DebugLaunch.openScreens(router)

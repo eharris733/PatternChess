@@ -11,6 +11,8 @@ struct LookSection: View {
     @State private var look = LookModel.shared
     @State private var achievements = AchievementsModel.shared
     @State private var storyHint: String?
+    /// A locked look gold can buy was tapped (the account sheet shows the dialog).
+    var onBuy: (LookForSale) -> Void
     var openAvatar: () -> Void
 
     var body: some View {
@@ -29,7 +31,7 @@ struct LookSection: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
                 ForEach(PCTheme.allCases) { t in
                     let open = Appearance.unlocked(t, rewards: state, current: app.profile?.theme)
-                    ThemeSwatch(theme: t, selected: Appearance.theme == t, locked: !open, earnAt: t.unlockRung) {
+                    ThemeSwatch(theme: t, selected: Appearance.theme == t, locked: !open, earnAt: t.unlockRung, price: price(.theme(t.rawValue))) {
                         if open { Task { await setTheme(t) } } else { locked(.theme(t.rawValue), name: "\(t.label) theme") }
                     }
                 }
@@ -37,10 +39,10 @@ struct LookSection: View {
             Text("Pieces").font(PCFont.label)
             ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ForEach(PCPieceSet.allCases) { set in
                         let open = Appearance.unlocked(set, rewards: state, current: app.profile?.pieceSet)
-                        PieceSetSwatch(set: set, selected: Appearance.pieceSet == set, locked: !open, earnAt: set.unlockRung) {
+                        PieceSetSwatch(set: set, selected: Appearance.pieceSet == set, locked: !open, earnAt: set.unlockRung, price: price(.pieceSet(set.rawValue))) {
                             if open {
                                 storyHint = nil
                                 Task { await app.update([.pieceSet: set == .cburnett ? nil : .string(set.rawValue)]) }
@@ -78,7 +80,7 @@ struct LookSection: View {
                 Text(storyHint).font(PCFont.bodyStrong).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("look-story-hint")
             }
-            if !app.isSupporter {
+            if !app.isSupporter, !app.gold.shopOn {
                 Text("The number beside a lock is how many positions earn it. You've trained \(positions).")
                     .font(PCFont.small)
                     .fixedSize(horizontal: false, vertical: true)
@@ -109,15 +111,35 @@ struct LookSection: View {
         Task { await app.update([.boardSkin: skin.map { .string($0.rawValue) }]) }
     }
 
-    /// Every lock leads to checkout (CLAUDE.md "Supporter tier"), except a
+    /// What gold buys it for; nil when it isn't for sale (or the server has no shop yet).
+    private func price(_ item: RewardItem) -> Int? {
+        app.gold.on && app.gold.shopOn ? JourneyEngine.shared.price(item) : nil
+    }
+
+    /// Every lock leads to the gold price or checkout (CLAUDE.md "Supporter tier"), except a
     /// story reward: only the story earns it.
     private func locked(_ item: RewardItem, name: String) {
         if Rewards.isStoryItem(item) {
             storyHint = "\(name): \(Rewards.unlockHint(item) ?? "Earned in The Lord of the Board")."
+        } else if let price = price(item) {
+            storyHint = nil
+            onBuy(LookForSale(item: item, name: name, price: price))
         } else {
             storyHint = nil
             router.paywall = .item(name)
         }
+    }
+}
+
+/// A price in gold.
+private struct PriceTag: View {
+    var price: Int
+    var body: some View {
+        HStack(spacing: 3) {
+            CoinIcon(size: 13)
+            Text(price.formatted()).font(PCFont.mono(13, .bold))
+        }
+        .fixedSize()
     }
 }
 
@@ -131,6 +153,8 @@ private struct ThemeSwatch: View {
     let locked: Bool
     /// Positions trained that unlock it.
     var earnAt: Int? = nil
+    /// Its price in gold, shown instead once the shop is open.
+    var price: Int? = nil
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
 
@@ -165,10 +189,11 @@ private struct ThemeSwatch: View {
                 .opacity(locked ? 0.5 : 1)
                 HStack(spacing: 3) {
                     if locked { Glyph(.lock, size: 12) }
-                    Text(locked ? earnAt.map { "\(theme.label) · \($0)" } ?? theme.label : theme.label)
+                    Text(locked && price == nil ? earnAt.map { "\(theme.label) · \($0)" } ?? theme.label : theme.label)
                         .font(PCFont.mono(13, .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
+                    if locked, let price { Spacer(minLength: 2); PriceTag(price: price) }
                 }
                 .foregroundStyle(ink)
             }
@@ -186,7 +211,7 @@ private struct ThemeSwatch: View {
             }
         }
         .buttonStyle(PCRowButtonStyle())
-        .accessibilityLabel("\(theme.label) theme\(locked ? ", locked" : "")\(selected ? ", selected" : "")")
+        .accessibilityLabel("\(theme.label) theme\(locked ? ", locked" + (price.map { ", \($0) gold" } ?? "") : "")\(selected ? ", selected" : "")")
         .accessibilityIdentifier("theme-\(theme.rawValue)")
     }
 }
@@ -248,6 +273,8 @@ private struct PieceSetSwatch: View {
     let locked: Bool
     /// Positions trained that unlock it.
     var earnAt: Int? = nil
+    /// Its price in gold, shown instead once the shop is open.
+    var price: Int? = nil
     let action: () -> Void
 
     var body: some View {
@@ -267,13 +294,14 @@ private struct PieceSetSwatch: View {
                     }
                 }
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: selected ? 4 : PC.hairline))
-                Text(locked ? earnAt.map { "\(set.label) · \($0)" } ?? set.label : set.label)
+                Text(locked && price == nil ? earnAt.map { "\(set.label) · \($0)" } ?? set.label : set.label)
                     .font(PCFont.mono(12, .semibold)).foregroundStyle(PC.ink)
                     .lineLimit(1)
+                if locked, let price { PriceTag(price: price).foregroundStyle(PC.ink) }
             }
         }
         .buttonStyle(PCRowButtonStyle())
-        .accessibilityLabel("\(set.label) pieces\(locked ? ", locked" : "")\(selected ? ", selected" : "")")
+        .accessibilityLabel("\(set.label) pieces\(locked ? ", locked" + (price.map { ", \($0) gold" } ?? "") : "")\(selected ? ", selected" : "")")
         .accessibilityIdentifier("pieces-\(set.rawValue)")
     }
 }

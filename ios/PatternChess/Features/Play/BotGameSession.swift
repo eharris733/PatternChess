@@ -321,6 +321,8 @@ final class BotGameSession {
                 let rec = try await API.recordBotGame(botId: opponent.id, userColor: userColor, result: r.rawValue, moves: movetext,
                                                       playerName: name, botElo: opponent.elo)
                 recorded = rec
+                if let gold = rec.gold, gold > 0 { app?.gold.pay(rec.repeatPaid == nil ? "bot_win" : "bot_repeat", .flat(gold)) }
+                if rec.gear?.isEmpty == false { await app?.gold.loadJourney() }
                 await app?.refreshCounts()
                 // Its blunders join the training queue, like any synced game.
                 _ = try? await GameAnalyzer.analyzeAndSave(gameIds: [rec.gameId]) { _ in }

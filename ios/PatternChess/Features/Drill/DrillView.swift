@@ -357,6 +357,7 @@ struct DrillView: View {
         guard session == nil else { return }
         do {
             let items = try await loadItems()
+            app.gold.startSession()
             let recorder = LiveDrillRecorder(app: app)
             var live: DrillRecorder? = recorder
             #if DEBUG

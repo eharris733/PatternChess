@@ -45,7 +45,7 @@ struct AvatarBuilderView: View {
 
     private var preview: some View {
         VStack(spacing: 12) {
-            PixelAvatar(parts: current, size: 128, bordered: true)
+            pic(current, size: 128)
                 .accessibilityLabel("Your avatar")
             HStack(spacing: 10) {
                 Button("Shuffle") { shuffle() }
@@ -68,9 +68,32 @@ struct AvatarBuilderView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// With gear, clothes, wings and crowns come from the armory: the builder makes the face.
+    private var parts: [AvatarPart] {
+        guard app.gold.on else { return Avatar.builderParts }
+        let face = Avatar.builderParts.filter { ![.outfit, .outfitColor, .back].contains($0) }
+        return app.gold.shopOn ? face.flatMap { $0 == .mouth ? [$0, .facialHair, .cheeks] : [$0] } : face
+    }
+
+    private var choices: [AvatarOption] { choices(part) }
+
+    private func choices(_ part: AvatarPart) -> [AvatarOption] {
+        let all = app.gold.on && app.gold.shopOn ? Avatar.allOptions(part) : Avatar.options(part)
+        guard app.gold.on, part == .accessory else { return all }
+        return all.filter { ["none", "glasses", "shades", "eyepatch"].contains($0.id) }
+    }
+
+    @ViewBuilder private func pic(_ p: AvatarParts, size: CGFloat) -> some View {
+        if app.gold.on {
+            KnightBust(parts: p, loadout: size > 60 ? app.gold.shown : [], baron: size > 60 && app.isSupporter, size: size)
+        } else {
+            PixelAvatar(parts: p, size: size, bordered: size > 60)
+        }
+    }
+
     private var partTabs: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 6)], spacing: 6) {
-            ForEach(Avatar.builderParts, id: \.self) { p in
+            ForEach(parts, id: \.self) { p in
                 Button {
                     part = p
                     storyHint = nil
@@ -95,7 +118,7 @@ struct AvatarBuilderView: View {
     private var options: some View {
         let state = achievements.rewardState(app)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-            ForEach(Avatar.options(part), id: \.id) { o in
+            ForEach(choices, id: \.id) { o in
                 let item = RewardItem.avatar(part, o.id)
                 let active = current[part] == o.id
                 let locked = !active && !Rewards.available(item, state)
@@ -109,7 +132,7 @@ struct AvatarBuilderView: View {
                                     .frame(width: 44, height: 44)
                                     .overlay(Rectangle().strokeBorder(PC.ink.opacity(0.4), lineWidth: 1))
                             } else {
-                                PixelAvatar(parts: previewParts(o.id), size: 44)
+                                pic(previewParts(o.id), size: 44)
                             }
                         }
                         .opacity(locked ? 0.4 : 1)
@@ -162,8 +185,8 @@ struct AvatarBuilderView: View {
     private func shuffle() {
         let state = achievements.rewardState(app)
         var next = current
-        for p in AvatarPart.allCases {
-            let open = Avatar.options(p).filter { Rewards.available(.avatar(p, $0.id), state) }
+        for p in parts {
+            let open = choices(p).filter { Rewards.available(.avatar(p, $0.id), state) }
             if let pick = open.randomElement() { next[p] = pick.id }
         }
         draft = next

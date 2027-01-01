@@ -10,12 +10,12 @@ enum API {
 
     /// AuthProvider after sign-in: the profile, created if the sign-up hook didn't. Throws 400 `no_user` for an orphaned session.
     static func getOrCreateProfile(anonId: String? = nil) async throws -> ProfileRow {
-        try await rpc.call("profile.getOrCreate", ["anonId": anonId.map(RPCValue.string)], as: ProfileRow.self)
+        try await rpc.call("profile.getOrCreate", ["anonId": anonId.map(RPCValue.string), "faces": .bool(true)], as: ProfileRow.self)
     }
 
     /// `authService.getProfile`: the profile row, or nil when there is none yet.
     static func getProfile() async throws -> ProfileRow? {
-        try await rpc.call("profile.get", as: ProfileRow?.self)
+        try await rpc.call("profile.get", ["faces": .bool(true)], as: ProfileRow?.self)
     }
 
     /// `updateProfile` / prefs / goals / cosmetics / email settings: allowlisted columns; returns the new row.
@@ -24,7 +24,7 @@ enum API {
     static func updateProfile(_ patch: [ProfileField: RPCValue?]) async throws -> ProfileRow? {
         var object: [String: RPCValue?] = [:]
         for (field, value) in patch { object[field.rawValue] = .some(value) }
-        return try await rpc.call("profile.update", ["patch": .object(object)], as: ProfileRow?.self)
+        return try await rpc.call("profile.update", ["patch": .object(object), "faces": .bool(true)], as: ProfileRow?.self)
     }
 
     /// `getTrainingTotals`: lifetime minutes, active days and positions (the /path metric).
@@ -91,8 +91,12 @@ enum API {
     }
 
     /// `updateBlunderAfterDrill`: the first attempt's SR fields (server re-checks them with `guardSrPatch`).
-    static func updateBlunderAfterDrill(id: String, patch: BlunderDrillPatch) async throws {
-        try await rpc.send("blunders.updateAfterDrill", ["id": .string(id), "patch": .of(patch)])
+    /// `solved`/`missed` (a first-try solve or miss) decide the gold; the answer is what it paid.
+    @discardableResult
+    static func updateBlunderAfterDrill(id: String, patch: BlunderDrillPatch, solved: Bool = false, missed: Bool = false) async throws -> DrillGold? {
+        try await rpc.call("blunders.updateAfterDrill", [
+            "id": .string(id), "patch": .of(patch), "solved": .bool(solved), "missed": .bool(missed),
+        ], as: DrillWriteReply?.self)?.gold
     }
 
     /// `deleteBlunder` (the drill's ⋯ menu): removes one of the player's positions; rows removed.
