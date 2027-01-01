@@ -102,8 +102,10 @@ const PROFILE_FIELDS_FRESH = [
   'daily_games_goal',
   'daily_plan',
   'onboarding_answers',
+  // The knight a guest made before the wall (2026-12-31 audit test).
+  'avatar',
 ] as const;
-const PROFILE_FIELDS_IF_EMPTY = ['lichess_username', 'chesscom_username', 'anon_id', 'timezone', 'onboarding_answers'] as const;
+const PROFILE_FIELDS_IF_EMPTY = ['lichess_username', 'chesscom_username', 'anon_id', 'timezone', 'onboarding_answers', 'avatar'] as const;
 
 export interface GuestMergeResult {
   /** The target already had games before the merge (a returning player). */

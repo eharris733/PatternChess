@@ -88,6 +88,25 @@ describe('mergeGuestInto', () => {
     expect(count('blunders', 'user_id', 'new')).toBe(2);
   });
 
+  it("carries the guest's knight to a new account, and to a returning one only without its own", async () => {
+    const face = JSON.stringify({ skin: 'tan', hair: 'short', hairColor: 'black', eyes: 'round' });
+    db.sqlite.prepare('UPDATE profiles SET avatar = ? WHERE id = ?').run(face, 'guest');
+    addUser('new');
+    await addProfile('new');
+    addUser('old');
+    const ownParts = { skin: 'pale', hair: 'long', hairColor: 'red', eyes: 'narrow' };
+    const own = JSON.stringify(ownParts);
+    await addProfile('old', { avatar: ownParts });
+    await addGame('old-g', 'old', 'ext-old');
+    await mergeGuestInto(db, 'guest', 'new');
+    expect(db.sqlite.prepare('SELECT avatar FROM profiles WHERE id = ?').get('new')).toEqual({ avatar: face });
+
+    addUser('guest2', true);
+    await addProfile('guest2', { avatar: JSON.parse(face) });
+    await mergeGuestInto(db, 'guest2', 'old');
+    expect(db.sqlite.prepare('SELECT avatar FROM profiles WHERE id = ?').get('old')).toEqual({ avatar: own });
+  });
+
   it('is a no-op for the same id or a second run', async () => {
     addUser('new');
     await addProfile('new');

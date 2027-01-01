@@ -33,6 +33,9 @@ interface FacePickerProps {
   onSaved?: () => void;
   /** Smaller previews and swatch grid, for a sheet that has to fit the window. */
   compact?: boolean;
+  /** Onboarding button labels (default Skip / Continue). */
+  skipLabel?: string;
+  continueLabel?: string;
 }
 
 /** The parts onboarding asks about first: skin, hair, hair colour, eyes. */
@@ -56,7 +59,7 @@ const GROUP_KEY: Partial<Record<AvatarPart, [MessageKey, MessageKey]>> = {
  * `parts`, `onSkip`). The gear itself lives in the armory.
  * Reward choices show a lock and what unlocks them (src/lib/rewards.ts).
  */
-export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKER_PARTS, armoryLink = true, onSkip, onSaved, compact = false }: FacePickerProps) {
+export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKER_PARTS, armoryLink = true, onSkip, onSaved, compact = false, skipLabel, continueLabel }: FacePickerProps) {
   const onboarding = onSkip != null;
   const t = useT();
   const label = useLabel();
@@ -183,10 +186,10 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
         {onboarding ? (
           <div className="flex w-full gap-2">
             <button type="button" className="btn-ghost shrink-0 whitespace-nowrap px-3" disabled={saving} data-testid="face-skip" onClick={onSkip}>
-              {t('face.skip')}
+              {skipLabel ?? t('face.skip')}
             </button>
             <button type="button" className="btn-primary min-w-0 flex-1 whitespace-nowrap" disabled={saving} data-testid="avatar-save" onClick={() => void save(draft)}>
-              {saving ? t('common.saving') : t('face.continue')}
+              {saving ? t('common.saving') : (continueLabel ?? t('face.continue'))}
             </button>
           </div>
         ) : (

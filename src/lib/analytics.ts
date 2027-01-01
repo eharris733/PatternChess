@@ -78,7 +78,9 @@ export type AnalyticsEvent =
   | 'signup_wall_shown'
   | 'signup_wall_clicked'
   | 'guest_linked'
-  | 'user_signed_up';
+  | 'user_signed_up'
+  // A/B tests (src/lib/experiments.ts): { experiment, variant, source } once per player and test.
+  | 'experiment_exposed';
 
 export type Props = Record<string, unknown>;
 
@@ -94,6 +96,7 @@ export interface AnalyticsClient {
   identify(id: string, props?: Props): void;
   get_distinct_id(): string;
   get_property(key: string): unknown;
+  getFeatureFlag(key: string): unknown;
   setPersonProperties(props: Props): void;
   startSessionRecording(): void;
   stopSessionRecording(): void;
@@ -206,6 +209,15 @@ export function createAnalytics(opts: {
     setPersonProps(props: Props) {
       run((c) => c.setPersonProperties(props));
     },
+    /** A feature flag's value once PostHog has loaded (undefined before, when off, or unknown). */
+    flag(key: string): unknown {
+      if (!enabled || !client) return undefined;
+      try {
+        return client.getFeatureFlag(key);
+      } catch {
+        return undefined;
+      }
+    },
     /** Sign-out or account switch: a fresh anonymous person, so accounts never merge. */
     reset() {
       if (!identifiedId) return;
@@ -269,6 +281,11 @@ export function identifyUser(user: AnalyticsUser): void {
 /** The session loaded with nobody signed in (AuthProvider). */
 export function analyticsSignedOut(): void {
   analytics.signedOut();
+}
+
+/** A PostHog feature flag (undefined until PostHog loads, or with analytics off). Use through src/lib/experiments.ts. */
+export function featureFlag(key: string): unknown {
+  return analytics.flag(key);
 }
 
 export function setPersonProps(props: Props): void {
