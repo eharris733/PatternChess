@@ -134,7 +134,10 @@ export function useGuestStart(onReady?: (input: DemoInput) => void): UseGuestSta
           if (controller.signal.aborted) return;
           const t = currentT();
           let code: DemoErrorCode = 'network';
-          let message = t('demo.err.network', { platform: next.platform === 'lichess' ? 'Lichess' : 'Chess.com' });
+          let message = t('demo.err.network', {
+            platform: next.platform === 'lichess' ? 'Lichess' : 'Chess.com',
+            other: next.platform === 'lichess' ? 'Chess.com' : 'Lichess',
+          });
           if (e instanceof DemoError) {
             if (e.code === 'aborted') return;
             code = e.code;

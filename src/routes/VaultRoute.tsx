@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { usePgnUploadStore } from '../state/pgnUploadStore';
@@ -33,6 +34,16 @@ export function VaultRoute() {
     else p.set('tab', next);
     setParams(p, { replace: true });
   };
+
+  // `?upload=1`: "Upload a PGN instead" from a failed import on the landing page.
+  const uploadParam = params.get('upload') === '1';
+  useEffect(() => {
+    if (!uploadParam) return;
+    openUpload();
+    const p = new URLSearchParams(params);
+    p.delete('upload');
+    setParams(p, { replace: true });
+  }, [uploadParam, openUpload, params, setParams]);
 
   if (raw === 'stats') return <Navigate to="/dashboard#stats" replace />;
 

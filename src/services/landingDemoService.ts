@@ -154,7 +154,7 @@ export async function checkPlayerHasGames(
     if (signal.aborted) throw new DemoError('aborted', 'Run aborted');
     if (fetchSignal.timedOut()) throw new DemoError('timeout', t('demo.err.timeout', { platform: platformName }));
     if (e instanceof DemoError) throw e;
-    throw new DemoError('network', t('demo.err.network', { platform: platformName }));
+    throw new DemoError('network', t('demo.err.network', { platform: platformName, other: platformLabel(platform === 'lichess' ? 'chesscom' : 'lichess') }));
   } finally {
     fetchSignal.done();
   }
@@ -246,7 +246,7 @@ export async function runDemoAnalysis(opts: RunOpts): Promise<DemoResult> {
       throw new DemoError('timeout', t('demo.err.timeout', { platform: platformName }));
     }
     if (e instanceof DemoError) throw e;
-    throw new DemoError('network', t('demo.err.network', { platform: platformName }));
+    throw new DemoError('network', t('demo.err.network', { platform: platformName, other: platformLabel(platform === 'lichess' ? 'chesscom' : 'lichess') }));
   } finally {
     fetchSignal.done();
   }
@@ -376,6 +376,10 @@ async function fetchLichessPgns(
     { headers: { Accept: 'application/x-chess-pgn' }, signal },
   );
   if (res.status === 404) {
+    // Only a real "no such account" says so: the games export can 404 for an account that exists.
+    if ((await checkPlayerExists('lichess', username, signal)) === true) {
+      throw new DemoError('network', currentT()('demo.err.noGamesAnswer', { platform: 'Lichess', username }));
+    }
     throw new DemoError(
       'not-found',
       currentT()('demo.err.lichessNoUser', { username }),
@@ -405,6 +409,9 @@ async function fetchChessComPgns(
     { signal },
   );
   if (archivesRes.status === 404) {
+    if ((await checkPlayerExists('chesscom', username, signal)) === true) {
+      throw new DemoError('network', currentT()('demo.err.noGamesAnswer', { platform: 'Chess.com', username }));
+    }
     throw new DemoError(
       'not-found',
       currentT()('demo.err.chesscomNoUser', { username }),

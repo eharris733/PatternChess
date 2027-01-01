@@ -123,6 +123,29 @@ test('when the site fails, the error offers to try again', async ({ page }) => {
   const error = page.getByTestId('demo-error');
   await expect(error).toHaveAttribute('data-code', 'network');
   await expect(error).toContainText("Couldn't load your games");
-  await expect(error).toContainText("We couldn't reach Lichess.");
+  await expect(error).toContainText("Lichess didn't answer. It's usually busy for a minute: try again, or use Chess.com.");
   await expect(error.getByRole('button', { name: 'Try again' })).toBeVisible();
+  // Two ways forward that don't need Lichess: the other site, or a PGN after signing up.
+  await expect(error.getByTestId('demo-use-other')).toHaveText(/Use Chess\.com/i);
+  await expect(error.getByTestId('demo-upload-pgn')).toHaveAttribute('href', '/login?mode=signup&next=%2Fvault%3Ftab%3Dgames%26upload%3D1');
+  await error.getByTestId('demo-use-other').click();
+  await expect(page.getByRole('button', { name: /^Chess\.com$/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a 404 from the games export never says the player does not exist when they do', async ({ page }) => {
+  await stubSession(page, null);
+  await stubRpc(page);
+  const CORS_HEADERS = { 'access-control-allow-origin': '*' };
+  await page.route('https://api.chess.com/pub/player/realplayer/games/archives', (route) => route.fulfill({ status: 404, body: '', headers: CORS_HEADERS }));
+  await page.route('https://api.chess.com/pub/player/realplayer', (route) => route.fulfill({ json: { username: 'realplayer' }, headers: CORS_HEADERS }));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Chess\.com$/ }).click();
+  await page.locator('#demo-username').fill('realplayer');
+  await page.getByTestId('guest-start').click();
+
+  const error = page.getByTestId('demo-error');
+  await expect(error).toHaveAttribute('data-code', 'network');
+  await expect(error).toContainText('Chess.com has "realplayer" but didn\'t send their games.');
+  await expect(error).not.toContainText("doesn't have a user");
 });

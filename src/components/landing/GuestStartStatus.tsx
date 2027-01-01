@@ -3,6 +3,8 @@ import { DemoProgressPanel } from './DemoProgressPanel';
 import { platformLabel } from '../../services/landingDemoService';
 import { canRetry, demoErrorTitleKey, type DemoInput } from '../../lib/demoFlow';
 import { useT } from '../../i18n/useT';
+import { Link } from 'react-router-dom';
+import { SIGNUP_THEN_UPLOAD } from '../../lib/nextPath';
 
 interface Props {
   guest: UseGuestStartReturn;
@@ -64,11 +66,27 @@ export function GuestStartStatus({ guest, onUseAlternative }: Props) {
           {t('demo.alt.checking', { platform: platformLabel(input.platform === 'lichess' ? 'chesscom' : 'lichess') })}
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {canRetry(err.code) && input ? (
-          <button type="button" className={SECONDARY_BUTTON} onClick={() => guest.run(input)}>
-            {t('common.tryAgain')}
-          </button>
+          <>
+            <button type="button" className={SECONDARY_BUTTON} onClick={() => guest.run(input)}>
+              {t('common.tryAgain')}
+            </button>
+            {/* The site didn't answer: the other one, or a PGN, still gets them started (2026-12-31 audit). */}
+            {!alt && (
+              <button
+                type="button"
+                className={SECONDARY_BUTTON}
+                data-testid="demo-use-other"
+                onClick={() => onUseAlternative({ ...input, platform: input.platform === 'lichess' ? 'chesscom' : 'lichess' })}
+              >
+                {t('demo.alt.other', { platform: platformLabel(input.platform === 'lichess' ? 'chesscom' : 'lichess') })}
+              </button>
+            )}
+            <Link to={SIGNUP_THEN_UPLOAD} className="text-sm underline" data-testid="demo-upload-pgn">
+              {t('demo.alt.upload')}
+            </Link>
+          </>
         ) : (
           <button type="button" className={SECONDARY_BUTTON} onClick={guest.reset}>
             {t('demo.tryDifferent')}
