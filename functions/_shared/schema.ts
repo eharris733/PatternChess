@@ -42,6 +42,7 @@ export const TABLES: Record<string, TableSpec> = {
       'followed_instagram',
       'followed_tiktok',
       'followed_youtube',
+      'joined_discord',
       'show_answer_on_miss',
       'email_opt_in',
     ],
@@ -103,6 +104,10 @@ export const TABLES: Record<string, TableSpec> = {
   benchmarks: spec({}),
   // D1-native (0003, 0008): the daily Instagram/TikTok puzzle queue (scripts/social/).
   social_posts: spec({ json: ['puzzle', 'script'], ts: ['insights_at', 'posted_at', 'created_at'] }),
+  // D1-native (0042): the #daily-puzzle queue (scripts/discord/, workers/notifier/src/discordPuzzle.ts).
+  discord_puzzles: spec({ ts: ['posted_at', 'created_at'] }),
+  // D1-native (0043): YouTube videos announced in #new-videos (workers/notifier/src/discordVideos.ts).
+  discord_videos: spec({ ts: ['created_at'] }),
   // D1-native (0005): Supporter perks granted without Stripe (the referral reward).
   supporter_grants: spec({ ts: ['starts_at', 'ends_at', 'created_at'] }),
   // D1-native (0010_apple_iap.sql): App Store subscriptions from the iOS app.
@@ -164,6 +169,8 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'account',
       'verification',
       'social_posts',
+      'discord_puzzles',
+      'discord_videos',
       'supporter_grants',
       'course_progress',
       'course_focus',

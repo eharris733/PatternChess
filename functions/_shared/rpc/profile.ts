@@ -182,6 +182,7 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   followed_instagram: bool,
   followed_tiktok: bool,
   followed_youtube: bool,
+  joined_discord: bool,
   flair: text(64),
   // sync bookkeeping
   last_synced_lichess_at: timestamp,

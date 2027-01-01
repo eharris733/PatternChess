@@ -5,6 +5,8 @@
  * (e.g. "% of users who reached Pattern Master") without duplicating logic.
  */
 
+import { DISCORD_URL } from './discord';
+
 export type AchievementCategory =
   | 'setup'
   | 'consistency'
@@ -64,6 +66,7 @@ export interface AchievementMetrics {
   followedInstagram: number; // 1 once the user has clicked through to the PatternChess Instagram
   followedTiktok: number; // 1 once the user has clicked through to the PatternChess TikTok
   followedYoutube: number; // 1 once the user has clicked through to the PatternChess YouTube channel
+  joinedDiscord: number; // 1 once the user has clicked through to the PatternChess Discord
   sharesCount: number; // shares from PatternChess (links, images, GIFs)
   referralsCount: number; // friends who joined through your invite link
   minutesTrained: number; // lifetime training minutes (sessions capped at 120 min each)
@@ -93,6 +96,7 @@ export const EMPTY_METRICS: AchievementMetrics = {
   followedInstagram: 0,
   followedTiktok: 0,
   followedYoutube: 0,
+  joinedDiscord: 0,
   sharesCount: 0,
   referralsCount: 0,
   minutesTrained: 0,
@@ -116,10 +120,11 @@ export const YOUTUBE_URL = 'https://www.youtube.com/channel/UC8FcImbyL8bp-lxk-g_
  * tile, which sets this profile column (profile.update). The only tile
  * actions that write anything.
  */
-export const FOLLOW_ACHIEVEMENT_COLUMN: Readonly<Record<string, 'followed_instagram' | 'followed_tiktok' | 'followed_youtube'>> = {
+export const FOLLOW_ACHIEVEMENT_COLUMN: Readonly<Record<string, 'followed_instagram' | 'followed_tiktok' | 'followed_youtube' | 'joined_discord'>> = {
   'follow-instagram': 'followed_instagram',
   'follow-tiktok': 'followed_tiktok',
   'follow-youtube': 'followed_youtube',
+  'join-discord': 'joined_discord',
 };
 
 export interface AchievementDef {
@@ -145,6 +150,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'follow-instagram', title: 'Follow Along', description: 'Follow @patternchess on Instagram for puzzles and updates.', category: 'setup', metric: 'followedInstagram', threshold: 1, action: { label: 'Follow @patternchess', href: INSTAGRAM_URL } },
   { id: 'follow-tiktok', title: 'Follow on TikTok', description: 'Follow @patternchess on TikTok for daily puzzles.', category: 'setup', metric: 'followedTiktok', threshold: 1, action: { label: 'Follow @patternchess', href: TIKTOK_URL } },
   { id: 'follow-youtube', title: 'Subscribe on YouTube', description: 'Subscribe to PatternChess on YouTube for daily puzzles.', category: 'setup', metric: 'followedYoutube', threshold: 1, action: { label: 'Subscribe on YouTube', href: YOUTUBE_URL } },
+  { id: 'join-discord', title: 'Join the Discord', description: 'Talk chess, share your blunders and solve the daily puzzle on our Discord.', category: 'setup', metric: 'joinedDiscord', threshold: 1, action: { label: 'Join the Discord', href: DISCORD_URL } },
 
   // Consistency — measured against the longest streak so an earned badge sticks.
   { id: 'streak-3', title: 'Getting Started', description: 'Reach a 3-day training streak.', category: 'consistency', metric: 'longestStreakDays', threshold: 3 },

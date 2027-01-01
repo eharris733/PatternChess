@@ -107,6 +107,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
     var followedInstagram: Bool?
     var followedTiktok: Bool?
     var followedYoutube: Bool?
+    var joinedDiscord: Bool?
     var sharesCount: Int?
     var referralCode: String?
     var referredBy: String?
@@ -179,6 +180,7 @@ struct ProfileRow: Codable, Hashable, Identifiable, Sendable {
         case followedInstagram = "followed_instagram"
         case followedTiktok = "followed_tiktok"
         case followedYoutube = "followed_youtube"
+        case joinedDiscord = "joined_discord"
         case sharesCount = "shares_count"
         case referralCode = "referral_code"
         case referredBy = "referred_by"
@@ -246,6 +248,7 @@ enum ProfileField: String, CaseIterable, Sendable {
     case followedInstagram = "followed_instagram"
     case followedTiktok = "followed_tiktok"
     case followedYoutube = "followed_youtube"
+    case joinedDiscord = "joined_discord"
     case flair
     case lastSyncedLichessAt = "last_synced_lichess_at"
     case lastSyncedChesscomAt = "last_synced_chesscom_at"
@@ -317,6 +320,7 @@ extension ProfileRow {
             case .followedInstagram: row.followedInstagram = bool
             case .followedTiktok: row.followedTiktok = bool
             case .followedYoutube: row.followedYoutube = bool
+            case .joinedDiscord: row.joinedDiscord = bool
             case .flair: row.flair = string
             case .theme: row.theme = string
             case .pieceSet: row.pieceSet = string

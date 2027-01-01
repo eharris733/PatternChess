@@ -13,6 +13,8 @@ d1/
   migrations/0002_auth.sql better-auth 1.7 tables: user, session, account,
                           verification, rateLimit
   migrations/0003_social_posts.sql  daily puzzle video queue (scripts/social/)
+  migrations/0042_discord.sql       joined_discord + the #daily-puzzle queue (scripts/discord/)
+  migrations/0043_discord_videos.sql  YouTube videos announced in #new-videos
   migrations/0004_events_state.sql  profiles.events_state
   migrations/0005_cosmetics_referral.sql  avatars, piece sets, supporter_grants
   migrations/0006_courses.sql course_progress + course_focus (/courses)

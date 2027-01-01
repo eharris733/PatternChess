@@ -120,7 +120,7 @@ export const authService = {
    * Same shape as markUsedTrainingFilter — set when the user clicks through
    * to one of our channels (`FOLLOW_ACHIEVEMENT_COLUMN` in src/lib/achievements.ts).
    */
-  async markFollowed(column: 'followed_instagram' | 'followed_tiktok' | 'followed_youtube'): Promise<void> {
+  async markFollowed(column: 'followed_instagram' | 'followed_tiktok' | 'followed_youtube' | 'joined_discord'): Promise<void> {
     await updateOwnProfile({ [column]: true });
   },
 

@@ -1,0 +1,6 @@
+{
+  "extends": "../social/tsconfig.json",
+  "compilerOptions": { "module": "ESNext", "moduleResolution": "Bundler" },
+  "include": ["*.ts"],
+  "exclude": ["*.test.ts"]
+}

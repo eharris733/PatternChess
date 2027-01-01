@@ -23,6 +23,8 @@ export function renderWelcome(d: EmailData, links: EmailLinks): RenderedEmail {
         { kind: 'p', html: s.opener },
         { kind: 'p', html: s.how },
         { kind: 'cta', label: copy.cta, href: links.train },
+        { kind: 'p', html: copy.discord },
+        { kind: 'cta', label: copy.discordCta, href: links.app('discord', '/discord') },
         { kind: 'p', html: s.emails },
         { kind: 'p', html: s.closer },
       ],

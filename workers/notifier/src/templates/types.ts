@@ -326,6 +326,7 @@ export const LINK_KEYS = [
   'report',
   'path',
   'achievements',
+  'discord',
   'other',
 ] as const;
 export type LinkKey = (typeof LINK_KEYS)[number];

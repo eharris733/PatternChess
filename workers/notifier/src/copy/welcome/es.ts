@@ -113,4 +113,6 @@ export const welcomeEs: WelcomeCopy = {
   slots: { subject, preheader, opener, how, emails, closer },
   label: 'Bienvenida',
   cta: 'Empezar el plan de hoy',
+  discord: 'PatternChess también tiene un Discord, con un problema nuevo cada día y un canal para compartir tus errores graves. Al entrar desbloqueas un logro.',
+  discordCta: 'Entrar al Discord',
 };
