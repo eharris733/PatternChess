@@ -6,6 +6,7 @@
 //                              derived from ADMIN_SECRET. Changing it sends old
 //                              links to the app home, untracked.
 //   DISCORD_PUZZLE_WEBHOOK (optional)  #daily-puzzle webhook URL (src/discordPuzzle.ts); unset = no posts
+//   DISCORD_BOT_TOKEN, DISCORD_CLIENT_SECRET (optional)  connected accounts and their server roles (src/discordLink.ts)
 //   DISCORD_VIDEOS_WEBHOOK (optional)  #new-videos webhook URL (src/discordVideos.ts); unset = no posts
 //
 // Data lives in the app D1 `patternchess-app` (binding DB), shared with the

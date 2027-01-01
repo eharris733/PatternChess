@@ -13,6 +13,7 @@ import {
 import { getSessionUser } from '../../../_shared/auth';
 import type { AppEnv } from '../../../_shared/db';
 import { errorResponse, jsonResponse } from '../../../_shared/rpc/core';
+import { requestDiscordSync } from '../../../_shared/rpc/discord';
 import { requestSupporterThanks } from '../../../_shared/supporterThanks';
 
 /**
@@ -54,7 +55,10 @@ async function verify(request: Request, env: IapEnv, waitUntil: WaitUntil): Prom
   }
   const active = (await appleSubscriptionUntil(env.DB, user.id)) != null;
   // A new Supporter gets the thank-you (once per player; the notifier decides).
-  if (active) waitUntil(requestSupporterThanks(env, user.id));
+  if (active) {
+    waitUntil(requestSupporterThanks(env, user.id));
+    waitUntil(requestDiscordSync(env, user.id));
+  }
   return jsonResponse({ data: { active, expires_at: row.expires_at } });
 }
 

@@ -32,6 +32,10 @@ export function PrivacyRoute() {
             choose to connect.
           </li>
           <li>
+            <strong>Discord, if you connect it:</strong> your Discord user ID and username, and which
+            roles we gave you on our server.
+          </li>
+          <li>
             <strong>Usage data:</strong> which pages you visit and what you click, your browser and
             device type, approximate location from your IP address, and, before you sign up and
             during your first two weeks, recordings of how you use the pages (with everything you
@@ -92,6 +96,11 @@ export function PrivacyRoute() {
           <li>
             <strong>Chess.com and Lichess</strong> — your browser or the iOS app fetches your public
             game history from their APIs when you sync.
+          </li>
+          <li>
+            <strong>Discord</strong> — if you connect your account, we add you to our server and give you
+            roles there for your rating band, rank, flair and Baron status, which other members can see.
+            Disconnect it in your profile to remove them.
           </li>
           <li>
             <strong>Stripe</strong> — processes supporter payments on the website. If you pay there, Stripe

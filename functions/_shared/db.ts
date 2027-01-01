@@ -59,6 +59,10 @@ export interface NotifierRpc {
   sendAuthLink(input: { kind: string; to: string; url: string }): Promise<{ sent: boolean; reason?: string }>;
   /** The Supporter thank-you, once per player (workers/notifier/src/supporterThanks.ts). */
   sendSupporterThanks?(userId: string): Promise<{ sent: boolean; reason?: string }>;
+  /** Connected Discord accounts (workers/notifier/src/discordLink.ts). */
+  linkDiscord?(input: { userId: string; code: string; redirectUri: string }): Promise<{ status: 'linked' | 'taken' | 'failed' }>;
+  syncDiscord?(userId: string): Promise<{ ok: boolean }>;
+  unlinkDiscord?(userId: string): Promise<{ ok: boolean }>;
 }
 
 export type SqlParam = string | number | boolean | null | undefined | Date | readonly unknown[] | object;

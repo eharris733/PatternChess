@@ -73,6 +73,8 @@ export const NOT_MERGED_TABLES = [
   // Baron offers (0036): paid only from a real account.
   'lifetime_barons',
   'founder_seats',
+  // A guest can't connect Discord (0044).
+  'discord_links',
 ] as const;
 
 /**

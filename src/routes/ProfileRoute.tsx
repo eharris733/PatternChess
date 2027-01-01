@@ -1,5 +1,6 @@
 import { ChessTitle } from '../components/ChessTitle';
 import { useEffect, useState } from 'react';
+import { DiscordConnection } from '../components/settings/DiscordConnection';
 import { SignInMethods } from '../components/settings/SignInMethods';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -285,6 +286,7 @@ export function ProfileRoute() {
         </div>
 
         <SignInMethods />
+        <DiscordConnection />
 
         <h3 className="heading-md mt-2">{t('profile.syncPrefs')}</h3>
         <p className="text-text-primary text-sm -mt-2">

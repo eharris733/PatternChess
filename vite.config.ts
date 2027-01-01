@@ -95,6 +95,7 @@ export default defineConfig((): UserConfig => {
         '/api/stripe': { target: apiTarget },
         '/api/articles': { target: apiTarget },
         '/api/account': { target: apiTarget },
+        '/api/discord': { target: apiTarget },
         // PostHog (src/lib/analytics.ts): prod uses functions/pcs (renames + config
         // rewrite for ad blockers, functions/_shared/posthogProxy.ts); dev only strips the prefix.
         '/pcs/static': {
