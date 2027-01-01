@@ -1508,6 +1508,7 @@
   "eg.opp.title": "Escolha seu adversário",
   "eg.opp.stockfish": "O motor mais forte. Nunca falha.",
   "eg.opp.suggested": "Sugerido para você",
+  "eg.opp.aboveYou": "uns 200 acima de você",
   "eg.choose": "Escolha um final",
   "eg.chooseCount": "Treino de hoje: {done} de {goal} finais",
   "eg.fact.levelLost": "Você perde {pct}% dos {type} equilibrados ({n} de {of}).",

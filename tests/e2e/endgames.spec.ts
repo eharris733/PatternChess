@@ -207,6 +207,7 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
   // Nothing played yet, so nothing is back for review. No rating: 1500 + 200 → 1800.
   await expect(page.getByTestId('endgames-due')).toHaveCount(0);
   await expect(page.getByTestId('endgame-opponent')).toContainText('Smothered Mate');
+  await expect(page.getByTestId('endgame-opponent-strength')).toHaveText('1700 · about 200 above you');
   await theme.click();
   await expect(page).toHaveURL(/[?&]theme=queenMate/);
   await expect(page.getByRole('heading', { name: 'Queen checkmate' })).toBeVisible();

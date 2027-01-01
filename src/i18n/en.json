@@ -1439,6 +1439,7 @@
   "eg.opp.title": "Choose your opponent",
   "eg.opp.stockfish": "The strongest engine. It never slips.",
   "eg.opp.suggested": "Suggested for you",
+  "eg.opp.aboveYou": "about 200 above you",
   "eg.choose": "Choose an ending",
   "eg.chooseCount": "Today's workout: {done} of {goal} endgames",
   "eg.fact.levelLost": "You lose {pct}% of level {type} ({n} of {of}).",
