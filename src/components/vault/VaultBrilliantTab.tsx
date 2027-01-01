@@ -120,7 +120,7 @@ export function VaultBrilliantTab() {
               )}
               <div className="flex gap-2">
                 <Link
-                  to={`/review/${b.gameId}`}
+                  to={`/review/${b.gameId}?ply=${b.ply}`}
                   className="btn-outline flex-1 inline-flex items-center justify-center"
                   data-testid="brilliance-review"
                 >

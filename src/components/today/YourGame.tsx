@@ -355,7 +355,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
               </span>
             </div>
           </div>
-          <button type="button" className="btn-primary w-full" onClick={() => navigate(`/review/${latest.gameId}`)} data-testid="brilliant-review">
+          <button type="button" className="btn-primary w-full" onClick={() => navigate(`/review/${latest.gameId}?ply=${latest.ply}`)} data-testid="brilliant-review">
             {t('vault.brilliant.review')}
           </button>
           <RowLink onClick={() => navigate('/vault?tab=brilliant')} testId="brilliant-all">
