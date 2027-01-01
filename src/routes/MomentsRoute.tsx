@@ -1,3 +1,4 @@
+import { SIGNUP_PATH } from '../lib/nextPath';
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
@@ -57,7 +58,7 @@ export function MomentsRoute() {
                 </p>
               </div>
               <Link
-                to="/login"
+                to={SIGNUP_PATH}
                 onClick={() => trackCtaClick('moments')}
                 className="inline-block shrink-0 font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-5 py-3 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
               >

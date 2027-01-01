@@ -310,6 +310,8 @@
   "login.srTitle": "Inicia sesión en PatternChess",
   "login.ledeCheckout": "Inicia sesión y te llevamos directo al pago.",
   "login.lede": "Tu plan diario está a un clic.",
+  "login.signupTitle": "Crea tu cuenta",
+  "login.signupLede": "Gratis. Tu plan diario a partir de tus propias partidas.",
   "login.redirecting": "Redirigiendo…",
   "login.google": "Continuar con Google",
   "login.lichess": "Continuar con Lichess",

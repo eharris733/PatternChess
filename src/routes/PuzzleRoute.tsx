@@ -1,3 +1,4 @@
+import { SIGNUP_PATH } from '../lib/nextPath';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
@@ -78,7 +79,7 @@ function SignupCta() {
         PatternChess turns the blunders from your own games into training positions, then drills
         them with spaced repetition until you stop repeating them.
       </p>
-      <Link to="/login" onClick={() => trackCtaClick('puzzle')} className="btn-primary text-center">
+      <Link to={SIGNUP_PATH} onClick={() => trackCtaClick('puzzle')} className="btn-primary text-center">
         Train your own blunders — free
       </Link>
     </div>

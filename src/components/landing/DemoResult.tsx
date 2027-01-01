@@ -1,3 +1,4 @@
+import { SIGNUP_PATH } from '../../lib/nextPath';
 import { Link } from 'react-router-dom';
 import type { UseDemoAnalysisReturn } from '../../hooks/useDemoAnalysis';
 import { BlunderPreview } from './BlunderPreview';
@@ -111,7 +112,7 @@ export function DemoResult({ demo, onUseAlternative }: Props) {
             {t('demo.ready', { username: r.username })}
           </p>
           <Link
-            to="/login"
+            to={SIGNUP_PATH}
             onClick={() => trackCtaClick('demo_result_top')}
             className={`${PRIMARY_BUTTON} text-center whitespace-nowrap`}
           >
@@ -161,7 +162,7 @@ export function DemoResult({ demo, onUseAlternative }: Props) {
 function SignUpCta({ children, source }: { children: React.ReactNode; source: string }) {
   return (
     <Link
-      to="/login"
+      to={SIGNUP_PATH}
       onClick={() => trackCtaClick(source)}
       className="self-start font-mono uppercase tracking-tight text-sm border-2 border-bg bg-gold-dark text-bg px-6 py-3 rounded-none shadow-[3px_3px_0_#F4F4F0] hover:shadow-[1px_1px_0_#F4F4F0] hover:translate-x-[2px] hover:translate-y-[2px] transition-all whitespace-nowrap"
     >

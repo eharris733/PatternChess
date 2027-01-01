@@ -20,6 +20,9 @@ export function safeNextPath(raw: string | null | undefined): string | null {
   return url.pathname + url.search + url.hash;
 }
 
+/** The sign-up page (2026-12-31 audit: "Sign up free" used to land on a log-in page). */
+export const SIGNUP_PATH = '/login?mode=signup';
+
 /** `/login?next=<path>` for a page that needs a signed-in player to continue. */
 export function loginUrlWithNext(next: string): string {
   return `/login?next=${encodeURIComponent(next)}`;

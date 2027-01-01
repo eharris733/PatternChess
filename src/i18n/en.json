@@ -310,6 +310,8 @@
   "login.srTitle": "Log in to PatternChess",
   "login.ledeCheckout": "Sign in and we'll take you straight to checkout.",
   "login.lede": "Your daily plan is one click away.",
+  "login.signupTitle": "Create your account",
+  "login.signupLede": "Free. Your daily plan from your own games.",
   "login.redirecting": "Redirecting…",
   "login.google": "Continue with Google",
   "login.lichess": "Continue with Lichess",

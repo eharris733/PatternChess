@@ -43,6 +43,8 @@ export function LoginRoute() {
       safeNextPath(location.state?.from ? location.state.from.pathname + (location.state.from.search ?? '') : null),
   );
   const resumingCheckout = !!next && next.startsWith('/supporter');
+  // `?mode=signup` (SIGNUP_PATH): every "Sign up" link. Same buttons, titled for a new account.
+  const [signup] = useState(() => new URLSearchParams(location.search).get('mode') === 'signup');
   const [signingIn, setSigningIn] = useState(false);
   // better-auth sends a failed OAuth callback back here as `?error=<code>`.
   const [error, setError] = useState<string | null>(() => oauthErrorMessage(window.location.search, t));
@@ -122,10 +124,16 @@ export function LoginRoute() {
     <main className="min-h-screen flex items-center justify-center bg-bg p-6">
       <div className="card w-full max-w-md flex flex-col gap-6 text-center">
         <div className="flex flex-col items-center gap-3">
-          <h1 className="sr-only">{t('login.srTitle')}</h1>
           <BrandLockup size="xl" />
+          {signup ? (
+            <h1 className="heading-lg" data-testid="login-signup-title">
+              {t('login.signupTitle')}
+            </h1>
+          ) : (
+            <h1 className="sr-only">{t('login.srTitle')}</h1>
+          )}
           <p className="text-text-primary text-sm" data-testid="login-lede">
-            {resumingCheckout ? t('login.ledeCheckout') : t('login.lede')}
+            {resumingCheckout ? t('login.ledeCheckout') : signup ? t('login.signupLede') : t('login.lede')}
           </p>
         </div>
         <div className="flex flex-col gap-3">
@@ -147,7 +155,7 @@ export function LoginRoute() {
             {t('login.passwordReset')}
           </p>
         )}
-        <EmailAuthForm next={next ?? '/dashboard'} />
+        <EmailAuthForm next={next ?? '/dashboard'} initialMode={signup ? 'signup' : undefined} />
         {error && (
           <p role="alert" className="text-incorrect text-sm">
             {error}

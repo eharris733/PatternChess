@@ -24,7 +24,7 @@ test.describe('landing page', () => {
     await expect(loginLink).toBeVisible();
     await expect(signupLink).toBeVisible();
     await expect(loginLink).toHaveAttribute('href', '/login');
-    await expect(signupLink).toHaveAttribute('href', '/login');
+    await expect(signupLink).toHaveAttribute('href', '/login?mode=signup');
 
     // Hero headline.
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Stop procrastinating your improvement/i);
