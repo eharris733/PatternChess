@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeRefutation, lineFromUci } from './describeRefutation';
+import { answerFact, describeRefutation, lineFromUci } from './describeRefutation';
 
 function facts(fen: string, wrongUci: string, replyUci: string[], evalBefore?: number, evalAfter?: number) {
   const [wrong] = lineFromUci(fen, [wrongUci]);
@@ -34,5 +34,23 @@ describe('describeRefutation', () => {
     const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     expect(describeRefutation(facts(start, 'f2f3', ['e7e5'], 30, -10))).toBeNull();
     expect(describeRefutation(facts(start, 'f2f3', ['e7e5'], 300, 200))).toMatch(/^That gives away \d+% of your winning chances\.$/);
+  });
+});
+
+describe('answerFact', () => {
+  it('names the piece the answer wins', () => {
+    // White to play takes the loose queen.
+    const fen = '4k3/8/8/7q/6P1/8/8/4K3 w - - 0 1';
+    expect(answerFact(fen, lineFromUci(fen, ['g4h5']))).toEqual({ kind: 'wins', by: 'white', what: 'queen' });
+  });
+
+  it('says mate when the line mates', () => {
+    const fen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
+    expect(answerFact(fen, lineFromUci(fen, ['h5f7']))).toEqual({ kind: 'mates', by: 'white' });
+  });
+
+  it('is null for a quiet answer', () => {
+    const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+    expect(answerFact(fen, lineFromUci(fen, ['e2e4']))).toBeNull();
   });
 });

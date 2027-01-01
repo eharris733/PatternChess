@@ -165,6 +165,8 @@ export function DrillPanel({
   // A position missed earlier in the session, back for another try.
   const returning = !!blunder && !fresh && state.blunders.indexOf(blunder) < state.currentIndex;
   const triesUsed = Math.min(DRILL_TRIES, state.missStreak);
+  // The session's first position, before any move: say what to do (2026-12-31 audit: a guest never moved a piece).
+  const firstLook = !isOpening && state.phase === 'solving' && state.totalAttempted === 0 && state.drillPly === 0 && triesUsed === 0;
 
   const source = !isOpening && state.game ? gameSourceLine(state.game, t) : null;
   const openingPlayedLine = openingPlayed
@@ -255,7 +257,13 @@ export function DrillPanel({
               )}
             />
             <span className="font-semibold" data-testid="drill-prompt">
-              {side === 'white' ? t('train.panel.whiteToPlay') : t('train.panel.blackToPlay')}
+              {firstLook
+                ? side === 'white'
+                  ? t('train.panel.whiteFind')
+                  : t('train.panel.blackFind')
+                : side === 'white'
+                  ? t('train.panel.whiteToPlay')
+                  : t('train.panel.blackToPlay')}
             </span>
             {state.userMovesRequired > 1 && (
               <span className="ml-auto font-mono text-xs tabular-nums text-text-primary">
@@ -297,6 +305,11 @@ export function DrillPanel({
               <span data-testid="drill-miss">{state.incorrectFeedback.message}</span>
             </FeedbackBadge>
           )}
+          {state.phase === 'incorrect' && state.incorrectFeedback?.why && (
+            <p className="text-text-primary" data-testid="drill-miss-why">
+              {state.incorrectFeedback.why}
+            </p>
+          )}
           {state.phase === 'solving' && state.stepFeedback && (
             <FeedbackBadge tone="success">{state.stepFeedback}</FeedbackBadge>
           )}
@@ -325,6 +338,11 @@ export function DrillPanel({
                 )}
                 <span className="font-semibold">{t('train.drill.answer')}</span>
               </p>
+              {state.answerWhy && (
+                <p className="text-text-primary" data-testid="drill-answer-why">
+                  {state.answerWhy}
+                </p>
+              )}
               <p className="text-text-primary" data-testid="drill-play-answer">
                 {t('train.drill.playIt')}
               </p>
@@ -344,6 +362,11 @@ export function DrillPanel({
                 )}
                 <span className="font-semibold">{t('train.drill.answer')}</span>
               </p>
+              {state.answerWhy && (
+                <p className="text-text-primary" data-testid="drill-answer-why">
+                  {state.answerWhy}
+                </p>
+              )}
               {/* The line only when there is more than the move itself. */}
               {state.solutionMoves.length > 1 && (
                 <LineBlock title={t('train.drill.lineBest')}>

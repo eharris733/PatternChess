@@ -7,9 +7,8 @@ import { track } from '../../lib/analytics';
 import { LichessLogo } from '../icons/PlatformLogos';
 import { EmailAuthForm } from '../auth/EmailAuthForm';
 import { useT } from '../../i18n/useT';
-import { useAuth } from '../../auth/useAuth';
-import { timeControlKey } from '../../lib/timeControlLabel';
 import { flushTrainingWrites } from '../../state/trainingStore';
+import { useGold } from '../../hooks/useGold';
 
 /** The redirect waits this long at most for the last drill writes to land. */
 const FLUSH_BEFORE_REDIRECT_MS = 3000;
@@ -33,6 +32,10 @@ interface Props {
   analyzing: boolean;
   /** The 5 are done (no way back) vs opened early from "Save progress". */
   final: boolean;
+  /** The guest made their knight just before the wall (KNIGHT_WALL test, src/lib/experiments.ts). */
+  knight?: boolean;
+  /** The guest's arm of the knight test, for the wall's events. */
+  variant?: string;
   onClose?: () => void;
 }
 
@@ -45,10 +48,10 @@ interface Props {
  * whatever browser opens it (functions/_shared/authEmail.ts). One screen on a phone (a bottom sheet), a card on desktop. No
  * skip once the free positions are used (`final`).
  */
-export function GuestSignupWall({ attempted, solved, found, analyzing, final, onClose }: Props) {
+export function GuestSignupWall({ attempted, solved, found, analyzing, final, knight = false, variant, onClose }: Props) {
   const t = useT();
-  const { profile } = useAuth();
-  const target = profile?.onboardingAnswers?.target ?? null;
+  // The gold these positions earned (the guest's whole balance: a guest has nothing else).
+  const gold = useGold().data?.balance ?? 0;
   const [busy, setBusy] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
@@ -57,13 +60,13 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
   useEffect(() => {
     if (shown.current) return;
     shown.current = true;
-    track('signup_wall_shown', { attempted, solved, found, final });
-  }, [attempted, solved, found, final]);
+    track('signup_wall_shown', { attempted, solved, found, final, knight, knight_variant: variant });
+  }, [attempted, solved, found, final, knight, variant]);
 
   const signIn = async (provider: 'google' | 'lichess') => {
     setBusy(true);
     setError(null);
-    track('signup_wall_clicked', { provider, attempted, solved });
+    track('signup_wall_clicked', { provider, attempted, solved, knight, knight_variant: variant });
     markGuestLinking({ provider, attempted, solved });
     try {
       // The OAuth redirect unloads the page: let the last drill's writes land
@@ -77,16 +80,19 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
     }
   };
 
-  const progressLine =
+  // What signing up keeps, in the guest's own numbers (2026-12-31 audit: "Save your plan" named nothing).
+  const title =
+    attempted === 0 ? t('guestWall.title') : knight ? t('guestWall.titleKnight') : t('guestWall.titlePositions', { count: attempted });
+  const keepLine =
     attempted === 0
       ? t('guestWall.early')
-      : target
-        ? t('guestWall.intoPlanTarget', {
-            count: attempted,
-            target: String(target.rating),
-            tc: t(timeControlKey(target.tc)).toLowerCase(),
-          })
-        : t('guestWall.intoPlan', { count: attempted });
+      : knight
+        ? gold > 0
+          ? t('guestWall.keepKnight', { count: attempted, gold: String(gold) })
+          : t('guestWall.keepKnightNoGold', { count: attempted })
+        : gold > 0
+          ? t('guestWall.keepPositions', { count: attempted, gold: String(gold) })
+          : t('guestWall.keepPositionsNoGold', { count: attempted });
 
   return (
     <div
@@ -107,10 +113,10 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
         <>
         <div className="flex flex-col gap-1">
           <h2 id="guest-wall-title" className="heading-lg">
-            {t('guestWall.title')}
+            {title}
           </h2>
           <p className="text-text-primary text-sm" data-testid="guest-wall-found" data-solved={solved}>
-            {progressLine}{' '}
+            {keepLine}{' '}
             {found > 0
               ? analyzing
                 ? t('guestWall.moreSoFar', { count: found })
@@ -136,7 +142,7 @@ export function GuestSignupWall({ attempted, solved, found, analyzing, final, on
             sentAsScreen
             onSentChange={setEmailSent}
             onStart={() => {
-              track('signup_wall_clicked', { provider: 'email', attempted, solved });
+              track('signup_wall_clicked', { provider: 'email', attempted, solved, knight, knight_variant: variant });
               markGuestLinking({ provider: 'email', attempted, solved });
               void flushBeforeRedirect();
             }}

@@ -68,6 +68,10 @@ import { useImportProgress } from '../components/onboarding/importProgress';
 import { FirstImportScreen } from '../components/training/FirstImportScreen';
 import { useRatingFeedbackDefaults } from '../components/OnboardingFeedbackHelp';
 import { GuestSignupWall } from '../components/guest/GuestSignupWall';
+import { GuestKnightStep } from '../components/guest/GuestKnightStep';
+import { KNIGHT_WALL, variantFor, type KnightWallVariant } from '../lib/experiments';
+import { knightStepDoneHere } from '../lib/knightStep';
+import { useGold } from '../hooks/useGold';
 import { guestPositionsUsed, guestPositionsSolved } from '../components/guest/GuestAppShell';
 import { firstPositionReady } from '../lib/firstPosition';
 import { track } from '../lib/analytics';
@@ -162,6 +166,9 @@ function TrainingSession({
   // (2026-12-03): no picker, the session starts on its own once a good first
   // position is in, and positions keep joining it as games are analyzed.
   const isGuest = !!user?.isGuest;
+  // The guest knight step before the wall: shown once per visit, then made or put off.
+  const [guestKnight, setGuestKnight] = useState<'pending' | 'made' | 'later'>('pending');
+  const guestGold = useGold();
   const importProgress = useImportProgress();
   const firstImport = importProgress.firstImport;
   // Lifetime first-attempt positions decide whether the showcase order applies.
@@ -732,13 +739,26 @@ function TrainingSession({
     return <FirstImportScreen progress={importProgress} nothingFound={nothingFound} />;
   }
 
-  // A guest's free positions are used (or its games ran out): the sign-up wall.
+  // A guest's free positions are used (or its games ran out): the sign-up wall,
+  // after "Make your knight" for the test's knight arm (src/lib/experiments.ts).
   if (isGuest && state.phase === 'complete' && (state.cappedOut || !awaitingImport)) {
     const attempted = guestPositionsUsed(state.dailyCap, state.goalAttempted);
+    const variant: KnightWallVariant | undefined = user ? variantFor(KNIGHT_WALL, user.id) : undefined;
+    const hasKnight = guestKnight === 'made' || (profile?.avatar != null && !!user && knightStepDoneHere(user.id));
+    if (variant === 'knight' && attempted > 0 && guestKnight === 'pending' && !hasKnight) {
+      return (
+        <>
+          <FirstImportScreen progress={importProgress} more />
+          <GuestKnightStep positions={attempted} gold={guestGold.data?.balance ?? null} onDone={(made) => setGuestKnight(made ? 'made' : 'later')} />
+        </>
+      );
+    }
     return (
       <>
         <FirstImportScreen progress={importProgress} more />
         <GuestSignupWall
+          knight={variant === 'knight' && hasKnight}
+          variant={variant}
           attempted={attempted}
           solved={guestPositionsSolved(attempted, state.correctBefore, state.goalCorrect)}
           found={Math.max(0, (dueData?.filter((b) => b.kind !== 'opening').length ?? 0) - state.attemptedBlunderIds.size)}

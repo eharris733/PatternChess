@@ -41,6 +41,8 @@ async function stub(
     signedIn?: boolean;
     supporter?: Record<string, unknown> | null;
     opens?: number;
+    /** Distinct days trained (the Baron ask waits for 2). */
+    activeDays?: number;
     profile?: Record<string, unknown>;
     rpc?: RpcHandlers;
   } = {},
@@ -52,6 +54,7 @@ async function stub(
     rpc: {
       'profile.bumpAppOpen': () => opts.opens ?? 1,
       'supporters.mine': () => opts.supporter ?? null,
+      'profile.trainingTotals': () => ({ minutes: 30, activeDays: opts.activeDays ?? 2, positions: 20 }),
       ...opts.rpc,
     },
   });
@@ -152,7 +155,7 @@ test('an active supporter sees thanks, and /profile shows the renewal and "Manag
   await expect(section.getByTestId('profile-baron-cta')).toHaveCount(0);
 });
 
-test('the dashboard asks for support from the 4th open after a finished session', async ({ page }) => {
+test('the dashboard asks for support from the 4th open, once trained on two days', async ({ page }) => {
   // The course ask (open 3) comes first while a course is available and none is
   // followed; this player already answered it.
   const rec = await stub(page, {
@@ -165,6 +168,17 @@ test('the dashboard asks for support from the 4th open after a finished session'
   await card.getByRole('button', { name: 'Maybe later' }).first().click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => rec.callsTo('profile.markAskPrompted')[0]?.args).toEqual({ ask: 'supporter' });
+});
+
+test('the support ask waits for a second day of training', async ({ page }) => {
+  await stub(page, {
+    opens: 6,
+    activeDays: 1,
+    profile: { course_prompted_at: new Date().toISOString(), course_prompt_count: 1 },
+  });
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('plan-step-train')).toBeVisible();
+  await expect(page.getByTestId('supporter-ask')).toHaveCount(0);
 });
 
 test('closing the support ask is instant and stays closed when the write hangs or fails', async ({ page }) => {

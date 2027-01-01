@@ -49,7 +49,15 @@ const positions = Array.from({ length: 7 }, (_, i) => ({
   phase: 'middlegame',
 }));
 
-async function setup(page: Page, extra: Record<string, unknown>[] = [], tactics = positions.length) {
+async function setup(
+  page: Page,
+  extra: Record<string, unknown>[] = [],
+  tactics = positions.length,
+  opts: { knight?: 'knight' | 'none'; gold?: number } = {},
+) {
+  // The knight-before-the-wall test (src/lib/experiments.ts): pin the arm, default without.
+  const arm = opts.knight ?? 'none';
+  await page.addInitScript((v) => localStorage.setItem('pc:exp:knight-before-wall:e2e-guest', v), arm);
   // The time-control step reads the player's ratings; Lichess's percentile pins "Top N%".
   await page.route('https://lichess.org/api/user/magnus', (route) =>
     route.fulfill({
@@ -91,6 +99,7 @@ async function setup(page: Page, extra: Record<string, unknown>[] = [], tactics 
     games: [GAME],
     blunders,
     rpc: {
+      'gold.state': () => ({ balance: opts.gold ?? 0, rank: 1, paid: [] }),
       'blunders.updateAfterDrill': (a) => {
         const row = blunders.find((b) => b.id === a.id);
         if (row) Object.assign(row, a.patch ?? {});
@@ -163,9 +172,10 @@ test('username → guest training → the sign-up wall after five positions', as
 
   const wall = page.getByTestId('guest-wall');
   await expect(wall).toBeVisible();
-  await expect(wall.getByRole('heading', { name: 'Save your plan' })).toBeVisible();
-  // The plan's target (1765 → 1770 + 100, blitz) and the server-backed solved count.
-  await expect(page.getByTestId('guest-wall-found')).toContainText("You're 5 blunders into your plan to 1870 blitz.");
+  await expect(page.getByTestId('guest-knight')).toHaveCount(0); // the arm without the knight
+  // What signing up keeps, and the server-backed solved count.
+  await expect(wall.getByRole('heading', { name: 'Save your 5 positions' })).toBeVisible();
+  await expect(page.getByTestId('guest-wall-found')).toContainText('Sign up to keep them and your plan.');
   await expect(page.getByTestId('guest-wall-found')).toHaveAttribute('data-solved', '5');
   await expect(page.getByTestId('guest-wall-google')).toBeVisible();
   await expect(page.getByTestId('guest-wall-lichess')).toBeVisible();
@@ -176,6 +186,37 @@ test('username → guest training → the sign-up wall after five positions', as
   await expect(form).toHaveAttribute('data-mode', 'signup');
   await page.getByTestId('email-auth-switch').click();
   await expect(form).toHaveAttribute('data-mode', 'signin');
+});
+
+test('knight arm: "Make your knight" after five positions, then a wall that saves it', async ({ page }) => {
+  const rpc = await setup(page, [], positions.length, { knight: 'knight', gold: 40 });
+  await startAsGuest(page);
+  await solveFive(page, () => page.keyboard.press('Space'));
+
+  const step = page.getByTestId('guest-knight');
+  await expect(step).toBeVisible();
+  await expect(page.getByTestId('guest-knight-earned')).toHaveText('5 positions, 40 gold. This is who earns it.');
+  await expect(page.getByTestId('guest-wall')).toHaveCount(0);
+  await step.getByRole('button', { name: 'This is my knight' }).click();
+  // The face is saved on the guest's profile (it moves to the account with the rest).
+  const saved = await rpc.waitFor('profile.update', (a) => 'avatar' in (a.patch ?? {}));
+  expect(saved.args.patch.avatar).toBeTruthy();
+
+  const wall = page.getByTestId('guest-wall');
+  await expect(wall.getByRole('heading', { name: 'Save your knight' })).toBeVisible();
+  await expect(page.getByTestId('guest-wall-found')).toContainText('Sign up to keep it, your 5 positions and 40 gold.');
+  await expect(step).toHaveCount(0);
+});
+
+test('knight arm: "Later" goes straight to the wall, which names the positions and gold', async ({ page }) => {
+  const rpc = await setup(page, [], positions.length, { knight: 'knight', gold: 40 });
+  await startAsGuest(page);
+  await solveFive(page, () => page.keyboard.press('Space'));
+  await page.getByTestId('guest-knight').getByRole('button', { name: 'Later' }).click();
+  const wall = page.getByTestId('guest-wall');
+  await expect(wall.getByRole('heading', { name: 'Save your 5 positions' })).toBeVisible();
+  await expect(page.getByTestId('guest-wall-found')).toContainText('Sign up to keep them and the 40 gold you earned.');
+  expect(rpc.callsTo('profile.update').filter((c) => 'avatar' in (c.args.patch ?? {}))).toHaveLength(0);
 });
 
 test('a guest drills blunders only: opening drills wait for an account', async ({ page }) => {
@@ -293,6 +334,8 @@ test('the onboarding questions: time controls start the import, answers are save
   // Minutes: 20 is Prodigy.
   await page.getByTestId('onb-minutes-slider').fill('3');
   await expect(page.getByTestId('onb-minutes-level')).toHaveText('Prodigy');
+  // The top free plan names the price of more.
+  await expect(page.getByTestId('onb-minutes-unlimited')).toHaveText('Want more than 20 a day? Barons train with no daily limit, from $5/month.');
   // Only the question: the plan comes on its own screen.
   await expect(page.getByText('20 blunders')).toHaveCount(0);
   await page.getByTestId('onb-minutes-next').click();

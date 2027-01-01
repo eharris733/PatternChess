@@ -1,4 +1,5 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { greetingName } from '../lib/greetingName';
 import { returnPathFor, type TrainingFocus } from '../routes/training/trainingFocus';
 import clsx from 'clsx';
 import { useAuth } from '../auth/useAuth';
@@ -74,13 +75,13 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
   const held = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
   // The star sits outside the truncation, so a long rank name never hides it.
   const rankName = totals.data ? t.label('rank', rankId(held.current), held.current.name) : undefined;
-  const firstName =
-    (profile?.displayName ??
-      (user?.user_metadata?.full_name as string | undefined) ??
-      user?.email?.split('@')[0] ??
-      'there')
-      .trim()
-      .split(/\s+/)[0];
+  const firstName = greetingName({
+    displayName: profile?.displayName,
+    fullName: user?.user_metadata?.full_name as string | undefined,
+    email: user?.email,
+    lichess: profile?.lichessUsername,
+    chesscom: profile?.chesscomUsername,
+  });
 
   return (
     // min-h-0 on the nav lets it scroll on a short screen (1280×495): the identity box never gets cut off.
@@ -182,7 +183,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
               // The knight rank sits under the name (it no longer fits beside the gold and its multiplier).
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate">{firstName}</span>
+                  <span className="truncate">{firstName ?? t('nav.you')}</span>
                   {isSupporter && (
                     <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
                       <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />

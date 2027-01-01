@@ -223,7 +223,8 @@ test('a Black-to-move drill prompts Black, on a board turned for Black', async (
   await stubTrainingAuth(page, [black]);
   await page.goto('/training');
 
-  await expect(page.getByTestId('drill-prompt')).toHaveText('Black to play');
+  // The session's first position says what to do until the first move.
+  await expect(page.getByTestId('drill-prompt')).toHaveText('Black to play: find the best move');
   await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
 
   // Black orientation: files run h..a left to right, rank 1 is the top row.

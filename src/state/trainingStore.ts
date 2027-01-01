@@ -27,6 +27,8 @@ import {
   type ReviewMove,
 } from '../chess/refutationLines';
 import { computeDrillLine } from '../chess/solutionLine';
+import { answerFact, lineFromUci, refutationFact } from '../learn/describeRefutation';
+import { answerText, refutationText } from '../lib/refutationText';
 import type { MovePair } from '../components/MoveSequencePanel';
 import { detectTimezone, localDate } from '../services/streakService';
 import { recordStreakActivity } from '../services/streakUpdate';
@@ -124,6 +126,8 @@ export const DRILL_TRIES = 3;
 export interface IncorrectFeedback {
   message: string;
   tone: 'danger' | 'warning' | 'info' | 'success';
+  /** What the reply does to the move just played ("Black wins the queen."), when there is something plain to say. */
+  why?: string | null;
 }
 
 /**
@@ -232,6 +236,8 @@ export interface TrainingStateShape {
    */
   solutionMoves: ReviewMove[];
   solutionPairs: MovePair[];
+  /** What the answer wins ("It wins the queen."), shown with it once revealed. */
+  answerWhy: string | null;
   /** -1 = the missed position with the best-move arrow; null = not on the board. */
   activeSolutionIndex: number | null;
   postCorrectMoves: ReviewMove[];
@@ -464,6 +470,7 @@ function makeInitial(): InitialShape {
     activePlayedRefutationIndex: null,
     solutionMoves: [],
     solutionPairs: [],
+    answerWhy: null,
     activeSolutionIndex: null,
     postCorrectMoves: [],
     postCorrectPairs: [],
@@ -1226,6 +1233,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         activePostCorrectIndex: null,
         solutionMoves: [],
         solutionPairs: [],
+        answerWhy: null,
         activeSolutionIndex: null,
         incorrectFeedback: null,
         livePlayedEval: null,
@@ -1278,6 +1286,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         activePostCorrectIndex: null,
         solutionMoves: [],
         solutionPairs: [],
+        answerWhy: null,
         activeSolutionIndex: null,
         incorrectFeedback: null,
         livePlayedEval: null,
@@ -1649,6 +1658,19 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         sideToMove: blunder.sideToMove,
       });
 
+      // One plain sentence each (2026-12-31 audit): what the reply does to the
+      // move just played, and what the answer wins.
+      const tr = currentT();
+      const [wrongMove] = lineFromUci(stepFen, [uci]);
+      if (wrongMove) {
+        feedback = {
+          ...feedback,
+          why: refutationText(refutationFact({ fenBefore: stepFen, wrong: wrongMove, line: playedPv ? lineFromUci(newFen, playedPv.slice(0, 4)) : [] }), tr),
+        };
+      }
+      const answerPlies = solutionPlies.length > 0 ? solutionPlies : blunder.correctMoves[0]?.move ? [blunder.correctMoves[0].move] : [];
+      const answerWhy = answerText(answerFact(stepFen, lineFromUci(stepFen, answerPlies.slice(0, 4))), tr);
+
       const afterIncorrect = get();
       if (afterIncorrect.sessionId && isFirstAttempt && countsTowardGoal(blunder)) {
         trackDrillWrite(
@@ -1687,6 +1709,7 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
           activePlayedRefutationIndex: playedRefutation ? 0 : null,
           solutionMoves: solution ? solution.movesPlusFirst : [],
           solutionPairs: solution ? solution.pairs : [],
+          answerWhy,
           activeSolutionIndex: null,
           playedMovesFromBlunder: [...drillPlies.slice(0, drillPly), uci],
         };

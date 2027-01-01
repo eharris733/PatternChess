@@ -1,3 +1,4 @@
+import { SIGNUP_PATH } from '../lib/nextPath';
 import { Link } from 'react-router-dom';
 import { BackLink } from '../components/BackLink';
 import { LandingTopBar } from '../components/landing/LandingTopBar';
@@ -93,7 +94,7 @@ export function FaqRoute() {
 
           <div className="mt-12 border-t-2 border-text-primary/10 pt-8">
             <Link
-              to="/login"
+              to={SIGNUP_PATH}
               className="inline-block font-mono uppercase text-xs tracking-tight border-2 border-text-primary bg-text-primary text-bg px-5 py-3 rounded-none shadow-[3px_3px_0_#8B6914] hover:shadow-[1px_1px_0_#8B6914] hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
             >
               Start your daily plan — free
