@@ -266,6 +266,7 @@ test('the show-answer profile flag no longer reveals early: still three tries', 
 test('a tap on the board during a miss slides it back at once', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await startAndMiss(page);
+  await expect(page.getByTestId('drill-slide-back')).toContainText('Tap to try again');
   await page.getByTestId('drill-slide-back').click();
   await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 1_000 });
   await expect(page.getByText('White to play')).toBeVisible();

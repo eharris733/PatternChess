@@ -207,6 +207,8 @@
   "lesson.hint1": "A peça marcada se move.",
   "lesson.hint2": "Jogue o lance marcado.",
   "lesson.checking": "Verificando o lance…",
+  "refute.watching": "Veja a refutação",
+  "refute.tapRetry": "Toque para tentar de novo",
   "lesson.settingUp": "Preparando a posição",
   "lesson.settingUpLine": "Preparando a próxima linha",
   "lesson.lineOf": "Linha {n} de {total}",

@@ -207,6 +207,8 @@
   "lesson.hint1": "The marked piece moves.",
   "lesson.hint2": "Play the marked move.",
   "lesson.checking": "Checking the move…",
+  "refute.watching": "Watch the refutation",
+  "refute.tapRetry": "Tap to try again",
   "lesson.settingUp": "Setting up the position",
   "lesson.settingUpLine": "Setting up the next line",
   "lesson.lineOf": "Line {n} of {total}",
