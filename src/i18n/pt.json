@@ -1987,7 +1987,7 @@
   "bots.firstWinLater": "Vença {name} e ganhe +{count} de ouro",
   "leaderboard.metric.gold": "Mais ricos",
   "leaderboard.gold.captionAll": "Ouro ganho, desde sempre. Gastá-lo nunca baixa sua posição.",
-  "leaderboard.gold.captionWeek": "Ouro ganho nesta semana. Gastá-lo nunca baixa sua posição.",
+  "leaderboard.gold.captionWeek": "Ouro ganho jogando nesta semana. Gastá-lo nunca baixa sua posição.",
   "bots.paid.first": "+{count} de ouro pela primeira vitória",
   "bots.paid.repeat": "+{count} de ouro pela revanche",
   "bots.paid.capped": "As {count} revanches pagas de hoje já foram",

@@ -1906,7 +1906,7 @@
   "bots.firstWinLater": "Beat {name} for +{count} gold",
   "leaderboard.metric.gold": "Richest",
   "leaderboard.gold.captionAll": "Gold earned, all time. Spending it never lowers your place.",
-  "leaderboard.gold.captionWeek": "Gold earned this week. Spending it never lowers your place.",
+  "leaderboard.gold.captionWeek": "Gold earned by playing this week. Spending it never lowers your place.",
   "bots.paid.first": "+{count} gold for the first win",
   "bots.paid.repeat": "+{count} gold for the rematch",
   "bots.paid.capped": "Today's {count} paid rematches are done",

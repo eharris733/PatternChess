@@ -24,7 +24,7 @@ import { defaultAvatar } from '../../lib/avatar';
 
 /** Tabs in order (mockup Leaderboard): Richest first, Streak last. */
 const METRICS: readonly LeaderboardMetric[] = ['gold', 'solved', 'mastered', 'openings', 'endgames', 'elo', 'streak'];
-const WINDOWS: readonly LeaderboardWindow[] = ['all', 'week'];
+const WINDOWS: readonly LeaderboardWindow[] = ['week', 'all'];
 
 function MetricIcon({ metric, className }: { metric: LeaderboardMetric; className?: string }) {
   switch (metric) {
@@ -83,7 +83,8 @@ export function LeaderboardPanel({ heading }: { heading?: ReactNode }) {
   const { isSupporter } = useSupporter();
   const t = useT();
   const [metric, setMetric] = useState<LeaderboardMetric>('gold');
-  const [window, setWindow] = useState<LeaderboardWindow>('all');
+  // This week first (audit 3.15): a newcomer can place there; all time is one tap away.
+  const [window, setWindow] = useState<LeaderboardWindow>('week');
   const query = useLeaderboard(metric, window);
   const board = query.data;
   const meInTop = board?.rows.some((r) => r.isMe) ?? false;

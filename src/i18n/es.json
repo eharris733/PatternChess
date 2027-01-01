@@ -1987,7 +1987,7 @@
   "bots.firstWinLater": "Gana a {name} y llévate +{count} de oro",
   "leaderboard.metric.gold": "Más ricos",
   "leaderboard.gold.captionAll": "Oro ganado, desde siempre. Gastarlo nunca te baja de puesto.",
-  "leaderboard.gold.captionWeek": "Oro ganado esta semana. Gastarlo nunca te baja de puesto.",
+  "leaderboard.gold.captionWeek": "Oro ganado jugando esta semana. Gastarlo nunca te baja de puesto.",
   "bots.paid.first": "+{count} de oro por la primera victoria",
   "bots.paid.repeat": "+{count} de oro por la revancha",
   "bots.paid.capped": "Las {count} revanchas pagadas de hoy ya están hechas",
