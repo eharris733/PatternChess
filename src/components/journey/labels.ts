@@ -27,7 +27,7 @@ export function useJourneyWords() {
         case 'item':
           return itemById(p.id)?.name ?? p.id;
         case 'estate':
-          return ESTATE_NAME[p.id] ?? p.id;
+          return t.label('estate', p.id, ESTATE_NAME[p.id] ?? p.id);
         case 'gold':
           return t('prize.gold', { amount: p.amount });
         case 'freeze':
@@ -39,7 +39,7 @@ export function useJourneyWords() {
         case 'gate': {
           const i = JOURNEY_MAPS.findIndex((m) => m.id === mapId);
           const next = JOURNEY_MAPS[i + 1];
-          return next ? t('prize.gate', { name: JOURNEY_MAP_NAME[next.id] }) : t('prize.gateEnd');
+          return next ? t('prize.gate', { name: t.label('journeyMap', next.id, JOURNEY_MAP_NAME[next.id] ?? next.id) }) : t('prize.gateEnd');
         }
       }
     },

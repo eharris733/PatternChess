@@ -369,7 +369,7 @@ export default function JourneyRoute() {
                     data-open={m.open ? 'true' : 'false'}
                   >
                     {!m.open && <LockIcon className="h-3 w-3 shrink-0" title={t('journey.mapLocked')} />}
-                    <span className="truncate">{JOURNEY_MAP_NAME[m.id]}</span>
+                    <span className="truncate">{t.label('journeyMap', m.id, JOURNEY_MAP_NAME[m.id] ?? m.id)}</span>
                   </button>
                 ))}
               </div>
@@ -396,7 +396,8 @@ export default function JourneyRoute() {
                       key={o.sq}
                       className={clsx(
                         'flex shrink-0 items-center gap-2.5 border-2 border-text-primary bg-surface px-2.5 sm:gap-3 sm:px-3',
-                        travel ? 'h-12' : 'h-[4.25rem]',
+                        // Two lines of detail when they need it (audit 4.13: Portuguese was cut off).
+                        travel ? 'h-12' : 'min-h-[4.25rem] py-1.5',
                         hot === o.sq && '!bg-gold-light/25',
                       )}
                       onPointerEnter={() => setHot(o.sq)}
@@ -411,7 +412,7 @@ export default function JourneyRoute() {
                         <span className={clsx('truncate font-bold text-text-primary', travel ? 'text-sm' : 'text-[15px]')}>
                           {travel ? t('journey.next.travel', { square: o.sq }) : prizeLabel(p, mapId)}
                         </span>
-                        {!travel && <span className="truncate text-[13px] text-text-primary">{prizeSub(p)}</span>}
+                        {!travel && <span className="line-clamp-2 text-[13px] leading-snug text-text-primary">{prizeSub(p)}</span>}
                       </div>
                       {!travel && (
                         <span className="hidden w-12 shrink-0 items-center gap-1 font-mono text-sm font-bold tabular-nums text-text-primary sm:flex">
@@ -462,7 +463,7 @@ export default function JourneyRoute() {
                   );
                 })}
               </ul>
-              {!mapState.open && <p className="shrink-0 text-sm text-text-primary">{t('journey.closed', { name: JOURNEY_MAP_NAME[mapId] })}</p>}
+              {!mapState.open && <p className="shrink-0 text-sm text-text-primary">{t('journey.closed', { name: t.label('journeyMap', mapId, JOURNEY_MAP_NAME[mapId] ?? mapId) })}</p>}
 
               <div className="flex h-[3.75rem] shrink-0 items-center gap-2 border-2 border-text-primary bg-[#FDEBDD] px-2.5 text-[#1A1A1A] sm:gap-3 sm:px-3" data-testid="journey-session">
                 <PixelFlameIcon className="h-[27px] w-[22px] shrink-0" />

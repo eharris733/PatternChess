@@ -80,9 +80,9 @@ export function EstatesPanel({ state, onMap }: { state: JourneyState; onMap: () 
                 <PrizeIcon prize={{ type: 'estate', id: e.id }} className="h-9 w-9" />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-[15px] font-bold text-text-primary">{ESTATE_NAME[e.id] ?? e.id}</span>
+                <span className="truncate text-[15px] font-bold text-text-primary">{t.label('estate', e.id, ESTATE_NAME[e.id] ?? e.id)}</span>
                 <span className="truncate font-mono text-xs text-text-primary">
-                  {JOURNEY_MAP_NAME[e.mapId]} · {e.sq}
+                  {t.label('journeyMap', e.mapId, JOURNEY_MAP_NAME[e.mapId] ?? e.mapId)} · {e.sq}
                 </span>
               </div>
               <span className="flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-text-primary">

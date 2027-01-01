@@ -19,7 +19,7 @@ export function RentWaitingLine({ today, trainedToday }: { today: string; traine
   if (estates.length === 0) return null;
   const text =
     estates.length === 1
-      ? t('plan.rent.one', { estate: ESTATE_NAME[estates[0].id] ?? estates[0].id, count: gold })
+      ? t('plan.rent.one', { estate: t.label('estate', estates[0].id, ESTATE_NAME[estates[0].id] ?? estates[0].id), count: gold })
       : t('plan.rent.many', { count: gold });
   return (
     <p className="flex items-center gap-2 border-2 border-gold-dark bg-accent/10 px-3 py-2 text-sm font-semibold text-text-primary" data-testid="plan-rent">
