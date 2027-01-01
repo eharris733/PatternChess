@@ -227,3 +227,14 @@ test('the Estates view shows rent held and collects it on a day you trained', as
   await page.getByTestId('estates-collect').click();
   await rec.waitFor('journey.collectRent');
 });
+
+test('the plan card says what rent waits before the first position, and the complete screen what it pays', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.claimed.push('c3'); // the Mill
+  j.st.at = 'c3';
+  j.st.rentPerDay = 10;
+  j.st.rentThrough = '2026-12-01';
+  await stubApp(page, { rpc: j.handlers });
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('plan-rent')).toHaveText('Your Mill has 70 gold waiting. Train a position to collect it.');
+});

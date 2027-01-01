@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { GoldTally } from '../gold/GoldTally';
+import { TomorrowLine } from './TomorrowLine';
 import { useRentClaim } from '../../hooks/useJourney';
 import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import { useIsFetching } from '@tanstack/react-query';
@@ -228,6 +229,7 @@ export function TrainingCompleteScreen({
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
         <GoldTally />
+        <TomorrowLine />
         <PlanDoneSummary plan={plan} showGoal />
         <Recommended plan={plan} />
         <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
@@ -312,6 +314,7 @@ export function TrainingCompleteScreen({
       </h1>
       {results.length > 0 && <SessionSegments results={results} />}
       <GoldTally />
+      {totalAttempted > 0 && <TomorrowLine />}
       {mastered > 0 && (
         <p className="flex items-center gap-3 text-text-primary" data-testid="complete-mastered">
           <MasteryDots cycleNumber={SPACED_REPETITION_DAYS.length} pop />

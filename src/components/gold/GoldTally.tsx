@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sessionTotals, useGoldStore } from '../../state/goldStore';
 import { useCountUp } from '../../hooks/useCountUp';
-import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '../../auth/useAuth';
-import { JOURNEY_KEY } from '../../hooks/useJourney';
-import { supabaseService } from '../../services/supabaseService';
+import { Link } from 'react-router-dom';
+import { useJourney } from '../../hooks/useJourney';
+import { useTrainingTotals } from '../../hooks/useTrainingTotals';
+import { rankFor, rankId } from '../../lib/ranks';
 import { cheapestJump, jumpOptions, mapById } from '../../lib/journey';
 import type { GoldReason } from '../../lib/gold';
 import { openSupporterUnlock } from '../../state/supporterUnlockStore';
@@ -134,35 +134,61 @@ export function GoldTally() {
   );
 }
 
-/** "N gold to your next jump" and how far the purse is along it (the journey's cheapest open square). */
+/**
+ * "N gold to your next jump" from the live balance (goldStore.display, so this
+ * session's gold counts before the journey cache refetches), "Make your first
+ * jump: it's free" before the first one, then how far the knight is along
+ * its rank (audit row 3.5).
+ */
 function NextJumpBar() {
   const t = useT();
-  const { user } = useAuth();
-  // The journey's cached state, read without useJourney's one-time coin effects.
-  const { data: s } = useQuery({
-    queryKey: [...JOURNEY_KEY, user?.id],
-    queryFn: () => supabaseService.getJourneyState(),
-    enabled: !!user,
-    staleTime: 30_000,
-  });
+  const { data: s } = useJourney();
+  const display = useGoldStore((st) => st.display);
+  const totals = useTrainingTotals();
+  const rank = totals.data ? rankFor(totals.data) : null;
+  const gold = Math.max(display ?? 0, s?.gold ?? 0);
   const next = useMemo(() => {
     if (!s || s.firstJump) return null;
     const m = s.maps.find((x) => x.id === s.currentMap);
     const map = mapById(s.currentMap);
     if (!m || !map) return null;
-    return cheapestJump(jumpOptions(map, m, { gold: s.gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: false }));
-  }, [s]);
-  if (!s || !next || next.cost <= 0) return null;
-  const short = Math.max(0, next.cost - s.gold);
-  const frac = Math.max(0, Math.min(1, s.gold / next.cost));
-  return (
-    <div className="flex flex-col gap-1.5" data-testid="gold-tally-next-jump">
-      <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
-        {short > 0 ? t('journey.nextJump', { count: short }) : t('journey.nextJumpReady')}
-      </span>
-      <div className="h-3 border-2 border-text-primary bg-surface">
-        <div className="h-full bg-gold-dark" style={{ width: `${Math.round(frac * 100)}%` }} />
+    return cheapestJump(jumpOptions(map, m, { gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: false }));
+  }, [s, gold]);
+  const jump =
+    s?.firstJump ? (
+      <Link to="/journey" className="text-sm font-semibold text-text-primary underline underline-offset-2" data-testid="gold-tally-first-jump">
+        {t('journey.firstJump')}
+      </Link>
+    ) : next && next.cost > 0 ? (
+      <div className="flex flex-col gap-1.5" data-testid="gold-tally-next-jump">
+        <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
+          {gold < next.cost ? t('journey.nextJump', { count: next.cost - gold }) : t('journey.nextJumpReady')}
+        </span>
+        <Bar frac={gold / next.cost} gold />
       </div>
+    ) : null;
+  const rankBar =
+    rank?.next && rank.positionsToNext > 0 ? (
+      <div className="flex flex-col gap-1.5" data-testid="gold-tally-rank">
+        <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
+          {t('rank.toNext', { count: rank.positionsToNext, name: t.label('rank', rankId(rank.next), rank.next.name) })}
+        </span>
+        <Bar frac={rank.fraction} />
+      </div>
+    ) : null;
+  if (!jump && !rankBar) return null;
+  return (
+    <>
+      {jump}
+      {rankBar}
+    </>
+  );
+}
+
+function Bar({ frac, gold = false }: { frac: number; gold?: boolean }) {
+  return (
+    <div className="h-3 border-2 border-text-primary bg-surface">
+      <div className={gold ? 'h-full bg-gold-dark' : 'h-full bg-text-primary'} style={{ width: `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%` }} />
     </div>
   );
 }
