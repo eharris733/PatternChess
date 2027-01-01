@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RentWaitingLine } from './RentWaitingLine';
 import { useDailyGoldClaim } from '../../hooks/useDailyGold';
@@ -83,6 +84,18 @@ export function DailyHabitCard({ onChangePlan }: { onChangePlan?: () => void } =
   const clearNotice = useStreakNoticeStore((s) => s.clear);
   const startStep = usePlanStepStart(plan);
   const setCourseFocus = useSetCourseFocus();
+  // The × takes the course off the plan with an undo for a few seconds (audit 4.14).
+  const [removedCourse, setRemovedCourse] = useState<{ slug: string; title: string } | null>(null);
+  useEffect(() => {
+    if (!removedCourse) return;
+    const id = window.setTimeout(() => setRemovedCourse(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [removedCourse]);
+  const removeCourse = () => {
+    const c = plan.lessonCourse;
+    if (c) setRemovedCourse({ slug: c.slug, title: c.title });
+    setCourseFocus.mutate(null);
+  };
   useContentReady('today', !plan.drillsPending && !plan.restPending, plan.refreshing);
 
   if (plan.drillsPending) {
@@ -203,12 +216,29 @@ export function DailyHabitCard({ onChangePlan }: { onChangePlan?: () => void } =
               isNext={r.id === next}
               limitResetsAt={!r.idle && r.done >= r.goal ? null : lockedUntil(r.id)}
               onOpen={() => open(r.id, !r.idle && r.done >= r.goal)}
-              onRemove={r.id === 'lesson' && plan.showLesson ? () => setCourseFocus.mutate(null) : undefined}
+              onRemove={r.id === 'lesson' && plan.showLesson ? removeCourse : undefined}
               removing={setCourseFocus.isPending}
             />
           ),
         )}
       </ul>
+      {removedCourse && !plan.showLesson && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-primary" role="status" data-testid="plan-course-removed">
+          <span>{t('plan.lesson.removed', { course: removedCourse.title })}</span>
+          <button
+            type="button"
+            className="font-semibold underline underline-offset-2"
+            disabled={setCourseFocus.isPending}
+            onClick={() => {
+              setCourseFocus.mutate(removedCourse.slug);
+              setRemovedCourse(null);
+            }}
+            data-testid="plan-course-undo"
+          >
+            {t('plan.lesson.undo')}
+          </button>
+        </p>
+      )}
 
       {!plan.restPending && next && (
         <button

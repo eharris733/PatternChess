@@ -82,8 +82,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="relative isolate flex-1 min-w-0 flex flex-col">
         <SceneBackdropSlot className="absolute inset-0" />
         <header className="lg:hidden shrink-0 h-14 border-b-2 border-text-primary bg-surface flex items-center justify-between pl-3 pr-1">
-          <Link to="/dashboard" aria-label={t('nav.dashboard')}>
-            <BrandLockup size="md" />
+          {/* A smaller wordmark on narrow phones, so the chips never touch it (audit 4.14). */}
+          <Link to="/dashboard" aria-label={t('nav.dashboard')} className="mr-2 shrink-0">
+            <BrandLockup size="sm" className="min-[400px]:hidden" />
+            <BrandLockup size="md" className="hidden min-[400px]:inline-flex" />
           </Link>
           {!user?.isGuest && <GoldMultiplierChip className="ml-auto mr-1" compact />}
           <Link to={ARMORY_HREF} className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">

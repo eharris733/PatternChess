@@ -26,6 +26,8 @@ import { ClockIcon } from '../icons/ClockIcon';
 import { CalendarIcon } from '../icons/CalendarIcon';
 import { CheckIcon } from '../icons/CheckIcon';
 import { InstagramIcon } from '../icons/InstagramIcon';
+import { TikTokIcon } from '../icons/TikTokIcon';
+import { YouTubeIcon } from '../icons/YouTubeIcon';
 import { ShareIcon } from '../icons/ShareIcon';
 import { Skeleton } from '../Skeleton';
 import { ShareImageModal } from '../share/ShareImageModal';
@@ -119,7 +121,14 @@ function AchievementTile({
           onClick={() => onAction?.(a)}
           className="btn-outline inline-flex items-center gap-2 self-start text-xs"
         >
-          <InstagramIcon className="h-4 w-4" />
+          {/* Each site's own glyph (audit 4.14: TikTok wore Instagram's). */}
+          {a.action.href.includes('tiktok.com') ? (
+            <TikTokIcon className="h-4 w-4" />
+          ) : a.action.href.includes('youtube.com') ? (
+            <YouTubeIcon className="h-4 w-4" />
+          ) : (
+            <InstagramIcon className="h-4 w-4" />
+          )}
           {a.action.label}
         </a>
       )}

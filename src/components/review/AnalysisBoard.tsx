@@ -30,6 +30,8 @@ export const CLASS_COLOR: Record<ReviewClass, string> = {
   blunder: 'bg-incorrect text-white',
 };
 
+const LEGEND_ORDER: readonly ReviewClass[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder'];
+
 export function uciShape(uci: string | null | undefined, brush: string): DrawShape[] {
   if (!uci) return [];
   return [{ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush }];
@@ -244,6 +246,25 @@ export function MoveTreeList({ tree, cursor, onCursor, onTree, classOf, classNam
           </div>
         ))}
       </div>
+      {/* What the colours mean, for the ones in this game (audit 4.14: Brilliant and Great are two close blues). */}
+      {(() => {
+        const used = new Set<ReviewClass>();
+        for (const line of lines) for (const it of line.items) {
+          const c = it.main ? classOf?.(it.id) ?? null : null;
+          if (c && c !== 'good') used.add(c);
+        }
+        const shown = LEGEND_ORDER.filter((c) => used.has(c));
+        if (shown.length === 0) return null;
+        return (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="review-legend">
+            {shown.map((c) => (
+              <span key={c} className={clsx('px-1.5 py-0.5 font-mono text-[11px]', CLASS_COLOR[c])}>
+                {REVIEW_CLASS_LABEL[c]}
+              </span>
+            ))}
+          </div>
+        );
+      })()}
       {onVariation && (
         <button
           type="button"

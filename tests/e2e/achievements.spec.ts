@@ -254,7 +254,7 @@ test('an owned flair can be picked on the profile and shows on leaderboards', as
   await expect(page.locator('header').getByTestId('flair-badge')).toHaveText(/Regular/);
 
   await page.goto('/leaderboards');
-  await expect(page.getByTestId('flair-badge').filter({ hasText: 'Grinder' })).toBeVisible();
+  await expect(page.getByTestId('flair-badge').filter({ hasText: 'Marathoner' })).toBeVisible();
 });
 
 test('a leaderboard that fails to load offers Try again, which loads it', async ({ page }) => {

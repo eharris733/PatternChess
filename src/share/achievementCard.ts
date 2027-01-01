@@ -146,14 +146,43 @@ export async function renderAchievementCard(input: AchievementCardInput): Promis
     whoX = x + s + 18;
     ctx.fillStyle = INK;
   }
-  ctx.fillText(who ? who.toUpperCase() : input.categoryLabel.toUpperCase(), whoX, H - FOOTER - 40);
-  if (who) {
-    ctx.fillStyle = GOLD_LIGHT;
-    ctx.textAlign = 'right';
-    ctx.fillText(input.categoryLabel.toUpperCase(), W - 64, H - FOOTER - 40);
-    ctx.textAlign = 'left';
+  if (!who) {
+    ctx.fillText(input.categoryLabel.toUpperCase(), whoX, H - FOOTER - 40);
+  } else {
+    // The name never runs into the category (audit 4.14): the name shrinks,
+    // then ends in "…", and the category goes when there's no room for both.
+    const right = W - 64;
+    const gap = 28;
+    const category = input.categoryLabel.toUpperCase();
+    const categoryW = ctx.measureText(category).width;
+    const name = who.toUpperCase();
+    const room = (withCategory: boolean) => right - whoX - (withCategory ? categoryW + gap : 0);
+    let size = 24;
+    const fits = (w: number) => {
+      ctx.font = `700 ${size}px ${MONO}`;
+      return ctx.measureText(name).width <= w;
+    };
+    while (size > 18 && !fits(room(true))) size -= 1;
+    const withCategory = fits(room(true)) || room(true) > 240;
+    ctx.font = `700 ${size}px ${MONO}`;
+    ctx.fillText(ellipsize(ctx, name, room(withCategory)), whoX, H - FOOTER - 40);
+    if (withCategory) {
+      ctx.font = `700 24px ${MONO}`;
+      ctx.fillStyle = GOLD_LIGHT;
+      ctx.textAlign = 'right';
+      ctx.fillText(category, right, H - FOOTER - 40);
+      ctx.textAlign = 'left';
+    }
   }
 
   drawFooter(ctx, H - FOOTER, W, FOOTER, `TRAIN YOUR BLUNDERS · ${SITE_LABEL}`, theme);
   return canvasToBlob(canvas);
+}
+
+/** `text` cut to `maxW` with "…" (the current font). */
+function ellipsize(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+  return `${t.trimEnd()}…`;
 }

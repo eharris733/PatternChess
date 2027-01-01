@@ -141,7 +141,8 @@ function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
   const equipped = request.face ? (itemLoadout ?? look.data ?? []).filter((id) => itemById(id)?.slot !== 'helm') : itemLoadout;
   return (
     <div className="flex items-center gap-3" data-testid="baron-showcase">
-      <BaronPortrait equipped={equipped} face={request.face} className="h-[132px] w-[132px]" title={t('baron.knight')} />
+      {/* Smaller on phones, so the name row beside it has room (audit 4.14: it read "au…"). */}
+      <BaronPortrait equipped={equipped} face={request.face} className="h-24 w-24 shrink-0 sm:h-[132px] sm:w-[132px]" title={t('baron.knight')} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="truncate text-sm font-semibold text-text-primary">
           {item
