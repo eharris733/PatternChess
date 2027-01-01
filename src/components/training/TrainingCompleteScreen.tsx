@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { GoldTally } from '../gold/GoldTally';
+import { TomorrowLine } from './TomorrowLine';
 import { useRentClaim } from '../../hooks/useJourney';
 import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import { useIsFetching } from '@tanstack/react-query';
@@ -10,7 +11,6 @@ import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { refreshPlanCounts } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
-import { FREE_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
 import { MasteryDots } from '../MasteryDots';
 import { Skeleton } from '../Skeleton';
@@ -219,7 +219,7 @@ export function TrainingCompleteScreen({
   };
 
   const limitKind = cappedKind ?? 'positions';
-  const limitCount = FREE_DAILY_LIMIT[limitKind];
+  const limitCount = quota.limits[limitKind];
   const backlogDays = Math.ceil(backlog / Math.max(1, limitCount));
 
   // The whole plan is done (the session that finished it, or any run of it):
@@ -229,6 +229,7 @@ export function TrainingCompleteScreen({
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
         <GoldTally />
+        <TomorrowLine />
         <PlanDoneSummary plan={plan} showGoal />
         <Recommended plan={plan} />
         <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
@@ -313,6 +314,7 @@ export function TrainingCompleteScreen({
       </h1>
       {results.length > 0 && <SessionSegments results={results} />}
       <GoldTally />
+      {totalAttempted > 0 && <TomorrowLine />}
       {mastered > 0 && (
         <p className="flex items-center gap-3 text-text-primary" data-testid="complete-mastered">
           <MasteryDots cycleNumber={SPACED_REPETITION_DAYS.length} pop />

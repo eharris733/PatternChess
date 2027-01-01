@@ -192,3 +192,14 @@ for (const viewport of [
     });
   });
 }
+
+// Audit 3.11: a Brilliant / Great link carries ?ply=, so the review opens at that move, past the quiz.
+test('?ply= opens the full review at that move, even before the quiz was answered', async ({ page }) => {
+  test.setTimeout(90_000);
+  await stub(page, GAME);
+  // Ply 6 is White's 4. Nxe5 (plies count from 0).
+  await page.goto('/review/g-review?ply=6');
+  await expect(page.getByTestId('review-summary')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('review-question')).toHaveCount(0);
+  await expect(page.getByTestId('review-move-card')).toContainText('4. Nxe5');
+});

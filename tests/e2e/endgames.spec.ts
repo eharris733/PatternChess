@@ -207,6 +207,7 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
   // Nothing played yet, so nothing is back for review. No rating: 1500 + 200 → 1800.
   await expect(page.getByTestId('endgames-due')).toHaveCount(0);
   await expect(page.getByTestId('endgame-opponent')).toContainText('Smothered Mate');
+  await expect(page.getByTestId('endgame-opponent-strength')).toHaveText('1700 · about 200 above you');
   await theme.click();
   await expect(page).toHaveURL(/[?&]theme=queenMate/);
   await expect(page.getByRole('heading', { name: 'Queen checkmate' })).toBeVisible();
@@ -370,6 +371,9 @@ test('take-back rewinds the user move and the bot reply', async ({ page }) => {
 
   await takeBack.click();
   await expect(takeBack).toBeDisabled();
+  // One press acts and says so; a disabled Take back looks disabled (audit 3.13).
+  await expect(page.getByTestId('playout-tookback-flash')).toHaveText('Move taken back');
+  await expect(takeBack).toHaveCSS('opacity', '0.4');
   await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
 });
 

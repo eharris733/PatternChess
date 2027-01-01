@@ -116,12 +116,14 @@ test('a game against Pawnguin: Maia replies, resigning records the loss', async 
   const rec = await stub(page);
   await page.goto('/play/pawnguin');
   await expect(page.getByTestId('bot-intro-text')).toContainText('Pawnguin');
+  await expect(page.getByTestId('bot-first-win')).toHaveText('+100 gold for your first win');
   await page.getByTestId('bot-start').click();
   await playE4(page);
   await page.getByTestId('bot-resign').click();
   // The result is a popup over the board.
   await expect(page.getByTestId('bot-result-popup')).toBeVisible();
   await expect(page.getByTestId('bot-result')).toHaveAttribute('data-result', 'loss');
+  await expect(page.getByTestId('bot-result').getByTestId('bot-first-win')).toHaveText('Beat Pawnguin for +100 gold');
   const call = await rec.waitFor('bots.recordGame', () => true);
   expect(call.args).toMatchObject({ botId: 'pawnguin', userColor: 'white', result: 'loss' });
   expect(String(call.args.moves)).toContain('1. e4');
@@ -292,3 +294,4 @@ test('/play is a hub of both pathways', async ({ page }) => {
   await expect(page).toHaveURL(/\/play\/checkham-city$/);
   await expect(page.getByTestId('play-ladder')).toBeVisible();
 });
+

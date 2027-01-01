@@ -40,7 +40,7 @@ test('lists brilliant and great moves, filters them, and links to the review', a
   await expect(page.getByTestId('vault-brilliance')).toHaveCount(1);
   await expect(page.getByTestId('brilliance-class')).toHaveText('Great');
   await expect(page.getByText('5… Qxg2')).toBeVisible();
-  await expect(page.getByTestId('brilliance-review')).toHaveAttribute('href', '/review/game-a');
+  await expect(page.getByTestId('brilliance-review')).toHaveAttribute('href', '/review/game-a?ply=9');
 });
 
 test('shows an empty state with no brilliant moves', async ({ page }) => {

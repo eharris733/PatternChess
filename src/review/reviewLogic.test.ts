@@ -129,6 +129,9 @@ describe('classifyReviewMove', () => {
     expect(classifyReviewMove(p)).toBe('brilliant');
     // From a won position it is just good.
     expect(classifyReviewMove({ ...p, evalBefore: 900, evalAfter: -900 })).toBe('good');
+    // Already +3 is won enough (audit 3.10); just under it still counts.
+    expect(classifyReviewMove({ ...p, evalBefore: 300, evalAfter: -300, bestMove: 'c4f7' })).toBe('good');
+    expect(classifyReviewMove({ ...p, evalBefore: 290, evalAfter: -290, bestMove: 'c4f7' })).toBe('brilliant');
     // Leaving the mover clearly worse isn't brilliant either.
     expect(classifyReviewMove({ ...p, evalBefore: -250, evalAfter: 250, bestMove: 'c4f7' })).toBe('good');
   });

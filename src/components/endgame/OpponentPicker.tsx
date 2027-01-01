@@ -74,7 +74,11 @@ export function OpponentPicker({
         <Portrait rival={opponent.bot} className="h-10 w-10 shrink-0" />
         <span className="flex min-w-0 flex-1 flex-col text-sm leading-tight text-text-primary">
           <span className="truncate font-semibold">{opponent.bot.name}</span>
-          <span>{opponentStrength(opponent.elo, t)}</span>
+          {/* The default is "you + 200" (audit 3.14): say so beside the number. */}
+          <span data-testid="endgame-opponent-strength">
+            {opponentStrength(opponent.elo, t)}
+            {opponent.isDefault && opponent.elo != null && ` · ${t('eg.opp.aboveYou')}`}
+          </span>
         </span>
         <span className="shrink-0 text-sm text-text-primary underline underline-offset-2">{t('eg.opp.change')}</span>
       </button>

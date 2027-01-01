@@ -18,6 +18,7 @@ import { BoardPanel } from '../components/BoardPanel';
 import { BoardActionBar } from '../components/BoardActionBar';
 import { useDrillFeedbackPrefs } from '../hooks/useDrillFeedbackPrefs';
 import { useLineAutoplay, type AutoplaySegment } from '../hooks/useLineAutoplay';
+import { RefutationCover } from '../components/RefutationCover';
 import { useOpeningFocus } from '../hooks/useOpeningFocus';
 import { useOpeningTable } from '../hooks/useOpeningTable';
 import { planOpeningDrills } from '../lib/openingFocus';
@@ -1048,12 +1049,10 @@ function TrainingSession({
             // While the refutation autoplays, a tap on the board skips it.
             // A tap during a miss's beat slides the board back at once.
             state.phase === 'incorrect' ? (
-              <button
-                type="button"
-                aria-label={t('train.drill.tryNow')}
-                onClick={slideBackNow}
-                className="absolute inset-0 z-10 bg-transparent"
-                data-testid="drill-slide-back"
+              <RefutationCover
+                onTap={slideBackNow}
+                watching={state.incorrectRequeue && autoplayEnabled && state.playedRefutationMoves.length > 1}
+                testId="drill-slide-back"
               />
             ) : (
               overlay.enabled &&

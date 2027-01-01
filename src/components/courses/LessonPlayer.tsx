@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { BoardPanel } from '../BoardPanel';
+import { RefutationCover } from '../RefutationCover';
 import { MoveTree } from '../learn/MoveTree';
 import { ChevronIcon } from '../icons/ChevronIcon';
 import { HintIcon } from '../icons/HintIcon';
@@ -786,6 +787,15 @@ export function LessonPlayer({
             data-testid="lesson-board"
             data-your-move={yourMove || undefined}
           >
+            <div className="relative">
+            {/* A wrong move's line (audit 3.12): labelled, and one tap retries at once. */}
+            {refutation && !refutation.pending && !refutation.good && (
+              <RefutationCover
+                onTap={() => useLearnDrillStore.getState().retry()}
+                watching={autoplay && refutation.moves.length > 0}
+                testId="lesson-refutation-cover"
+              />
+            )}
             <BoardPanel
               fen={boardFen}
               orientation={chapter.orientation}
@@ -794,6 +804,7 @@ export function LessonPlayer({
               shapes={boardShapes}
               onMove={(m) => drill.play(`${m.from}${m.to}${m.promotion ?? ''}`)}
             />
+            </div>
           </div>
         </div>
 
