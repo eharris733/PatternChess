@@ -90,12 +90,13 @@ export function OpeningCard({ entry, left, onOpen }: { entry: OpeningEntry; left
         <span className="flex min-w-0 items-center gap-2">
           <SideSwatch color={entry.color} />
           <span className="heading-md min-w-0 truncate">{entry.name}</span>
-          {/* Two Caro-Kann cards were told apart only by the swatch (audit 4.14). */}
-          <span className="shrink-0 whitespace-nowrap font-mono text-xs text-text-primary" data-testid="opening-side">
-            {t(entry.color === 'white' ? 'openings.asWhite' : 'openings.asBlack')}
-          </span>
         </span>
         <span data-testid="opening-record">
+          {/* Two Caro-Kann cards were told apart only by the swatch (audit 4.14). */}
+          <span className="font-semibold" data-testid="opening-side">
+            {t(entry.color === 'white' ? 'openings.asWhite' : 'openings.asBlack')}
+          </span>
+          {' · '}
           {t('openings.focus.games', { count: entry.games })}
           {entry.wonPct != null && ` · ${t('openings.won', { pct: String(entry.wonPct) })}`}
         </span>
