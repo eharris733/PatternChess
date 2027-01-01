@@ -11,16 +11,18 @@
  * concurrent misses both recompute and the last upsert wins (harmless).
  */
 import { badRequest, publicRpc, userRpc, type RpcRegistry } from './core';
+import { rankFor } from '../../../src/lib/knightRanks';
+import { shownLoadouts } from '../earnedGear';
 import { all, chunk, first, nowIso, placeholders, run } from '../db';
 import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
 
-export type LeaderboardMetric = 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
+export type LeaderboardMetric = 'gold' | 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
 export type LeaderboardWindow = 'all' | 'week';
 export type SupporterBadge = 'supporter' | 'early';
 
-const METRICS: readonly LeaderboardMetric[] = ['solved', 'mastered', 'elo', 'streak', 'openings', 'endgames'];
+const METRICS: readonly LeaderboardMetric[] = ['gold', 'solved', 'mastered', 'elo', 'streak', 'openings', 'endgames'];
 const WINDOWS: readonly LeaderboardWindow[] = ['all', 'week'];
 
 /** Supporter perks run while the subscription is in one of these (functions/_shared/supporters.ts PERK_STATUSES). */
@@ -187,6 +189,18 @@ async function metricValues(
   // solved (per-kind counts aren't logged per session).
   const solvedItem = `CASE WHEN last_drilled_at >= ?2 AND last_drill_failed = 0 AND times_correct > 0 THEN 1 ELSE 0 END`;
   switch (metric) {
+    case 'gold':
+      // "Richest": gold earned (every positive ledger row, a Baron's double
+      // included); spending is a negative row, so it never lowers a place.
+      return toMap(
+        await all(
+          db,
+          `SELECT user_id, sum(amount) AS value FROM gold_ledger
+           WHERE amount > 0 AND (?1 = 0 OR created_at >= ?2)
+           GROUP BY user_id`,
+          [week ? 1 : 0, since],
+        ),
+      );
     case 'solved':
       return toMap(
         week
@@ -238,6 +252,32 @@ async function metricValues(
 
 // --- ranking -------------------------------------------------------------------
 
+/**
+ * Each player's knight rank (src/lib/ranks.ts: lifetime positions and days
+ * trained, the same totals as profile.trainingTotals), batched. Decoration:
+ * the caller catches a failure.
+ */
+export async function knightRanks(db: D1Database, userIds: readonly string[]): Promise<Map<string, { rank: number; renown: number }>> {
+  const out = new Map<string, { rank: number; renown: number }>();
+  for (const ids of chunk([...new Set(userIds)], 90)) {
+    const rows = await all<{ user_id: string; positions: number | null; activeDays: number | null }>(
+      db,
+      `SELECT user_id,
+              coalesce(sum(blunders_attempted), 0) AS positions,
+              count(DISTINCT CASE WHEN blunders_correct > 0 THEN local_date END) AS activeDays
+         FROM training_sessions
+        WHERE user_id IN (${placeholders(ids.length)})
+        GROUP BY user_id`,
+      ids,
+    );
+    for (const r of rows) {
+      const k = rankFor({ positions: r.positions ?? 0, activeDays: r.activeDays ?? 0 });
+      out.set(r.user_id, { rank: k.number, renown: k.renown });
+    }
+  }
+  return out;
+}
+
 export interface LeaderboardRowOut {
   rank: number;
   label: string;
@@ -249,6 +289,12 @@ export interface LeaderboardRowOut {
   avatar: AvatarParts;
   /** Chess title read from Lichess or Chess.com (functions/_shared/chessTitle.ts); null when none. */
   title: string | null;
+  /** Knight rank number (src/lib/ranks.ts); null when the lookup failed. */
+  knightRank: number | null;
+  /** Renown stars past the top rank (src/lib/ranks.ts); 0 below it. */
+  renown: number;
+  /** The gear their knight shows (worn item ids minus hidden slots, src/lib/equipment.ts), for the bust. */
+  loadout: string[];
 }
 
 export interface RankedPlayer {
@@ -430,6 +476,19 @@ async function leaderboard(
   } catch (e) {
     console.warn('[leaderboard] supporter badges failed', e instanceof Error ? e.message : e);
   }
+  let knights = new Map<string, { rank: number; renown: number }>();
+  try {
+    knights = await knightRanks(db, [...top.map((p) => p.user_id), ...(mine ? [me] : [])]);
+  } catch (e) {
+    console.warn('[leaderboard] knight ranks failed', e instanceof Error ? e.message : e);
+  }
+  // Busts show each knight's gear; a failed read leaves them bare.
+  let looks = new Map<string, string[]>();
+  try {
+    looks = await shownLoadouts(db, [...top.map((p) => p.user_id), ...(mine ? [me] : [])]);
+  } catch (e) {
+    console.warn('[leaderboard] loadouts failed', e instanceof Error ? e.message : e);
+  }
   const out = (p: RankedPlayer, isMe: boolean): LeaderboardRowOut => ({
     rank: p.rank,
     label: p.label,
@@ -439,6 +498,9 @@ async function leaderboard(
     supporter: badges.get(p.user_id) ?? null,
     avatar: resolveAvatar(parseJson(p.avatar), p.user_id),
     title: p.title ?? null,
+    knightRank: knights.get(p.user_id)?.rank ?? 1,
+    renown: knights.get(p.user_id)?.renown ?? 0,
+    loadout: looks.get(p.user_id) ?? [],
   });
   return {
     metric,

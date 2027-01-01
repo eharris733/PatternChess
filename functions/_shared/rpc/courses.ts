@@ -1,4 +1,5 @@
 import { ALL_COURSES, FREE_COURSE_DAYS, courseBySlug, courseShown, isSupporterDay, type Course, type CourseSegment } from '../../../src/lib/courseCatalog';
+import { awardGold, payOrSkip } from '../gold';
 import { dayOpen, isLocalDate, nextDay, type DayDone } from '../../../src/lib/coursePacing';
 import { all, first, run, nowIso, type AppEnv } from '../db';
 import { hasSupporterPerks } from '../supporterGrants';
@@ -149,6 +150,8 @@ export const handlers: RpcRegistry = {
        VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, course_slug, day) DO NOTHING`,
       [ctx.user.id, course.slug, day, localDate, nowIso()],
     );
+    // A lesson finished pays once (the ledger's ref dedupes a re-finish).
+    await payOrSkip(() => awardGold(ctx.db, ctx.user.id, { reason: 'course', ref: `${course.slug}:${day}` }), null);
     await run(ctx.db, 'DELETE FROM course_place WHERE user_id = ? AND course_slug = ? AND day <= ?', [ctx.user.id, course.slug, day]);
     return all<ProgressRow>(
       ctx.db,
