@@ -316,25 +316,16 @@ test('a Lifetime Baron with a founder seat sees it, with nothing to manage', asy
   await expect(section.getByRole('button', { name: 'Manage billing' })).toHaveCount(0);
 });
 
-test('/profile leads with a Baron card for free players: their knight, three perks, the plans and checkout', async ({ page }) => {
+test('/profile shows free players one Baron row below Look, leading to /supporter (audit 4.8)', async ({ page }) => {
   await stub(page);
-  let body: Record<string, unknown> | null = null;
-  await page.route('**/api/stripe/checkout', async (route) => {
-    body = route.request().postDataJSON();
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: '/profile?stub=checkout', band: 'standard' }) });
-  });
   await page.goto('/profile');
-  const card = page.getByTestId('supporter-setting');
-  await expect(card.getByTestId('profile-baron-cta')).toBeVisible();
-  // First section, above the accounts.
+  const row = page.getByTestId('profile-baron-row');
+  await expect(row).toContainText('Baron: train without limits');
+  await expect(row.getByTestId('knight-bust')).toHaveAttribute('data-baron', 'true');
+  // Right after Look, never first.
   const sections = await page.locator('[data-settings-section]').evaluateAll((els) => els.map((e) => e.id));
-  expect(sections[0]).toBe('supporter');
-  await expect(card.getByTestId('knight-bust')).toHaveAttribute('data-baron', 'true');
-  await expect(card.getByTestId('baron-perks').first()).toBeAttached();
-  await expect(card).toContainText('No daily limit');
-  await expect(card).toContainText('×2 gold on everything');
-  await expect(card).toContainText('Crown squares on your journey');
-  await card.getByTestId('supporter-plan-annual').click();
-  await card.getByTestId('profile-baron-cta').click();
-  await expect.poll(() => body).toMatchObject({ plan: 'annual' });
+  expect(sections[0]).not.toBe('supporter');
+  expect(sections[sections.indexOf('supporter') - 1]).toBe('look');
+  await row.click();
+  await expect(page).toHaveURL(/\/supporter$/);
 });
