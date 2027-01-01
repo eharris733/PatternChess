@@ -68,6 +68,7 @@ struct DrillCompleteView: View {
             await opening
             settled = true
             let plan = app.plan
+            if session.totalAttempted > 0 { Task { await app.gold.sessionEnded(plan: plan) } }
             if plan.allDone, session.totalAttempted > 0, Self.claimPlanDone(today: plan.today) { planDone = true }
             Analytics.capture("training_session_completed", [
                 "positions_attempted": session.totalAttempted,
@@ -149,6 +150,7 @@ struct DrillCompleteView: View {
             if let progress = DrillCopy.progress(correct: session.totalCorrect, missed: missed, boxesUp: session.boxesUp) {
                 Text(progress).font(PCFont.body).accessibilityIdentifier("complete-progress")
             }
+            GoldTally()
             if limited, goOn == nil || session.totalAttempted == 0 {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(DrillCopy.limitBody(quotaKind, count: app.quota[quotaKind].limit)).font(PCFont.body)
@@ -208,6 +210,7 @@ struct DrillCompleteView: View {
                     Text(DrillCopy.streakDay(streak)).font(PCFont.bodyStrong)
                 }
             }
+            GoldTally()
         } actions: {
             backButton(primary: true)
         }

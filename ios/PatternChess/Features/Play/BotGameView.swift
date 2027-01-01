@@ -291,6 +291,7 @@ struct BotGameView: View {
                 .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
                 .onAppear { Haptics.unlock() }
             }
+            if let rec = s.recorded, app.gold.on { BotGoldLine(recorded: rec) }
             if let err = s.recordError {
                 HStack(spacing: 10) {
                     Text(err).font(PCFont.small).foregroundStyle(PC.incorrectText)

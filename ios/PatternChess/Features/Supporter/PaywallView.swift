@@ -181,7 +181,7 @@ struct PaywallView: View {
 
     private var perksList: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(Self.perks, id: \.1) { icon, title, detail in
+            ForEach((app.gold.on ? [(.supporter, "Double gold", "Every coin you earn counts twice, and crown squares open on your map.")] : []) + Self.perks, id: \.1) { icon, title, detail in
                 HStack(spacing: 12) {
                     Icon(icon, size: 40)
                     VStack(alignment: .leading, spacing: 1) {

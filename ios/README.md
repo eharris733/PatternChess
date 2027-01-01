@@ -255,6 +255,15 @@ xcodebuild test -project ios/PatternChess.xcodeproj -scheme PatternChess \
 
 ## Layout
 
+### The knight's journey (gold, map, armory, estates, ranks)
+
+The rules and pixel art are the web's own code: `journey/entry.ts` bundles `src/lib/{journey,equipment,gold,ranks,armoryArt,knightFace}.ts`
+into `PatternChess/Resources/journey.js` (run `scripts/build-journey.sh` after changing any of them and commit the result), which
+`Core/Journey/JourneyEngine.swift` runs in JavaScriptCore. `Core/Journey/GoldStore.swift` holds the balance, the map and the session's
+payouts. Everything is hidden while the server answers `unknown_rpc` to `gold.state`; each launch and return to the app asks again, so a
+server that ships the journey turns it on with no new build. Screens: `Features/Journey/`. `PC_DEBUG_SHEET=journey` opens it
+(`PC_DEBUG_JOURNEY=armory|estates`). Tests: `JourneyTests`, `JourneyLiveUITests` (local backend).
+
 | Folder | What |
 |---|---|
 | `App/` | entry, `AppModel` (profile, supporter, today's counts → plan), `AppRouter`, tab shell |

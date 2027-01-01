@@ -29,6 +29,10 @@ struct RecordedBotGame: Decodable, Equatable {
     var unlocked: String?
     /// On a first win, the next bot in the pathway (even when a Supporter chapter keeps it closed).
     var next: String? = nil
+    /// Gold this win paid, armory gear a story win gave, and whether a rematch still paid today (nil on a server without gold).
+    var gold: Int? = nil
+    var gear: [String]? = nil
+    var repeatPaid: Bool? = nil
 }
 
 extension API {

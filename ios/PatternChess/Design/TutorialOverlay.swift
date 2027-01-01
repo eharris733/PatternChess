@@ -21,7 +21,8 @@ struct TutorialTargetKey: PreferenceKey {
 extension View {
     /// Marks this view as the one a tutorial tip talks about.
     func tutorialTarget(when active: Bool = true) -> some View {
-        anchorPreference(key: TutorialTargetKey.self, value: .bounds) { active ? $0 : nil }
+        // Transforms, so an inactive target around an active one doesn't hide it.
+        transformAnchorPreference(key: TutorialTargetKey.self, value: .bounds) { if active { $0 = $1 } }
     }
 
     /// A first-visit tutorial over this screen: everything dims except the
@@ -136,7 +137,8 @@ struct TutorialOverlay: View {
         }
         .foregroundStyle(PC.ink)
         .padding(20)
-        .background(PC.surface)
+        // A shape, not a style: a plain colour would run on into the safe area at the foot.
+        .background { Rectangle().fill(PC.surface) }
         .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
         .background(Rectangle().fill(PC.ink).offset(x: PC.shadowOffset, y: PC.shadowOffset))
     }

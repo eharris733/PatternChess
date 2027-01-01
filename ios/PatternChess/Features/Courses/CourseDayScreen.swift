@@ -156,6 +156,7 @@ struct CourseDayScreen: View {
             do {
                 let localDate = LocalDate.localDate(tz: app.tz)
                 try await store.complete(course, day: day, localDate: localDate)
+                Task { await app.gold.recheck(as: "course") }
                 Sounds.play(.achievement)
                 Haptics.unlock()
                 Analytics.capture("course_day_completed", [

@@ -34,6 +34,8 @@ final class AppModel {
     var isGuestAccount = false
     /// Courses: catalog, progress and the followed course (the plan's lesson step).
     let courses = CourseStore()
+    /// Gold, the knight and the journey (hidden until the server has them).
+    let gold = GoldStore()
 
     init(signedOut: Bool = false) {
         isSignedOut = signedOut
@@ -162,13 +164,15 @@ final class AppModel {
         await reloadProfile()
         async let totalsTask = try? API.trainingTotals()
         await refreshCounts()
-        totals = await totalsTask
+        totals = await totalsTask ?? totals
+        if !isGuestAccount { await gold.load() }
     }
 
     func reloadSupporter() async {
         guard !isSignedOut else { return }
         supporter = (try? await API.mySupporterStatus()) ?? nil
         supporterLoaded = true
+        if gold.on { await gold.load() }
     }
 
     func apply(profile: ProfileRow) { self.profile = profile }

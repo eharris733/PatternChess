@@ -4,6 +4,7 @@ import SwiftUI
 /// mastered, openings, endgames, Elo gained and streaks, this week or all time,
 /// with your own row pinned. Labels are chess handles or display names, never ids.
 struct LeaderboardChapter: View {
+    @Environment(AppModel.self) private var app
     @State private var metric: LeaderboardMetric = .solved
     @State private var window: LeaderboardWindow = {
         #if DEBUG
@@ -18,7 +19,7 @@ struct LeaderboardChapter: View {
     @State private var switching = false
 
     private static let metricLabel: [LeaderboardMetric: String] = [
-        .solved: "Positions", .mastered: "Mastered", .openings: "Openings",
+        .gold: "Richest", .solved: "Positions", .mastered: "Mastered", .openings: "Openings",
         .endgames: "Endgames", .elo: "Elo gained", .streak: "Streak",
     ]
 
@@ -26,7 +27,7 @@ struct LeaderboardChapter: View {
         VStack(alignment: .leading, spacing: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(LeaderboardMetric.allCases, id: \.self) { m in
+                    ForEach(LeaderboardMetric.allCases.filter { $0 != .gold || app.gold.on }, id: \.self) { m in
                         Button { metric = m } label: {
                             Text(Self.metricLabel[m] ?? m.rawValue)
                                 .font(PCFont.mono(14, .semibold))
@@ -73,8 +74,13 @@ struct LeaderboardChapter: View {
                 .frame(width: 34, height: 28)
                 .background(row.rank <= 3 ? PC.action : .clear)
                 .overlay { if row.rank <= 3 { Rectangle().strokeBorder(PC.ink, lineWidth: PC.hairline) } }
-            PixelAvatar(parts: Avatar.resolve(row.avatar, seed: row.label), size: 30)
-                .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            let parts = Avatar.resolve(row.avatar, seed: row.label)
+            if let loadout = row.loadout, app.gold.on {
+                KnightBust(parts: parts, loadout: loadout, baron: row.supporter == "supporter", size: 40)
+            } else {
+                PixelAvatar(parts: parts, size: 30)
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 1))
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     ChessTitle(title: row.title)
@@ -83,9 +89,17 @@ struct LeaderboardChapter: View {
                         Icon(.supporter, size: 18)
                     }
                 }
+                if app.gold.on, let n = row.knightRank, let name = JourneyEngine.shared.rankName(n) {
+                    HStack(spacing: 4) {
+                        RankShield(rank: n, size: 18)
+                        Text((row.renown ?? 0) > 0 ? "\(name) ★\(row.renown ?? 0)" : name).font(PCFont.pill).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 FlairBadge(flair: row.flair, compact: true)
             }
             Spacer(minLength: 6)
+            if metric == .gold { CoinIcon(size: 16) }
             Text(value(row)).font(PCFont.mono(15, .semibold))
         }
         .padding(.horizontal, 14)
@@ -99,6 +113,7 @@ struct LeaderboardChapter: View {
         switch metric {
         case .elo: return v > 0 ? "+\(v)" : "\(v)"
         case .streak: return "\(v)d"
+        case .gold: return v.formatted()
         default: return "\(v)"
         }
     }

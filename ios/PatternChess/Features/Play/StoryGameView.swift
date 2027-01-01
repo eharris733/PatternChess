@@ -342,6 +342,7 @@ struct StoryGameView: View {
             }
             if !earned.isEmpty { rewardsEarned(earned) }
             if let nextBot { nextChallenger(nextBot, open: s.recorded?.unlocked != nil) }
+            if let rec = s.recorded, app.gold.on { BotGoldLine(recorded: rec) }
             if let err = s.recordError {
                 HStack(spacing: 10) {
                     Text(err).font(PCFont.small).foregroundStyle(PC.incorrectText)
