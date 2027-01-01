@@ -4,6 +4,7 @@
 // fills which field. Every feature field is optional: a template must render
 // a correct email without it.
 
+import type { JourneyFacts } from '../../../../src/lib/journeyFacts';
 import type { BoardImageOptions } from '../board/url';
 
 export const FROM_ADDRESS = 'elliot@patternchess.com';
@@ -296,12 +297,14 @@ export interface EmailData {
   lesson?: LessonFacts;
   /** Feature 3: the weekly report's personal note. */
   note?: NoteFacts;
+  /** Audit 3.7: estate rent waiting and gold to the next jump. */
+  journey?: JourneyFacts;
 }
 
 /** The feature payload fields filled by content loaders (src/facts/index.ts). */
 export type ContentFields = Pick<
   EmailData,
-  'featured' | 'plan' | 'reportDelta' | 'recent' | 'streakFacts' | 'winback' | 'milestone' | 'lesson' | 'note'
+  'featured' | 'plan' | 'reportDelta' | 'recent' | 'streakFacts' | 'winback' | 'milestone' | 'lesson' | 'note' | 'journey'
 >;
 export type ContentField = keyof ContentFields;
 
