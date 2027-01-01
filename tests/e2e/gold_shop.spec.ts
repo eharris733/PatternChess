@@ -90,5 +90,8 @@ test('achievement tiles show their gold, and a payout is celebrated with a tally
   await expect(page.getByTestId('achievement-gold-connect-lichess')).toContainText('25');
   const toast = page.getByTestId('achievement-gold-toast');
   await expect(toast).toContainText('+50 gold');
-  await expect(toast).toContainText('From 2 achievements');
+  // Named, and clear of the board: at the top of the screen (audit 4.6).
+  await expect(page.getByTestId('achievement-gold-toast-name')).toHaveText('Lichess Linked and 1 more');
+  const box = await toast.boundingBox();
+  expect(box!.y).toBeLessThan(200);
 });
