@@ -19,7 +19,8 @@ import { all, chunk, first, nowIso, placeholders, run, scalar } from './db';
 import { hasSupporterPerks } from './supporterGrants';
 import { trainingTotalsFor } from './rpc/profile';
 import { ITEMS, SLOTS, itemById, type Item, type Slot } from '../../src/lib/equipment';
-import { sanitizeAvatar, type AvatarParts } from '../../src/lib/avatar';
+import type { AvatarParts } from '../../src/lib/avatar';
+import { websiteAvatar } from './knightFaces';
 import { STORY, storyRewardsEarned } from '../../src/bots/pathways';
 
 const EARNED: readonly Item[] = ITEMS.filter((i) => i.earned);
@@ -49,7 +50,7 @@ export async function grantEarnedGear(db: D1Database, userId: string): Promise<s
   const positions = needsRung ? (await trainingTotalsFor(db, userId)).positions : 0;
   let avatar: AvatarParts | null = null;
   try {
-    avatar = sanitizeAvatar(profile?.avatar ? JSON.parse(profile.avatar) : null);
+    avatar = websiteAvatar(profile?.avatar ? JSON.parse(profile.avatar) : null);
   } catch {
     avatar = null;
   }
@@ -82,7 +83,7 @@ export async function wearsUngrantedPart(db: D1Database, userId: string): Promis
   const row = await first<{ avatar: string | null }>(db, 'SELECT avatar FROM profiles WHERE id = ?', [userId]);
   let avatar: AvatarParts | null = null;
   try {
-    avatar = sanitizeAvatar(row?.avatar ? JSON.parse(row.avatar) : null);
+    avatar = websiteAvatar(row?.avatar ? JSON.parse(row.avatar) : null);
   } catch {
     return false;
   }

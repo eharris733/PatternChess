@@ -11,7 +11,7 @@ import {
   maybeGrantReferralReward,
   referralRewardSummary,
 } from '../supporterGrants';
-import { sanitizeAvatar } from '../../../src/lib/avatar';
+import { sanitizeFace, websiteAvatar } from '../knightFaces';
 import { sanitizeOnboardingAnswers } from '../../../src/lib/onboardingQuestions';
 import { refreshChessTitle } from '../chessTitle';
 import { sanitizeOpeningFocus } from '../../../src/lib/openingFocus';
@@ -118,7 +118,7 @@ const timeControls: Validator = (v, col) => {
 
 const avatar: Validator = (v, col) => {
   if (v === null) return null;
-  const parts = sanitizeAvatar(v);
+  const parts = sanitizeFace(v);
   if (!parts) throw fail(col, 'is not a valid avatar');
   return parts;
 };
@@ -381,18 +381,27 @@ export async function trainingTotalsFor(
   return { minutes: row?.minutes ?? 0, activeDays: row?.activeDays ?? 0, positions: row?.positions ?? 0 };
 }
 
+/**
+ * The row as the caller can draw it: the app asks for the whole face
+ * (`faces: true`); the website gets the nearest one it knows.
+ */
+function withFace<T extends Record<string, unknown> | null>(row: T, args: { faces?: unknown } | undefined): T {
+  if (!row || args?.faces === true || row.avatar == null) return row;
+  return { ...row, avatar: websiteAvatar(row.avatar) };
+}
+
 export const handlers: RpcRegistry = {
   // --- profiles --------------------------------------------------------------
 
   /** The caller's profile row (PostgREST shape) or null. */
-  'profile.get': userRpc(async (ctx) => getProfileRow(ctx)),
+  'profile.get': userRpc<{ faces?: boolean }>(async (ctx, args) => withFace(await getProfileRow(ctx), args)),
 
   /**
    * The caller's profile, creating it when the better-auth create hook didn't
    * (it never fails a sign-in over the profile). Stamps the landing-page
    * visitor id when the row has none yet.
    */
-  'profile.getOrCreate': userRpc<{ anonId?: string | null }>(async (ctx, args) => {
+  'profile.getOrCreate': userRpc<{ anonId?: string | null; faces?: boolean }>(async (ctx, args) => {
     const anonId = argOptString(args, 'anonId');
     let row = await getProfileRow(ctx);
     if (!row) {
@@ -415,11 +424,11 @@ export const handlers: RpcRegistry = {
       );
       if (stamped) row = stamped;
     }
-    return row;
+    return withFace(row, args);
   }),
 
   /** Allowlisted column update of the caller's profile; returns the new row (null: no profile). */
-  'profile.update': userRpc<{ patch: Record<string, unknown> }>(async (ctx, args) => {
+  'profile.update': userRpc<{ patch: Record<string, unknown>; faces?: boolean }>(async (ctx, args) => {
     const patch = sanitizeProfilePatch(args.patch);
     // Goals past the biggest free preset are Supporter plans (src/lib/dailyGoal.ts).
     const plan = patch.daily_plan as PlanPrefs | null | undefined;
@@ -449,7 +458,7 @@ export const handlers: RpcRegistry = {
     if (('lichess_username' in patch || 'chesscom_username' in patch) && !ctx.user.isGuest) {
       ctx.waitUntil(refreshChessTitle(ctx.db, ctx.user.id));
     }
-    return row;
+    return withFace(row, args);
   }),
 
   /**
