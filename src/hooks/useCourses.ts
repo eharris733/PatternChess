@@ -10,6 +10,7 @@ import { recommendCourses, type CourseRecommendation, type OpeningStat } from '.
 import { loadLesson } from '../lib/courseLessons';
 import type { Course } from '../lib/courseCatalog';
 import { AVAILABLE_COURSES } from '../lib/courses';
+import { clearCoursePlanDeclined, coursePlanDeclined, markCoursePlanDeclined } from '../lib/coursePlanAsk';
 import type { DayDone } from '../lib/coursePacing';
 import { useOpeningInsight, useMotifInsight } from './useInsights';
 import { COURSE_PROGRESS_KEY, useCourseProgress } from './useCourseProgress';
@@ -108,7 +109,14 @@ export function useSetCourseFocus() {
   const { user } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (slug: string | null) => supabaseService.setCourseFocus(slug),
+    mutationFn: (slug: string | null) => {
+      // Taking a course out is remembered, so starting its next lesson won't put it back;
+      // adding one (by hand or by starting a lesson) forgets that.
+      const before = qc.getQueryData<CourseProgress>([...COURSE_PROGRESS_KEY, user?.id])?.focus ?? null;
+      if (slug) clearCoursePlanDeclined(user?.id, slug);
+      else if (before) markCoursePlanDeclined(user?.id, before);
+      return supabaseService.setCourseFocus(slug);
+    },
     onSuccess: (focus) => {
       qc.setQueryData<CourseProgress>([...COURSE_PROGRESS_KEY, user?.id], (old) => ({
         focus,
@@ -199,4 +207,28 @@ export function useCourseLesson(slug: string | null | undefined) {
     enabled: !!slug,
     staleTime: Infinity,
   });
+}
+
+/**
+ * Starting a lesson follows its course (2026-12-30): the first move found (or
+ * the lesson finished) puts the course in the daily plan, once per visit,
+ * unless the player took it out before (`coursePlanDeclined`). It replaces
+ * whatever course was followed: the plan holds the course you're playing.
+ */
+export function useFollowOnStart(slug: string | null) {
+  const { user } = useAuth();
+  const progress = useCourseProgress();
+  const setFocus = useSetCourseFocus();
+  const done = useRef(false);
+  useEffect(() => {
+    done.current = false;
+  }, [slug]);
+  const focus = progress.data?.focus ?? null;
+  const ready = !progress.isPending;
+  return useCallback(() => {
+    if (!slug || done.current || !ready) return;
+    done.current = true;
+    if (focus === slug || coursePlanDeclined(user?.id, slug)) return;
+    setFocus.mutate(slug);
+  }, [slug, focus, ready, user?.id, setFocus]);
 }

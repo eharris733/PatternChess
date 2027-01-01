@@ -408,13 +408,10 @@ test.describe('courses', () => {
     expect(state.rec.callsTo('courses.completeDay')).toHaveLength(1);
     const done = state.rec.callsTo('courses.completeDay')[0];
     expect(done?.args).toEqual({ slug: 'avoid-knight-forks', day: 1, localDate: today });
-    // Finishing a lesson never puts the course in the plan by itself: it asks, once.
-    expect(state.focus).toBeNull();
-    await expect(page.getByTestId('course-plan-ask')).toContainText('Add this course to your daily plan? One lesson a day.');
-    await expect(page.getByTestId('course-focus-button')).toHaveCount(0);
-    await page.getByTestId('course-plan-add').click();
-    await expect.poll(() => state.focus).toBe('avoid-knight-forks');
-    await expect(page.getByTestId('course-plan-added')).toBeVisible();
+    // Starting the lesson put the course in the daily plan, once, with no question.
+    expect(state.rec.callsTo('courses.setFocus').map((c) => c.args)).toEqual([{ slug: 'avoid-knight-forks' }]);
+    expect(state.focus).toBe('avoid-knight-forks');
+    await expect(page.getByTestId('course-plan-ask')).toHaveCount(0);
 
     // No waiting for tomorrow: day 2 is open right away.
     await expect(page.getByTestId('course-day-link').nth(1)).toHaveAttribute('data-status', 'open');
@@ -600,26 +597,40 @@ test.describe('courses', () => {
     const state = await stub(page, { focus: 'avoid-knight-forks' });
     await page.goto('/dashboard');
     await expect(page.getByTestId('plan-step-lesson')).toBeVisible();
-    await page.getByTestId('plan-remove-course').click();
+    // A small x on the lesson's own row.
+    const remove = page.getByTestId('plan-step-lesson').getByTestId('plan-remove-course');
+    await expect(remove).toHaveAccessibleName('Remove from plan');
+    await remove.click();
     await expect.poll(() => state.focus).toBeNull();
     await expect(page.getByTestId('plan-step-lesson')).toHaveCount(0);
     await expect(page.getByTestId('plan-remove-course')).toHaveCount(0);
   });
 
-  test('"Not now" after a lesson leaves the plan alone and is not asked again', async ({ page }) => {
+  test('the first move of a lesson adds its course to the plan; taking it out keeps it out', async ({ page }) => {
     await withLessonDay(page, 'avoid-knight-forks');
-    const state = await stub(page);
+    const state = await stub(page, { focus: 'caro-kann-foundations' });
     await page.goto('/courses/avoid-knight-forks/1');
+    const strip = page.getByTestId('course-strip');
+    await expect(strip.getByTestId('course-plan-row')).toContainText('Not in your daily plan');
+    // The lesson list stays folded under the board until asked for.
+    await expect(strip.getByTestId('course-day-link')).toHaveCount(0);
+    await strip.getByTestId('course-lessons-toggle').click();
+    await expect(strip.getByTestId('course-day-link').first()).toBeVisible();
     await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
-    await page.getByTestId('course-next').click();
-    await page.getByTestId('course-plan-skip').click();
-    await expect(page.getByTestId('course-plan-ask')).toHaveCount(0);
-    await expect(page.getByTestId('course-focus-button')).toBeVisible();
-    expect(state.focus).toBeNull();
+    // The course you're playing replaces the one that was in the plan.
+    await expect.poll(() => state.focus).toBe('avoid-knight-forks');
+    await expect(page.getByTestId('course-strip').getByTestId('course-plan-row')).toContainText('In your daily plan');
+    await page.getByTestId('course-unfocus').click();
+    await expect.poll(() => state.focus).toBeNull();
+    // Taken out by hand: the next lesson leaves the plan alone.
     await page.reload();
     await dragMove(page, { file: 4, rank: 2 }, { file: 4, rank: 4 });
-    await page.getByTestId('course-next').click();
-    await expect(page.getByTestId('course-plan-ask')).toHaveCount(0);
+    await expect(page.getByTestId('course-next')).toBeVisible();
+    expect(state.focus).toBeNull();
+    expect(state.rec.callsTo('courses.setFocus')).toHaveLength(2);
+    // Adding it back by hand works, and forgets the removal.
+    await page.getByTestId('course-focus-button').click();
+    await expect.poll(() => state.focus).toBe('avoid-knight-forks');
   });
 
   test('leaving halfway keeps your place: the plan shows it and the lesson opens there', async ({ page }) => {

@@ -201,6 +201,8 @@ export function DailyHabitCard({ onChangePlan }: { onChangePlan?: () => void } =
               isNext={r.id === next}
               limitResetsAt={!r.idle && r.done >= r.goal ? null : lockedUntil(r.id)}
               onOpen={() => open(r.id, !r.idle && r.done >= r.goal)}
+              onRemove={r.id === 'lesson' && plan.showLesson ? () => setCourseFocus.mutate(null) : undefined}
+              removing={setCourseFocus.isPending}
             />
           ),
         )}
@@ -229,17 +231,6 @@ export function DailyHabitCard({ onChangePlan }: { onChangePlan?: () => void } =
               {t('plan.play.check')}
             </button>
           ))}
-        {!plan.lessonPending && plan.showLesson && (
-          <button
-            type="button"
-            className={LINK}
-            onClick={() => setCourseFocus.mutate(null)}
-            disabled={setCourseFocus.isPending}
-            data-testid="plan-remove-course"
-          >
-            {t('plan.lesson.remove')}
-          </button>
-        )}
       </div>
     </section>
   );
@@ -271,6 +262,8 @@ function PlanRow({
   isNext,
   limitResetsAt,
   onOpen,
+  onRemove,
+  removing,
 }: {
   id: PlanStepId;
   title: string;
@@ -281,12 +274,20 @@ function PlanRow({
   isNext: boolean;
   limitResetsAt: number | null;
   onOpen: () => void;
+  /** The lesson step: take the course out of the plan, right on its row. */
+  onRemove?: () => void;
+  removing?: boolean;
 }) {
   const t = useT();
   const complete = !idle && done >= goal;
   const Icon = STEP_ICON[id];
   return (
-    <li data-plan-step data-testid={`plan-step-${id}`} data-state={complete ? 'done' : idle ? 'idle' : 'open'}>
+    <li
+      data-plan-step
+      data-testid={`plan-step-${id}`}
+      data-state={complete ? 'done' : idle ? 'idle' : 'open'}
+      className={clsx(onRemove && 'flex items-stretch')}
+    >
       <button
         type="button"
         onClick={onOpen}
@@ -309,6 +310,19 @@ function PlanRow({
           {complete ? t('planRun.stepDone') : idle ? t('plan.noneYet') : t('plan.countOf', { done: Math.min(done, goal), goal })}
         </span>
       </button>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={removing}
+          aria-label={t('plan.lesson.removeShort')}
+          title={t('plan.lesson.removeShort')}
+          className="flex w-11 shrink-0 items-center justify-center border-l border-text-primary/15 text-text-primary transition-colors hover:bg-incorrect/10 hover:text-incorrect disabled:opacity-50"
+          data-testid="plan-remove-course"
+        >
+          <CloseIcon className="h-4 w-4" />
+        </button>
+      )}
     </li>
   );
 }

@@ -6,7 +6,9 @@ import { resolveAvatar, type AvatarParts } from '../../lib/avatar';
 import { MiniSwatch, THEME_SWATCHES } from '../ThemePicker';
 import { PieceSetStrip } from '../PieceSetPicker';
 import { BoardSkinStrip } from '../BoardSkinPicker';
-import { PixelAvatar } from '../avatar/PixelAvatar';
+import { KnightBust } from '../knight/KnightBust';
+import { ItemIcon } from '../journey/pixels';
+import { useMyLook } from '../../hooks/useMyLook';
 import { SnowflakeIcon } from '../icons/SnowflakeIcon';
 import { FlairBadge } from '../FlairBadge';
 
@@ -21,6 +23,7 @@ export function RewardPreview({ item, size = 'md' }: { item: RewardItem; size?: 
     return { ...resolveAvatar(profile?.avatar ?? null, profile?.id ?? 'player'), [item.part]: item.id };
   }, [item, profile?.avatar, profile?.id]);
   const sm = size === 'sm';
+  const look = useMyLook();
 
   switch (item.kind) {
     case 'theme': {
@@ -46,12 +49,18 @@ export function RewardPreview({ item, size = 'md' }: { item: RewardItem; size?: 
       return <BoardSkinStrip skin={item.id} className={clsx('shrink-0', sm ? 'w-12' : 'w-28')} />;
     case 'avatar':
       return avatar ? (
-        <PixelAvatar parts={avatar} className={clsx('shrink-0 border border-text-primary/40', sm ? 'h-7 w-7' : 'h-12 w-12')} />
+        <KnightBust parts={avatar} loadout={look.data ?? []} className={clsx(sm ? 'h-7 w-7' : 'h-12 w-12')} />
       ) : null;
     case 'flair':
       return (
         <span className={clsx('flex shrink-0 items-center justify-center', !sm && 'w-28')}>
           <FlairBadge flair={item.id} size={sm ? 'sm' : 'md'} />
+        </span>
+      );
+    case 'gear':
+      return (
+        <span className={clsx('flex shrink-0 items-center justify-center border-2 border-text-primary bg-surface', sm ? 'h-7 w-7' : 'h-12 w-12')}>
+          <ItemIcon itemId={item.id} className="h-full w-full" />
         </span>
       );
     case 'streakFreeze':

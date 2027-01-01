@@ -66,24 +66,30 @@ export function DeleteAccountSetting() {
   };
 
   return (
-    <section id="delete-account" className="card flex flex-col gap-3 scroll-mt-6" data-testid="delete-account">
-      <h2 className="heading-md">{t('profile.delete.title')}</h2>
-      <p className="text-text-primary text-sm">{t('profile.delete.body')}</p>
-      {status?.subscribed && (
+    <div id="delete-account" className="flex scroll-mt-20 flex-col gap-3 px-4 py-3" data-testid="delete-account">
+      <div className="flex min-h-[2.25rem] items-center gap-4">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-text-primary">{t('profile.delete.title')}</span>
+          <span className="block truncate text-sm text-text-primary">{t('profile.delete.short')}</span>
+        </span>
+        {!open && (
+          <button
+            type="button"
+            className="btn-outline h-9 shrink-0 border-incorrect px-3 text-xs text-incorrect"
+            onClick={() => setOpen(true)}
+            data-testid="delete-account-open"
+          >
+            {t('profile.delete.start')}
+          </button>
+        )}
+      </div>
+      {open && <p className="text-text-primary text-sm">{t('profile.delete.body')}</p>}
+      {open && status?.subscribed && (
         <p className="text-text-primary text-sm" data-testid="delete-account-subscription">
           {t('profile.delete.subscription')}
         </p>
       )}
-      {!open ? (
-        <button
-          type="button"
-          className="btn-outline self-start border-incorrect text-incorrect"
-          onClick={() => setOpen(true)}
-          data-testid="delete-account-open"
-        >
-          {t('profile.delete.start')}
-        </button>
-      ) : (
+      {open && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
@@ -132,6 +138,6 @@ export function DeleteAccountSetting() {
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }

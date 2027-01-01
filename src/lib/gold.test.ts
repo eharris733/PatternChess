@@ -7,6 +7,8 @@ import {
   drillGoldReason,
   formatMultiplier,
   goldMultiplier,
+  nextComboRung,
+  shortGold,
   payout,
   payoutBreakdown,
   rankPurse,
@@ -63,6 +65,18 @@ describe('gold rules', () => {
     expect(streakBonus(-3)).toBe(0);
   });
 
+  it('shortens a balance to four characters for the collapsed sidebar', () => {
+    expect([0, 31, 999, 1000, 1234, 9999, 12_345, 999_999, 1_250_000].map(shortGold)).toEqual(['0', '31', '999', '1k', '1.2k', '9.9k', '12k', '999k', '1.2M']);
+  });
+
+  it('names the next combo rung', () => {
+    expect(nextComboRung(0)).toEqual({ more: 3, bonus: 0.2 });
+    expect(nextComboRung(1)).toEqual({ more: 2, bonus: 0.2 });
+    expect(nextComboRung(3)).toEqual({ more: 2, bonus: 0.5 });
+    expect(nextComboRung(7)).toEqual({ more: 3, bonus: 1 });
+    expect(nextComboRung(10)).toBeNull();
+  });
+
   it('pays the combo from 3 in a row: +20%, 5 +50%, 10 +100%', () => {
     expect([0, 1, 2].map(comboBonus)).toEqual([0, 0, 0]);
     expect([3, 4].map(comboBonus)).toEqual([0.2, 0.2]);
@@ -70,26 +84,27 @@ describe('gold rules', () => {
     expect([10, 57].map(comboBonus)).toEqual([1, 1]);
   });
 
-  it('stacks gear + streak + combo, caps the lot at +150%, then doubles for a Baron', () => {
+  it('stacks gear + streak + combo with no total cap, then doubles for a Baron', () => {
     // The mockup's day: gear +18%, a 7-day streak, 4 in a row.
     const day = { gear: 0.18, streak: streakBonus(7), combo: comboBonus(4) };
     expect(totalBonus(day)).toBeCloseTo(0.73);
     expect(formatMultiplier(goldMultiplier(day, false))).toBe('×1.73');
     expect(formatMultiplier(goldMultiplier(day, true))).toBe('×3.46');
-    // Each part is capped on its own (gear +100%, streak +50%, combo +100%) and the stack at +150%.
+    // Each part keeps its own ceiling (gear +100%, streak +50%, combo +100%); the stack adds up.
     expect(totalBonus({ gear: 5 })).toBe(1);
-    expect(totalBonus({ gear: 1, streak: 0.5, combo: 1 })).toBe(1.5);
-    expect(goldMultiplier({ gear: 1, streak: 0.5, combo: 1 }, true)).toBe(5);
+    expect(totalBonus({ streak: 3 })).toBe(0.5);
+    expect(totalBonus({ combo: 4 })).toBe(1);
+    expect(totalBonus({ gear: 1, streak: 0.5, combo: 1 })).toBe(2.5);
+    expect(goldMultiplier({ gear: 1, streak: 0.5, combo: 1 }, false)).toBe(3.5);
+    expect(goldMultiplier({ gear: 1, streak: 0.5, combo: 1 }, true)).toBe(7);
   });
 
   it('breaks a payout into whole parts that add up, in stack order', () => {
     const b = payoutBreakdown(100, { baron: false, gear: 0.18, streak: 0.35, combo: 0.2 });
     expect(b).toEqual({ base: 100, gear: 18, streak: 35, combo: 20, baron: 0, total: 173 });
-    // Over the cap the bonus shrinks in proportion: 1 + 0.5 + 1 = 2.5 → 1.5.
-    const capped = payoutBreakdown(10, { baron: true, gear: 1, streak: 0.5, combo: 1 });
-    expect(capped.total).toBe(50);
-    expect(capped.gear + capped.streak + capped.combo).toBe(15);
-    expect(capped.baron).toBe(25);
+    // Every part at its ceiling: 1 + 0.5 + 1 = +250%, nothing scaled down.
+    const full = payoutBreakdown(10, { baron: true, gear: 1, streak: 0.5, combo: 1 });
+    expect(full).toEqual({ base: 10, gear: 10, streak: 5, combo: 10, baron: 35, total: 70 });
     for (const base of [1, 3, 5, 8, 15, 40]) {
       const p = payoutBreakdown(base, { baron: false, gear: 0.07, streak: 0.15, combo: 0.5 });
       expect(p.base + p.gear + p.streak + p.combo + p.baron).toBe(p.total);

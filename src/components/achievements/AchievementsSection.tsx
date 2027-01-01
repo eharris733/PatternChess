@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RARE_PCT, rarityLabel, useAchievementRarity } from '../../hooks/useAchievementRarity';
+import { ShopPrice } from '../shop/ShopPrice';
 import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth';
@@ -8,6 +9,7 @@ import { authService } from '../../services/authService';
 import {
   ACHIEVEMENT_CATEGORY_LABEL,
   ACHIEVEMENT_CATEGORY_ORDER,
+  achievementGold,
   achievementProgressLabel,
   FOLLOW_ACHIEVEMENT_COLUMN,
   type AchievementIcon,
@@ -28,6 +30,8 @@ import { ShareIcon } from '../icons/ShareIcon';
 import { Skeleton } from '../Skeleton';
 import { ShareImageModal } from '../share/ShareImageModal';
 import { resolveAvatar } from '../../lib/avatar';
+import { useMyLook } from '../../hooks/useMyLook';
+import { useSupporter } from '../../hooks/useSupporter';
 
 const TILE_ICON: Record<AchievementIcon, typeof TrophyIcon> = {
   trophy: TrophyIcon,
@@ -62,10 +66,12 @@ function AchievementTile({
         a.earned ? 'bg-surface-3' : 'bg-surface opacity-80',
       )}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center gap-3">
         <span className={clsx('shrink-0', a.earned ? 'text-gold-dark' : 'text-text-primary/50')}>
           <Icon className="h-6 w-6" />
         </span>
+        {/* The gold it pays once (src/lib/achievements.ts ACHIEVEMENT_TIER; the server verifies before paying). */}
+        <ShopPrice price={achievementGold(a.id)} className="ml-auto text-text-primary" testId={`achievement-gold-${a.id}`} />
         {a.earned ? (
           <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-tight text-correct">
             <CheckIcon className="h-3.5 w-3.5" />
@@ -141,6 +147,8 @@ export function AchievementsSection({ id }: { id?: string }) {
   const { profile, refreshProfile } = useAuth();
   const { achievements, earned, total, isPending } = useAchievements();
   const rarity = useAchievementRarity();
+  const look = useMyLook();
+  const { isSupporter } = useSupporter();
   const [sharing, setSharing] = useState<EvaluatedAchievement | null>(null);
   const fraction = total > 0 ? earned / total : 0;
   const playerLabel =
@@ -222,6 +230,8 @@ export function AchievementsSection({ id }: { id?: string }) {
               playerLabel,
               flairTitle: flairById(profile?.flair)?.title ?? null,
               avatar: profile ? resolveAvatar(profile.avatar, profile.id) : null,
+              loadout: look.data ?? [],
+              baron: isSupporter,
               rarityLine: shareRarity(rarity.data?.pct[sharing.id]),
             });
           }}

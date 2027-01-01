@@ -147,7 +147,8 @@ const SPECS: MapSpec[] = [
       freeze,
       item('parchment-banner'),
       item('kettle-hat'),
-      purse,
+      // e2: a purse until 2026-12-30 (squares are keyed by name, so a claimed e2 keeps its gold).
+      item('tiara'),
       item('iron-mace'),
       estate('farm'),
       item('scholars-hood'),
@@ -188,7 +189,8 @@ const SPECS: MapSpec[] = [
       purse,
       item('rook-iron-shield'),
       item('whetstone-blade'),
-      purse,
+      // e4: a purse until 2026-12-30.
+      item('princess-gown'),
       hammer,
       item('royal-cloak'),
       purse,
@@ -208,7 +210,8 @@ const SPECS: MapSpec[] = [
     start: 'd1',
     base: 245,
     growth: 0.16,
-    crowns: { a4: item('flameblade'), g4: item('board-shield'), d5: estate('keep'), b7: { type: 'gold', amount: 0 } },
+    // b7 held a crown purse until 2026-12-30.
+    crowns: { a4: item('flameblade'), g4: item('board-shield'), d5: estate('keep'), b7: item('queens-crown') },
     pool: [
       item('plumed-helm'),
       estate('market'),

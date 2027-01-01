@@ -56,6 +56,12 @@ export const MATERIALS = {
   obsidian: { a: '#3B4250', b: '#252A34', c: '#5E6878' },
   gilded: { a: '#E4B842', b: '#A87F1E', c: '#FFE48A' },
   scholar: { a: '#3E5C9A', b: '#2A3F6E', c: '#6A88C4' },
+  // Story gear (The Lord of the Board, 2026-12-29): the old avatar skins' colours.
+  ivory: { a: '#F4F1E6', b: '#D8D2BF', c: '#FFFFFF' },
+  oath: { a: '#8E98A3', b: '#5E6670', c: '#B9C1CA' },
+  fallen: { a: '#6E1414', b: '#4A0D0D', c: '#8E2A22' },
+  // The Princess Gown (2026-12-30).
+  rose: { a: '#D9708F', b: '#A84B68', c: '#F4A9BF' },
 } as const satisfies Record<string, { a: Hex; b: Hex; c: Hex }>;
 export type Material = keyof typeof MATERIALS;
 
@@ -66,6 +72,7 @@ const TRIM = {
   iron: { t: '#6E757D', u: '#4A5057' },
   gold: { t: '#E4B842', u: '#A87F1E' },
   crimson: { t: '#B0302A', u: '#7A1E1A' },
+  night: { t: '#240808', u: '#120404' },
 } as const;
 export type Trim = keyof typeof TRIM;
 
@@ -76,6 +83,12 @@ const CLOTH = {
   royal: { r: '#2F4FA0', q: '#1F356E' },
   blood: { r: '#8E1C1C', q: '#5E1010' },
   ember: { r: '#C8341C', q: '#8E2010' },
+  hunter: { r: '#2F5A3A', q: '#1E3D27' },
+  ivory: { r: '#F4F1E6', q: '#D8D2BF' },
+  violet: { r: '#5B2A86', q: '#3E1C5E' },
+  /** Gems on the tiaras (a helm's r/q). */
+  rose: { r: '#E0507E', q: '#A8345A' },
+  ruby: { r: '#C8243A', q: '#8A1426' },
 } as const;
 export type Cloth = keyof typeof CLOTH;
 
@@ -83,23 +96,366 @@ export type Cloth = keyof typeof CLOTH;
 
 export const KNIGHT_GRID = 32;
 
-/** Skin (s, k = shade) and hair (n, m) for the bare head; eyes are ink. */
+/** Skin (s, k = shade) and hair (n, m) for the bare head; eyes are ink. The default face's colours. */
 export const SKIN: Palette = { s: '#EEC19E', k: '#D49C76', n: '#5B3A22', m: '#3E2716', e: INK };
 
-const HEAD = sprite('head', [
-  '...OOOOOO...',
-  '..OnnnnnnO..',
-  '.OnnnnnnnnO.',
-  '.OnssssssnO.',
-  'OnssssssssnO',
-  'OssessssessO',
-  'OssessssessO',
-  'OssssssssssO',
-  'OksssssssskO',
-  '.OsssOOsssO.',
-  '..OssssssO..',
-  '...OOOOOO...',
-]);
+// ─── The face (2026-12-29: the player's avatar parts, src/lib/knightFace.ts) ──
+
+export type HairStyle =
+  | 'short'
+  | 'spiky'
+  | 'long'
+  | 'bob'
+  | 'curly'
+  | 'mohawk'
+  | 'bun'
+  | 'none'
+  // 2026-12-30: longer and more varied styles (the long ones reach the shoulders).
+  | 'flowing'
+  | 'ringlets'
+  | 'ponytail'
+  | 'braid'
+  | 'pigtails'
+  | 'updo'
+  | 'buzz'
+  | 'afro'
+  | 'sidepart';
+export type EyeStyle = 'dots' | 'wide' | 'sleepy' | 'wink' | 'lashes';
+export type MouthStyle = 'smile' | 'grin' | 'flat' | 'open' | 'lips' | 'pout';
+export type FacialHair = 'none' | 'stubble' | 'moustache' | 'beard' | 'goatee';
+export type Eyewear = 'none' | 'glasses' | 'shades' | 'eyepatch';
+export type Cheeks = 'none' | 'blush' | 'freckles' | 'mark';
+
+/** The knight's face: colours and the shape of each feature. */
+export interface KnightFace {
+  skin: Hex;
+  skinShade: Hex;
+  hair: Hex;
+  hairShade: Hex;
+  hairStyle: HairStyle;
+  eyes: EyeStyle;
+  mouth: MouthStyle;
+  facialHair: FacialHair;
+  eyewear: Eyewear;
+  /** Blush, freckles or a beauty mark (absent = none). */
+  cheeks?: Cheeks;
+  /** The blush and freckle colours (from the skin; see src/lib/knightFace.ts). */
+  blush?: Hex;
+  freckle?: Hex;
+}
+
+/** Lip colour for the lips and pout mouths: a rose that reads on every skin tone. */
+export const LIP = { l: '#D4587C', j: '#9E3556' } as const;
+
+/** The face before a player picks theirs (the original knight's). */
+export const DEFAULT_FACE: KnightFace = {
+  skin: SKIN.s,
+  skinShade: SKIN.k,
+  hair: SKIN.n,
+  hairShade: SKIN.m,
+  hairStyle: 'short',
+  eyes: 'dots',
+  mouth: 'flat',
+  facialHair: 'none',
+  eyewear: 'none',
+};
+
+/**
+ * The head is drawn on a 14-wide, 20-tall canvas at (9, 1): the bald head
+ * below (rows 0–13; rows 14–19 lie over the shoulders, where only long hair
+ * draws), then overlays for the cheeks, facial hair, mouth, eyes, eyewear and
+ * hair. In an overlay
+ * '.' keeps what is under it and '_' clears the pixel.
+ */
+const HEAD_X = 9;
+const HEAD_Y = 1;
+const HEAD_BASE = [
+  '..............',
+  '..............',
+  '....OOOOOO....',
+  '...OssssssO...',
+  '..OssssssssO..',
+  '..OssssssssO..',
+  '.OssssssssssO.',
+  '.OssssssssssO.',
+  '.OssssssssssO.',
+  '.OssssssssssO.',
+  '.OksssssssskO.',
+  '..OssssssssO..',
+  '...OssssssO...',
+  '....OOOOOO....',
+  // Below the chin, over the shoulders: only long hair draws here.
+  '..............',
+  '..............',
+  '..............',
+  '..............',
+  '..............',
+  '..............',
+];
+
+/** An overlay from its rows (top first); rows not given keep everything. */
+function overlay(name: string, from: number, rows: readonly string[]): string[] {
+  const out = Array<string>(HEAD_BASE.length).fill('..............');
+  rows.forEach((r, i) => {
+    if (r.length !== 14) throw new Error(`armoryArt: ${name} overlay row ${i} is ${r.length} wide`);
+    out[from + i] = r;
+  });
+  return out;
+}
+
+const HAIR_OVERLAY: Record<HairStyle, string[]> = {
+  short: overlay('short', 3, ['....nnnnnn....', '...nnnnnnnn...', '...n......n...', '..n........n..']),
+  spiky: overlay('spiky', 1, [
+    '...O..O..O....',
+    '...OnOOnOOnO..',
+    '...OnnnnnnnO..',
+    '...nnnnnnnn...',
+    '...nm.nm..n...',
+    '..n........n..',
+  ]),
+  long: overlay('long', 3, [
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '.OnnnnssnnnnO.',
+    'Onn........nnO',
+    'Onn........nnO',
+    'Onm........mnO',
+    'Onm........mnO',
+    'Onm........mnO',
+    'On..........nO',
+    'Onm........mnO',
+    'OOOO......OOOO',
+  ]),
+  bob: overlay('bob', 3, [
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '...nnnmnnnn...',
+    '..nm......mn..',
+    '..n........n..',
+    '..n........n..',
+    '..m........m..',
+    '..m........m..',
+  ]),
+  curly: overlay('curly', 1, [
+    '.....OOOO.....',
+    '...OOnnnnOO...',
+    '..OnnmnnmnnO..',
+    '.OnnnnnnnnnnO.',
+    '.Onmn....nmnO.',
+    '.Onn......nnO.',
+    '..n........n..',
+  ]),
+  mohawk: overlay('mohawk', 0, ['......OO......', '.....OnnO.....', '......nn......', '......nn......', '......mm......']),
+  bun: overlay('bun', 0, [
+    '.....OOOO.....',
+    '....OnnmnO....',
+    '......nn......',
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '...n......n...',
+    '..n........n..',
+  ]),
+  none: overlay('none', 0, []),
+  flowing: overlay('flowing', 3, [
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '.OnnnnnmnnnnO.',
+    'Onm........mnO',
+    'Onn........nnO',
+    'Onm........mnO',
+    'Onn........nnO',
+    'Onm........mnO',
+    'Onn........nnO',
+    'Onm........mnO',
+    'Onnn......nnnO',
+    'Onmn......nmnO',
+    'Onnn......nnnO',
+    'Onmn......nmnO',
+    '.Onn......nnO.',
+    '..On......nO..',
+    '...O......O...',
+  ]),
+  ringlets: overlay('ringlets', 1, [
+    '.....OOOO.....',
+    '...OOnnnnOO...',
+    '..OnnmnnmnnO..',
+    '.OnnnnnnnnnnO.',
+    '.Onmn....nmnO.',
+    'Onn........nnO',
+    'Onm........mnO',
+    'Omn........nmO',
+    'Onn........nnO',
+    'Onm........mnO',
+    'Omn........nmO',
+    'Onn........nnO',
+    'Onmn......nmnO',
+    'Omnn......nnmO',
+    'Onnm......mnnO',
+    'Onmn......nmnO',
+    '.OnO......OnO.',
+    '..O........O..',
+  ]),
+  ponytail: overlay('ponytail', 2, [
+    '...........OO.',
+    '....nnnnnnOnnO',
+    '...nnnnnnnnOlO',
+    '...nm.....nOnO',
+    '..n.........nO',
+    '............nO',
+    '............mO',
+    '............nO',
+    '...........nmO',
+    '..........nnnO',
+    '..........nmnO',
+    '..........OnnO',
+    '...........OnO',
+    '............O.',
+  ]),
+  braid: overlay('braid', 3, [
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '..nnnnnnnmnn..',
+    '.Onnm.....mn..',
+    '.Onn.......n..',
+    '.Onm.......m..',
+    '.Onn..........',
+    '.Omn..........',
+    '.Onm..........',
+    '.Omn..........',
+    'OnmnO.........',
+    'OmnmO.........',
+    'OnmnO.........',
+    '.OlO..........',
+    '.OnO..........',
+    '..O...........',
+  ]),
+  pigtails: overlay('pigtails', 3, [
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '..nnm....mnn..',
+    '..n........n..',
+    '..............',
+    'OO..........OO',
+    'On..........nO',
+    'Ol..........lO',
+    'Onn........nnO',
+    'Onmn......nmnO',
+    'Onnn......nnnO',
+    '.Onm......mnO.',
+    '.Onn......nnO.',
+    '..On......nO..',
+    '...O......O...',
+  ]),
+  updo: overlay('updo', 0, [
+    '.....OOOO.....',
+    '...OOnmnmOO...',
+    '..OmnmnmnmnO..',
+    '...nnnnnnnn...',
+    '...nnnnnnnn...',
+    '...n......n...',
+    '..n........n..',
+  ]),
+  buzz: overlay('buzz', 3, ['....mmmmmm....', '...mnmnmnmm...', '...m......m...']),
+  afro: overlay('afro', 0, [
+    '...OOOOOOOO...',
+    '..OnnnmnnnnO..',
+    '.OnnmnnnnmnnO.',
+    'OnnnnnnnnnnnnO',
+    'OnmnnnnnnnnmnO',
+    'Onnnn....nnnnO',
+    'Onmn......nmnO',
+    'Onnn......nnnO',
+    '.Onm......mnO.',
+    '.OO........OO.',
+  ]),
+  sidepart: overlay('sidepart', 3, [
+    '....nnnnnn....',
+    '...nnnnnnnn...',
+    '...nmnnnnnnn..',
+    '..n.....mnnn..',
+    '..n........n..',
+  ]),
+};
+
+const EYES_OVERLAY: Record<EyeStyle, string[]> = {
+  dots: overlay('dots', 7, ['....e....e....', '....e....e....']),
+  wide: overlay('wide', 7, ['...we...we....', '...ee...ee....']),
+  sleepy: overlay('sleepy', 7, ['...kk...kk....', '...ee...ee....']),
+  wink: overlay('wink', 7, ['....e.........', '....e...ee....']),
+  lashes: overlay('lashes', 7, ['...ee....ee...', '....e....e....']),
+};
+
+const MOUTH_OVERLAY: Record<MouthStyle, string[]> = {
+  smile: overlay('smile', 10, ['.....O..O.....', '......OO......']),
+  grin: overlay('grin', 11, ['.....OwwO.....', '......OO......']),
+  flat: overlay('flat', 11, ['......OO......']),
+  open: overlay('open', 11, ['......OO......', '......OO......']),
+  lips: overlay('lips', 10, ['.....ljjl.....', '......ll......']),
+  pout: overlay('pout', 10, ['......jj......', '......ll......']),
+};
+
+const CHEEKS_OVERLAY: Record<Cheeks, string[]> = {
+  none: overlay('none', 0, []),
+  blush: overlay('blush', 9, ['..xx......xx..']),
+  freckles: overlay('freckles', 9, ['..i.i....i.i..', '...i......i...']),
+  mark: overlay('mark', 10, ['..........e...']),
+};
+
+const FACIAL_HAIR_OVERLAY: Record<FacialHair, string[]> = {
+  none: overlay('none', 0, []),
+  stubble: overlay('stubble', 10, ['..............', '...k.k..k.k...', '....kkkkkk....']),
+  moustache: overlay('moustache', 10, ['....mnnnnm....']),
+  beard: overlay('beard', 9, ['..n........n..', '..nn......nn..', '...nnn..nnn...', '....nnnnnn....']),
+  goatee: overlay('goatee', 10, ['.....mnnm.....', '..............', '.....nnnn.....']),
+};
+
+const EYEWEAR_OVERLAY: Record<Eyewear, string[]> = {
+  none: overlay('none', 0, []),
+  glasses: overlay('glasses', 6, ['...OOO..OOO...', '...O.OOOO.O...', '...OOO..OOO...']),
+  shades: overlay('shades', 7, ['..OOOOOOOOOO..', '...wOO..wOO...']),
+  eyepatch: overlay('eyepatch', 6, ['.O.....OOOO.O.', '.......OOOO...', '........OO....']),
+};
+
+function applyOverlay(head: string[][], o: readonly string[]): void {
+  o.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x];
+      if (ch === '.') continue;
+      head[y][x] = ch === '_' ? '.' : ch;
+    }
+  });
+}
+
+/** Helms the hair shows under (the rest cover it, so it is drawn short and stays inside the head). */
+const HAIR_SHOWS_UNDER: ReadonlySet<string> = new Set(['kettle', 'circlet', 'tiara', 'queen']);
+
+/**
+ * Long styles that spill out under a covering helm: their rows below the
+ * chin (head row 13 on) still lie over the shoulders.
+ */
+const SPILLS_UNDER_HELM: ReadonlySet<HairStyle> = new Set(['flowing', 'ringlets', 'ponytail', 'braid', 'pigtails']);
+const SPILL_FROM_ROW = 13;
+
+/** The head sprite for a face. `helm` (the shown helm's shape) tucks long hair away under helms that cover it. */
+export function headSprite(face: KnightFace, helm: string | null = null): Sprite {
+  const head = HEAD_BASE.map((r) => [...r]);
+  const covered = helm != null && !HAIR_SHOWS_UNDER.has(helm) && face.hairStyle !== 'none';
+  const style = covered ? 'short' : face.hairStyle;
+  applyOverlay(head, CHEEKS_OVERLAY[face.cheeks ?? 'none']);
+  applyOverlay(head, FACIAL_HAIR_OVERLAY[face.facialHair]);
+  applyOverlay(head, MOUTH_OVERLAY[face.mouth]);
+  applyOverlay(head, EYES_OVERLAY[face.eyes]);
+  applyOverlay(head, EYEWEAR_OVERLAY[face.eyewear]);
+  applyOverlay(head, HAIR_OVERLAY[style]);
+  if (covered && SPILLS_UNDER_HELM.has(face.hairStyle))
+    applyOverlay(head, HAIR_OVERLAY[face.hairStyle].map((r, y) => (y >= SPILL_FROM_ROW ? r : '..............')));
+  return sprite('head', head.map((r) => r.join('')));
+}
+
+/** The palette a face paints with (skin also colours the hands). */
+export function facePalette(face: KnightFace): Palette {
+  return { s: face.skin, k: face.skinShade, n: face.hair, m: face.hairShade, e: INK, ...LIP, x: face.blush ?? face.skinShade, i: face.freckle ?? face.skinShade };
+}
 
 /** Legs + boots: p/P = trousers, a/b/c = boots. */
 const LEGS = sprite('legs', [
@@ -147,6 +503,28 @@ const TORSO = {
   juggernaut: torso('juggernaut', ['accaaaab', 'acaaaaab', 'zzzzzzzz', 'aaaaaaab', 'tttttttt', 'abaaaaab', 'baaaaaab'], true),
   /** Gilded plate with a flame on the breastplate. */
   radiant: torso('radiant', ['accayaab', 'accfyaab', 'acfyfaab', 'aazfzaab', 'tttttttt', 'abaaaaab', 'baaaaaab'], true),
+  /** A long robe with a trim stripe down the front (the story's Angelic and Fallen robes). */
+  robe: torso('robe', ['acattaab', 'aaattaab', 'aaattaab', 'aaattaab', 'aattttab', 'aaattaab', 'baattaab']),
+  /**
+   * A gown (2026-12-30): puffed sleeves, a laced bodice, a sash and a skirt
+   * that flares over the legs to the ankles, so the boots just show.
+   */
+  gown: sprite('gown', [
+    '...OOOOssssOOOO...',
+    '..OcaOOssssOOacO..',
+    '.OcaaOaOssOaOaacO.',
+    'OaabOaaattaaaObaaO',
+    'OaabObaattaabObaaO',
+    'OaabOttttttttObaaO',
+    'OsskOacaaaaabOkssO',
+    '.OOOcabaaaababOOO.',
+    '...OcabaaaababO...',
+    '..OcaabaaaabaabO..',
+    '..OcaabaaaabaabO..',
+    '.OcaaabaaaabaaabO.',
+    '.OttttttttttttttO.',
+    '.OOOOOOOOOOOOOOOO.',
+  ]),
 } as const;
 export type TorsoShape = keyof typeof TORSO;
 
@@ -290,6 +668,46 @@ const HELM: Record<string, Placed> = {
       '.ObaaaaaaaabO.',
       '..ObbbbbbbbO..',
       '...OOOOOOOO...',
+    ]),
+  },
+  /** A crown worn on the hair, face and hair still showing (the old avatar crowns). */
+  circlet: {
+    x: 9,
+    y: 1,
+    sprite: sprite('circlet', [
+      '...O..OO..O...',
+      '..OcOOccOOcO..',
+      '..OcacaacacO..',
+      '..OaaazzaaaO..',
+      '..ObbbbbbbbO..',
+      '..OOOOOOOOOO..',
+    ]),
+  },
+  /** A tiara (2026-12-30): a thin band with one tall point and a gem (r/q), hair showing. */
+  tiara: {
+    x: 9,
+    y: 1,
+    sprite: sprite('tiara', [
+      '......OO......',
+      '.....OrqO.....',
+      '..O.OcrqcO.O..',
+      '.OcOcaccacOcO.',
+      '.ObbbbbbbbbbO.',
+      '..OOOOOOOOOO..',
+    ]),
+  },
+  /** The Queen's Crown (2026-12-30): tall gilded points, a gem in each, hair showing. */
+  queen: {
+    x: 9,
+    y: 0,
+    sprite: sprite('queen', [
+      '.O....OO....O.',
+      '.OO..OccO..OO.',
+      '.OcO.OrqO.OcO.',
+      '.OcaOcaacOacO.',
+      '.OarqaccarqaO.',
+      '.ObbbbbbbbbbO.',
+      '..OOOOOOOOOO..',
     ]),
   },
 };
@@ -614,7 +1032,30 @@ const AURA: Record<string, ReadonlyArray<[number, number, string]>> = {
     [25, 1, 'G'],
   ],
 };
-export type AuraShape = keyof typeof AURA;
+/** Wings: an aura drawn as two sprites behind the knight (the story's angel and fallen wings). */
+const WING = sprite('wing', [
+  'O......',
+  'OcO....',
+  'OcaO...',
+  'OcaaO..',
+  'OcaabO.',
+  'OcaabbO',
+  '.OcabbO',
+  '.OcabbO',
+  '..OabbO',
+  '..OcabO',
+  '...OabO',
+  '....OO.',
+]);
+const WING_RIGHT = sprite('wing-right', WING.rows.map((r) => [...r].reverse().join('')));
+const WINGS = {
+  'angel-wings': { a: '#EEF1F7', b: '#C9D2E3', c: '#FFFFFF' },
+  'fallen-wings': { a: '#3A2D3E', b: '#231C26', c: '#6E1E2A' },
+} as const;
+export type AuraShape = keyof typeof AURA | keyof typeof WINGS;
+function isWings(a: AuraShape): a is keyof typeof WINGS {
+  return a in WINGS;
+}
 
 // ─── Banners (the backdrop) ──────────────────────────────────────────────────
 
@@ -702,13 +1143,14 @@ function toRuns(grid: Grid): PixelRun[] {
   return runs;
 }
 
-const pal = (...parts: Array<Palette | undefined>): Palette => Object.assign({}, BASE_PALETTE, SKIN, ...parts);
 
 /** Layers back to front. Stacking them in this order draws the knight. */
 export const LAYER_ORDER = ['banner', 'auraBack', 'cloak', 'legs', 'torso', 'head', 'helm', 'shield', 'weapon', 'auraFront'] as const;
 export type LayerId = (typeof LAYER_ORDER)[number];
 
-function paintLayer(grid: Grid, l: Loadout, layer: LayerId): void {
+function paintLayer(grid: Grid, l: Loadout, layer: LayerId, face: KnightFace = DEFAULT_FACE): void {
+  const skin = facePalette(face);
+  const pal = (...parts: Array<Palette | undefined>): Palette => Object.assign({}, BASE_PALETTE, skin, ...parts);
   switch (layer) {
     case 'banner': {
       if (!l.banner) return;
@@ -727,6 +1169,13 @@ function paintLayer(grid: Grid, l: Loadout, layer: LayerId): void {
     case 'auraBack':
     case 'auraFront':
       if (!l.aura) return;
+      if (isWings(l.aura)) {
+        if (layer === 'auraBack') {
+          stamp(grid, WING, 1, 7, { ...BASE_PALETTE, ...WINGS[l.aura] });
+          stamp(grid, WING_RIGHT, 24, 7, { ...BASE_PALETTE, ...WINGS[l.aura] });
+        }
+        return;
+      }
       for (const [x, y, ch] of AURA[l.aura]) if ((x % 2 === 1) === (layer === 'auraBack')) grid[y][x] = BASE_PALETTE[ch];
       return;
     case 'cloak':
@@ -742,7 +1191,7 @@ function paintLayer(grid: Grid, l: Loadout, layer: LayerId): void {
       stamp(grid, TORSO[l.torso.shape], 7, 15, pal(MATERIALS[l.torso.material], TRIM[l.torso.trim], l.torso.cloth ? CLOTH[l.torso.cloth] : undefined, { e: l.torso.emblem ?? BASE_PALETTE.g }));
       return;
     case 'head':
-      stamp(grid, HEAD, 10, 3, pal());
+      stamp(grid, headSprite(face, l.helm?.shape ?? null), HEAD_X, HEAD_Y, pal());
       return;
     case 'helm':
       if (l.helm) {
@@ -765,18 +1214,34 @@ function paintLayer(grid: Grid, l: Loadout, layer: LayerId): void {
   }
 }
 
-/** The knight, dressed in `loadout`, as pixel runs on the 32×32 grid. */
-export function knightPixels(l: Loadout): PixelRun[] {
+/** The knight, dressed in `loadout` and wearing `face`, as pixel runs on the 32×32 grid. */
+export function knightPixels(l: Loadout, face: KnightFace = DEFAULT_FACE): PixelRun[] {
   const grid = blank(KNIGHT_GRID);
-  for (const layer of LAYER_ORDER) paintLayer(grid, l, layer);
+  for (const layer of LAYER_ORDER) paintLayer(grid, l, layer, face);
   return toRuns(grid);
 }
 
 /** One layer alone on the 32×32 grid, so a page can restack the knight as gear changes. */
-export function layerPixels(l: Loadout, layer: LayerId): PixelRun[] {
+export function layerPixels(l: Loadout, layer: LayerId, face: KnightFace = DEFAULT_FACE): PixelRun[] {
   const grid = blank(KNIGHT_GRID);
-  paintLayer(grid, l, layer);
+  paintLayer(grid, l, layer, face);
   return toRuns(grid);
+}
+
+/**
+ * The bust: head and shoulders, cropped from the 32×32 knight (x 7–24, y 0–17,
+ * so every torso fits and a plume keeps its tip). The ground is the shown
+ * banner, else `ground` (the face's background colour); null leaves it clear.
+ */
+export const BUST_BOX = { x: 7, y: 0, size: 18 } as const;
+export function bustPixels(l: Loadout, face: KnightFace = DEFAULT_FACE, ground: Hex | null = null): { runs: PixelRun[]; size: number } {
+  const grid = blank(KNIGHT_GRID);
+  for (const layer of LAYER_ORDER) paintLayer(grid, l, layer, face);
+  const { x: x0, y: y0, size } = BUST_BOX;
+  const out = blank(size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) out[y][x] = grid[y + y0][x + x0] || (l.banner ? '' : ground ?? '');
+  return { runs: toRuns(out), size };
 }
 
 /** Which layers a slot draws (an icon shows these alone, cropped). */

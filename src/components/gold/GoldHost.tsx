@@ -8,13 +8,14 @@ import { setGoldAwardListener, useGoldStore, type GoldPop } from '../../state/go
 import { CoinIcon } from '../icons/CoinIcon';
 import { useT } from '../../i18n/useT';
 import { RankUpHost } from './RankUpHost';
+import { AchievementGoldHost } from './AchievementGoldHost';
 
 /**
  * Gold's effects layer (mounted once in AppShell):
  * - every payout (goldStore.award) sends a coin from the board (or the middle
  *   of the screen) into the visible gold chip, with a "+N" where it rose;
  *   mastery, a finished plan and purses send a burst; Barons get a shower of
- *   coins on every collection; a combo-boosted coin reads "+6 ×1.5";
+ *   coins on every collection; a combo-boosted coin reads "+6 combo ×1.5";
  * - re-reads the balance a moment after payouts (the server's ledger is the
  *   balance), and celebrates back-pay the first time gold.state pays it;
  * - prefers-reduced-motion: no flight, the "+N" fades by the chip.
@@ -71,6 +72,7 @@ export function GoldHost() {
       </div>
       {backpay > 0 && <BackpayNotice amount={backpay} onClose={() => setBackpay(0)} />}
       <RankUpHost />
+      <AchievementGoldHost />
     </>
   );
 }
@@ -89,6 +91,7 @@ const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height /
 
 /** One payout: a coin (or a burst) flying from the board into the chip, plus "+N". */
 function FlyingCoins({ pop }: { pop: GoldPop }) {
+  const t = useT();
   const land = useGoldStore((s) => s.land);
   const layer = useRef<HTMLDivElement>(null);
 
@@ -161,7 +164,11 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
         style={{ opacity: 0 }}
       >
         +{pop.amount}
-        {pop.mult != null && <span className="ml-1.5 text-[0.8em] text-[#C2410C]">{formatMultiplier(Math.round(pop.mult * 10) / 10)}</span>}
+        {pop.mult != null && (
+          <span className="ml-1.5 text-[0.8em] text-[#C2410C]" data-testid="gold-pop-combo">
+            {t('gold.pop.combo', { mult: formatMultiplier(Math.round(pop.mult * 10) / 10) })}
+          </span>
+        )}
       </span>
       {Array.from({ length: coins }, (_, i) => (
         <span key={`c${i}`} data-coin="" className="absolute left-0 top-0 -ml-3 -mt-3" style={{ opacity: 0 }}>

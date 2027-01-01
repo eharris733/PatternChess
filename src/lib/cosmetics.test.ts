@@ -155,32 +155,41 @@ describe('rewards', () => {
     expect(itemAvailable({ kind: 'avatar', part: 'hair', id: 'short' }, state())).toBe(true);
   });
 
-  it('unlocks by rung, by achievement, and everything (but freezes and story rewards) for supporters', () => {
-    const walnut = { kind: 'theme', id: 'walnut' } as const;
-    expect(itemAvailable(walnut, state({ trained: 9 }))).toBe(false);
-    expect(itemAvailable(walnut, state({ trained: 10 }))).toBe(true);
-    const rose = { kind: 'theme', id: 'rose' } as const;
-    expect(itemAvailable(rose, state({ trained: 5000 }))).toBe(false);
-    expect(itemAvailable(rose, state({ achievements: new Set(['streak-30']) }))).toBe(true);
+  it('unlocks avatar items by rung or achievement, and for supporters; sold items are never rewards', () => {
+    const beanie = { kind: 'avatar', part: 'accessory', id: 'beanie' } as const;
+    expect(itemAvailable(beanie, state({ trained: 49 }))).toBe(false);
+    expect(itemAvailable(beanie, state({ trained: 50 }))).toBe(true);
+    const eyepatch = { kind: 'avatar', part: 'accessory', id: 'eyepatch' } as const;
+    expect(itemAvailable(eyepatch, state({ trained: 5000 }))).toBe(false);
+    expect(itemAvailable(eyepatch, state({ achievements: new Set(['streak-7']) }))).toBe(true);
+    // Themes and piece sets are bought with gold since 2026-12-30 (src/lib/cosmeticShop.ts).
+    expect(REWARDS.some((r) => r.item.kind === 'theme')).toBe(false);
     for (const r of REWARDS) {
-      expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze' && !('story' in r.unlock));
+      // Armory gear carries a perk, so it is earned only (granted by the server).
+      expect(rewardUnlocked(r, state({ isSupporter: true }))).toBe(r.item.kind !== 'streakFreeze' && r.item.kind !== 'gear' && !('story' in r.unlock));
     }
   });
 
   it('explains what unlocks a locked item', () => {
-    expect(unlockHint({ kind: 'pieceSet', id: 'chessnut' }, () => null)).toBe('Unlocks at 25 positions trained');
-    expect(unlockHint({ kind: 'theme', id: 'rose' }, (id) => (id === 'streak-30' ? 'Unstoppable' : null))).toBe(
-      'Unlocks with the Unstoppable achievement',
+    expect(unlockHint({ kind: 'avatar', part: 'accessory', id: 'beanie' }, () => null)).toBe('Unlocks at 50 positions trained');
+    expect(unlockHint({ kind: 'avatar', part: 'accessory', id: 'eyepatch' }, (id) => (id === 'streak-7' ? 'Weekly Habit' : null))).toBe(
+      'Unlocks with the Weekly Habit achievement',
     );
+    expect(unlockHint({ kind: 'theme', id: 'walnut' }, () => null)).toBeNull();
     expect(unlockHint({ kind: 'theme', id: 'default' }, () => null)).toBeNull();
   });
 
-  it('banks freezes at 50, 200 and 500, and every rung has a reward', () => {
+  it('banks freezes at 50, 200 and 500, and rewards sit on path rungs', () => {
     expect(FREEZE_RUNGS).toEqual([50, 200, 500]);
-    for (const at of PATH_RUNGS) expect(rewardsForRung(at).length, `rung ${at}`).toBeGreaterThan(0);
+    for (const at of [50, 200, 350, 500, 1000]) expect(rewardsForRung(at).length, `rung ${at}`).toBeGreaterThan(0);
     expect(rewardTitle({ kind: 'theme', id: 'walnut' })).toBe('Walnut theme');
     expect(rewardTitle({ kind: 'pieceSet', id: 'chessnut' })).toBe('Chessnut pieces');
-    expect(rewardTitle({ kind: 'avatar', part: 'accessory', id: 'crown' })).toBe('Crown for your avatar');
+    expect(rewardTitle({ kind: 'avatar', part: 'accessory', id: 'shades' })).toBe('Shades for your avatar');
+    // The Crown became armory gear (2026-12-29): earned at the rung, never handed to Supporters.
+    expect(rewardTitle({ kind: 'gear', id: 'crown' })).toBe('Crown for your knight');
+    const crown = REWARDS.find((r) => r.id === 'rung-1000-crown')!;
+    expect(rewardUnlocked(crown, { trained: 10, achievements: new Set(), isSupporter: true })).toBe(false);
+    expect(rewardUnlocked(crown, { trained: 1000, achievements: new Set(), isSupporter: false })).toBe(true);
   });
 });
 
@@ -201,7 +210,9 @@ describe('story rewards (The Lord of the Board)', () => {
     const by = (id: string) => REWARDS.filter((r) => 'story' in r.unlock && r.unlock.story === id).map((r) => r.item);
     expect(by('radomir')).toEqual([{ kind: 'pieceSet', id: 'rough-wooden' }, { kind: 'board', id: 'rough-wooden' }]);
     expect(by('imogen')).toEqual([{ kind: 'pieceSet', id: 'ascendant' }, { kind: 'board', id: 'ascendant' }]);
-    expect(by('apollyon').map((i) => i.kind).sort()).toEqual(['avatar', 'avatar', 'avatar', 'flair']);
+    // The old avatar's story skins became armory gear (2026-12-29).
+    expect(by('apollyon').map((i) => i.kind).sort()).toEqual(['flair', 'gear', 'gear', 'gear']);
+    expect(by('malluk')).toEqual(expect.arrayContaining([{ kind: 'gear', id: 'angelic-robe' }, { kind: 'gear', id: 'angel-wings' }]));
   });
 
   it('keeps story titles locked for supporters until earned', () => {
@@ -214,7 +225,7 @@ describe('story rewards (The Lord of the Board)', () => {
 
   it('says where to earn a story item', () => {
     expect(unlockHint({ kind: 'pieceSet', id: 'rough-wooden' }, () => null)).toBe('Beat Radomir in The Lord of the Board');
-    expect(unlockHint({ kind: 'avatar', part: 'back', id: 'fallen-wings' }, () => null)).toMatch(/deal/);
+    expect(unlockHint({ kind: 'gear', id: 'fallen-wings' }, () => null)).toMatch(/deal/);
   });
 });
 

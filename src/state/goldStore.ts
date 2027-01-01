@@ -3,7 +3,6 @@ import {
   COMBO_REASONS,
   GOLD_RATES,
   comboBonus,
-  goldMultiplier,
   payoutBreakdown,
   streakApplies,
   type GoldBreakdown,
@@ -34,7 +33,7 @@ export interface GoldPop {
   big: boolean;
   /** Barons get a coin shower on every collection. */
   shower: boolean;
-  /** The multiplier behind it, shown as "×1.5" when a combo bonus applies. */
+  /** The combo's own multiplier (1 + combo bonus), shown as "combo ×1.5" on a drill solve it raised. */
   mult: number | null;
 }
 
@@ -53,7 +52,7 @@ export interface MultiplierMirror {
 }
 
 /** Big events get the bigger burst and chime. */
-const BIG: ReadonlySet<GoldReason> = new Set(['mastery', 'endgame_mastery', 'daily_plan', 'course', 'bot_win', 'rank', 'backpay', 'treasure', 'baron_bonus']);
+const BIG: ReadonlySet<GoldReason> = new Set(['mastery', 'endgame_mastery', 'daily_plan', 'course', 'bot_win', 'rank', 'backpay', 'treasure', 'baron_bonus', 'achievement']);
 
 interface GoldStoreState {
   /** Barons earn double (payout); set by GoldHost from useSupporter. */
@@ -105,7 +104,7 @@ export function setGoldAwardListener(fn: (() => void) | null): void {
 }
 
 /** Payouts that aren't a solve, so they don't raise the clink's pitch. */
-const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade']);
+const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade', 'achievement', 'cosmetic']);
 
 const flat = (amount: number): GoldBreakdown => ({ base: amount, gear: 0, streak: 0, combo: 0, baron: 0, total: amount });
 
@@ -154,7 +153,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
     set((s) => ({
       pops: [
         ...s.pops,
-        { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? goldMultiplier(bonuses, baron) : null },
+        { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? 1 + bonuses.combo : null },
       ],
       session: { ...s.session, [id]: { ...breakdown, reason, settled: paid != null } },
       combo: nextCombo,

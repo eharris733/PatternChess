@@ -7,6 +7,9 @@ import { useEmailGate } from '../hooks/useEmailGate';
 import { useAutoModalTurn } from '../state/autoModalStore';
 import { RouteSkeleton } from '../components/RouteSkeleton';
 import { AccountLoadError } from '../components/AccountLoadError';
+import { OnboardingKnight } from '../components/OnboardingKnight';
+import { knightStepDoneHere, needsKnightStep } from '../lib/knightStep';
+import { useState } from 'react';
 
 // Routes that bypass the onboarding gate even when it would otherwise fire.
 // /profile is essential so the user can fix a typo in their username; the
@@ -30,9 +33,17 @@ export function RequireAuth() {
   // A guest has its username already and no email to confirm.
   const showsEmailGate = !!session && !guest && emailGated && emailGate === 'show';
   const showsOnboarding = !!session && !guest && gate === 'show' && !ONBOARDING_BYPASS.has(location.pathname);
+  // "Make your knight": once, for accounts made since it shipped, before the questions.
+  const [knightDone, setKnightDone] = useState(false);
+  const showsKnight =
+    !!session &&
+    !!profile &&
+    !knightDone &&
+    !ONBOARDING_BYPASS.has(location.pathname) &&
+    needsKnightStep({ guest, avatar: profile.avatar, createdAt: profile.createdAt, doneHere: knightStepDoneHere(profile.id) });
   // A gate is this visit's one auto surface: a reward reveal waits for the
   // next page instead of landing right after it (src/state/autoModalStore.ts).
-  useAutoModalTurn('onboarding', showsEmailGate || showsOnboarding);
+  useAutoModalTurn('onboarding', showsEmailGate || showsOnboarding || showsKnight);
 
   // The account won't load: never an endless skeleton, never an empty plan
   // that looks like a new account (2026-12-19 feedback).
@@ -58,6 +69,10 @@ export function RequireAuth() {
   // screen; existing ones: once, on their next visit).
   if (showsEmailGate) {
     return <OnboardingEmail />;
+  }
+
+  if (showsKnight) {
+    return <OnboardingKnight onDone={() => setKnightDone(true)} />;
   }
 
   if (showsOnboarding) {

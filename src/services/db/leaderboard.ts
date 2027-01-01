@@ -21,6 +21,10 @@ export interface LeaderboardRow {
   title: string | null;
   /** Knight rank number (src/lib/ranks.ts, 1-based); null from an older server. */
   knightRank: number | null;
+  /** Renown stars past the top rank; 0 below it (and from an older server). */
+  renown: number;
+  /** Item ids their knight shows (worn minus hidden), drawn on the bust; [] from an older server. */
+  loadout: string[];
 }
 
 export interface Leaderboard {
@@ -44,6 +48,8 @@ function rowFromJson(j: any): LeaderboardRow {
     avatar: sanitizeAvatar(j.avatar),
     title: typeof j.title === 'string' && j.title ? j.title : null,
     knightRank: Number.isInteger(j.knightRank) && j.knightRank >= 1 ? j.knightRank : null,
+    renown: Number.isInteger(j.renown) && j.renown > 0 ? j.renown : 0,
+    loadout: Array.isArray(j.loadout) ? j.loadout.filter((x: unknown): x is string => typeof x === 'string') : [],
   };
 }
 

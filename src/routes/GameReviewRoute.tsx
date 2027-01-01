@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { findReviewBrilliancies } from '../review/brilliancies';
+import { BRILLIANT_BRUSH, GREAT_BRUSH } from '../review/moveClassStyle';
 import { clearReviewBrilliancies, upsertBrilliancies } from '../services/db/brilliancies';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -382,7 +383,7 @@ export function GameReviewRoute() {
   const revealShapes: DrawShape[] =
     revealed && cursor === beforeId
       ? [
-          ...uciShape(p.uci, goodVerdict ? 'green' : 'red'),
+          ...uciShape(p.uci, key.verdict === 'brilliant' ? BRILLIANT_BRUSH : key.verdict === 'great' ? GREAT_BRUSH : goodVerdict ? 'green' : 'red'),
           ...(p.bestMove && p.bestMove !== p.uci ? uciShape(p.bestMove, 'green') : []),
           ...(betterResult && betterResult.uci !== p.uci && betterResult.uci !== p.bestMove ? uciShape(betterResult.uci, 'blue') : []),
         ]

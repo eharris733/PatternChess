@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { grantEarnedGear } from '../earnedGear';
 import { awardGold } from '../gold';
 import { localDay } from './admin';
 import { REPEAT_WINS_PER_DAY } from '../../../src/lib/gold';
@@ -244,7 +245,12 @@ export const handlers: RpcRegistry = {
     // that date and the game id: one game never pays twice.
     let gold = 0;
     let repeat = false;
-    if (firstWin) gold = (await awardGold(ctx.db, ctx.user.id, { reason: 'bot_win', ref: botId })).amount;
+    // A story win can earn armory gear (the old avatar's story skins, src/lib/equipment.ts `earned`).
+    let gear: string[] = [];
+    if (firstWin) {
+      gold = (await awardGold(ctx.db, ctx.user.id, { reason: 'bot_win', ref: botId })).amount;
+      if (story) gear = await grantEarnedGear(ctx.db, ctx.user.id);
+    }
     else if (won) {
       const tz = await scalar<string>(ctx.db, 'SELECT timezone FROM profiles WHERE id = ?', [ctx.user.id]);
       const day = localDay(new Date(), tz);
@@ -261,6 +267,7 @@ export const handlers: RpcRegistry = {
       gameId,
       firstWin,
       gold,
+      gear,
       // A repeat win: whether it paid (false once today's paid repeat wins are used up).
       repeatPaid: repeat ? gold > 0 : null,
       // The bot this win opened for this player (a supporter-only chapter stays closed to free players).

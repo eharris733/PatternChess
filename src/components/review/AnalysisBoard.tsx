@@ -19,10 +19,11 @@ import {
 } from '../../review/moveTree';
 import { evalBarWhite, formatEval, REVIEW_CLASS_LABEL, TERMINAL_LABEL, terminalState, type ReviewClass } from '../../review/reviewLogic';
 import type { PositionEval } from '../../stockfish/stockfishWorkerClient';
+import { BRILLIANT_BADGE, GREAT_BADGE } from '../../review/moveClassStyle';
 
 export const CLASS_COLOR: Record<ReviewClass, string> = {
-  brilliant: 'bg-inaccuracy text-white',
-  great: 'bg-[#218c80] text-white', // teal, apart from the theme accent and Mistake
+  brilliant: BRILLIANT_BADGE,
+  great: GREAT_BADGE,
   good: 'bg-correct text-white',
   inaccuracy: 'bg-surface-3 text-text-primary',
   mistake: 'bg-mistake text-white',

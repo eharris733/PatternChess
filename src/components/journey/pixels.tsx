@@ -12,6 +12,9 @@ import {
   type PixelRun,
 } from '../../lib/armoryArt';
 import { SLOT_ART, itemById, loadoutFor, type Item } from '../../lib/equipment';
+import { knightFace } from '../../lib/knightFace';
+import { useMyAvatarParts } from '../knight/KnightBust';
+import type { AvatarParts } from '../../lib/avatar';
 import type { Prize } from '../../lib/journey';
 
 /** Pixel runs as crisp SVG rects. Square; size it with className. */
@@ -34,13 +37,20 @@ export function PixelRuns({ runs, size, className, title }: { runs: readonly Pix
   );
 }
 
-/** The player's knight in the gear it wears (src/lib/armoryArt.ts). `banner` draws the backdrop too. */
-export function PixelKnight({ equipped, banner = true, className, title }: { equipped: readonly string[]; banner?: boolean; className?: string; title?: string }) {
+/**
+ * The player's knight in the gear it wears (src/lib/armoryArt.ts), with their
+ * own face (src/lib/knightFace.ts; the classic face signed out). `banner`
+ * draws the backdrop too.
+ */
+export function PixelKnight({ equipped, banner = true, className, title, faceOverride }: { equipped: readonly string[]; banner?: boolean; className?: string; title?: string; /** Face parts drawn over the player's own (the Baron sheet's preview of a locked option). */ faceOverride?: Partial<AvatarParts> | null }) {
+  const own = useMyAvatarParts();
+  const parts = useMemo(() => (own && faceOverride ? { ...own, ...faceOverride } : own), [own, faceOverride]);
   const runs = useMemo(() => {
     const items = equipped.map((id) => itemById(id)).filter((i): i is Item => !!i);
     const l = loadoutFor(items);
-    return banner ? knightPixels(l) : knightPixels({ ...l, banner: null });
-  }, [equipped, banner]);
+    const face = parts ? knightFace(parts) : undefined;
+    return banner ? knightPixels(l, face) : knightPixels({ ...l, banner: null }, face);
+  }, [equipped, banner, parts]);
   return <PixelRuns runs={runs} size={KNIGHT_GRID} className={className} title={title} />;
 }
 

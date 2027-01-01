@@ -27,10 +27,13 @@ export type GoldReason =
   | 'rent'
   | 'baron_bonus'
   | 'jump'
-  | 'upgrade';
+  | 'upgrade'
+  // 2026-12-30: an achievement's one-time purse (ACHIEVEMENT_TIER), and buying a cosmetic (src/lib/cosmeticShop.ts).
+  | 'achievement'
+  | 'cosmetic';
 
 /** Base gold per reason, before equipment and the Baron doubling. The one source. */
-export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade'>, number> = {
+export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade' | 'achievement' | 'cosmetic'>, number> = {
   practice: 1,
   opening: 3,
   position: 5,
@@ -53,12 +56,17 @@ export const BARON_MULTIPLIER = 2;
 export const MAX_EQUIPMENT_BONUS = 1;
 
 /**
- * Multipliers (2026-12-29, Baron round 2): gold you can see coming.
- * - Streak: +5% a day of the current streak, up to +50% (10 days).
- * - Combo: first-try solves in a row across drills; after the solve that
- *   makes it, 3+ in a row pays +20%, 5+ +50%, 10+ +100%.
- * - Gear + streak + combo stack, capped together at +150%; a Baron then
- *   doubles the lot.
+ * Multipliers (2026-12-29, Baron round 2; no total cap since 2026-12-30):
+ * gold you can see coming. Three parts, each with its own ceiling, so the
+ * stack is bounded by design:
+ * - Gear: the worn items' perks (src/lib/equipment.ts goldBonusFor), per kind
+ *   of payout, up to +100% on any one payout.
+ * - Streak: +5% a day of the current streak, up to +50% (10 days), on every
+ *   multiplied payout but rent (`streakApplies`).
+ * - Combo: first-try solves in a row across drills, on drill solves only
+ *   (`COMBO_REASONS`); after the solve that makes it, 3+ in a row pays +20%,
+ *   5+ +50%, 10+ +100%.
+ * Gear + streak + combo add up (at most +250%); a Baron then doubles the lot.
  * The server keeps the combo (profiles.gold_combo) and judges the streak;
  * the client only mirrors them.
  */
@@ -73,7 +81,7 @@ export const COMBO_LADDER: ReadonlyArray<{ at: number; bonus: number }> = [
 ];
 /** The combo meter's length (the top rung). */
 export const COMBO_METER = 10;
-export const MAX_TOTAL_BONUS = 1.5;
+export const MAX_COMBO_BONUS = 1;
 
 /** Payouts a combo raises (and a drill's first try moves): drills only. */
 export const COMBO_REASONS: ReadonlySet<GoldReason> = new Set(['practice', 'opening', 'position', 'redemption', 'endgame', 'mastery', 'endgame_mastery']);
@@ -92,6 +100,12 @@ export function comboBonus(combo: number): number {
   return COMBO_LADDER.find((r) => combo >= r.at)?.bonus ?? 0;
 }
 
+/** The next combo rung above `combo` (null at the top): solves still needed and its bonus. */
+export function nextComboRung(combo: number): { more: number; bonus: number } | null {
+  const next = [...COMBO_LADDER].reverse().find((r) => combo < r.at);
+  return next ? { more: next.at - Math.max(0, combo), bonus: next.bonus } : null;
+}
+
 /** Bonuses as fractions (0.18 = +18%). */
 export interface GoldBonuses {
   gear?: number;
@@ -101,10 +115,10 @@ export interface GoldBonuses {
 
 const clamp = (v: number | undefined, max: number) => Math.max(0, Math.min(max, v ?? 0));
 
-/** The stacked bonus: gear (≤ +100%) + streak (≤ +50%) + combo (≤ +100%), together ≤ +150%. */
+/** The stacked bonus: gear (≤ +100%) + streak (≤ +50%) + combo (≤ +100%). */
 export function totalBonus(b: GoldBonuses): number {
-  const raw = clamp(b.gear, MAX_EQUIPMENT_BONUS) + clamp(b.streak, MAX_STREAK_BONUS) + clamp(b.combo, 1);
-  return Math.min(MAX_TOTAL_BONUS, Math.round(raw * 1000) / 1000);
+  const raw = clamp(b.gear, MAX_EQUIPMENT_BONUS) + clamp(b.streak, MAX_STREAK_BONUS) + clamp(b.combo, MAX_COMBO_BONUS);
+  return Math.round(raw * 1000) / 1000;
 }
 
 /** What one coin is worth: ×(1 + total bonus), then ×2 for a Baron. */
@@ -119,8 +133,7 @@ export function formatMultiplier(m: number): string {
 
 /**
  * One payout, part by part (whole gold, summing to `total`): the base, what
- * gear, the streak and the combo added (split in proportion when the +150%
- * cap bites), and the Baron's double.
+ * gear, the streak and the combo added, and the Baron's double.
  */
 export interface GoldBreakdown {
   base: number;
@@ -133,13 +146,10 @@ export interface GoldBreakdown {
 
 export function payoutBreakdown(base: number, opts: GoldBonuses & { baron: boolean }): GoldBreakdown {
   const b = Math.max(0, Math.round(base));
-  const parts = [clamp(opts.gear, MAX_EQUIPMENT_BONUS), clamp(opts.streak, MAX_STREAK_BONUS), clamp(opts.combo, 1)];
-  const raw = parts[0] + parts[1] + parts[2];
-  const capped = totalBonus(opts);
-  const scale = raw > 0 ? capped / raw : 0;
-  const bonusGold = Math.round(b * (1 + capped)) - b;
+  const parts = [clamp(opts.gear, MAX_EQUIPMENT_BONUS), clamp(opts.streak, MAX_STREAK_BONUS), clamp(opts.combo, MAX_COMBO_BONUS)];
+  const bonusGold = Math.round(b * (1 + totalBonus(opts))) - b;
   // Largest remainder: whole gold per part that adds up to bonusGold.
-  const exact = parts.map((p) => b * p * scale);
+  const exact = parts.map((p) => b * p);
   const whole = exact.map(Math.floor);
   let left = bonusGold - whole.reduce((a, x) => a + x, 0);
   const order = exact.map((e, i) => ({ i, f: e - Math.floor(e) })).sort((x, y) => y.f - x.f || x.i - y.i);
@@ -216,4 +226,16 @@ export function backpay(t: LifetimeTraining): number {
       t.mastered * GOLD_RATES.mastery) /
       2,
   );
+}
+
+/** A balance in at most four characters, for the collapsed sidebar: 31, 999, 1.2k, 12k, 1.2M. */
+export function shortGold(n: number): string {
+  const v = Math.max(0, Math.floor(n || 0));
+  if (v < 1000) return String(v);
+  const fmt = (x: number, unit: string) => {
+    const one = Math.floor(x * 10) / 10;
+    return (one < 10 ? String(one) : String(Math.floor(x))) + unit;
+  };
+  if (v < 1_000_000) return fmt(v / 1000, 'k');
+  return fmt(v / 1_000_000, 'M');
 }

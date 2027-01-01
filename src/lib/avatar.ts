@@ -23,6 +23,13 @@ export interface AvatarParts {
   accessory: string;
   /** Behind the body (wings). Optional in stored JSON: avatars saved before it existed read as 'none'. */
   back: string;
+  /**
+   * The knight's facial hair (2026-12-29, src/lib/knightFace.ts). Optional:
+   * absent means none, and the 16×16 portrait never draws it.
+   */
+  facialHair?: string;
+  /** The knight's blush, freckles or beauty mark (2026-12-30). Optional like facialHair. */
+  cheeks?: string;
 }
 
 export type AvatarPart = keyof AvatarParts;
@@ -32,9 +39,12 @@ export interface AvatarOption {
   label: string;
   /** Swatch colour for colour parts. */
   color?: string;
+  /** A fantasy colour (green skin, teal hair…): the Face picker lists these after the natural ones. */
+  fantasy?: boolean;
 }
 
 const opt = (id: string, label: string, color?: string): AvatarOption => ({ id, label, color });
+const fantasy = (id: string, label: string, color: string): AvatarOption => ({ id, label, color, fantasy: true });
 
 export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
   background: [
@@ -47,13 +57,25 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
     opt('slate', 'Slate', '#8C9AA8'),
     opt('night', 'Night', '#2E3550'),
   ],
+  // Light to deep, then the fantasy tones (2026-12-30: s7–s11 and the fantasy
+  // ones added; s1–s6 keep their colours, and defaults still pick from them).
   skin: [
+    opt('s7', 'Porcelain', '#FCE4D8'),
     opt('s1', 'Light', '#F8D9C0'),
     opt('s2', 'Fair', '#EEC19E'),
     opt('s3', 'Medium', '#D9A27A'),
+    opt('s8', 'Olive', '#C9A26E'),
+    opt('s9', 'Golden', '#D08E52'),
     opt('s4', 'Tan', '#B97D55'),
     opt('s5', 'Brown', '#8D5A3B'),
+    opt('s10', 'Umber', '#6E4126'),
     opt('s6', 'Deep', '#5E3B27'),
+    opt('s11', 'Very deep', '#4A2C1B'),
+    fantasy('orc', 'Orc green', '#7FAF5A'),
+    fantasy('frost', 'Frost blue', '#86AEDC'),
+    fantasy('lilac', 'Lilac', '#B89CDA'),
+    fantasy('stone', 'Stone', '#9C9C95'),
+    fantasy('ghost', 'Ghost', '#DCE8E4'),
   ],
   hair: [
     opt('short', 'Short'),
@@ -64,19 +86,35 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
     opt('mohawk', 'Mohawk'),
     opt('bun', 'Bun'),
     opt('none', 'None'),
+    opt('flowing', 'Flowing'),
+    opt('ringlets', 'Ringlets'),
+    opt('ponytail', 'Ponytail'),
+    opt('braid', 'Braid'),
+    opt('pigtails', 'Pigtails'),
+    opt('updo', 'Updo'),
+    opt('buzz', 'Buzz'),
+    opt('afro', 'Afro'),
+    opt('sidepart', 'Side part'),
   ],
   hairColor: [
     opt('black', 'Black', '#1F1A17'),
     opt('brown', 'Brown', '#5B3A22'),
     opt('auburn', 'Auburn', '#8E3B1E'),
+    opt('ginger', 'Ginger', '#C5602A'),
+    opt('strawberry', 'Strawberry blond', '#E59A6A'),
     opt('blond', 'Blond', '#E2B84F'),
+    opt('platinum', 'Platinum', '#EDE3C0'),
     opt('grey', 'Grey', '#A9A9A4'),
     opt('white', 'White', '#F2F0EA'),
-    opt('blue', 'Blue', '#3A6FD0'),
-    opt('pink', 'Pink', '#E070A8'),
+    fantasy('red', 'Red', '#C8242E'),
+    fantasy('pink', 'Pink', '#E070A8'),
+    fantasy('purple', 'Purple', '#8A4FC8'),
+    fantasy('blue', 'Blue', '#3A6FD0'),
+    fantasy('teal', 'Teal', '#2AA39A'),
+    fantasy('green', 'Green', '#4FAE4A'),
   ],
-  eyes: [opt('dots', 'Dots'), opt('wide', 'Wide'), opt('sleepy', 'Sleepy'), opt('wink', 'Wink')],
-  mouth: [opt('smile', 'Smile'), opt('grin', 'Grin'), opt('flat', 'Flat'), opt('open', 'Surprised')],
+  eyes: [opt('dots', 'Dots'), opt('wide', 'Wide'), opt('sleepy', 'Sleepy'), opt('wink', 'Wink'), opt('lashes', 'Lashes')],
+  mouth: [opt('smile', 'Smile'), opt('grin', 'Grin'), opt('flat', 'Flat'), opt('open', 'Surprised'), opt('lips', 'Lips'), opt('pout', 'Pout')],
   outfit: [
     opt('tee', 'T-shirt'),
     opt('hoodie', 'Hoodie'),
@@ -110,6 +148,8 @@ export const AVATAR_OPTIONS: Record<AvatarPart, readonly AvatarOption[]> = {
     opt('dispossessed-crown', 'Dispossessed Crown'),
   ],
   back: [opt('none', 'None'), opt('angel-wings', 'Angel wings'), opt('fallen-wings', 'Fallen wings')],
+  facialHair: [opt('none', 'None'), opt('stubble', 'Stubble'), opt('moustache', 'Moustache'), opt('beard', 'Beard'), opt('goatee', 'Goatee')],
+  cheeks: [opt('none', 'None'), opt('blush', 'Blush'), opt('freckles', 'Freckles'), opt('mark', 'Beauty mark')],
 };
 
 /** Outfits that are whole looks with their own colours ("skins"); the outfit colour doesn't apply. */
@@ -126,8 +166,11 @@ export const AVATAR_PART_LABEL: Record<AvatarPart, string> = {
   outfitColor: 'Outfit colour',
   accessory: 'Extra',
   back: 'Wings',
+  facialHair: 'Facial hair',
+  cheeks: 'Cheeks',
 };
 
+/** The 16×16 portrait's parts (every key a saved avatar must have; facialHair is optional and separate). */
 export const AVATAR_PARTS: readonly AvatarPart[] = [
   'skin',
   'hair',
@@ -140,6 +183,9 @@ export const AVATAR_PARTS: readonly AvatarPart[] = [
   'back',
   'background',
 ];
+
+/** Parts only the knight's face draws: optional in a saved avatar, absent meaning none. */
+export const KNIGHT_ONLY_PARTS = ['facialHair', 'cheeks'] as const;
 
 /** Parts a stored avatar may leave out (added after avatars were first saved), with their default. */
 const OPTIONAL_PARTS: Partial<Record<AvatarPart, string>> = { back: 'none' };
@@ -165,7 +211,8 @@ export function defaultAvatar(seed: string): AvatarParts {
   };
   return {
     background: pick('background', 1),
-    skin: pick('skin', 2),
+    // The original six tones, so every generated face stays the one it always was.
+    skin: pick('skin', 2, ['s1', 's2', 's3', 's4', 's5', 's6']),
     hair: pick('hair', 3, ['short', 'spiky', 'long', 'bob', 'curly', 'bun']),
     hairColor: pick('hairColor', 4, ['black', 'brown', 'auburn', 'blond', 'grey']),
     eyes: pick('eyes', 5, ['dots', 'wide', 'sleepy']),
@@ -186,15 +233,30 @@ function isOption(part: AvatarPart, v: unknown): v is string {
  * (unknown part ids, missing parts, extra keys). Used by the server allowlist
  * and the client mapper alike.
  */
+/**
+ * Skin tones that were removed (2026-12-30: Demon red and Gold could read as
+ * a comment on real skin), mapped to the nearest human tone so a saved face
+ * keeps everything else.
+ */
+export const RETIRED_SKINS: Readonly<Record<string, string>> = { demon: 's4', gilded: 's9' };
+
 export function sanitizeAvatar(v: unknown): AvatarParts | null {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
-  const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => !(AVATAR_PARTS as readonly string[]).includes(k))) return null;
+  const raw = v as Record<string, unknown>;
+  const retired = typeof raw.skin === 'string' ? RETIRED_SKINS[raw.skin] : undefined;
+  const o = retired ? { ...raw, skin: retired } : raw;
+  if (Object.keys(o).some((k) => !(KNIGHT_ONLY_PARTS as readonly string[]).includes(k) && !(AVATAR_PARTS as readonly string[]).includes(k))) return null;
   const out = {} as AvatarParts;
   for (const part of AVATAR_PARTS) {
     const v = o[part] === undefined ? OPTIONAL_PARTS[part] : o[part];
     if (!isOption(part, v)) return null;
     out[part] = v as string;
+  }
+  // Kept only when set, so avatars without them read exactly as before (the iOS fixtures).
+  for (const part of KNIGHT_ONLY_PARTS) {
+    if (o[part] === undefined) continue;
+    if (!isOption(part, o[part])) return null;
+    if (o[part] !== 'none') out[part] = o[part] as string;
   }
   return out;
 }
@@ -218,6 +280,19 @@ function shade(hex: string, amount: number): string {
 }
 
 export const AVATAR_GRID = 16;
+
+/** The 16×16 portrait has no art for the hair styles added for the knight (2026-12-30); these stand in. */
+const PORTRAIT_HAIR: Record<string, string> = {
+  flowing: 'long',
+  ringlets: 'long',
+  braid: 'long',
+  ponytail: 'short',
+  pigtails: 'bob',
+  updo: 'bun',
+  buzz: 'short',
+  afro: 'curly',
+  sidepart: 'short',
+};
 
 /** One horizontal run of same-coloured pixels. */
 export interface PixelRun {
@@ -396,8 +471,8 @@ export function avatarPixels(parts: AvatarParts): PixelRun[] {
       rect(7, 9, 8, 9, INK);
   }
 
-  // Hair.
-  switch (parts.hair) {
+  // Hair (the knight-era styles borrow the nearest portrait shape).
+  switch (PORTRAIT_HAIR[parts.hair] ?? parts.hair) {
     case 'short':
       rect(4, 2, 11, 3, hair);
       px(4, 4, hair);

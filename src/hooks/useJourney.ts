@@ -5,6 +5,7 @@ import { supabaseService, type JourneyState } from '../services/supabaseService'
 import { awardGold, useGoldStore } from '../state/goldStore';
 import { detectTimezone, localDate } from '../services/streakService';
 import { GOLD_KEY } from './useGold';
+import { setMyLook } from './useMyLook';
 import { track } from '../lib/analytics';
 
 export const JOURNEY_KEY = ['journey'] as const;
@@ -33,6 +34,10 @@ export function useJourney() {
     for (const p of q.data.paid) awardGold(p.reason, p.amount);
     sync(q.data.gold);
   }, [q.data, sync]);
+  // The busts (sidebar, profile) follow what the armory shows.
+  useEffect(() => {
+    if (q.data) setMyLook(qc, user?.id, q.data.items, q.data.hiddenSlots);
+  }, [q.data, qc, user?.id]);
 
   const apply = useCallback(
     (s: JourneyState) => {

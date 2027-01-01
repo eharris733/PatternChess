@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, 
 import clsx from 'clsx';
 import { MAP_LOOK, sqName, sqXY, type JourneyMap, type JumpOption } from '../../lib/journey';
 import { PixelKnight, PrizeIcon } from './pixels';
+import { CoinIcon } from '../icons/CoinIcon';
 import { useJourneyWords } from './labels';
 
 export interface JourneyBoardHandle {
@@ -133,7 +134,7 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
     <div
       ref={wrapRef}
       className="jr-boardwrap"
-      style={{ ['--n' as string]: n, ['--light' as string]: look.light, ['--dark' as string]: look.dark, ['--ground' as string]: look.ground }}
+      style={{ ['--n' as string]: n, ['--cell' as string]: `${cell || 100}px`, ['--light' as string]: look.light, ['--dark' as string]: look.dark, ['--ground' as string]: look.ground }}
       data-testid="journey-board"
       data-map={map.id}
     >
@@ -167,6 +168,7 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
                 isClaimed && 'claimed',
                 o ? 'lit' : !here && 'far',
                 o?.kind === 'travel' && 'travel',
+                s.crown && !isClaimed && 'crown',
                 hot === sq && 'hot',
               )}
               data-sq={sq}
@@ -183,13 +185,22 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
                   <PrizeIcon prize={prize} />
                 </span>
               )}
-              {s.crown && !isClaimed && <span className="crown">{t('journey.chip.baron')}</span>}
+              {s.crown && !isClaimed && <CoinIcon className="crowncoin" />}
               {o && o.kind !== 'travel' && (
-                <span className={clsx('cost', o.kind === 'locked' ? 'locked' : o.cost === 0 ? 'free' : o.kind === 'short' && 'short')}>
-                  {o.kind !== 'locked' && o.cost > 0 && <span className="jr-coin sm" />}
-                  {o.kind === 'locked' ? t('journey.chip.baron') : o.cost === 0 ? t('journey.chip.free') : o.cost}
+                <span className={clsx('tag', o.kind === 'locked' || o.kind === 'closed' ? (s.crown ? 'baron' : 'short') : o.cost === 0 ? 'free' : o.kind === 'short' && 'short')}>
+                  {o.kind === 'locked' || (s.crown && o.kind === 'closed') ? (
+                    t('journey.chip.baron')
+                  ) : o.cost === 0 ? (
+                    t('journey.chip.free')
+                  ) : (
+                    <>
+                      {cell >= 56 && <CoinIcon />}
+                      {o.cost}
+                    </>
+                  )}
                 </span>
               )}
+              {isClaimed && !here && <span className="done">{t('journey.square.claimed')}</span>}
               <span className="nm">{sq}</span>
             </button>
           );
@@ -198,11 +209,9 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
       {!hidePaths && !jumping && (
         <svg className="jr-paths" viewBox={`0 0 ${n} ${n}`} preserveAspectRatio="none" aria-hidden="true">
           {lit.map((o) => {
-            const [bx, by] = sqXY(o.sq);
             return (
               <g key={o.sq}>
-                <path className={clsx(hot === o.sq && 'hot')} vectorEffect="non-scaling-stroke" d={lPath(at, o.sq, n)} />
-                <circle cx={bx + 0.5} cy={n - 1 - by + 0.5} r={0.06} />
+                <path className={clsx(o.square.crown && 'crown', hot === o.sq && 'hot')} vectorEffect="non-scaling-stroke" d={lPath(at, o.sq, n)} />
               </g>
             );
           })}

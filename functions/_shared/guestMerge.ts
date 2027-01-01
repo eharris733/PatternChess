@@ -53,6 +53,8 @@ export const USER_OWNED_TABLES = [
   'journey_squares',
   'journey_state',
   'armory_items',
+  // Cosmetics bought with gold (0040) come along with the gold that paid for them.
+  'owned_cosmetics',
 ] as const;
 
 /**

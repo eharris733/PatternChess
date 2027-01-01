@@ -8,9 +8,14 @@ describe('evaluateFlairs: supporter track', () => {
   it('keeps supporter flairs locked for non-supporters', () => {
     expect(unlocked(evaluateFlairs([]))).toEqual([]);
   });
-  it('unlocks every flair but the story titles for an active supporter', () => {
-    const all = evaluateFlairs([], { active: true, early: true });
-    expect(all.every((f) => f.unlocked === (f.track !== 'story'))).toBe(true);
+  it('gives an active supporter the Baron titles only (sold titles are bought with gold)', () => {
+    expect(unlocked(evaluateFlairs([], { active: true, early: true }))).toEqual(['early-supporter', 'patron']);
+  });
+  it('unlocks a sold title once owned, and shows its price', () => {
+    const flairs = evaluateFlairs([], undefined, undefined, new Set(['flair:grinder']));
+    expect(unlocked(flairs)).toEqual(['grinder']);
+    expect(flairs.find((f) => f.id === 'regular')!.price).toBeGreaterThan(0);
+    expect(flairs.find((f) => f.id === 'patron')!.price).toBeNull();
   });
   it('leaves a lapsed supporter only Early Supporter', () => {
     expect(unlocked(evaluateFlairs([], { active: false, early: true }))).toEqual(['early-supporter']);

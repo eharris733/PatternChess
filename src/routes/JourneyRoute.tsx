@@ -3,26 +3,32 @@ import { Link, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import '../styles/journey.css';
 import { useJourney } from '../hooks/useJourney';
-import { useRentClaim } from '../hooks/useJourney';
+import { useAuth } from '../auth/useAuth';
 import { supabaseService, type JourneyState } from '../services/supabaseService';
 import { ApiError } from '../lib/api';
 import { track } from '../lib/analytics';
 import { JOURNEY_MAPS, JOURNEY_MAP_NAME, cheapestJump, jumpOptions, mapById, type JumpOption, type Prize } from '../lib/journey';
-import { itemById, type Slot } from '../lib/equipment';
+import { itemById, shownItemIds, type Slot } from '../lib/equipment';
 import { RARITY_COLOR } from '../lib/armoryArt';
+import { GOLD_RATES, formatMultiplier } from '../lib/gold';
+import { DEFAULT_DAILY_GOALS } from '../lib/dailyGoal';
 import { awardGold, useGoldStore } from '../state/goldStore';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { playSound } from '../lib/sounds';
 import { JourneyBoard, type JourneyBoardHandle } from '../components/journey/JourneyBoard';
-import { PixelKnight, PrizeIcon, StartFlag } from '../components/journey/pixels';
+import { ItemIcon, PrizeIcon, StartFlag } from '../components/journey/pixels';
 import { CrownSheet, PrizeReveal, type RevealAction } from '../components/journey/PrizeDialog';
 import { JourneyTour, type TourStep } from '../components/journey/JourneyTour';
 import { ArmoryPanel } from '../components/journey/ArmoryPanel';
+import { EstatesPanel } from '../components/journey/EstatesPanel';
+import { JourneyHud, JOURNEY_VIEWS, type JourneyView } from '../components/journey/JourneyHud';
+import { useLiveMultiplier } from '../components/gold/GoldMultiplierChip';
+import { PixelFlameIcon } from '../components/icons/PixelFlameIcon';
+import { CoinIcon } from '../components/icons/CoinIcon';
+import { LockIcon } from '../components/icons/LockIcon';
 import { useJourneyWords } from '../components/journey/labels';
 import { coinBurst, flash, nudge } from '../components/journey/fx';
 import type { MessageKey } from '../i18n/i18n';
-
-type Tab = 'map' | 'armory';
 
 /**
  * The knight's journey (2026-12-29, Baron phase 3): spend the gold you earn
@@ -32,9 +38,11 @@ type Tab = 'map' | 'armory';
  * src/lib/journey.ts, enforced again by functions/_shared/rpc/journey.ts.
  */
 export default function JourneyRoute() {
-  const { t, prizeLabel, prizeSub, perk } = useJourneyWords();
+  const { t, prizeLabel, prizeSub } = useJourneyWords();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'armory' ? 'armory' : 'map';
+  const tab: JourneyView = JOURNEY_VIEWS.find((v) => v === params.get('tab')) ?? 'map';
+  const { profile } = useAuth();
+  const live = useLiveMultiplier();
   const q = useJourney();
   const { apply } = q;
   const s = q.data;
@@ -49,12 +57,12 @@ export default function JourneyRoute() {
   const [tour, setTour] = useState<number | null>(null);
   const boardRef = useRef<JourneyBoardHandle>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const portraitRef = useRef<HTMLDivElement>(null);
+  const armoryTabRef = useRef<HTMLButtonElement>(null);
   const trainRef = useRef<HTMLAnchorElement>(null);
   // A treasure the server already paid, held back from the counter until "Collect" flies it in.
   const heldBack = useRef(0);
 
-  useRentClaim(!!s && s.rentPerDay > 0);
+  // Rent is collected after training (the session's end and the plan card) or by hand on the Estates view.
 
   // First visit: the tour, once (journey_state.intro_at).
   const tourStarted = useRef(false);
@@ -71,6 +79,8 @@ export default function JourneyRoute() {
   const map = mapById(mapId)!;
   const mapState = s?.maps.find((m) => m.id === mapId);
   const worn = useMemo(() => (s?.items ?? []).filter((i) => i.equipped).map((i) => i.id), [s?.items]);
+  // What the knight's picture shows: worn gear minus the slots hidden in the armory.
+  const shown = useMemo(() => shownItemIds(s?.items ?? [], s?.hiddenSlots ?? []), [s?.items, s?.hiddenSlots]);
   const options = useMemo<JumpOption[]>(() => {
     if (!s || !mapState) return [];
     return jumpOptions(map, mapState, { gold: s.gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: s.firstJump });
@@ -150,7 +160,7 @@ export default function JourneyRoute() {
         apply(next);
         const it = itemById(p.id);
         track('item_equipped', { item: p.id, slot: it?.slot, rarity: it?.rarity, from: 'reveal' });
-        flash(portraitRef.current);
+        flash(boardRef.current?.token() ?? null);
       } catch (e) {
         fail(e);
       }
@@ -199,6 +209,17 @@ export default function JourneyRoute() {
       setBusy(false);
     }
   };
+  const onHide = async (slot: Slot, hidden: boolean) => {
+    setBusy(true);
+    try {
+      apply(await supabaseService.setSlotHidden(slot, hidden));
+      track('item_hidden', { slot, hidden });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   const onUpgrade = async (itemId: string, hammer: boolean, el: HTMLElement | null) => {
     if (!s) return;
     setBusy(true);
@@ -211,7 +232,7 @@ export default function JourneyRoute() {
       const lv = next.items.find((i) => i.id === itemId)?.level;
       track('item_upgraded', { item: itemId, level: lv, hammer });
       playSound('coinBig', { step: 0 });
-      flash(el?.closest('li') ?? null);
+      flash(el?.closest('[data-testid="armory-detail"]') ?? null);
     } catch (e) {
       fail(e);
     } finally {
@@ -223,47 +244,35 @@ export default function JourneyRoute() {
     { target: () => [boardRef.current?.token() ?? null] },
     { target: () => [boardRef.current?.element() ?? null] },
     { target: () => [boardRef.current?.element() ?? null, listRef.current], wait: true },
-    { target: () => [portraitRef.current] },
+    { target: () => [armoryTabRef.current] },
     { target: () => [trainRef.current] },
   ];
 
+  const setView = (v: JourneyView) => setParams(v === 'map' ? {} : { tab: v }, { replace: true });
+
   if (q.isLoading || !s || !mapState) {
     return (
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6" aria-busy="true">
-        <h1 className="heading-lg">{t('journey.title')}</h1>
+      <div className="flex flex-col gap-4" aria-busy="true">
+        <h1 className="sr-only">{t('journey.title')}</h1>
+        <div className="h-[4.5rem] animate-pulse border-2 border-text-primary/20 bg-surface" />
         <div className="h-96 animate-pulse border-2 border-text-primary/20 bg-surface" />
       </div>
     );
   }
 
   const next = cheapestJump(options);
-  const perkRows = (Object.entries(s.perks ?? {}) as Array<[keyof JourneyState['perks'], number]>).filter(([, v]) => v > 0);
+  const prizeOptions = options.filter((o) => o.kind !== 'travel');
+  const estateCount = s.maps.reduce((n, m) => n + m.claimed.filter((sq) => mapById(m.id)?.squares[sq]?.prize.type === 'estate').length, 0);
+  const goal = (profile?.dailyGoals ?? DEFAULT_DAILY_GOALS).positionsPerDay;
+  // What a solved position pays (gear on positions + the streak, a Baron's double); the combo comes on top as you train.
+  const mult = Math.round(live.positionRate * 10) / 10;
+  const estimate = Math.max(5, Math.round((goal * GOLD_RATES.position * live.positionRate) / 5) * 5);
+  const nextLine = s.firstJump ? t('journey.firstJump') : next && next.kind === 'short' ? t('journey.nextJump', { count: next.cost - s.gold }) : next ? t('journey.nextJumpReady') : null;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6" data-testid="journey">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="heading-lg">{t('journey.title')}</h1>
-        <div className="flex items-center gap-2 border-2 border-text-primary bg-surface px-3 py-2 font-mono text-lg font-bold" data-journey-gold="" data-testid="journey-gold">
-          <span className="jr-coin" aria-hidden="true" />
-          <span aria-label={t('journey.gold')}>{s.gold.toLocaleString()}</span>
-        </div>
-      </header>
-
-      <div className="flex gap-2" role="tablist">
-        {(['map', 'armory'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={clsx('pill', tab === id && '!bg-text-primary !text-bg')}
-            onClick={() => setParams(id === 'map' ? {} : { tab: id }, { replace: true })}
-            data-testid={`journey-tab-${id}`}
-          >
-            {t(`journey.tab.${id}` as MessageKey)}
-          </button>
-        ))}
-      </div>
+    <div className="jr-fit flex flex-col gap-4" data-testid="journey">
+      <h1 className="sr-only">{t('journey.title')}</h1>
+      <JourneyHud ref={armoryTabRef} view={tab} onView={setView} estates={estateCount} />
 
       {error && (
         <p className="border-2 border-incorrect bg-incorrect/10 p-2 text-sm text-text-primary" role="alert">
@@ -272,110 +281,133 @@ export default function JourneyRoute() {
       )}
 
       {tab === 'armory' ? (
-        <ArmoryPanel state={s} busy={busy} onEquip={onEquip} onUnequip={onUnequip} onUpgrade={onUpgrade} />
+        <ArmoryPanel state={s} busy={busy} onEquip={onEquip} onUnequip={onUnequip} onUpgrade={onUpgrade} onHide={onHide} />
+      ) : tab === 'estates' ? (
+        <EstatesPanel state={s} onMap={() => setView('map')} />
       ) : (
-        <>
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label={t('journey.tab.map')}>
-            {s.maps.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                aria-selected={m.id === mapId}
-                className={clsx('pill', m.id === mapId && '!bg-text-primary !text-bg')}
-                onClick={() => setViewMap(m.id)}
-                data-testid={`journey-map-${m.id}`}
-              >
-                {t('journey.mapTab', { name: JOURNEY_MAP_NAME[m.id], size: mapById(m.id)!.size })}
-                {!m.open && <span className="ml-1 opacity-80">· {t('journey.mapTab.preview')}</span>}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
+        <div className="jr-map flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6" data-testid="journey-map">
+          <div className="jr-mapboard mx-auto w-full max-w-[36rem] shrink-0 lg:mx-0 lg:max-w-none">
             <JourneyBoard
               ref={boardRef}
               map={map}
               at={mapState.at}
               claimed={mapState.claimed}
               options={options}
-              equipped={worn}
+              equipped={shown}
               hot={hot}
               onHot={setHot}
               onPick={doJump}
               locked={busy || (tour != null && tour < 2)}
               hidePaths={tour === 0}
             />
+          </div>
 
-            <aside className="card flex flex-col gap-3 !p-4">
-              <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3">
-                <div ref={portraitRef} className="h-24 w-24 border-2 border-text-primary bg-[#EFE4C8]">
-                  <PixelKnight equipped={worn} className="h-full w-full" />
-                </div>
-                <div className="flex flex-col gap-1 text-xs text-text-primary">
-                  <span className="label">{t('journey.perks.title')}</span>
-                  {perkRows.length === 0 && s.rentPerDay === 0 ? (
-                    <span>{t('journey.perks.none')}</span>
-                  ) : (
-                    <>
-                      {perkRows.map(([k, v]) => (
-                        <span key={k}>{perk(k, v)}</span>
-                      ))}
-                      {s.rentPerDay > 0 && <span>{t('journey.perks.rent', { amount: s.rentPerDay })}</span>}
-                    </>
-                  )}
-                  {s.hammers > 0 && <span>{t('journey.perks.hammers', { count: s.hammers })}</span>}
-                </div>
+          <aside className="relative min-w-0 lg:flex-1 lg:self-stretch" data-testid="journey-panel">
+            <div className="flex flex-col gap-3 lg:absolute lg:inset-0">
+              <div className="grid shrink-0 grid-cols-4 border-2 border-text-primary" role="tablist" aria-label={t('journey.maps')}>
+                {s.maps.map((m, i) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={m.id === mapId}
+                    className={clsx(
+                      'inline-flex h-10 min-w-0 items-center justify-center gap-1 whitespace-nowrap px-1 font-mono text-xs font-bold uppercase',
+                      i > 0 && 'border-l-2 border-text-primary',
+                      m.id === mapId ? 'bg-text-primary text-bg' : 'bg-surface text-text-primary hover:bg-accent/10',
+                      !m.open && m.id !== mapId && 'opacity-60',
+                    )}
+                    onClick={() => setViewMap(m.id)}
+                    data-testid={`journey-map-${m.id}`}
+                    data-open={m.open ? 'true' : 'false'}
+                  >
+                    {!m.open && <LockIcon className="h-3 w-3 shrink-0" title={t('journey.mapLocked')} />}
+                    <span className="truncate">{JOURNEY_MAP_NAME[m.id]}</span>
+                  </button>
+                ))}
               </div>
 
-              <h2 className="label">{t('journey.next.title')}</h2>
-              <ul ref={listRef} className="flex flex-col gap-2" data-testid="journey-jumps">
+              <div className="flex shrink-0 flex-col gap-0.5">
+                <h2 className="heading-md truncate">
+                  {prizeOptions.length > 0 ? t('journey.reach', { count: prizeOptions.length }) : t('journey.reachNone')}
+                </h2>
+                {nextLine && (
+                  <span className="truncate text-sm text-text-primary" data-testid="journey-next-jump">
+                    {nextLine}
+                  </span>
+                )}
+              </div>
+
+              <ul ref={listRef} className="flex shrink-0 flex-col gap-2 lg:min-h-0 lg:shrink lg:overflow-y-auto" data-testid="journey-jumps">
                 {options.map((o) => {
-                  const p = o.kind === 'travel' ? (o.sq === map.start ? null : o.square.prize) : o.square.prize;
+                  const travel = o.kind === 'travel';
+                  const p = travel ? (o.sq === map.start ? null : o.square.prize) : o.square.prize;
                   const it = p?.type === 'item' ? itemById(p.id) : null;
-                  const r = it ? RARITY_COLOR[it.rarity] : undefined;
+                  const frame = it ? RARITY_COLOR[it.rarity] : p?.type === 'estate' ? '#7A5A2E' : '#1C1612';
                   return (
                     <li
                       key={o.sq}
-                      className={clsx('grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2.5 border-2 border-text-primary bg-white p-2 text-[#1C1612]', hot === o.sq && '!bg-[#FFF6D6]', o.kind === 'travel' && 'opacity-85')}
+                      className={clsx(
+                        'flex shrink-0 items-center gap-2.5 border-2 border-text-primary bg-surface px-2.5 sm:gap-3 sm:px-3',
+                        travel ? 'h-12' : 'h-[4.25rem]',
+                        hot === o.sq && '!bg-gold-light/25',
+                      )}
                       onPointerEnter={() => setHot(o.sq)}
                       onPointerLeave={() => setHot(null)}
                       data-testid={`jump-${o.sq}`}
                       data-kind={o.kind}
                     >
-                      <div className="h-11 w-11 border-2 bg-[#FFFDF8] p-1" style={{ borderColor: r ?? '#1C1612' }}>
-                        {p ? <PrizeIcon prize={p} className="h-full w-full" /> : <StartFlag className="h-full w-full" />}
+                      <div className={clsx('flex shrink-0 items-center justify-center bg-white', travel ? 'h-8 w-8 border-2' : 'h-11 w-11 border-[3px]')} style={{ borderColor: frame }}>
+                        {p ? <PrizeIcon prize={p} className={clsx(travel ? 'h-5 w-5 opacity-60' : 'h-8 w-8')} /> : <StartFlag className="h-5 w-5" />}
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold leading-tight">
-                          {o.kind === 'travel' ? t('journey.next.travel', { square: o.sq }) : prizeLabel(p, mapId)}
-                          {o.kind !== 'travel' && o.square.crown && <span> · {t('journey.next.crown')}</span>}
-                        </div>
-                        <div className="text-xs leading-snug">
-                          {it && (
-                            <span className="mr-1 px-1 py-0.5 font-mono text-[10px] font-bold uppercase leading-none text-white" style={{ background: r }}>
-                              {t(`rarity.${it.rarity}` as MessageKey)}
-                            </span>
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className={clsx('truncate font-bold text-text-primary', travel ? 'text-sm' : 'text-[15px]')}>
+                          {travel ? t('journey.next.travel', { square: o.sq }) : prizeLabel(p, mapId)}
+                        </span>
+                        {!travel && <span className="truncate text-[13px] text-text-primary">{prizeSub(p)}</span>}
+                      </div>
+                      {!travel && (
+                        <span className="hidden w-12 shrink-0 items-center gap-1 font-mono text-sm font-bold tabular-nums text-text-primary sm:flex">
+                          {o.cost > 0 && (
+                            <>
+                              <CoinIcon className="h-3.5 w-3.5 shrink-0" />
+                              {o.cost}
+                            </>
                           )}
-                          {o.kind === 'travel' ? t('journey.next.travelSub') : prizeSub(p)}
-                        </div>
-                      </div>
+                        </span>
+                      )}
                       {o.kind === 'go' ? (
-                        <button type="button" className="btn-primary !h-10 !px-2.5 !text-xs" disabled={busy || (tour != null && tour < 2)} onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
-                          {o.cost === 0 ? t('journey.btn.free') : t('journey.btn.jump', { cost: o.cost })}
+                        <button
+                          type="button"
+                          className="btn-primary !h-10 min-w-[4.75rem] shrink-0 !bg-text-primary !px-2 !text-xs"
+                          disabled={busy || (tour != null && tour < 2)}
+                          onClick={() => doJump(o)}
+                          data-testid={`jump-btn-${o.sq}`}
+                        >
+                          {o.cost === 0 ? (
+                            t('journey.btn.free')
+                          ) : (
+                            <>
+                              <span className="hidden sm:inline">{t('journey.btn.go')}</span>
+                              <span className="inline-flex items-center gap-1 tabular-nums sm:hidden">
+                                <CoinIcon className="h-3.5 w-3.5" />
+                                {o.cost}
+                              </span>
+                            </>
+                          )}
                         </button>
                       ) : o.kind === 'short' ? (
-                        <button type="button" className="btn-outline !h-10 !px-2.5 !text-xs" onClick={() => doJump(o)}>
-                          {t('journey.btn.short', { count: o.cost - s.gold })}
+                        <button type="button" className="inline-flex h-10 min-w-[4.75rem] shrink-0 items-center justify-center whitespace-nowrap font-mono text-xs font-bold uppercase text-text-primary" onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
+                          {t('journey.btn.more', { count: o.cost - s.gold })}
                         </button>
                       ) : o.kind === 'locked' ? (
-                        <button type="button" className="btn-outline !h-10 !px-2.5 !text-xs" onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
-                          {t('journey.btn.baron')}
+                        <button type="button" className="btn-primary !h-10 min-w-[4.75rem] shrink-0 !px-2 !text-xs" onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
+                          {t('journey.chip.baron')}
                         </button>
                       ) : o.kind === 'closed' ? (
-                        <span className="px-1 font-mono text-[11px] uppercase">{t('journey.btn.closed')}</span>
+                        <span className="min-w-[4.75rem] shrink-0 text-center font-mono text-[11px] uppercase text-text-primary">{t('journey.btn.closed')}</span>
                       ) : (
-                        <button type="button" className="btn-ghost !h-10" disabled={busy || tour != null} onClick={() => doJump(o)}>
+                        <button type="button" className="btn-outline !h-9 min-w-[4.75rem] shrink-0 !px-2 !text-xs" disabled={busy || tour != null} onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
                           {t('journey.btn.travel')}
                         </button>
                       )}
@@ -383,19 +415,30 @@ export default function JourneyRoute() {
                   );
                 })}
               </ul>
-              {!mapState.open && <p className="text-sm text-text-primary">{t('journey.closed', { name: JOURNEY_MAP_NAME[mapId] })}</p>}
+              {!mapState.open && <p className="shrink-0 text-sm text-text-primary">{t('journey.closed', { name: JOURNEY_MAP_NAME[mapId] })}</p>}
 
-              <div className="flex flex-col gap-1.5 border-t-2 border-dashed border-text-primary/30 pt-3">
-                <span className="text-sm font-semibold text-text-primary" data-testid="journey-next-jump">
-                  {s.firstJump ? t('journey.firstJump') : next && next.kind === 'short' ? t('journey.nextJump', { count: next.cost - s.gold }) : next ? t('journey.nextJumpReady') : null}
-                </span>
-                <Link ref={trainRef} to="/training" className="btn-primary">
-                  {t('journey.train')}
+              <div className="flex h-[3.75rem] shrink-0 items-center gap-2 border-2 border-text-primary bg-[#FDEBDD] px-2.5 text-[#1A1A1A] sm:gap-3 sm:px-3" data-testid="journey-session">
+                <PixelFlameIcon className="h-[27px] w-[22px] shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[13px] font-semibold sm:text-sm">{t('journey.session.pays', { mult: formatMultiplier(mult) })}</span>
+                  <span className="truncate text-[13px]">{t('journey.session.about', { amount: estimate })}</span>
+                </div>
+                <Link ref={trainRef} to="/training" className="btn-outline !h-10 shrink-0 !bg-white !px-3 !text-xs !text-[#1A1A1A] sm:!px-4" data-testid="journey-train">
+                  {t('journey.trainBtn')}
                 </Link>
               </div>
-            </aside>
-          </div>
-        </>
+
+              <div className="flex shrink-0 flex-wrap gap-x-4 gap-y-2.5 pt-1" data-testid="journey-legend">
+                {LEGEND.map((l) => (
+                  <span key={l.key} className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[11px] uppercase text-text-primary">
+                    {l.prize ? <PrizeIcon prize={l.prize} className="h-5 w-5" /> : l.item ? <ItemIcon itemId={l.item} className="h-5 w-5" /> : <CoinIcon className="h-5 w-5" />}
+                    {t(`journey.legend.${l.key}` as MessageKey)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
       )}
 
       {reveal && (
@@ -425,3 +468,14 @@ export default function JourneyRoute() {
     </div>
   );
 }
+
+/** The map's legend (mockup Journey): each kind of prize and the Baron square. */
+const LEGEND: ReadonlyArray<{ key: string; prize?: Prize; item?: string }> = [
+  { key: 'gear', item: 'kettle-hat' },
+  { key: 'estate', prize: { type: 'estate', id: 'mill' } },
+  { key: 'purse', prize: { type: 'gold', amount: 0 } },
+  { key: 'freeze', prize: { type: 'freeze' } },
+  { key: 'hammer', prize: { type: 'hammer' } },
+  { key: 'gate', prize: { type: 'gate' } },
+  { key: 'baron' },
+];

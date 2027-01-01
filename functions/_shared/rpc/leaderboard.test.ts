@@ -164,9 +164,33 @@ describe('leaderboard (SQLite)', () => {
     addSession('u1', '2026-11-17T10:00:00.000Z', 10);
     addSession('u2', '2026-11-17T10:00:00.000Z', 300); // one day: positions alone never climb
     const ranks = await knightRanks(db, ['u1', 'u2', 'u3']);
-    expect(ranks.get('u1')).toBe(2); // Page: 25 positions, 2 days
-    expect(ranks.get('u2')).toBe(1);
+    expect(ranks.get('u1')).toEqual({ rank: 2, renown: 0 }); // Page: 25 positions, 2 days
+    expect(ranks.get('u2')).toEqual({ rank: 1, renown: 0 });
     expect(ranks.has('u3')).toBe(false);
+  });
+
+  it("rows carry each knight's shown gear (worn, hidden slots left off) and never an id or email", async () => {
+    addUser('u1', { lichess_username: 'Alpha' });
+    addUser('u2', { lichess_username: 'Beta' });
+    addBlunder('u1', { times_correct: 3 });
+    addBlunder('u2', { times_correct: 2 });
+    const gear = (uid: string, item: string, equipped: number) =>
+      db.sqlite
+        .prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, ?, 1, ?, 'test', '2026-12-01T00:00:00.000Z')")
+        .run(uid, item, equipped);
+    gear('u1', 'kettle-hat', 1);
+    gear('u1', 'hauberk', 1);
+    gear('u1', 'royal-cloak', 0); // owned, not worn
+    gear('u2', 'great-helm', 1);
+    gear('u2', 'cudgel', 1);
+    db.sqlite.prepare(`INSERT INTO journey_state (user_id, hidden_slots, updated_at) VALUES ('u2', '["helm"]', '2026-12-01T00:00:00.000Z')`).run();
+    const board = await __test.leaderboard(db, 'u2', 'solved', 'all', 20, NOW);
+    expect(board.rows.map((r) => [r.label, [...r.loadout].sort()])).toEqual([
+      ['Alpha', ['hauberk', 'kettle-hat']],
+      ['Beta', ['cudgel']],
+    ]);
+    const json = JSON.stringify(board);
+    for (const leak of ['u1', 'u2', '@']) expect(json).not.toContain(leak);
   });
 
   it('solved: lifetime sums times_correct, week sums sessions since Monday; opt-outs excluded', async () => {
@@ -184,8 +208,8 @@ describe('leaderboard (SQLite)', () => {
     const all = await __test.leaderboard(db, 'u1', 'solved', 'all', 20, NOW);
     expect(all.since).toBeNull();
     expect(all.rows).toEqual([
-      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object), knightRank: 1 },
-      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object), knightRank: 1 },
+      { rank: 1, label: 'beta', value: 10, isMe: false, flair: null, supporter: 'supporter', title: null, avatar: expect.any(Object), knightRank: 1, renown: 0, loadout: [] },
+      { rank: 2, label: 'Alpha', value: 7, isMe: true, flair: 'f1', supporter: null, title: null, avatar: expect.any(Object), knightRank: 1, renown: 0, loadout: [] },
     ]);
     expect(all.me).toMatchObject({ rank: 2, value: 7, isMe: true });
 

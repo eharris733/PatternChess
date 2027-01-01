@@ -56,6 +56,7 @@ export const TABLES: Record<string, TableSpec> = {
       'supporter_prompted_at',
       'email_unsubscribed_at',
       'chess_title_checked_at',
+      'cosmetics_grandfathered_at',
     ],
   }),
   endgame_practice: spec({
@@ -126,8 +127,10 @@ export const TABLES: Record<string, TableSpec> = {
   // D1-native (0036): Lifetime Barons and the first 100 Barons' founder seats.
   lifetime_barons: spec({ bool: ['livemode'], ts: ['reserved_until', 'created_at', 'paid_at', 'revoked_at'] }),
   founder_seats: spec({ bool: ['livemode'], ts: ['claimed_at', 'call_done_at', 'diagnosis_sent_at'] }),
-  journey_state: spec({ json: ['positions'], ts: ['intro_at', 'updated_at'] }),
+  journey_state: spec({ json: ['positions', 'hidden_slots'], ts: ['intro_at', 'updated_at'] }),
   armory_items: spec({ bool: ['equipped'], ts: ['acquired_at'] }),
+  // D1-native (0040): cosmetics bought with gold, or kept from the old unlocks.
+  owned_cosmetics: spec({ ts: ['acquired_at'] }),
   // D1-native (0011_bots_reviews.sql): the bot ladder and question-led reviews.
   bot_progress: spec({ ts: ['beaten_at', 'updated_at'] }),
   bot_games: spec({ ts: ['created_at'] }),
@@ -176,6 +179,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'founder_seats',
       'journey_state',
       'armory_items',
+      'owned_cosmetics',
       'apple_subscriptions',
       'bot_progress',
       'bot_games',

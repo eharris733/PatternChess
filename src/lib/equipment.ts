@@ -112,6 +112,12 @@ export interface Item {
   perk: PerkKind;
   /** Only on crown squares, which open for Barons. */
   baron?: boolean;
+  /**
+   * Gear never found on the map: earned elsewhere and granted by the server
+   * (functions/_shared/earnedGear.ts). `story` = beat this challenger in The
+   * Lord of the Board; `rung` = this many lifetime positions trained.
+   */
+  earned?: { story: string } | { rung: number };
   /** The art: this slot's entry of a Loadout. */
   art: Partial<Loadout>;
 }
@@ -191,6 +197,21 @@ export const ITEMS: readonly Item[] = [
   bn('royal-banner', 'Royal Banner', 'epic', 'royal'),
   bn('night-banner', 'Night Banner', 'epic', 'night'),
   bn('ember-banner', 'Ember Banner', 'legendary', 'ember', true),
+  // Earned gear (2026-12-29): the old avatar's story skins, wings and crowns,
+  // now worn by the knight (earnedGear.ts grants them to everyone who has them).
+  { ...c('hunter-cloak', 'Olweni Hunter Cloak', 'rare', { shape: 'cloak', cloth: 'hunter' }), earned: { story: 'graegan' } },
+  { ...a('angelic-robe', 'Angelic Robe', 'epic', 'mastery', { shape: 'robe', material: 'ivory', trim: 'gold' }), earned: { story: 'malluk' } },
+  { ...a('oathkeeper-armor', 'Oathkeeper Armour', 'legendary', 'endgames', { shape: 'tabard', material: 'oath', trim: 'gold', cloth: 'violet', emblem: GOLD }), earned: { story: 'lady-imatra' } },
+  { ...a('fallen-robe', 'Fallen Angel Robe', 'legendary', 'all', { shape: 'robe', material: 'fallen', trim: 'night' }), earned: { story: 'apollyon' } },
+  { ...au('angel-wings', 'Angel Wings', 'epic', 'angel-wings'), earned: { story: 'malluk' } },
+  { ...au('fallen-wings', 'Fallen Wings', 'legendary', 'fallen-wings'), earned: { story: 'apollyon' } },
+  { ...h('crown', 'Crown', 'epic', 'positions', { shape: 'circlet', material: 'gilded', trim: 'gold' }), earned: { rung: 1000 } },
+  { ...h('dispossessed-crown', 'Dispossessed Crown', 'legendary', 'all', { shape: 'circlet', material: 'obsidian', trim: 'crimson' }), earned: { story: 'apollyon' } },
+  // Princess gear (2026-12-30): a Tiara on the Hamlet, a Gown in the Village,
+  // and the Queen's Crown on a City crown square.
+  h('tiara', 'Tiara', 'uncommon', 'endgames', { shape: 'tiara', material: 'steel', trim: 'iron', cloth: 'rose' }),
+  a('princess-gown', 'Princess Gown', 'rare', 'openings', { shape: 'gown', material: 'rose', trim: 'gold' }),
+  h('queens-crown', "Queen's Crown", 'legendary', 'positions', { shape: 'queen', material: 'gilded', trim: 'gold', cloth: 'ruby' }, true),
 ];
 
 /** Item names by id, the English source for the `item` label family. */
@@ -201,8 +222,8 @@ export function itemById(id: string): Item | undefined {
   return BY_ID.get(id);
 }
 
-/** The knight's look from what it wears (one item per slot; missing slots stay bare). */
-export function loadoutFor(equipped: readonly Item[]): Loadout {
+/** The knight's look from what it wears (one item per slot; missing and hidden slots stay bare). */
+export function loadoutFor(equipped: readonly Item[], hidden: readonly Slot[] = []): Loadout {
   const l: Loadout = {
     helm: null,
     torso: { shape: 'tunic', material: 'rags', trim: 'rope' },
@@ -213,11 +234,16 @@ export function loadoutFor(equipped: readonly Item[]): Loadout {
     aura: null,
     banner: null,
   };
-  for (const item of equipped) Object.assign(l, item.art);
+  for (const item of equipped) if (!hidden.includes(item.slot)) Object.assign(l, item.art);
   return l;
 }
 
-/** Cap on all gold perks together; gear then stacks with the streak and combo bonuses under src/lib/gold.ts MAX_TOTAL_BONUS (+150%). */
+/** Ids of the worn items the knight's picture shows (worn, and its slot not hidden). */
+export function shownItemIds(items: ReadonlyArray<{ id: string; equipped: boolean }>, hidden: readonly Slot[] = []): string[] {
+  return items.filter((i) => i.equipped && !hidden.includes(itemById(i.id)?.slot as Slot)).map((i) => i.id);
+}
+
+/** Cap on gold perks on any one payout; gear then adds to the streak and combo bonuses (src/lib/gold.ts, each with its own ceiling). */
 export const MAX_GOLD_BONUS_PCT = 100;
 export const MAX_JUMP_DISCOUNT_PCT = 50;
 
@@ -254,4 +280,9 @@ export function goldBonusFor(reason: GoldReason, totals: Record<PerkKind, number
   const kinds = REASON_PERKS[reason] ?? [];
   const pct = totals.all + kinds.reduce((a, k) => a + totals[k], 0);
   return Math.min(MAX_GOLD_BONUS_PCT, pct) / 100;
+}
+
+/** Gear's bonus on every payout (the 'all' perk alone), as a fraction: what the "on all you earn" multiplier counts. */
+export function allGoldBonus(totals: Record<PerkKind, number>): number {
+  return Math.min(MAX_GOLD_BONUS_PCT, totals.all) / 100;
 }

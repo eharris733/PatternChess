@@ -18,7 +18,7 @@ import { featureVisible, type Feature } from '../lib/features';
 import { CourseIcon } from './icons/CourseIcon';
 import { AVAILABLE_COURSES } from '../lib/courses';
 import { SettingsLink } from './SettingsLink';
-import { MyAvatar } from './avatar/PixelAvatar';
+import { MyKnightBust } from './knight/KnightBust';
 import { CoinIcon } from './icons/CoinIcon';
 import { PathIcon } from './icons/PathIcon';
 import { GoldChip } from './gold/GoldChip';
@@ -45,6 +45,9 @@ const NAV_ITEMS = [
   { to: '/vault', labelKey: 'nav.vault' as MessageKey, Icon: VaultIcon },
 ];
 
+/** Where the gold chip and the knight row go: the armory (face, gear, the blacksmith). */
+export const ARMORY_HREF = '/journey?tab=armory';
+
 const ADMIN_NAV_ITEM = { to: '/analytics', labelKey: 'nav.analytics' as MessageKey, Icon: AnalyticsIcon };
 
 export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onLogoClick?: () => void }) {
@@ -66,8 +69,9 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
   });
   const navItems = isAdminEmail(user?.email) ? [...released, ADMIN_NAV_ITEM] : released;
   const totals = useTrainingTotals();
-  const rank = rankFor(totals.data ?? { positions: 0, activeDays: 0 }).current;
-  const rankName = totals.data ? t.label('rank', rankId(rank), rank.name) : undefined;
+  const held = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
+  // The star sits outside the truncation, so a long rank name never hides it.
+  const rankName = totals.data ? t.label('rank', rankId(held.current), held.current.name) : undefined;
   const firstName =
     (profile?.displayName ??
       (user?.user_metadata?.full_name as string | undefined) ??
@@ -133,54 +137,63 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
 
       <SyncIndicator collapsed={collapsed} />
 
-      <div className="mx-2 mb-1 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30">
+      {/*
+        The identity cluster. Expanded: streak, gold + multiplier, then the
+        knight row (bust, name, rank) and the gear. Collapsed (a 56px rail):
+        one centred column of icon-over-number chips that fit the rail.
+        The gold and the knight open the armory; the gear opens settings.
+      */}
+      <div
+        className={clsx('mb-1 border-2 border-text-primary bg-surface-3 divide-y-2 divide-text-primary/30', collapsed ? 'mx-1' : 'mx-2')}
+        data-testid="sidebar-identity"
+      >
         <StreakBadge collapsed={collapsed} />
-        <div className={clsx('flex items-center', collapsed ? 'flex-col gap-1 py-1.5' : 'gap-2 pr-2')}>
-          <NavLink
-            to="/journey"
-            className={clsx('flex min-w-0 flex-1 items-center py-2 hover:bg-accent/10', collapsed ? 'w-full justify-center px-0' : 'px-3')}
+        <div className={clsx('flex items-center', collapsed ? 'flex-col gap-1 px-1 py-1.5' : 'gap-2 pr-2')}>
+          <Link
+            to={ARMORY_HREF}
+            className={clsx('flex min-w-0 items-center hover:bg-accent/10', collapsed ? 'w-full justify-center py-0.5' : 'flex-1 px-3 py-2')}
+            aria-label={collapsed ? t('nav.goldArmory') : undefined}
             data-testid="nav-gold"
           >
-            <GoldChip compact={collapsed} className="w-full gap-2" />
-          </NavLink>
-          {/* Today's multiplier (gear + streak + combo) and its breakdown. */}
-          {!user?.isGuest && <GoldMultiplierChip compact={collapsed} />}
+            <GoldChip compact={collapsed} rail={collapsed} className={collapsed ? undefined : 'w-full gap-2'} />
+          </Link>
+          {/* Today's multiplier on all you earn (gear + streak) and its breakdown. */}
+          {!user?.isGuest && <GoldMultiplierChip compact={collapsed} rail={collapsed} />}
         </div>
 
-        <div className="flex items-center">
-          <NavLink
-            to="/profile"
-            className={({ isActive }) =>
-              clsx(
-                'flex min-w-0 flex-1 items-center gap-3 py-2.5 rounded-none font-mono uppercase tracking-tight text-xs transition-colors',
-                collapsed ? 'justify-center px-0' : 'px-3',
-                isActive
-                  ? 'bg-accent/15 text-text-primary shadow-[inset_3px_0_0_rgb(var(--accent))]'
-                  : 'text-text-primary hover:bg-accent/10',
-              )
-            }
+        <div className={clsx('flex items-center', collapsed && 'flex-col gap-1 py-1.5')}>
+          <Link
+            to={ARMORY_HREF}
+            aria-label={collapsed ? t('nav.yourKnight') : undefined}
+            className={clsx(
+              'flex min-w-0 items-center gap-3 rounded-none font-mono uppercase tracking-tight text-xs text-text-primary transition-colors hover:bg-accent/10',
+              collapsed ? 'justify-center px-0 py-0.5' : 'flex-1 px-3 py-2.5',
+            )}
+            data-testid="nav-knight"
           >
-            {/* The pixel avatar (src/lib/avatar.ts) replaces the OAuth photo. */}
-            <MyAvatar className="w-7 h-7 shrink-0 border-2 border-text-primary" />
+            {/* The knight's bust (their face, their gear) replaces the OAuth photo. */}
+            <MyKnightBust className="h-8 w-8" />
             {!collapsed && (
               // The knight rank sits under the name (it no longer fits beside the gold and its multiplier).
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate">{firstName}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">{firstName}</span>
+                  {isSupporter && (
+                    <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
+                      <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />
+                    </span>
+                  )}
+                </span>
                 {rankName && (
-                  <span className="whitespace-nowrap font-sans text-[11px] font-semibold normal-case tracking-normal" data-testid="nav-rank">
-                    {rankName}
+                  <span className="flex min-w-0 whitespace-nowrap font-sans text-[11px] font-semibold normal-case tracking-normal" data-testid="nav-rank">
+                    <span className="truncate">{rankName}</span>
+                    {held.renown > 0 && <span className="shrink-0">&nbsp;★{held.renown}</span>}
                   </span>
                 )}
               </span>
             )}
-            {!collapsed && isSupporter && (
-              <span className="shrink-0 text-gold-dark" data-testid="nav-supporter-mark">
-                <CoinIcon className="h-3.5 w-3.5" title={t('nav.supporter')} />
-              </span>
-            )}
-          </NavLink>
-          {/* Collapsed rail is too narrow for a second control. */}
-          {!collapsed && <SettingsLink className="mr-1.5 h-8 w-8 border-0 hover:bg-accent/10" />}
+          </Link>
+          <SettingsLink className={clsx('border-0 hover:bg-accent/10', collapsed ? 'h-7 w-7' : 'mr-1.5 h-8 w-8')} />
         </div>
       </div>
     </div>

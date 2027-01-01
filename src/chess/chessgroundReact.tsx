@@ -5,6 +5,7 @@ import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import { shapesInSync } from './shapesSync';
+import { MOVE_CLASS_BRUSHES } from '../review/moveClassStyle';
 
 const SQUARE = /^[a-h][1-8]$/;
 
@@ -89,6 +90,8 @@ export function ChessgroundReact({ config, contained = true, className, onReady 
     const el = wrapRef.current;
     // Built without shapes; they go on once its bounds are known to be real.
     const api = Chessground(el, sanitizeConfig(config, false));
+    // Brilliant / Great arrows (src/review/moveClassStyle.ts) on every board.
+    Object.assign(api.state.drawable.brushes, MOVE_CLASS_BRUSHES);
     const d = config.drawable;
     if (boundsReady(api, el)) {
       if (d?.shapes || d?.autoShapes) api.set(sanitizeConfig({ drawable: d }, true));

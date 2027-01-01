@@ -40,7 +40,7 @@ export function planSummaryText(goals: Pick<DailyGoals, 'positionsPerDay' | 'gam
  * (optimistic; reverts on failure) — used on the onboarding import screen and
  * in /profile. All labels come from src/lib/dailyGoal.ts.
  */
-export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
+export function CommitmentPicker() {
   const { profile, updateProfileOptimistic } = useAuth();
   const t = useT();
   const label = useLabel();
@@ -125,9 +125,18 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
     else save(next);
   };
 
+  const radio = (on: boolean) => (
+    <span
+      aria-hidden
+      className="flex h-4 w-4 shrink-0 items-center justify-center border-2 border-text-primary bg-surface"
+    >
+      {on && <span className="h-2 w-2 bg-gold-dark" />}
+    </span>
+  );
+
   return (
-    <div className="flex flex-col gap-3" data-testid="commitment-picker">
-      <div className={clsx('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4')}>
+    <div className="flex flex-col gap-2" data-testid="commitment-picker">
+      <div className="panel panel-rows" role="group" aria-label={t('profile.dailyCommitment')}>
         {COMMITMENT_PRESET_ORDER.map((level) => {
           const p = COMMITMENT_PRESETS[level];
           const active = goals.level === level;
@@ -140,75 +149,70 @@ export function CommitmentPicker({ compact = false }: { compact?: boolean }) {
               data-testid={`commitment-${level}`}
               data-locked={isLocked || undefined}
               onClick={() => pick(level)}
-              className={clsx(
-                'flex flex-col items-start gap-0.5 border-2 px-3 py-2 text-left transition-colors',
-                active
-                  ? 'border-gold-dark bg-gold-dark/10'
-                  : 'border-text-primary/20 hover:border-text-primary/50',
-              )}
+              className={clsx('panel-row !min-h-0 !py-2.5', active && 'bg-gold-light/25')}
             >
-              <span className="flex items-center gap-1 text-sm font-semibold text-text-primary">
-                {isLocked && <LockIcon className="h-3.5 w-3.5" />}
-                {label('commitment', level, COMMITMENT_LABEL[level])}
+              {radio(active)}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1 font-semibold">
+                  {isLocked && <LockIcon className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{label('commitment', level, COMMITMENT_LABEL[level])}</span>
+                </span>
+                <span className="block truncate text-sm">{label('commitmentTagline', level, COMMITMENT_TAGLINE[level])}</span>
               </span>
-              <span className="text-xs text-text-primary">{planSummaryText({ ...p, level }, t)}</span>
-              <span className="text-xs text-text-primary">{label('commitmentTagline', level, COMMITMENT_TAGLINE[level])}</span>
+              <span className="shrink-0 font-mono text-xs font-bold uppercase tabular-nums">
+                {t('commitment.unit.positions', { count: p.positionsPerDay })}
+              </span>
             </button>
           );
         })}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <button
-          type="button"
-          aria-pressed={goals.level === 'custom'}
-          onClick={() => pick('custom')}
-          className={clsx(
-            'border-2 px-3 py-1.5 text-sm',
-            goals.level === 'custom'
-              ? 'border-gold-dark bg-gold-dark/10'
-              : 'border-text-primary/20 hover:border-text-primary/50',
+        <div className={clsx(goals.level === 'custom' && 'bg-gold-light/25')}>
+          <button
+            type="button"
+            aria-pressed={goals.level === 'custom'}
+            onClick={() => pick('custom')}
+            className="panel-row !min-h-0 !py-2.5"
+            data-testid="commitment-custom"
+          >
+            {radio(goals.level === 'custom')}
+            <span className="min-w-0 flex-1 truncate font-semibold">{label('commitment', 'custom', COMMITMENT_LABEL.custom)}</span>
+          </button>
+          {goals.level === 'custom' && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-3 pl-11 text-sm text-text-primary">
+              <label className="flex items-center gap-2 whitespace-nowrap">
+                <input
+                  type="number"
+                  className="input h-9 w-20"
+                  min={POSITIONS_PER_DAY_RANGE.min}
+                  max={maxPositions}
+                  value={draft.positions}
+                  onChange={(e) => setDraft((d) => ({ ...d, positions: e.target.value }))}
+                  onBlur={commitDraft}
+                  onKeyDown={onDraftKey}
+                  aria-label={t('commitment.positionsPerDay')}
+                />
+                {t('commitment.positions')}
+              </label>
+              <label className="flex items-center gap-2 whitespace-nowrap">
+                <input
+                  type="number"
+                  className="input h-9 w-20"
+                  min={GAMES_PER_DAY_RANGE.min}
+                  max={GAMES_PER_DAY_RANGE.max}
+                  value={draft.games}
+                  onChange={(e) => setDraft((d) => ({ ...d, games: e.target.value }))}
+                  onBlur={commitDraft}
+                  onKeyDown={onDraftKey}
+                  aria-label={t('commitment.gamesPerDay')}
+                />
+                {t('commitment.gamesADay')}
+              </label>
+            </div>
           )}
-        >
-          {label('commitment', 'custom', COMMITMENT_LABEL.custom)}
-        </button>
-        {goals.level === 'custom' && (
-          <>
-            <label className="flex items-center gap-2">
-              <input
-                type="number"
-                className="input w-20"
-                min={POSITIONS_PER_DAY_RANGE.min}
-                max={maxPositions}
-                value={draft.positions}
-                onChange={(e) => setDraft((d) => ({ ...d, positions: e.target.value }))}
-                onBlur={commitDraft}
-                onKeyDown={onDraftKey}
-                aria-label={t('commitment.positionsPerDay')}
-              />
-              {t('commitment.positions')}
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="number"
-                className="input w-20"
-                min={GAMES_PER_DAY_RANGE.min}
-                max={GAMES_PER_DAY_RANGE.max}
-                value={draft.games}
-                onChange={(e) => setDraft((d) => ({ ...d, games: e.target.value }))}
-                onBlur={commitDraft}
-                onKeyDown={onDraftKey}
-                aria-label={t('commitment.gamesPerDay')}
-              />
-              {t('commitment.gamesADay')}
-            </label>
-          </>
-        )}
+        </div>
       </div>
       <p className="text-sm text-text-primary" data-testid="commitment-summary">
         {t('commitment.yourDay', { summary: planSummaryText(goals, t) })}
       </p>
-      <p className="text-xs text-text-primary">{t('commitment.smallerPlans')}</p>
       {error && <p className="text-incorrect text-sm">{error}</p>}
     </div>
   );

@@ -6,7 +6,8 @@ import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
 import { useCountdown } from '../../hooks/useCountdown';
 import { formatCountdown } from '../../lib/dailyLimit';
 import { SupporterPlanChoice } from './SupporterPlanChoice';
-import { BARON_LOADOUT, BaronNameRow, BaronPortrait, FounderOffer } from './BaronShowcase';
+import { BaronNameRow, BaronPortrait, FounderOffer } from './BaronShowcase';
+import { useMyLook } from '../../hooks/useMyLook';
 import { BaronCompare } from './BaronCompare';
 import { CoinIcon } from '../icons/CoinIcon';
 import { LockIcon } from '../icons/LockIcon';
@@ -14,7 +15,7 @@ import { CloseIcon } from '../icons/CloseIcon';
 import { ItemIcon } from '../journey/pixels';
 import { useJourneyWords } from '../journey/labels';
 import { RARITY_COLOR } from '../../lib/armoryArt';
-import { itemById } from '../../lib/equipment';
+import { itemById, shownItemIds } from '../../lib/equipment';
 import { useAuth } from '../../auth/useAuth';
 import { supabaseService } from '../../services/supabaseService';
 import { JOURNEY_KEY } from '../../hooks/useJourney';
@@ -108,11 +109,11 @@ function ItemContext({ request }: { request: SupporterUnlockRequest }) {
 }
 
 /**
- * The gear the player's knight wears in the sheet: their own loadout with the
- * tapped armory item swapped into its slot (from the journey state, read only
- * for an armory item), else the Baron gear.
+ * The gear the player's knight wears in the sheet: their own shown gear, with
+ * the tapped armory item swapped into its slot (from the journey state, read
+ * only for an armory item). Undefined = the portrait's own default (theirs).
  */
-function useSheetLoadout(itemId: string | null | undefined): readonly string[] {
+function useSheetLoadout(itemId: string | null | undefined): readonly string[] | undefined {
   const { user } = useAuth();
   const item = itemId ? itemById(itemId) : undefined;
   const q = useQuery({
@@ -122,8 +123,8 @@ function useSheetLoadout(itemId: string | null | undefined): readonly string[] {
     staleTime: 30_000,
   });
   return useMemo(() => {
-    if (!item) return BARON_LOADOUT;
-    const worn = q.data ? q.data.items.filter((i) => i.equipped).map((i) => i.id) : BARON_LOADOUT;
+    if (!item) return undefined;
+    const worn = q.data ? shownItemIds(q.data.items, q.data.hiddenSlots) : [];
     return [...worn.filter((id) => itemById(id)?.slot !== item.slot), item.id];
   }, [item, q.data]);
 }
@@ -132,15 +133,22 @@ function useSheetLoadout(itemId: string | null | undefined): readonly string[] {
 function SheetKnight({ request }: { request: SupporterUnlockRequest }) {
   const t = useT();
   const item = request.itemId ? itemById(request.itemId) : undefined;
-  const equipped = useSheetLoadout(request.itemId);
+  const itemLoadout = useSheetLoadout(request.itemId);
+  const look = useMyLook();
+  // A face option shows bare-headed: a helm would hide the hair it previews.
+  const equipped = request.face ? (itemLoadout ?? look.data ?? []).filter((id) => itemById(id)?.slot !== 'helm') : itemLoadout;
   return (
     <div className="flex items-center gap-3" data-testid="baron-showcase">
-      <BaronPortrait equipped={equipped} className="h-[132px] w-[132px]" title={t('baron.knight')} />
+      <BaronPortrait equipped={equipped} face={request.face} className="h-[132px] w-[132px]" title={t('baron.knight')} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="truncate text-sm font-semibold text-text-primary">
-          {item ? t('baronSheet.youIn', { item: item.name }) : t('baron.title')}
+          {item
+            ? t('baronSheet.youIn', { item: item.name })
+            : request.face || request.flair
+              ? t('baronSheet.youWith', { item: request.item })
+              : t('baron.title')}
         </span>
-        <BaronNameRow className="h-10" tag={false} />
+        <BaronNameRow className="h-10" tag={false} flair={request.flair} />
         <span className="truncate font-mono text-xs text-text-primary">{t('baronSheet.frameRow')}</span>
       </div>
     </div>
@@ -207,8 +215,11 @@ export function SupporterUnlockHost() {
       onClick={close}
     >
       <div
-        className="relative flex max-h-full w-full max-w-[390px] flex-col gap-3 overflow-y-auto overscroll-contain border-2 border-text-primary bg-bg px-4 pb-4 pt-2.5 shadow-card [&>*]:shrink-0"
+        // Phones: one column that may scroll. From lg: two columns (who you'd be
+        // on the left, the plans and checkout on the right) that fit 1280×720.
+        className="relative flex max-h-full w-full max-w-[390px] flex-col gap-3 overflow-y-auto overscroll-contain border-2 border-text-primary bg-bg px-4 pb-4 pt-2.5 shadow-card lg:max-w-[880px] lg:gap-2 lg:px-5 lg:pb-5 lg:pt-3 [&>*]:shrink-0"
         onClick={(e) => e.stopPropagation()}
+        data-testid="supporter-unlock-sheet"
       >
         <span aria-hidden className="h-[5px] w-12 self-center bg-text-primary/35 sm:hidden" />
         <div className="flex min-h-11 items-center justify-between gap-2">
@@ -225,30 +236,36 @@ export function SupporterUnlockHost() {
             <CloseIcon className="h-[22px] w-[22px]" />
           </button>
         </div>
-        {limit ? <DailyLimitContext limit={limit} /> : <ItemContext request={request} />}
-        <SheetKnight request={request} />
-        <BaronCompare variant="short" />
-        <SupporterPlanChoice value={plan} onChange={setPlan} variant="short" />
-        <FounderOffer variant="short" />
-        <button
-          type="button"
-          className="h-[52px] w-full border-2 border-text-primary bg-gold-dark font-mono text-[15px] font-bold uppercase tracking-[0.06em] text-white shadow-card transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-card-hover disabled:opacity-60"
-          disabled={pending != null}
-          onClick={() => checkout(plan, limit ? 'daily_limit' : 'unlock_sheet')}
-          data-testid="supporter-unlock-checkout"
-        >
-          {pending === 'checkout' ? t('supporterUnlock.opening') : plan === 'lifetime' ? t('baron.plans.ctaLifetime') : t('baron.plans.cta')}
-        </button>
-        {error && <p className="text-sm text-incorrect">{error}</p>}
-        <button
-          type="button"
-          className="-my-1 min-h-9 self-center text-sm font-semibold text-gold-dark underline underline-offset-2 hover:text-text-primary"
-          onClick={keepFree}
-          data-testid={limit ? 'keep-playing-bot' : 'supporter-unlock-dismiss'}
-        >
-          {t('baronSheet.keepFree')}
-        </button>
-        <OtherWaysToUnlock />
+        <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+          <div className="flex flex-col gap-3">
+            {limit ? <DailyLimitContext limit={limit} /> : <ItemContext request={request} />}
+            <SheetKnight request={request} />
+            <BaronCompare variant="short" />
+          </div>
+          <div className="flex flex-col gap-3">
+            <SupporterPlanChoice value={plan} onChange={setPlan} variant="short" />
+            <FounderOffer variant="short" />
+            <button
+              type="button"
+              className="h-[52px] w-full border-2 border-text-primary bg-gold-dark font-mono text-[15px] font-bold uppercase tracking-[0.06em] text-white shadow-card transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-card-hover disabled:opacity-60"
+              disabled={pending != null}
+              onClick={() => checkout(plan, limit ? 'daily_limit' : 'unlock_sheet')}
+              data-testid="supporter-unlock-checkout"
+            >
+              {pending === 'checkout' ? t('supporterUnlock.opening') : plan === 'lifetime' ? t('baron.plans.ctaLifetime') : t('baron.plans.cta')}
+            </button>
+            {error && <p className="text-sm text-incorrect">{error}</p>}
+            <button
+              type="button"
+              className="-my-1 min-h-9 self-center text-sm font-semibold text-gold-dark underline underline-offset-2 hover:text-text-primary"
+              onClick={keepFree}
+              data-testid={limit ? 'keep-playing-bot' : 'supporter-unlock-dismiss'}
+            >
+              {t('baronSheet.keepFree')}
+            </button>
+            <OtherWaysToUnlock />
+          </div>
+        </div>
       </div>
     </div>
   );

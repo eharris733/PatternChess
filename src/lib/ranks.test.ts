@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANKS, rankFor } from './ranks';
+import { RANKS, RENOWN_STEP, rankFor, withRenown } from './ranks';
 
 describe('knight ranks', () => {
   it('has twelve ranks, Peasant to Blade of the Board, each harder than the last', () => {
@@ -41,8 +41,31 @@ describe('knight ranks', () => {
     expect(r.current.name).toBe('Page');
     // Positions halfway (50 of 25→75), days at the start (2 of 2→4).
     expect(r.fraction).toBe(0);
-    const top = rankFor({ positions: 99999, activeDays: 9999 });
+    const top = rankFor({ positions: 13000, activeDays: 9999 });
     expect(top.next).toBeNull();
-    expect(top.fraction).toBe(1);
+    expect(top.fraction).toBe(0);
+  });
+
+  it('earns a Renown star every 2,000 positions past Blade of the Board, without end', () => {
+    expect(RENOWN_STEP).toBe(2000);
+    // Below the top rank there is no Renown, however many positions.
+    expect(rankFor({ positions: 99999, activeDays: 300 }).renown).toBe(0);
+    expect(rankFor({ positions: 99999, activeDays: 300 }).positionsToRenown).toBe(0);
+    const at = (positions: number) => rankFor({ positions, activeDays: 365 });
+    expect(at(13000).renown).toBe(0);
+    expect(at(13000).positionsToRenown).toBe(2000);
+    expect(at(14999).renown).toBe(0);
+    expect(at(14999).positionsToRenown).toBe(1);
+    expect(at(15000).renown).toBe(1);
+    expect(at(15000).positionsToRenown).toBe(2000);
+    expect(at(19500).renown).toBe(3);
+    expect(at(19500).fraction).toBe(0.25);
+    expect(at(13000 + 2000 * 250).renown).toBe(250);
+    expect(at(15000).current.name).toBe('Blade of the Board');
+  });
+
+  it('writes the stars after the rank name only once there is one', () => {
+    expect(withRenown('Blade of the Board', 0)).toBe('Blade of the Board');
+    expect(withRenown('Blade of the Board', 3)).toBe('Blade of the Board ★3');
   });
 });

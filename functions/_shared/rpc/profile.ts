@@ -18,6 +18,7 @@ import { refreshChessTitle } from '../chessTitle';
 import { sanitizeOpeningFocus } from '../../../src/lib/openingFocus';
 import { PIECE_SETS } from '../../../src/lib/pieceSets';
 import { BOARD_SKINS } from '../../../src/lib/boardSkins';
+import { assertCanWear } from '../cosmetics';
 import { BOARD_THEMES as ALL_THEMES, LEGACY_BOARD_THEMES } from '../../../src/lib/themeIds';
 import { FREEZE_RUNGS } from '../../../src/lib/rewards';
 import { FREE_MAX_ENDGAMES, FREE_MAX_OPENINGS, FREE_MAX_POSITIONS } from '../../../src/lib/dailyGoal';
@@ -167,7 +168,7 @@ export const PROFILE_WRITABLE: Readonly<Record<string, Validator>> = {
   preferred_rated_only: bool,
   preferred_time_controls: timeControls,
   board_theme: oneOf(BOARD_THEMES),
-  // cosmetics (0005); unlocks are client-checked like flair
+  // cosmetics (0005); sold ones need owning (assertCanWear, 0040)
   theme: oneOf(ALL_THEMES, true),
   piece_set: oneOf(PIECE_SETS, true),
   board_skin: oneOf(BOARD_SKINS, true),
@@ -431,6 +432,8 @@ export const handlers: RpcRegistry = {
     if (wantsSupporterPlan && !(await hasSupporterPerks(ctx.db, ctx.user.id))) {
       throw forbidden('That plan is for supporters', 'supporter_plan');
     }
+    // Sold themes, piece sets and titles are worn only once owned (src/lib/cosmeticShop.ts).
+    await assertCanWear(ctx.db, ctx.user.id, patch);
     const newAddress = typeof patch.contact_email === 'string' ? patch.contact_email : null;
     const before = newAddress
       ? await first<{ contact_email: string | null }>(ctx.db, 'SELECT contact_email FROM profiles WHERE id = ?', [ctx.user.id])

@@ -85,48 +85,44 @@ export function SignInMethods() {
   };
 
   return (
-    <div className="flex flex-col gap-2" id="accounts" data-testid="sign-in-methods">
-      <h3 className="heading-md">{t('accounts.title')}</h3>
-      <p className="text-sm text-text-primary">{t('accounts.help')}</p>
-      <ul className="flex flex-col gap-2">
-        {PROVIDERS.map((p) => {
-          const on = linked.has(p);
-          const onlyOne = on && linked.size <= 1;
-          return (
-            <li key={p} className="flex items-center gap-3 border-2 border-text-primary/15 px-3 py-2" data-testid={`sign-in-${p}`}>
-              {p === 'google' ? <GoogleMark className="h-5 w-5 shrink-0" /> : <LichessLogo className="h-5 w-5 shrink-0" />}
-              <span className="flex-1 text-sm font-semibold text-text-primary">{label(p)}</span>
-              {accounts.isPending ? null : on ? (
-                <>
-                  <span className="text-xs text-correct">{t('accounts.connected')}</span>
-                  {!onlyOne && (
-                    <button
-                      type="button"
-                      className="btn-ghost h-8 px-2 text-xs underline"
-                      disabled={pending != null}
-                      onClick={() => void disconnect(p)}
-                    >
-                      {t('accounts.disconnect')}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-outline h-8 px-3 text-xs"
-                  disabled={pending != null}
-                  onClick={() => void connect(p)}
-                  data-testid={`connect-${p}`}
-                >
-                  {pending === p ? t('accounts.connecting') : t('accounts.connect')}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+    <div className="flex flex-col" id="accounts" data-testid="sign-in-methods">
+      {PROVIDERS.map((p) => {
+        const on = linked.has(p);
+        const onlyOne = on && linked.size <= 1;
+        return (
+          <div key={p} className="flex min-h-[3.25rem] items-center gap-3 border-t border-text-primary/15 px-4 py-2 first:border-t-0" data-testid={`sign-in-${p}`}>
+            {p === 'google' ? <GoogleMark className="h-5 w-5 shrink-0" /> : <LichessLogo className="h-5 w-5 shrink-0" />}
+            <span className="min-w-0 flex-1 truncate font-semibold text-text-primary">{t('accounts.signInWith', { provider: label(p) })}</span>
+            {accounts.isPending ? null : on ? (
+              <>
+                <span className="font-mono text-xs uppercase text-correct">{t('accounts.connected')}</span>
+                {!onlyOne && (
+                  <button
+                    type="button"
+                    className="btn-ghost h-8 px-2 underline"
+                    disabled={pending != null}
+                    onClick={() => void disconnect(p)}
+                  >
+                    {t('accounts.disconnect')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn-outline h-9 px-3 text-xs"
+                disabled={pending != null}
+                onClick={() => void connect(p)}
+                data-testid={`connect-${p}`}
+              >
+                {pending === p ? t('accounts.connecting') : t('accounts.connect')}
+              </button>
+            )}
+          </div>
+        );
+      })}
       {error && (
-        <p className="text-incorrect text-sm" role="alert">
+        <p className="border-t border-text-primary/15 px-4 py-3 text-incorrect text-sm" role="alert">
           {error}
         </p>
       )}

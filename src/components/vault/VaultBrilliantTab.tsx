@@ -5,7 +5,8 @@ import { useAuth } from '../../auth/useAuth';
 import { useBrilliancies, useUnscannedBrillianceCount } from '../../hooks/useBrilliancies';
 import { parseUciMove } from '../../chess/moveUtils';
 import { formatEval } from '../../review/reviewLogic';
-import { brillianceSide, type Brilliance } from '../../models/brilliance';
+import { brillianceMoveText, brillianceSide, type Brilliance } from '../../models/brilliance';
+import { BRILLIANT_BADGE, BRILLIANT_HEX, GREAT_BADGE, GREAT_HEX } from '../../review/moveClassStyle';
 import { inviteUrl } from '../../lib/referral';
 import { recordShare } from '../../share/recordShare';
 import { MiniBoard } from '../MiniBoard';
@@ -23,10 +24,7 @@ const SHARE_IMAGE_ASPECT = 8 / 9.65;
 type Filter = 'all' | 'brilliant' | 'great';
 
 /** "12. Nxe5": the move with its number. */
-function moveText(b: Brilliance): string {
-  const n = Math.floor(b.ply / 2) + 1;
-  return brillianceSide(b) === 'white' ? `${n}. ${b.playedSan}` : `${n}… ${b.playedSan}`;
-}
+const moveText = brillianceMoveText;
 
 function evalText(b: Brilliance, checkmate: string): string {
   const side = brillianceSide(b);
@@ -101,14 +99,14 @@ export function VaultBrilliantTab() {
               <MiniBoard
                 fen={b.fen}
                 orientation={brillianceSide(b)}
-                arrow={mv ? { from: mv.from, to: mv.to } : null}
+                arrow={mv ? { from: mv.from, to: mv.to, brush: b.cls === 'brilliant' ? 'brilliant' : 'great' } : null}
                 className="w-full"
               />
               <div className="flex items-center gap-2">
                 <span
                   className={clsx(
                     'px-2 py-0.5 font-mono text-xs border-2 border-text-primary',
-                    b.cls === 'brilliant' ? 'bg-accent text-text-primary' : 'bg-correct text-bg',
+                    b.cls === 'brilliant' ? BRILLIANT_BADGE : GREAT_BADGE,
                   )}
                   data-testid="brilliance-class"
                 >
@@ -155,7 +153,7 @@ function BrillianceShareModal({ move, onClose }: { move: Brilliance; onClose: ()
   const image = useRenderedImage(`brilliance-${move.id}`, async () => {
     const { renderBoardPng } = await import('../../share/boardCanvas');
     return renderBoardPng(
-      { fen: move.fen, arrow: parsed ? { from: parsed.from, to: parsed.to } : null },
+      { fen: move.fen, arrow: parsed ? { from: parsed.from, to: parsed.to, color: move.cls === 'brilliant' ? BRILLIANT_HEX : GREAT_HEX } : null },
       { size: 640, orientation: brillianceSide(move), caption },
     );
   });

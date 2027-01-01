@@ -1,10 +1,11 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { SidebarNav } from './SidebarNav';
+import { ARMORY_HREF, SidebarNav } from './SidebarNav';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PgnUploadModal } from './PgnUploadModal';
 import { RewardRevealHost } from './rewards/RewardRevealHost';
 import { GoldHost } from './gold/GoldHost';
+import { MyKnightBust } from './knight/KnightBust';
 import { GoldChip } from './gold/GoldChip';
 import { GoldMultiplierChip } from './gold/GoldMultiplierChip';
 import { SupporterUnlockHost } from './supporter/SupporterUnlockHost';
@@ -85,9 +86,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             <BrandLockup size="md" />
           </Link>
           {!user?.isGuest && <GoldMultiplierChip className="ml-auto mr-1" compact />}
-          <Link to="/journey" className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
+          <Link to={ARMORY_HREF} className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
             <GoldChip className="px-2" compact />
           </Link>
+          {!user?.isGuest && (
+            <Link to={ARMORY_HREF} aria-label={t('nav.yourKnight')} className="mr-0.5 shrink-0" data-testid="header-bust">
+              <MyKnightBust className="h-8 w-8" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setMobileNavOpen(true)}
@@ -102,7 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div
             className={clsx(
               // The drill screens fit the window, so they get less padding.
-              'sm:p-6 lg:p-10 lg:has-[.drill-grid]:p-6 max-w-[1400px] mx-auto',
+              'sm:p-6 lg:p-10 lg:has-[.drill-grid]:p-6 lg:has-[.jr-fit]:p-6 max-w-[1400px] mx-auto',
               pathname.startsWith('/training') ? 'px-2 pt-2 pb-4' : 'p-4',
             )}
           >

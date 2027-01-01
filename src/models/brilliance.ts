@@ -37,3 +37,9 @@ export interface BrillianceInsert {
 export function brillianceSide(b: Pick<Brilliance, 'fen'>): 'white' | 'black' {
   return b.fen.split(' ')[1] === 'b' ? 'black' : 'white';
 }
+
+/** "23. Nxf7" / "23… Nxf7": the move as it reads in the game. */
+export function brillianceMoveText(b: Pick<Brilliance, 'fen' | 'ply' | 'playedSan'>): string {
+  const n = Math.floor(b.ply / 2) + 1;
+  return brillianceSide(b) === 'white' ? `${n}. ${b.playedSan}` : `${n}… ${b.playedSan}`;
+}

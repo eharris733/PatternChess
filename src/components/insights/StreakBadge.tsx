@@ -38,8 +38,9 @@ export function StreakBadge({ collapsed }: StreakBadgeProps) {
   return (
     <div
       className={clsx(
-        'flex items-center py-2.5',
-        collapsed ? 'justify-center gap-1 px-0' : 'gap-3 px-3',
+        'flex items-center',
+        // The collapsed rail: the flame over the number, centred.
+        collapsed ? 'flex-col justify-center gap-0.5 px-0 py-1.5' : 'gap-3 px-3 py-2.5',
         stale && 'opacity-50',
       )}
       title={
@@ -54,7 +55,7 @@ export function StreakBadge({ collapsed }: StreakBadgeProps) {
     >
       <FlameIcon className="h-4 w-4 shrink-0" />
       {collapsed ? (
-        <span className="font-mono font-semibold text-gold-dark text-xs tabular-nums">
+        <span className="font-mono text-[10px] font-bold leading-none text-gold-dark tabular-nums" data-testid="streak-rail-days">
           {days}
         </span>
       ) : (

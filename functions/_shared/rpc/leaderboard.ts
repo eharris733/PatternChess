@@ -17,6 +17,7 @@ import { usersWithAppleSubscription } from '../appleIap';
 import { usersWithActiveGrant } from '../supporterGrants';
 import { lifetimeBaronsAmong } from '../baronOffers';
 import { resolveAvatar, type AvatarParts } from '../../../src/lib/avatar';
+import { shownLoadouts } from '../earnedGear';
 
 export type LeaderboardMetric = 'gold' | 'solved' | 'mastered' | 'elo' | 'streak' | 'openings' | 'endgames';
 export type LeaderboardWindow = 'all' | 'week';
@@ -258,8 +259,8 @@ async function metricValues(
  * trained, the same totals as profile.trainingTotals), batched. Decoration:
  * the caller catches a failure.
  */
-export async function knightRanks(db: D1Database, userIds: readonly string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+export async function knightRanks(db: D1Database, userIds: readonly string[]): Promise<Map<string, { rank: number; renown: number }>> {
+  const out = new Map<string, { rank: number; renown: number }>();
   for (const ids of chunk([...new Set(userIds)], 90)) {
     const rows = await all<{ user_id: string; positions: number | null; activeDays: number | null }>(
       db,
@@ -271,7 +272,10 @@ export async function knightRanks(db: D1Database, userIds: readonly string[]): P
         GROUP BY user_id`,
       ids,
     );
-    for (const r of rows) out.set(r.user_id, rankFor({ positions: r.positions ?? 0, activeDays: r.activeDays ?? 0 }).number);
+    for (const r of rows) {
+      const k = rankFor({ positions: r.positions ?? 0, activeDays: r.activeDays ?? 0 });
+      out.set(r.user_id, { rank: k.number, renown: k.renown });
+    }
   }
   return out;
 }
@@ -289,6 +293,10 @@ export interface LeaderboardRowOut {
   title: string | null;
   /** Knight rank number (src/lib/ranks.ts); null when the lookup failed. */
   knightRank: number | null;
+  /** Renown stars past the top rank (src/lib/ranks.ts); 0 below it. */
+  renown: number;
+  /** The gear their knight shows (worn item ids minus hidden slots, src/lib/equipment.ts), for the bust. */
+  loadout: string[];
 }
 
 export interface RankedPlayer {
@@ -470,11 +478,18 @@ async function leaderboard(
   } catch (e) {
     console.warn('[leaderboard] supporter badges failed', e instanceof Error ? e.message : e);
   }
-  let knights = new Map<string, number>();
+  let knights = new Map<string, { rank: number; renown: number }>();
   try {
     knights = await knightRanks(db, [...top.map((p) => p.user_id), ...(mine ? [me] : [])]);
   } catch (e) {
     console.warn('[leaderboard] knight ranks failed', e instanceof Error ? e.message : e);
+  }
+  // Busts show each knight's gear; a failed read leaves them bare.
+  let looks = new Map<string, string[]>();
+  try {
+    looks = await shownLoadouts(db, [...top.map((p) => p.user_id), ...(mine ? [me] : [])]);
+  } catch (e) {
+    console.warn('[leaderboard] loadouts failed', e instanceof Error ? e.message : e);
   }
   const out = (p: RankedPlayer, isMe: boolean): LeaderboardRowOut => ({
     rank: p.rank,
@@ -485,7 +500,9 @@ async function leaderboard(
     supporter: badges.get(p.user_id) ?? null,
     avatar: resolveAvatar(parseJson(p.avatar), p.user_id),
     title: p.title ?? null,
-    knightRank: knights.get(p.user_id) ?? 1,
+    knightRank: knights.get(p.user_id)?.rank ?? 1,
+    renown: knights.get(p.user_id)?.renown ?? 0,
+    loadout: looks.get(p.user_id) ?? [],
   });
   return {
     metric,

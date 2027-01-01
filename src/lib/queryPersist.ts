@@ -40,6 +40,8 @@ const PERSISTED_ROOTS = new Set([
   // a return visit, with a thin "Updating" line (onboarding overhaul, item 9).
   'openings',
   'courses',
+  // The player's shown gear, so the sidebar bust paints dressed (src/hooks/useMyLook.ts).
+  'armoryLook',
 ]);
 const EXCLUDED: ReadonlyArray<readonly string[]> = [
   // The onboarding gate latches on a zero game count; a restored 0 from the

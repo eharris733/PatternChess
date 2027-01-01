@@ -1,9 +1,18 @@
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/** The first element matching `selector` that is on screen (the HUD chip hides on phones). */
+function visible(selector: string): Element | null {
+  for (const el of Array.from(document.querySelectorAll(selector))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return el;
+  }
+  return null;
+}
+
 /** Coins that spring up from `from` and fly into the gold counter (`[data-gold-chip]`, or `to`). */
 export function coinBurst(from: Element | null, n = 10, to?: Element | null): void {
   if (!from || reduced()) return;
-  const target = to ?? document.querySelector('[data-journey-gold]') ?? document.querySelector('[data-gold-chip]');
+  const target = to ?? visible('[data-journey-gold]') ?? visible('[data-gold-chip]');
   if (!target) return;
   const g = target.getBoundingClientRect();
   const f = from.getBoundingClientRect();

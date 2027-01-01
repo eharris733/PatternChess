@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useJourney } from '../../hooks/useJourney';
 import { cheapestJump, jumpOptions, mapById } from '../../lib/journey';
+import { shownItemIds } from '../../lib/equipment';
 import { useT } from '../../i18n/useT';
 import { PixelKnight } from './pixels';
 
@@ -24,7 +25,7 @@ export function JourneyNudge({ className }: { className?: string }) {
     return next.kind === 'short' ? t('journey.nextJump', { count: next.cost - s.gold }) : t('journey.nextJumpReady');
   }, [s, t]);
   if (!s || !line) return null;
-  const worn = s.items.filter((i) => i.equipped).map((i) => i.id);
+  const worn = shownItemIds(s.items, s.hiddenSlots);
   return (
     <Link
       to="/journey"

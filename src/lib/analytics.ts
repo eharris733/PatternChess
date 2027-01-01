@@ -48,10 +48,14 @@ export type AnalyticsEvent =
   // Gold (2026-12-29): every payout { reason, amount, baron }, and each new knight rank { rank, name }.
   | 'gold_earned'
   | 'rank_up'
+  // A new Renown star past the top rank (src/lib/ranks.ts): { rank, renown, name }.
+  | 'renown_up'
   // The knight's journey (2026-12-29): { map, square, prize, cost, crown } / { item, slot, rarity } / { item, level, hammer } / { gold } / { map, square } / { step, skipped }.
   | 'square_claimed'
   | 'item_equipped'
   | 'item_upgraded'
+  // { slot, hidden }: a worn item shown or hidden on the knight's picture (it keeps its perk).
+  | 'item_hidden'
   | 'rent_collected'
   | 'crown_square_viewed'
   | 'journey_intro_step'
