@@ -11,6 +11,7 @@ import { useSupporter } from '../../hooks/useSupporter';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { FOUNDER_SEATS } from '../../lib/baronOffers';
 import { rankFor, rankId, withRenown } from '../../lib/ranks';
+import { publicName } from '../../lib/publicName';
 import { useT } from '../../i18n/useT';
 
 /** Where the coins sit around the knight, as fractions of the frame: [left, top, size]. */
@@ -55,11 +56,12 @@ export function BaronPortrait({ equipped, face, className, title }: { equipped?:
   );
 }
 
-/** The name a player goes by on leaderboards (publicLabel's order), or "You". */
+/** The name a player goes by on leaderboards (publicName, as publicLabel on the server), or "You" signed out. */
 export function useBaronName(): string {
   const t = useT();
   const { profile } = useAuth();
-  return profile?.lichessUsername || profile?.chesscomUsername || profile?.displayName || t('baron.you');
+  if (!profile) return t('baron.you');
+  return publicName({ id: profile.id, lichess: profile.lichessUsername, chesscom: profile.chesscomUsername });
 }
 
 /**

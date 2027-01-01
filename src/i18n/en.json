@@ -140,7 +140,7 @@
   "profile.look.pieces": "Pieces",
   "profile.look.board": "Board",
   "profile.look.boardTheme": "Match theme",
-  "profile.community.help": "Leaderboards show your Lichess or Chess.com username (or your display name) and your avatar, never your email. The weekly top 5 also appears on the public homepage, by chess username only.",
+  "profile.community.help": "Leaderboards show your Lichess or Chess.com username (or a name like \"Knight 4821\" if you haven't linked one) and your avatar, never your email. The weekly top 5 also appears on the public homepage, by chess username only.",
   "profile.pref.leaderboards.title": "Show me on leaderboards",
   "profile.pref.leaderboards.desc": "Turn off to drop off every board (the homepage one within an hour). Your own stats and achievements stay.",
   "profile.backfill.title": "Game data backfill",

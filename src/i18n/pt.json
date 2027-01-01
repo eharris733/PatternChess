@@ -140,7 +140,7 @@
   "profile.look.pieces": "Peças",
   "profile.look.board": "Tabuleiro",
   "profile.look.boardTheme": "Igual ao tema",
-  "profile.community.help": "As classificações mostram seu usuário do Lichess ou Chess.com (ou seu nome de exibição) e seu avatar, nunca seu e-mail. O top 5 semanal também aparece na página inicial pública, só com o usuário de xadrez.",
+  "profile.community.help": "As classificações mostram seu usuário do Lichess ou Chess.com (ou um nome como \"Knight 4821\" se você não vinculou nenhum) e seu avatar, nunca seu e-mail. O top 5 semanal também aparece na página inicial pública, só com o usuário de xadrez.",
   "profile.pref.leaderboards.title": "Me mostrar nas classificações",
   "profile.pref.leaderboards.desc": "Desative para sair de todas as classificações (a da página inicial em até uma hora). Suas estatísticas e conquistas continuam.",
   "profile.backfill.title": "Completar dados das partidas",
