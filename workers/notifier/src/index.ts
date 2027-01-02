@@ -51,8 +51,11 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { handleBoardImage } from './board/route';
 import { deleteStaleGuests } from './guestCleanup';
 import { countQueries, D1_QUERIES_PER_INVOCATION, first } from './db';
+import { postWinners, updateLiveBoard } from './discordBoards';
+import { handleInteraction } from './discordCommands';
 import { discordQueueCheck, postDailyPuzzle, previewNextPuzzle } from './discordPuzzle';
 import { linkDiscord, sweepDiscord, syncDiscord, unlinkDiscord, type LinkStatus } from './discordLink';
+import { announceRanks } from './discordRanks';
 import { postNewVideos } from './discordVideos';
 import { persistLearnedHours } from './facts/sendHour';
 import { buildLinks, isUuid, mayReceive, parseRecipients, type OutboxRow } from './outbox';
@@ -111,6 +114,8 @@ export interface Env extends SendEnv {
   DISCORD_PUZZLE_WEBHOOK?: string;
   /** Discord webhook of #new-videos (secret, discordVideos.ts); unset = no video posts. */
   DISCORD_VIDEOS_WEBHOOK?: string;
+  /** Discord webhook of #ranks-and-leaderboards (secret, discordRanks.ts + discordBoards.ts); unset = no posts. */
+  DISCORD_RANKS_WEBHOOK?: string;
   /** The Discord bot (secret, discordLink.ts): gives connected players their server roles; unset = off. */
   DISCORD_BOT_TOKEN?: string;
   /** OAuth secret of the same Discord application (secret): needed to connect an account. */
@@ -129,7 +134,7 @@ const MAX_PER_RUN = 300;
  * send costs up to QUERIES_PER_SEND (confirm token, the pending insert, the
  * 'sent' update; a holdout row 1); QUERIES_AFTER_OUTBOX is kept for the
  * learned send hours, the health checks (~40 today) and the Discord role
- * sweep (up to ~60) that run after it.
+ * sweep, rank-ups and boards (up to ~110) that run after it.
  * runOutbox counts what it issues and stops sending before a send could go
  * over, so a large Sunday run ends early ("over the query budget" in the
  * summary) instead of failing mid-send. At 300 sends (600–900 statements)
@@ -512,6 +517,7 @@ export default class Notifier extends WorkerEntrypoint<Env> {
     const env = this.env;
     const url = new URL(req.url);
     try {
+      if (url.pathname === '/discord/interactions' && req.method === 'POST') return await handleInteraction(req, env.DB, (p) => this.ctx.waitUntil(p));
       if (url.pathname.startsWith('/admin/')) return await handleAdmin(req, env, url);
       if (url.pathname.startsWith('/dev/') && devMailboxOn(env)) return await handleDev(req, env, url);
       return await handlePublic(req, env, url);
@@ -596,6 +602,20 @@ export default class Notifier extends WorkerEntrypoint<Env> {
           } catch (err) {
             console.error('[notifier] discord roles failed', err);
             discord.push({ id: 'discord-roles', ok: false, detail: err instanceof Error ? err.message : String(err) });
+          }
+        }
+        // Rank-ups, then the boards (discordRanks.ts, discordBoards.ts).
+        if (env.DISCORD_RANKS_WEBHOOK) {
+          const hook = env.DISCORD_RANKS_WEBHOOK;
+          try {
+            const ranks = await announceRanks(env.DB, hook, now);
+            const winners = await postWinners(env.DB, hook, now);
+            await updateLiveBoard(env.DB, hook, env.DISCORD_BOT_TOKEN, now);
+            if (ranks || winners) console.log(JSON.stringify({ msg: 'discord ranks', ranks, winners }));
+            discord.push({ id: 'discord-ranks', ok: true });
+          } catch (err) {
+            console.error('[notifier] discord ranks failed', err);
+            discord.push({ id: 'discord-ranks', ok: false, detail: err instanceof Error ? err.message : String(err) });
           }
         }
         try {

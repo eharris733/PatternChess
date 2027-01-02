@@ -100,7 +100,8 @@ export function PrivacyRoute() {
           <li>
             <strong>Discord</strong> — if you connect your account, we add you to our server and give you
             roles there for your rating band, rank, flair and Baron status, which other members can see.
-            Disconnect it in your profile to remove them.
+            Members can also see your knight, streak and training totals with the /knight command, and we post
+            your new ranks and weekly leaderboard places there. Disconnect it in your profile to remove the roles.
           </li>
           <li>
             <strong>Stripe</strong> — processes supporter payments on the website. If you pay there, Stripe

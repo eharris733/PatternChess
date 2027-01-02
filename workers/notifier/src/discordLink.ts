@@ -20,12 +20,10 @@ import { DISCORD_CLIENT_ID } from '../../../src/lib/discord';
 import { flairById } from '../../../src/lib/flair';
 import { rankFor } from '../../../src/lib/knightRanks';
 import { all, first, run } from './db';
+import { call, defaultFetch, DISCORD_API, DiscordError, GUILD_ID, TIMEOUT_MS, type Fetch } from './discordApi';
 import { allForUsers } from './facts/batch';
 import { playersWithPerks } from './facts/lesson';
 
-const API = 'https://discord.com/api/v10';
-const GUILD_ID = '1588379209284460738';
-const TIMEOUT_MS = 10_000;
 /** Most members one hourly run touches on Discord; the rest wait an hour. */
 export const SWEEP_LIMIT = 50;
 const RECHECK_MS = 24 * 3600_000;
@@ -57,44 +55,6 @@ interface LinkRow {
   synced_at: string | null;
 }
 
-export class DiscordError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: number | null,
-    what: string,
-  ) {
-    super(`Discord answered ${status}${code ? ` (${code})` : ''} to ${what}`);
-  }
-}
-
-type Fetch = typeof fetch;
-const defaultFetch: Fetch = (input, init) => fetch(input, init);
-
-/** Calls Discord. `what` names the call in errors, which never carry a token or the response body. */
-async function call<T>(f: Fetch, what: string, path: string, auth: string, init: { method?: string; json?: unknown } = {}): Promise<T | null> {
-  const res = await f(`${API}${path}`, {
-    method: init.method ?? 'GET',
-    headers: {
-      Authorization: auth,
-      'User-Agent': 'DiscordBot (https://patternchess.com, 1.0)',
-      ...(init.json === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    body: init.json === undefined ? undefined : JSON.stringify(init.json),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    let code: number | null = null;
-    try {
-      code = (JSON.parse(text) as { code?: number }).code ?? null;
-    } catch {
-      /* not JSON */
-    }
-    throw new DiscordError(res.status, code, what);
-  }
-  return text ? (JSON.parse(text) as T) : null;
-}
-
 // --- what a player should hold --------------------------------------------------
 
 export interface RoleFacts {
@@ -121,7 +81,7 @@ export function rolesFor(f: RoleFacts): string[] {
   return out;
 }
 
-export async function loadRoles(db: D1Database, ids: readonly string[], now: Date): Promise<Map<string, string[]>> {
+export async function loadFacts(db: D1Database, ids: readonly string[], now: Date): Promise<Map<string, RoleFacts>> {
   const [players, games, barons] = await Promise.all([
     allForUsers<{ id: string; flair: string | null; positions: number; days: number; ever: number }>(
       db,
@@ -152,16 +112,20 @@ export async function loadRoles(db: D1Database, ids: readonly string[], now: Dat
   return new Map(
     players.map((p) => [
       p.id,
-      rolesFor({
+      {
         baron: barons.has(p.id),
         everSupported: Boolean(p.ever),
         flair: p.flair,
         positions: p.positions,
         activeDays: p.days,
         rating: currentRating(byUser.get(p.id) ?? [])?.siteRating ?? null,
-      }),
+      },
     ]),
   );
+}
+
+async function loadRoles(db: D1Database, ids: readonly string[], now: Date): Promise<Map<string, string[]>> {
+  return new Map([...(await loadFacts(db, ids, now))].map(([id, f]) => [id, rolesFor(f)]));
 }
 
 // --- applying them ----------------------------------------------------------------
@@ -299,7 +263,7 @@ export async function linkDiscord(
 ): Promise<LinkStatus> {
   if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_CLIENT_SECRET) throw new Error('Discord linking is not configured');
   const oauth = (path: string, fields: Record<string, string>) =>
-    f(`${API}/oauth2/${path}`, {
+    f(`${DISCORD_API}/oauth2/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET!, ...fields }).toString(),

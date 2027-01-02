@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DISCORD_URL } from '../../lib/discord';
-import { disconnectDiscord, getDiscordStatus } from '../../services/db/discord';
+import { disconnectDiscord, getDiscordStatus, setDiscordAnnounce, type DiscordStatus } from '../../services/db/discord';
 import { useT } from '../../i18n/useT';
 
 const KEY = ['discord', 'status'];
@@ -47,6 +47,18 @@ export function DiscordConnection() {
     setBusy(false);
   };
 
+  const setAnnounce = async (announce: boolean) => {
+    const before = data!;
+    setMessage(null);
+    queryClient.setQueryData<DiscordStatus>(KEY, { ...before, announce });
+    try {
+      await setDiscordAnnounce(announce);
+    } catch {
+      queryClient.setQueryData(KEY, before);
+      setMessage({ ok: false, text: t('discord.saveFailed') });
+    }
+  };
+
   return (
     <div className="flex scroll-mt-6 flex-col gap-2" id="discord" data-testid="discord-connection">
       <h3 className="heading-md">Discord</h3>
@@ -76,6 +88,12 @@ export function DiscordConnection() {
           </button>
         )}
       </div>
+      {data && (
+        <label className="flex items-center gap-2 text-sm text-text-primary">
+          <input type="checkbox" checked={data.announce} onChange={(e) => void setAnnounce(e.target.checked)} />
+          {t('discord.announce')}
+        </label>
+      )}
       {message && (
         <p className={`text-sm ${message.ok ? 'text-correct' : 'text-incorrect'}`} role={message.ok ? 'status' : 'alert'}>
           {message.text}
