@@ -317,34 +317,48 @@ test.describe('phone', () => {
 });
 
 test('Radomir has music: it plays from the duel screen, the button stops it, leaving ends it', async ({ page }) => {
-  // Every Audio the page makes, so the test can ask what is playing.
+  // Scene music is Web Audio (gapless loops): count the looping sources playing,
+  // and note the tracks fetched.
   await page.addInitScript(() => {
-    const made: HTMLAudioElement[] = [];
-    (window as any).__audio = made;
-    const Native = window.Audio;
-    (window as any).Audio = function (src?: string) {
-      const el = new Native(src);
-      made.push(el);
-      return el;
+    const w = window as any;
+    w.__playing = new Set();
+    w.__fetched = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: any[]) {
+      if (this.loop) w.__playing.add(this);
+      return start.apply(this, args as never);
+    };
+    const stop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.stop = function (...args: any[]) {
+      w.__playing.delete(this);
+      return stop.apply(this, args as never);
+    };
+    const f = window.fetch;
+    window.fetch = (input: any, init?: any) => {
+      const url = typeof input === 'string' ? input : input?.url ?? String(input);
+      if (url.includes('/audio/story/')) w.__fetched.push(new URL(url, location.href).pathname);
+      return f(input, init);
     };
   });
-  const playing = () =>
-    page.evaluate(() => ((window as any).__audio as HTMLAudioElement[]).filter((a) => !a.paused).map((a) => new URL(a.src).pathname));
+  const playing = () => page.evaluate(() => (window as any).__playing.size as number);
   await stub(page, { rating: 1500, beaten: ['radomir', 'loche'] });
   await page.goto('/play/lord-of-the-board');
   await page.getByTestId('story-bot-radomir').click();
-  await expect.poll(playing).toEqual(['/audio/story/village-v1.mp3']);
+  // Audio needs a gesture to start: the click above is one.
+  await expect.poll(playing, { timeout: 10_000 }).toBe(1);
+  expect(await page.evaluate(() => (window as any).__fetched)).toContain('/audio/story/village-v2.mp3');
   await page.getByTestId('story-start').click();
   await page.getByTestId('story-music').click();
   await expect(page.getByTestId('story-music')).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(playing).toEqual([]);
+  await expect.poll(playing, { timeout: 5_000 }).toBe(0);
   await page.getByTestId('story-music').click();
-  await expect.poll(playing).toEqual(['/audio/story/village-v1.mp3']);
+  await expect.poll(playing, { timeout: 10_000 }).toBe(1);
   await page.goBack();
   await expect(page.getByTestId('story-map')).toBeVisible();
-  await expect.poll(playing).toEqual([]);
-  // A scene without a track has no button.
-  await page.goto('/play/ida-valaris');
+  await expect.poll(playing, { timeout: 5_000 }).toBe(0);
+  // A scene without a track has no button: the Graegan's night woods, open once Ida is beaten.
+  await stub(page, { rating: 1500, beaten: ['radomir', 'loche', 'ida-valaris'] });
+  await page.goto('/play/graegan');
   await expect(page.getByTestId('story-intro')).toBeVisible();
   await expect(page.getByTestId('story-music')).toHaveCount(0);
 });
