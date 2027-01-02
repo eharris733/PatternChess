@@ -7,7 +7,7 @@
 
 import { DISCORD_CLIENT_ID, DISCORD_PUBLIC_KEY } from '../../../src/lib/discord';
 import { first } from './db';
-import { defaultFetch, DISCORD_API, sendMessage, type Fetch } from './discordApi';
+import { defaultFetch, DISCORD_API, DiscordError, sendMessage, type Fetch } from './discordApi';
 import { knightCard } from './knight/card';
 
 const EPHEMERAL = 64;
@@ -44,8 +44,36 @@ export async function isFromDiscord(req: Request, body: string, now: Date, publi
 const reply = (type: number, data?: object) => Response.json({ type, data });
 const whisper = (content: string) => reply(4, { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } });
 
+/** Drawing takes about a second; past this the player gets the error note instead of an endless "thinking…". */
+const CARD_LIMIT_MS = 8_000;
+/** Waits before each new try: our edit can reach Discord before it has stored the "thinking…" message (404). */
+const RETRY_WAITS_MS = [500, 1_500, 3_000];
+
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no card within ${ms} ms`)), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+/** Edits are safe to repeat, so anything but a rejected message is tried again. */
+async function deliver(send: () => Promise<unknown>, waits: readonly number[]): Promise<void> {
+  for (let n = 0; ; n++) {
+    try {
+      await send();
+      return;
+    } catch (err) {
+      const rejected = err instanceof DiscordError && err.status < 500 && err.status !== 404 && err.status !== 429;
+      if (rejected || n >= waits.length) throw err;
+      console.warn('[discord] /knight edit failed, trying again', err);
+      await new Promise((r) => setTimeout(r, waits[n]));
+    }
+  }
+}
+
 /** Answers a checked interaction; slow work (drawing, upload) goes through `later`. */
-export async function answer(db: D1Database, i: Interaction, now: Date, later: (p: Promise<unknown>) => void, f: Fetch = defaultFetch): Promise<Response> {
+export async function answer(db: D1Database, i: Interaction, now: Date, later: (p: Promise<unknown>) => void, f: Fetch = defaultFetch, waits = RETRY_WAITS_MS): Promise<Response> {
   if (i.type === 1) return reply(1);
   const me = i.member?.user;
   if (i.type !== 2 || i.data?.name !== 'knight' || !me) return whisper("I don't know that command.");
@@ -64,13 +92,14 @@ export async function answer(db: D1Database, i: Interaction, now: Date, later: (
   }
 
   const edit = (message: object, png?: Uint8Array) =>
-    sendMessage(f, 'answer /knight', `${DISCORD_API}/webhooks/${DISCORD_CLIENT_ID}/${i.token}/messages/@original`, 'PATCH', message, png);
+    deliver(() => sendMessage(f, 'answer /knight', `${DISCORD_API}/webhooks/${DISCORD_CLIENT_ID}/${i.token}/messages/@original`, 'PATCH', message, png), waits);
+  const name = nick || user?.global_name || user?.username || 'Player';
   later(
-    knightCard(db, link.user_id, nick || user?.global_name || user?.username || 'Player', now)
+    within(CARD_LIMIT_MS, knightCard(db, link.user_id, name, now))
       .then((card) => edit({ embeds: [card.embed] }, card.png))
       .catch(async (err: unknown) => {
         console.error('[discord] /knight failed', err);
-        await edit({ content: "Couldn't draw that knight. Try again in a minute." }).catch(() => undefined);
+        await edit({ content: "Couldn't draw that knight. Try again in a minute." }).catch((e: unknown) => console.error('[discord] /knight error note failed', e));
       }),
   );
   return reply(5); // "thinking…" until the card replaces it

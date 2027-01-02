@@ -76,7 +76,7 @@ describe('/knight', () => {
   const user = (id: string) => ({ id, username: 'ada', global_name: 'Ada' });
   const ask = async (data: object, from = '900', d = discord()) => {
     const work: Promise<unknown>[] = [];
-    const res = await answer(db, { type: 2, token: 'tok', member: { user: user(from) }, data: { name: 'knight', ...data } }, WED, (p) => work.push(p), d.f);
+    const res = await answer(db, { type: 2, token: 'tok', member: { user: user(from) }, data: { name: 'knight', ...data } }, WED, (p) => work.push(p), d.f, [0, 0, 0]);
     await Promise.all(work);
     return { reply: (await res.json()) as { type: number; data?: { content: string; flags: number } }, d };
   };
@@ -104,6 +104,24 @@ describe('/knight', () => {
       { name: 'Wearing', value: 'Mail Coif, Hauberk', inline: false },
     ]);
     expect(JSON.stringify(d.sent)).not.toMatch(/Real Name|@x\.io|11111111/);
+  });
+
+  it('tries again when Discord has not stored the placeholder yet', async () => {
+    const d = discord(404, 10015);
+    const late = (async (...a: Parameters<typeof fetch>) => {
+      if (d.sent.length === 2) d.state.status = 200;
+      return d.f(...a);
+    }) as typeof fetch;
+    await ask({}, '900', { ...d, f: late });
+    expect(d.sent).toHaveLength(3);
+    expect(d.sent[2].message.embeds[0].title).toBe("Ada's knight");
+  });
+
+  it('does not repeat a rejected card, and says it failed', async () => {
+    const d = discord(400);
+    await ask({}, '900', d);
+    expect(d.sent).toHaveLength(2);
+    expect(d.sent[1].message.content).toContain("Couldn't draw");
   });
 
   it('an ended streak shows as 0', async () => {
