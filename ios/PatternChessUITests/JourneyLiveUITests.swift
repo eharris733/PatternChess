@@ -202,6 +202,10 @@ final class JourneyLiveUITests: XCTestCase {
         waitFor(jump)
         reach(jump)
         jump.tap()
+        waitFor(el("jump-confirm-go"))
+        sleep(1)
+        shot("59-confirm")
+        el("jump-confirm-go").tap()
         waitFor(el("journey-reveal"))
         sleep(1)
         shot("60-reveal-item")
@@ -210,6 +214,11 @@ final class JourneyLiveUITests: XCTestCase {
         sleep(2)
         shot("61-after")
         XCTAssertFalse(el("journey-error").exists)
+        // It asked once: the next jump goes straight through.
+        reach(jump)
+        jump.tap()
+        waitFor(el("journey-reveal"))
+        XCTAssertFalse(el("jump-confirm-go").exists)
     }
 
     func test7RankUp() throws {
@@ -287,6 +296,7 @@ final class JourneyLiveUITests: XCTestCase {
             let y = app.scrollViews.containing(.any, identifier: "pieces-\(set)").allElementsBoundByIndex.last!
             y.swipeLeft(velocity: .slow)
         }
+        if !e.isHittable { shot("failed-pieces") }
         XCTAssertTrue(e.isHittable, set)
     }
 

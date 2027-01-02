@@ -75,8 +75,11 @@ struct GearItem: Decodable, Identifiable, Hashable {
     var perkValues: [Int]
     /// The gold to go up from each level (nil at the top).
     var upgradeCosts: [Int?]
+    /// The next level that changes the look, from each level (nil: none).
+    var nextLooks: [Int?]
 
     func perkValue(_ level: Int) -> Int { perkValues[min(max(level, 1), perkValues.count) - 1] }
+    func nextLook(_ level: Int) -> Int? { nextLooks[min(max(level, 1), nextLooks.count) - 1] }
     func upgradeCost(_ level: Int) -> Int? { upgradeCosts[min(max(level, 1), upgradeCosts.count) - 1] }
 }
 
@@ -235,7 +238,7 @@ final class JourneyEngine {
         return p
     }
 
-    func picture(item id: String) -> PixelPicture { picture("item:\(id)") { ask("item", id) } }
+    func picture(item id: String, level: Int = 1) -> PixelPicture { picture("item:\(id):\(level)") { ask("item", id, level) } }
     func picture(badge n: Int) -> PixelPicture { picture("badge:\(n)") { ask("badge", n) } }
     func picture(prize: JourneyPrize) -> PixelPicture {
         switch prize {
@@ -248,9 +251,11 @@ final class JourneyEngine {
         let face = Self.text(parts.ordered), worn = Self.text(loadout)
         return picture("bust:\(baron)\(worn)\(face)") { ask("bust", worn, Self.text(parts), baron) }
     }
-    func knight(_ loadout: [String], _ parts: AvatarParts, banner: Bool) -> PixelPicture {
+    /// `levels`: the player's own gear levels by item, so upgrades show.
+    func knight(_ loadout: [String], _ parts: AvatarParts, banner: Bool, levels: [String: Int] = [:]) -> PixelPicture {
         let face = Self.text(parts.ordered), worn = Self.text(loadout)
-        return picture("knight:\(banner)\(worn)\(face)") { ask("knight", worn, Self.text(parts), banner) }
+        let ups = loadout.map { "\(levels[$0] ?? 1)" }.joined(separator: ",")
+        return picture("knight:\(banner)\(worn)\(ups)\(face)") { ask("knight", worn, Self.text(parts), banner, Self.text(levels)) }
     }
 }
 

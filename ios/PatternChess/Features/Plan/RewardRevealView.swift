@@ -147,6 +147,7 @@ struct RewardRevealCard: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(RewardReveal.title(r.item)).font(PCFont.bodyStrong)
                                     Text("For \(RewardReveal.unlockedFor(r))").font(PCFont.small)
+                                    if let home = home(r.item) { Text(home).font(PCFont.small).accessibilityIdentifier("reward-home-\(r.id)") }
                                 }
                                 .foregroundStyle(PC.ink)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -187,6 +188,16 @@ struct RewardRevealCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("reward-reveal")
+    }
+
+    /// Where it's kept once it's used. A freeze spends itself.
+    private func home(_ item: RewardItem) -> String? {
+        switch item {
+        case .avatar(_, let id) where app.gold.on && JourneyEngine.shared.item(id) != nil: "Saved in your armory."
+        case .theme, .pieceSet, .board, .avatar: "Saved in your account, under Look. Switch back any time."
+        case .flair: "Saved with your flair in your account."
+        case .streakFreeze: nil
+        }
     }
 
     /// `useCosmeticsApply`: wear it now, then close.

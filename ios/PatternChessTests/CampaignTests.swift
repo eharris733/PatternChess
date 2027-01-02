@@ -103,4 +103,25 @@ final class CampaignTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.count)), [12])
         XCTAssertTrue(rows[3].contains("w"))
     }
+
+    func testUpgradesChangeTheLook() throws {
+        let e = JourneyEngine.shared, parts = Avatar.resolve(nil, seed: "x")
+        let sword = try XCTUnwrap(e.item("wooden-sword"))
+        XCTAssertEqual(sword.nextLook(1), 3)
+        XCTAssertEqual(sword.nextLook(3), 5)
+        XCTAssertNil(sword.nextLook(5))
+        XCTAssertEqual(e.picture(item: sword.id, level: 2), e.picture(item: sword.id))
+        XCTAssertNotEqual(e.picture(item: sword.id, level: 3), e.picture(item: sword.id))
+        XCTAssertNotEqual(e.knight([sword.id], parts, banner: true, levels: [sword.id: 5]), e.knight([sword.id], parts, banner: true))
+        XCTAssertEqual(e.knight([sword.id], parts, banner: true, levels: [sword.id: 1]), e.knight([sword.id], parts, banner: true))
+    }
+
+    func testTheJumpQuestionIsPerAccount() throws {
+        let d = try store()
+        XCTAssertFalse(JumpConfirm.off("a", defaults: d))
+        JumpConfirm.turnOff("a", defaults: d)
+        XCTAssertTrue(JumpConfirm.off("a", defaults: d))
+        XCTAssertFalse(JumpConfirm.off("b", defaults: d))
+        XCTAssertFalse(JumpConfirm.off(nil, defaults: d))
+    }
 }

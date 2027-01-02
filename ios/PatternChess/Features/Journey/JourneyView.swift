@@ -21,6 +21,7 @@ struct JourneyView: View {
     @State private var loadError: Error?
     @State private var reveal: Shown?
     @State private var crown: Shown?
+    @State private var ask: JumpOption?
     @State private var face = false
     /// The first visit's tour, 1...6 (0: none). The jump (3) and opening the
     /// armory (4) wait for the player; where it stopped is kept per account.
@@ -69,10 +70,17 @@ struct JourneyView: View {
                     self.crown = nil
                     router.paywall = .item(what)
                 }, onClose: { self.crown = nil })
+            } else if let ask, let map = JourneyEngine.shared.map(viewMap ?? app.gold.journey?.currentMap ?? "") {
+                JumpConfirm(square: ask.sq, prize: JourneyCopy.title(ask.square.prize, map: map.id), cost: ask.cost) { dontAsk in
+                    if dontAsk { JumpConfirm.turnOff(app.profile?.id) }
+                    self.ask = nil
+                    Task { await jump(ask, map: map.id) }
+                } onCancel: { self.ask = nil }
             }
         }
         .animation(.snappy, value: reveal)
         .animation(.snappy, value: crown)
+        .animation(.snappy, value: ask?.sq)
         .sheet(isPresented: $face) {
             AvatarBuilderView { face = false }.environment(app).environment(router)
         }
@@ -113,7 +121,7 @@ struct JourneyView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     RankPanel()
-                    PCSegmented(options: JourneyTab.allCases, selection: $tab) { t in
+                    PCSegmented(options: JourneyTab.allCases, selection: $tab, dot: app.gold.newGear.isEmpty ? nil : .armory) { t in
                         switch t {
                         case .map: "Map"
                         case .armory: "Armory"
@@ -177,7 +185,7 @@ struct JourneyView: View {
             let options = JourneyEngine.shared.options(s, map: id).options
             let reach = options.filter { $0.kind != .travel }.count
             mapTabs(s, current: id)
-            JourneyBoard(map: map, at: ms.at, claimed: Set(ms.claimed), options: options, loadout: app.gold.shown, parts: parts,
+            JourneyBoard(map: map, at: ms.at, claimed: Set(ms.claimed), options: options, loadout: app.gold.shown, levels: app.gold.levels, parts: parts,
                          selected: selected, jumpTo: jumpTo, showPaths: tour != 1, spotlightKnight: tour == 1,
                          pointAt: tour == 3 ? JourneyBoard.tourSquare(options) : nil,
                          onPick: { pick($0, map: id, proxy) },
@@ -250,7 +258,7 @@ struct JourneyView: View {
             Spacer(minLength: 4)
             switch o.kind {
             case .go:
-                Button { Task { await jump(o, map: map.id) } } label: {
+                Button { request(o, map: map.id) } label: {
                     if o.cost == 0 { Text("Free jump") } else { HStack(spacing: 5) { Text("Jump"); CoinIcon(size: 15); Text("\(o.cost)") } }
                 }
                 .buttonStyle(.pc(.primary, fullWidth: false, compact: true))
@@ -317,11 +325,19 @@ struct JourneyView: View {
 
     // MARK: Moves
 
-    /// A tap on a square that costs gold selects it; its row's button spends it.
+    /// The first paid jump asks; after that one tap jumps.
+    private func request(_ o: JumpOption, map: String) {
+        guard o.kind == .go, o.cost > 0, !JumpConfirm.off(app.profile?.id) else { Task { await jump(o, map: map) }; return }
+        Haptics.select()
+        ask = o
+    }
+
+    /// A tap on a square jumps there; one out of reach shows its row.
     private func pick(_ o: JumpOption, map: String, _ proxy: ScrollViewProxy) {
         switch o.kind {
         case .locked: showCrown(o.square.prize, map: map, square: o.sq)
-        case .go where o.cost == 0, .travel: Task { await jump(o, map: map) }
+        case .go: request(o, map: map)
+        case .travel: Task { await jump(o, map: map) }
         default:
             selected = o.sq
             Haptics.select()

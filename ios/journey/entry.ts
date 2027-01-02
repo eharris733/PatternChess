@@ -5,7 +5,7 @@
  * Rebuild with `ios/scripts/build-journey.sh` after any change to those files.
  */
 import { JOURNEY_MAPS, MAP_LOOK, ESTATE_NAME, RENT_HOLD_DAYS, cheapestJump, jumpOptions, mapById, rentDays } from '../../src/lib/journey';
-import { ITEMS, MAX_LEVEL, SLOT_ART, itemById, loadoutFor, perkValue, shownItemIds, upgradeCost, type Item, type Slot } from '../../src/lib/equipment';
+import { ITEMS, MAX_LEVEL, SLOT_ART, itemById, loadoutFor, nextLookLevel, perkValue, shownItemIds, upgradeCost, upgradedArt, type Item, type Slot } from '../../src/lib/equipment';
 import { ESTATES, KNIGHT_GRID, PRIZE_ICONS, RARITY_COLOR, itemIconPixels, rankBadgePixels, spritePixels } from '../../src/lib/armoryArt';
 import { bustWithFace, knightWithFace } from '../../src/lib/knightFace';
 import { DUEL_ASSIST_PRICES, GOLD_RATES, formatMultiplier, perkGoldPerDay, rankPurse, shortGold } from '../../src/lib/gold';
@@ -14,7 +14,7 @@ import { AVATAR_OPTIONS, type AvatarParts } from '../../src/lib/avatar';
 import { shopItems } from '../../src/lib/cosmeticShop';
 
 const json = (v: unknown) => JSON.stringify(v);
-const loadout = (ids: string[]) => loadoutFor(ids.map((id) => itemById(id)).filter((i): i is Item => !!i));
+const loadout = (ids: string[], levels?: Record<string, number>) => loadoutFor(ids.map((id) => itemById(id)).filter((i): i is Item => !!i), [], levels);
 const LEVELS = Array.from({ length: MAX_LEVEL }, (_, i) => i + 1);
 
 export const data = () =>
@@ -29,6 +29,7 @@ export const data = () =>
       perk: i.perk,
       perkValues: LEVELS.map((l) => perkValue(i.perk, i.rarity, l)),
       upgradeCosts: LEVELS.map((l) => upgradeCost(i.rarity, l)),
+      nextLooks: LEVELS.map((l) => nextLookLevel(i, l)),
     })),
     estates: ESTATES.map((e) => ({ id: e.id, name: ESTATE_NAME[e.id] ?? e.name, rent: e.rent })),
     ranks: RANKS,
@@ -54,9 +55,9 @@ export const perDay = (kind: string, pct: number, day: string) => json(perkGoldP
 export const multiplier = (m: number) => json(formatMultiplier(m));
 export const short = (n: number) => json(shortGold(n));
 
-export function item(id: string) {
+export function item(id: string, level = 1) {
   const it = itemById(id);
-  return json(it ? itemIconPixels(it.art, SLOT_ART[it.slot]) : null);
+  return json(it ? itemIconPixels(upgradedArt(it, level), SLOT_ART[it.slot]) : null);
 }
 export function prize(type: string, id: string) {
   const s = type === 'estate' ? ESTATES.find((e) => e.id === id) : (PRIZE_ICONS as Record<string, { sprite: never; palette: never }>)[type];
@@ -64,7 +65,8 @@ export function prize(type: string, id: string) {
 }
 export const badge = (n: number) => json(rankBadgePixels(n));
 export const bust = (ids: string, parts: string, baron: boolean) => json(bustWithFace(loadout(JSON.parse(ids)), JSON.parse(parts) as AvatarParts, baron));
-export function knight(ids: string, parts: string, banner: boolean) {
-  const l = loadout(JSON.parse(ids));
+/** `levels`: the player's own items' levels, so upgrades show. */
+export function knight(ids: string, parts: string, banner: boolean, levels: string) {
+  const l = loadout(JSON.parse(ids), JSON.parse(levels));
   return json({ runs: knightWithFace(banner ? l : { ...l, banner: null }, JSON.parse(parts) as AvatarParts), size: KNIGHT_GRID });
 }

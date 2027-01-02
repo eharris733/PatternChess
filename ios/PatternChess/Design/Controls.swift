@@ -9,6 +9,15 @@ struct PCSegmented<T: Hashable>: View {
     let options: [T]
     @Binding var selection: T
     let label: (T) -> String
+    /// The option with something new behind it.
+    var dot: T? = nil
+
+    init(options: [T], selection: Binding<T>, dot: T? = nil, label: @escaping (T) -> String) {
+        self.options = options
+        _selection = selection
+        self.dot = dot
+        self.label = label
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -28,6 +37,7 @@ struct PCSegmented<T: Hashable>: View {
                         .overlay(alignment: .leading) {
                             if i > 0 { Rectangle().fill(PC.ink).frame(width: PC.border) }
                         }
+                        .overlay(alignment: .topTrailing) { if dot == o, !on { NewDot().padding(7) } }
                 }
                 .buttonStyle(PCRowButtonStyle())
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -35,6 +45,15 @@ struct PCSegmented<T: Hashable>: View {
             }
         }
         .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+    }
+}
+
+/// Something new and not looked at yet.
+struct NewDot: View {
+    var body: some View {
+        Rectangle().fill(PC.action).frame(width: 10, height: 10)
+            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+            .accessibilityHidden(true)
     }
 }
 

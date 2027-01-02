@@ -21,7 +21,7 @@ struct KnightHero: View {
             HStack(alignment: .top, spacing: 14) {
                 Button { router.openJourney(.armory) } label: {
                     PixelPictureView(
-                        picture: JourneyEngine.shared.knight(app.gold.shown, Avatar.resolve(app.profile?.avatar, seed: app.profile?.id ?? "player"), banner: true),
+                        picture: JourneyEngine.shared.knight(app.gold.shown, Avatar.resolve(app.profile?.avatar, seed: app.profile?.id ?? "player"), banner: true, levels: app.gold.levels),
                         size: 112
                     )
                     .background(Color(hex: "#EFE4C8"))
@@ -44,7 +44,10 @@ struct KnightHero: View {
                 Button("Journey") { router.openJourney() }
                     .buttonStyle(.pc(.secondary, compact: true)).accessibilityIdentifier("knight-hero-journey")
                 Button("Armory") { router.openJourney(.armory) }
-                    .buttonStyle(.pc(.secondary, compact: true)).accessibilityIdentifier("knight-hero-armory")
+                    .buttonStyle(.pc(.secondary, compact: true))
+                    .overlay(alignment: .topTrailing) { if !app.gold.newGear.isEmpty { NewDot().padding(7) } }
+                    .accessibilityHint(app.gold.newGear.isEmpty ? "" : "New gear")
+                    .accessibilityIdentifier("knight-hero-armory")
             }
         }
         .foregroundStyle(PC.ink)

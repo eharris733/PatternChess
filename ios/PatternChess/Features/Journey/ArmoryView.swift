@@ -79,7 +79,7 @@ struct ArmoryView: View {
                 VStack(spacing: 8) { ForEach(Self.left, id: \.self) { slotBox($0, worn[$0]) } }
                 GeometryReader { geo in
                     let side = min(geo.size.width, geo.size.height)
-                    PixelPictureView(picture: JourneyEngine.shared.knight(JourneyEngine.shared.shownItems(state), parts, banner: true), size: side)
+                    PixelPictureView(picture: JourneyEngine.shared.knight(JourneyEngine.shared.shownItems(state), parts, banner: true, levels: Dictionary(state.items.map { ($0.id, $0.level) }) { a, _ in a }), size: side)
                         .background(Color(hex: "#EEF2DA"))
                         .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -101,7 +101,7 @@ struct ArmoryView: View {
                 ZStack(alignment: .bottomTrailing) {
                     Rectangle().fill(.white)
                     if let e {
-                        GearIcon(id: e.id, size: 40).opacity(hidden ? 0.3 : 1).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        GearIcon(id: e.id, size: 40, level: e.owned.level).opacity(hidden ? 0.3 : 1).frame(maxWidth: .infinity, maxHeight: .infinity)
                         Text(Self.numerals[min(5, max(0, e.owned.level))]).font(PCFont.mono(12, .bold)).foregroundStyle(PC.inkFixed).padding(2)
                     }
                 }
@@ -185,7 +185,7 @@ struct ArmoryView: View {
             picked = e.id
             Haptics.select()
         } label: {
-            GearIcon(id: e.id, size: 48)
+            GearIcon(id: e.id, size: 48, level: e.owned.level)
                 .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
                 .background(selected ? Color(hex: "#FFF0B8") : .white)
                 .overlay(Rectangle().strokeBorder(Color(hex: e.item.color), lineWidth: 3))
@@ -206,7 +206,7 @@ struct ArmoryView: View {
         let hidden = state.hiddenSlots.contains(e.item.slot)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                GearIcon(id: e.id, size: 56).padding(6).background(.white)
+                GearIcon(id: e.id, size: 56, level: level).padding(6).background(.white)
                     .overlay(Rectangle().strokeBorder(Color(hex: e.item.color), lineWidth: 3))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(e.item.name) \(Self.numerals[min(5, max(0, level))])").font(PCFont.headingMD)
@@ -217,6 +217,9 @@ struct ArmoryView: View {
                             .accessibilityIdentifier("armory-replaces")
                     } else if cost != nil {
                         Text("Next level: \(JourneyCopy.perk(e.item, level: level + 1))").font(PCFont.small)
+                    }
+                    if let look = e.item.nextLook(level) {
+                        Text("New look at level \(Self.numerals[min(5, look)])").font(PCFont.small).accessibilityIdentifier("armory-next-look")
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)

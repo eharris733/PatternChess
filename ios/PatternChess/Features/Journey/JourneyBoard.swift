@@ -9,6 +9,7 @@ struct JourneyBoard: View {
     var claimed: Set<String>
     var options: [JumpOption]
     var loadout: [String]
+    var levels: [String: Int] = [:]
     var parts: AvatarParts
     var selected: String?
     /// Set to a square to play the jump there.
@@ -56,7 +57,7 @@ struct JourneyBoard: View {
                 }
                 if showPaths, jumpTo == nil { paths(cell: cell) }
                 let (kx, ky) = Self.xy(at)
-                PixelPictureView(picture: JourneyEngine.shared.knight(loadout, parts, banner: false), size: cell)
+                PixelPictureView(picture: JourneyEngine.shared.knight(loadout, parts, banner: false, levels: levels), size: cell)
                     .tutorialTarget(when: spotlightKnight)
                     .offset(x: (CGFloat(kx) + shift.width) * cell, y: (CGFloat(n - 1 - ky) + shift.height - lift) * cell)
                     .allowsHitTesting(false)

@@ -77,7 +77,8 @@ struct StartFlag: View {
 struct GearIcon: View {
     var id: String
     var size: CGFloat
-    var body: some View { PixelPictureView(picture: JourneyEngine.shared.picture(item: id), size: size) }
+    var level = 1
+    var body: some View { PixelPictureView(picture: JourneyEngine.shared.picture(item: id, level: level), size: size) }
 }
 
 /// What a square holds (nil: the start flag).

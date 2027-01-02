@@ -111,6 +111,41 @@ struct PrizeReveal: View {
 }
 
 /// A crown square, for a player who isn't a Baron (`CrownSheet`).
+/// The first paid jump asks before it spends; "Don't ask again" comes on, so
+/// it asks once. After that one tap jumps. Kept per account on this phone.
+struct JumpConfirm: View {
+    var square: String
+    var prize: String
+    var cost: Int
+    var onJump: (_ dontAsk: Bool) -> Void
+    var onCancel: () -> Void
+    @State private var dontAsk = true
+
+    static func off(_ userId: String?, defaults: UserDefaults = .standard) -> Bool {
+        userId.map { defaults.bool(forKey: "pc:jump-confirm-off:\($0)") } ?? false
+    }
+    static func turnOff(_ userId: String?, defaults: UserDefaults = .standard) {
+        if let userId { defaults.set(true, forKey: "pc:jump-confirm-off:\(userId)") }
+    }
+
+    var body: some View {
+        JourneyDialog(id: "jump-confirm", onClose: onCancel) {
+            Text("Jump to \(square)?").font(PCFont.headingLG)
+            Text("You win \(prize) for").font(PCFont.body)
+            HStack(spacing: 6) { CoinIcon(size: 20); Text(cost.formatted()).font(PCFont.mono(18, .bold)) }
+                .accessibilityElement(children: .ignore).accessibilityLabel("\(cost) gold")
+            Toggle("Don't ask again", isOn: $dontAsk)
+                .font(PCFont.body).toggleStyle(PCSwitchStyle())
+                .accessibilityIdentifier("jump-confirm-dontask")
+            VStack(spacing: 10) {
+                Button("Jump") { onJump(dontAsk) }.buttonStyle(.pcPrimary).accessibilityIdentifier("jump-confirm-go")
+                Button("Cancel", action: onCancel).buttonStyle(.pcSecondary).accessibilityIdentifier("jump-confirm-cancel")
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
 struct CrownDialog: View {
     var prize: JourneyPrize
     var map: String
@@ -136,7 +171,7 @@ struct CrownDialog: View {
         JourneyDialog(id: "journey-crown", onClose: onClose) {
             if let tryOn {
                 HStack(alignment: .bottom, spacing: 12) {
-                    PixelPictureView(picture: JourneyEngine.shared.knight(tryOn, parts, banner: true), size: 140)
+                    PixelPictureView(picture: JourneyEngine.shared.knight(tryOn, parts, banner: true, levels: app.gold.levels), size: 140)
                         .background(Color(hex: "#EFE4C8"))
                         .overlay(Rectangle().strokeBorder(PC.goldDark, lineWidth: PC.border))
                         .accessibilityIdentifier("crown-try-on")

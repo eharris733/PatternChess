@@ -23,6 +23,8 @@ final class GoldStore {
     private(set) var multiplier: GoldMultiplier?
     /// Item ids the knight shows (worn, minus hidden slots).
     private(set) var shown: [String] = []
+    /// Every owned item's level, for the player's own knight.
+    var levels: [String: Int] { Dictionary((journey?.items ?? []).map { ($0.id, $0.level) }) { a, _ in a } }
     /// Payouts since the session started (the tally).
     private(set) var session: [GoldPayout] = []
     /// The latest payout, for the coin that pops over a drill.
@@ -163,7 +165,8 @@ final class GoldStore {
             newGear = []
             return
         }
-        newGear = owned.filter { !seen.contains($0) }
+        // Gear already worn is never new.
+        newGear = s.items.filter { !$0.equipped && !seen.contains($0.id) }.map(\.id)
     }
 
     /// The armory was opened.
