@@ -58,6 +58,8 @@ import {
 import { playSound } from '../lib/sounds';
 import { useT } from '../i18n/useT';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
+import { CAMPAIGN_PATH, markStopDone } from '../bots/campaign';
+import { storyBotById } from '../bots/pathways';
 import { detectTimezone, localDate } from '../services/streakService';
 import type { QuotaKind } from '../lib/dailyLimit';
 import { inShowcase, leadWith, showcaseOrder } from '../lib/showcase';
@@ -224,6 +226,8 @@ function TrainingSession({
   const focusLabel = effectiveState.focusLabel ?? null;
   const practiceAhead = !!effectiveState.practiceAhead;
   const planRun = !!effectiveState.planRun;
+  const campaignStop = effectiveState.campaignStop ?? null;
+  const campaignBot = campaignStop ? storyBotById(campaignStop) ?? null : null;
   const planTz = profile?.timezone ?? detectTimezone();
   const openingFocus = useOpeningFocus().focus;
   // The plan's Openings step drills the most-played openings first.
@@ -446,6 +450,10 @@ function TrainingSession({
         : focusFilterLabel;
   // Where "Back to …" goes for this focus (/openings, /endgames), if anywhere.
   const returnPath = returnPathFor(effectiveState, state.blunders.length > 0 ? state.blunders : (sourceData ?? null));
+  // A campaign tactics stop is done once its session ends with a position trained: the duel opens.
+  useEffect(() => {
+    if (campaignStop && user && state.phase === 'complete' && state.totalAttempted > 0) markStopDone(user.id, campaignStop);
+  }, [campaignStop, user, state.phase, state.totalAttempted]);
 
   useEffect(() => {
     setContextFilter(contextFilter);
@@ -926,7 +934,12 @@ function TrainingSession({
             ? 'openings'
             : 'blunders'
         }
-        returnLabel={returnPath?.startsWith('/courses/') ? returnLabel(returnPath, t) : null}
+        returnLabel={returnPath === CAMPAIGN_PATH ? returnLabel(returnPath, t) : null}
+        campaignNext={
+          campaignBot
+            ? { label: t('campaign.stop.toDuel', { name: campaignBot.name }), go: () => navigate(`/play/${campaignBot.id}`) }
+            : null
+        }
         onReturn={returnPath ? () => navigate(returnPath) : null}
         onKeepTraining={keepTraining}
         onBackToDashboard={() => navigate('/dashboard')}

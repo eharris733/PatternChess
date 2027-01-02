@@ -122,7 +122,7 @@ export function setGoldAwardListener(fn: (() => void) | null): void {
 }
 
 /** Payouts that aren't a solve, so they don't raise the clink's pitch. */
-const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade', 'achievement', 'cosmetic']);
+const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade', 'achievement', 'cosmetic', 'duel_hint', 'duel_takeback']);
 
 const flat = (amount: number): GoldBreakdown => ({ base: amount, gear: 0, streak: 0, combo: 0, baron: 0, total: amount });
 

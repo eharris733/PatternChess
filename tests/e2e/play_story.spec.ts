@@ -17,13 +17,20 @@ interface StubOpts {
   dealAcceptedAt?: string | null;
   solved?: number;
   recordGame?: object;
+  /** Gold balance (gold.state). */
+  gold?: number;
+  /** Seeded training positions (blunder rows). */
+  blunders?: Record<string, unknown>[];
 }
 
 async function stub(page: Page, o: StubOpts = {}) {
   const beaten = o.beaten ?? [];
   return stubApp(page, {
     profile: { lichess_username: 'tester', daily_games_goal: 1 },
+    ...(o.blunders ? { blunders: o.blunders } : {}),
     rpc: {
+      'gold.state': () => ({ balance: o.gold ?? 0, rank: 1, paid: [] }),
+      'bots.buyAssist': (args) => ({ charged: args.kind === 'hint' ? 15 : 25, balance: (o.gold ?? 0) - (args.kind === 'hint' ? 15 : 25) }),
       'supporters.mine': () =>
         o.supporter ? { status: 'active', current_period_end: '2099-01-01T00:00:00.000Z', cancel_at_period_end: false, early: false, grant_ends_at: null } : null,
       'bots.progress': () => ({
@@ -113,7 +120,7 @@ test('supporters never skip ahead', async ({ page }) => {
   await expect(page).toHaveURL(/\/play\/lord-of-the-board$/);
 });
 
-test('a duel with Radomir: his intro, no take-backs, resigning records the game at its rating', async ({ page }) => {
+test('a duel with Radomir: his intro, paid help, resigning records the game at its rating', async ({ page }) => {
   const rec = await stub(page, { rating: 1200 });
   await page.goto('/play/radomir');
   await expect(page.getByTestId('story-intro-text')).toContainText('The town bully');
@@ -121,7 +128,12 @@ test('a duel with Radomir: his intro, no take-backs, resigning records the game 
   await expect(page.getByTestId('story-backdrop')).toHaveAttribute('data-scene', 'village');
   await page.getByTestId('story-start').click();
   await expect(page.getByTestId('story-game')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(0);
+  // Help costs gold: with none, both buttons show their price and say why they're off.
+  await expect(page.getByTestId('story-hint')).toContainText('15');
+  await expect(page.getByTestId('story-takeback')).toContainText('25');
+  await expect(page.getByTestId('story-hint')).toBeDisabled();
+  await expect(page.getByTestId('story-assist-reason')).toHaveText('Hints and take-backs cost gold. You have 0 gold.');
+  await expect(page.getByTestId('story-status')).toContainText('Your turn · White');
   await playE4(page);
   await page.getByTestId('story-resign').click();
   await expect(page.getByTestId('story-result')).toHaveAttribute('data-result', 'loss');
@@ -155,6 +167,121 @@ test('an accepted deal shows progress toward 3,000 positions', async ({ page }) 
   await stub(page, { rating: 1500, supporter: true, beaten: [...CH1, ...CH2_TO_IMATRA], dealAcceptedAt: '2026-12-01T00:00:00.000Z', solved: 1234 });
   await page.goto('/play/lord-of-the-board');
   await expect(page.getByTestId('story-deal-progress')).toContainText('Positions solved 1,234 / 3,000');
+});
+
+const SEED_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
+function tactic(id: string, kind = 'tactic') {
+  return {
+    id,
+    user_id: 'e2e-user',
+    game_id: 'g-1',
+    fen: SEED_FEN,
+    move_number: 3,
+    played_move: 'Nc3',
+    correct_moves: [{ uci: 'd2d4', san: 'd4', eval_cp: 30 }],
+    eval_before: 30,
+    eval_after: -300,
+    eval_swing: 330,
+    side_to_move: 'white',
+    cycle_number: 0,
+    times_correct: 0,
+    times_attempted: 0,
+    last_drill_failed: false,
+    last_drilled_at: null,
+    next_drill_at: new Date(Date.now() - 1000).toISOString(),
+    created_at: new Date().toISOString(),
+    phase: 'middlegame',
+    kind,
+    motifs: [],
+    solution_line: null,
+    drill_data: null,
+  };
+}
+
+test('a tactics stop comes before the duel: three of your positions, then Radomir', async ({ page }) => {
+  await stub(page, { rating: 1200, blunders: [tactic('t1'), tactic('t2'), tactic('o1', 'opening'), tactic('t3'), tactic('t4')] });
+  await page.goto('/play/lord-of-the-board');
+  const stop = page.getByTestId('campaign-stop-radomir');
+  await expect(stop).toHaveAttribute('data-state', 'open');
+  await expect(stop).toContainText('3 positions from your games, then Radomir.');
+  await expect(page.getByTestId('story-bot-radomir-stop-first')).toHaveText('Tactics stop first');
+  // The duel's link waits for the stop.
+  await page.goto('/play/radomir');
+  await expect(page).toHaveURL(/\/play\/lord-of-the-board$/);
+  await page.getByTestId('campaign-stop-radomir-start').click();
+  await expect(page).toHaveURL(/\/training$/);
+  await expect(page.getByTestId('training-focus-banner')).toContainText('Tactics stop: Radomir');
+  await expect(page.getByTestId('training-focus-banner')).toContainText('Back to the campaign');
+});
+
+test('clearing the stop leads straight on to the duel, and it stays cleared', async ({ page }) => {
+  // A free queen (g4xh5): solved on the first move.
+  const freeQueen = { ...tactic('q1'), fen: '4k3/8/8/7q/6P1/8/8/4K3 w - - 0 1', played_move: 'e1d1', correct_moves: [{ move: 'g4h5', eval: 900 }] };
+  await stub(page, { rating: 1200, blunders: [freeQueen] });
+  await page.goto('/play/lord-of-the-board');
+  await expect(page.getByTestId('campaign-stop-radomir')).toContainText('1 position from your games, then Radomir.');
+  await page.getByTestId('campaign-stop-radomir-start').click();
+  const board = page.locator('cg-board');
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  const sq = box.width / 8;
+  await page.mouse.move(box.x + sq * 6.5, box.y + sq * 4.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + sq * 7.5, box.y + sq * 3.5, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId('drill-solved')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('campaign-to-duel')).toHaveText('Duel Radomir');
+  await expect(page.getByTestId('complete-back')).toHaveText('Back to the campaign');
+  await page.getByTestId('campaign-to-duel').click();
+  await expect(page.getByTestId('story-intro')).toBeVisible();
+  await page.goto('/play/lord-of-the-board');
+  await expect(page.getByTestId('campaign-stop-radomir')).toHaveAttribute('data-state', 'done');
+});
+
+test('a stop already done stays done, and the duel opens', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pc:campaign-stops:e2e-user', JSON.stringify(['radomir'])));
+  await stub(page, { rating: 1200, blunders: [tactic('t1')] });
+  await page.goto('/play/lord-of-the-board');
+  await expect(page.getByTestId('campaign-stop-radomir')).toHaveAttribute('data-state', 'done');
+  await expect(page.getByTestId('story-bot-radomir-stop-first')).toHaveCount(0);
+  await page.getByTestId('story-bot-radomir').click();
+  await expect(page).toHaveURL(/\/play\/radomir$/);
+});
+
+test('with no positions yet there is no stop: the duel opens straight away', async ({ page }) => {
+  await stub(page, { rating: 1200 });
+  await page.goto('/play/lord-of-the-board');
+  await expect(page.getByTestId('story-bot-radomir')).toHaveAttribute('data-state', 'open');
+  await expect(page.getByTestId('campaign-stop-radomir')).toHaveCount(0);
+  await page.getByTestId('story-bot-radomir').click();
+  await expect(page).toHaveURL(/\/play\/radomir$/);
+});
+
+test('a take-back costs 25 gold: charged on the server, then the moves go back', async ({ page }) => {
+  const rec = await stub(page, { rating: 1200, gold: 100 });
+  await page.goto('/play/radomir');
+  await page.getByTestId('story-start').click();
+  await expect(page.getByTestId('story-takeback')).toBeDisabled();
+  await playE4(page);
+  await expect(page.getByTestId('story-takeback')).toBeEnabled();
+  await page.getByTestId('story-takeback').click();
+  const call = await rec.waitFor('bots.buyAssist', () => true);
+  expect(call.args).toMatchObject({ botId: 'radomir', kind: 'takeBack', ply: 2 });
+  await expect(page.getByTestId('story-moves')).not.toContainText('1.');
+});
+
+test('a hint costs 15 gold and draws the engine move', async ({ page }) => {
+  const rec = await stub(page, { rating: 1200, gold: 20 });
+  await page.goto('/play/radomir');
+  await page.getByTestId('story-start').click();
+  // 20 gold covers a hint, not a take-back: the button says why.
+  await expect(page.getByTestId('story-assist-reason')).toHaveText('A take-back costs 25 gold. You have 20 gold.');
+  await page.getByTestId('story-hint').click();
+  const call = await rec.waitFor('bots.buyAssist', () => true, 30_000);
+  expect(call.args).toMatchObject({ botId: 'radomir', kind: 'hint', ply: 0 });
+  await expect(page.getByTestId('story-hint')).toContainText('Hint shown', { timeout: 30_000 });
+  await expect(page.locator('cg-board svg.cg-shapes g, .cg-shapes g')).not.toHaveCount(0);
 });
 
 test.describe('signed out', () => {
