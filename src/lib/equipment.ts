@@ -119,9 +119,11 @@ export interface Item {
   /**
    * Gear never found on the map: earned elsewhere and granted by the server
    * (functions/_shared/earnedGear.ts). `story` = beat this challenger in The
-   * Lord of the Board; `rung` = this many lifetime positions trained.
+   * Lord of the Board; `rung` = this many lifetime positions trained;
+   * `starter` = every knight has it from the start, worn when the slot is
+   * empty (walkthrough P5: an empty armory made the idea fall flat).
    */
-  earned?: { story: string } | { rung: number };
+  earned?: { story: string } | { rung: number } | { starter: true };
   /** The art: this slot's entry of a Loadout. */
   art: Partial<Loadout>;
 }
@@ -138,6 +140,9 @@ const bn = (id: string, name: string, rarity: Rarity, art: Loadout['banner'], ba
 const RED = '#B0302A';
 const GOLD = '#E4B842';
 const DARK = '#2B2F36';
+
+/** The starter gear every knight owns (walkthrough P5). */
+export const STARTER_ITEM_ID = 'wooden-sword';
 
 export const ITEMS: readonly Item[] = [
   // Helms
@@ -161,6 +166,7 @@ export const ITEMS: readonly Item[] = [
   a('kingsguard-plate', 'Kingsguard Plate', 'legendary', 'positions', { shape: 'cuirass', material: 'gilded', trim: 'gold' }),
   a('radiant-plate', 'Radiant Plate', 'legendary', 'all', { shape: 'radiant', material: 'gilded', trim: 'gold' }, true),
   // Weapons
+  { ...w('wooden-sword', 'Wooden Sword', 'common', 'endgames', { shape: 'shortsword', material: 'wood', trim: 'leather' }), earned: { starter: true } },
   w('cudgel', 'Cudgel', 'common', 'positions', { shape: 'club', material: 'wood' }),
   w('iron-mace', 'Iron Mace', 'uncommon', 'positions', { shape: 'club', material: 'iron' }),
   w('hedge-spear', 'Hedge Spear', 'uncommon', 'endgames', { shape: 'spear', material: 'iron', trim: 'iron' }),
