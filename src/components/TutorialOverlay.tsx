@@ -95,6 +95,16 @@ export function TutorialOverlay({
   const nextRef = useRef<HTMLButtonElement>(null);
   const [cardH, setCardH] = useState(200);
   const box = useTargetBox(getTarget, step);
+  // Shown once the target has held still (walkthrough F15): the first drill's
+  // board grows out of its loading placeholder, and a spotlight drawn on the
+  // placeholder used to slide across the screen to the real board.
+  const [settled, setSettled] = useState(false);
+  const boxKey = box ? `${Math.round(box.top)}:${Math.round(box.left)}:${Math.round(box.width)}:${Math.round(box.height)}` : 'none';
+  useEffect(() => {
+    if (settled) return;
+    const id = window.setTimeout(() => setSettled(true), 160);
+    return () => window.clearTimeout(id);
+  }, [boxKey, settled]);
 
   useLayoutEffect(() => {
     if (cardRef.current) setCardH(cardRef.current.offsetHeight);
@@ -120,11 +130,18 @@ export function TutorialOverlay({
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-labelledby={`${testId}-text`} data-testid={testId}>
+    <div
+      className={`fixed inset-0 z-[70] transition-opacity duration-200 ${settled ? 'opacity-100' : 'opacity-0'}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${testId}-text`}
+      data-testid={testId}
+      data-settled={settled || undefined}
+    >
       {box ? (
         <div
           aria-hidden
-          className="pointer-events-none fixed border-2 border-surface transition-all duration-200"
+          className={`pointer-events-none fixed border-2 border-surface ${settled ? 'transition-all duration-200' : ''}`}
           style={{
             top: box.top - PAD,
             left: box.left - PAD,
