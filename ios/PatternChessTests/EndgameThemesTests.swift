@@ -191,10 +191,9 @@ final class EndgameThemesTests: XCTestCase {
     func testOpponents() throws {
         let def = try XCTUnwrap(EndgameOpponent.defaultFor(rating: 1520))
         XCTAssertEqual(def.elo, 1720)
-        XCTAssertEqual(def.bot.id, "smothered-mate")
-        XCTAssertEqual(EndgameOpponent.defaultFor(rating: 1000)?.bot.id, "rookler")
+        XCTAssertEqual(def.bot.id, "graegan")
         let top = try XCTUnwrap(EndgameOpponent.defaultFor(rating: 2400))
-        XCTAssertEqual(top.bot.id, "clown-with-the-crown")
+        XCTAssertEqual(top.bot.id, "graegan")
         XCTAssertEqual(top.elo, 2600)
         XCTAssertEqual(EndgameOpponent.nearestRosterBot(1700)?.elo, 1800)
         XCTAssertEqual(EndgameOpponent.nearestRosterBot(100)?.id, BotRoster.shared.bots[0].id)
@@ -202,7 +201,7 @@ final class EndgameThemesTests: XCTestCase {
         let pick = try XCTUnwrap(EndgameOpponent.resolve(rating: 1520, pick: "two-knights"))
         XCTAssertEqual(pick.elo, 1400)
         XCTAssertFalse(pick.isDefault)
-        XCTAssertEqual(EndgameOpponent.resolve(rating: 1520, pick: "smothered-mate"), def)
+        XCTAssertEqual(EndgameOpponent.resolve(rating: 1520, pick: "graegan"), def)
         XCTAssertEqual(EndgameOpponent.resolve(rating: 1520, pick: "nobody"), def)
     }
 

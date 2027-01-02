@@ -16,6 +16,7 @@ final class JourneyLiveUITests: XCTestCase {
             if let v = env[key] { app.launchEnvironment[key] = v }
         }
         app.launchEnvironment["PC_RESET_SESSION"] = "1"
+        app.launchEnvironment["PC_SKIP_TOURS"] = "1"
         if let look = env["PC_APPEARANCE"] { app.launchArguments = ["-pc:appearance", look] }
         app.launchEnvironment.merge(extra) { _, new in new }
         app.launch()
@@ -51,7 +52,8 @@ final class JourneyLiveUITests: XCTestCase {
         el("journey-tour-next").tap()
         waitFor(el("journey-tour-jump"))
         shot("03-tour-jump")
-        let jump = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'jump-'")).firstMatch
+        // The Cudgel: gear, so the tour goes on to the armory.
+        let jump = el("jump-d2")
         reach(jump)
         shot("04-rows")
         jump.tap()
@@ -59,10 +61,18 @@ final class JourneyLiveUITests: XCTestCase {
         sleep(1)
         shot("05-reveal")
         for id in ["reveal-equip", "reveal-collect", "reveal-gate"] where el(id).exists { el(id).tap(); break }
+        sleep(2)
+        shot("06-tour-armory-card")
+        waitFor(el("journey-tour-open-armory"))
+        do {
+            reach(el("journey-tour-open-armory"))
+            el("journey-tour-open-armory").tap()
+            waitFor(el("journey-tour"))
+            sleep(1)
+            shot("06b-tour-gear")
+            el("journey-tour-next").tap()
+        }
         waitFor(el("journey-tour"))
-        sleep(1)
-        shot("06-tour-tabs")
-        el("journey-tour-next").tap()
         sleep(1)
         shot("07-tour-train")
         el("journey-tour-next").tap()
@@ -87,9 +97,14 @@ final class JourneyLiveUITests: XCTestCase {
         waitFor(el("gold-chip"))
         sleep(2)
         shot("21-today")
-        reach(el("journey-card"))
-        shot("22-journey-card")
-        el("journey-card").tap()
+        waitFor(el("knight-hero"))
+        reach(el("trophy-case"))
+        shot("22-trophy-case")
+        app.swipeUp()
+        sleep(1)
+        shot("22b-more")
+        for _ in 0..<5 { app.swipeDown(velocity: .fast) }
+        el("knight-hero-journey").tap()
         waitFor(el("journey-board"))
         sleep(1)
         shot("23-map")
@@ -219,7 +234,8 @@ final class JourneyLiveUITests: XCTestCase {
         waitFor(el("account-button"))
         sleep(4)
         XCTAssertFalse(el("gold-chip").exists)
-        XCTAssertFalse(el("journey-card").exists)
+        XCTAssertFalse(el("knight-hero").exists)
+        XCTAssertFalse(el("trophy-case").exists)
         shot("80-today-old-server")
         el("account-button").tap()
         waitFor(el("rank-badge"))
@@ -306,6 +322,144 @@ final class JourneyLiveUITests: XCTestCase {
         waitFor(el("account-button"))
         sleep(4)
         shot("97-today-face")
+    }
+
+    /// Today's first visit: three steps, then it stays away. Then collecting, and what gold is.
+    func testCTodayTourCollectAndExplainer() throws {
+        try launch(["PC_SKIP_TOURS": "0"])
+        if el("backpay-ok").waitForExistence(timeout: 12) { el("backpay-ok").tap() }
+        for n in 1...3 {
+            waitFor(el("dash-tour"))
+            sleep(1)
+            shot("a\(n)-today-tour")
+            el("dash-tour-next").tap()
+        }
+        sleep(1)
+        XCTAssertFalse(el("dash-tour").exists)
+        for _ in 0..<5 { app.swipeDown(velocity: .fast) }
+        sleep(1)
+        shot("a4-today")
+        let collect = el("notice-achievements-go")
+        if collect.exists {
+            reach(collect)
+            shot("a5-notices")
+            collect.tap()
+            waitFor(el("achievement-gold-toast"))
+            shot("a6-collected")
+            XCTAssertFalse(collect.waitForExistence(timeout: 2))
+        }
+        for _ in 0..<5 { app.swipeDown(velocity: .fast) }
+        sleep(7)
+        el("gold-chip").tap()
+        waitFor(el("gold-explainer-ok"))
+        sleep(1)
+        shot("a7-explainer")
+        el("gold-explainer-ok").tap()
+        sleep(1)
+        el("gold-chip").tap()
+        waitFor(el("armory"))
+    }
+
+    /// Play: the campaign door, the tactics stop, its drill, the duel it leads to, and paid help.
+    func testDCampaignStopAndDuel() throws {
+        try launch(["PC_DEBUG_TAB": "play"])
+        waitFor(el("pathway-lord-of-the-board"))
+        sleep(2)
+        shot("b1-door")
+        XCTAssertFalse(el("pathway-checkham-city").exists)
+        el("pathway-lord-of-the-board").tap()
+        waitFor(el("story-hero"))
+        let start = el("campaign-stop-start")
+        reach(start)
+        sleep(1)
+        shot("b2-stop")
+        start.tap()
+        let board = el("drill-board")
+        waitFor(board)
+        let answers = ["3R2K1": "d1d8", "4R1K1": "e1e8", "2R4K": "c1c8", "K5R1": "g1g8"]
+        for _ in 1...3 {
+            sleep(2)
+            for b in app.buttons.allElementsBoundByIndex where b.identifier.hasSuffix("-skip") && b.isHittable { b.tap(); sleep(1) }
+            let placement = ((board.value as? String) ?? "").split(separator: " ").first.map(String.init) ?? ""
+            guard let uci = answers[placement.split(separator: "/").last.map(String.init) ?? ""] else { shot("failed"); return XCTFail("unknown board \(placement)") }
+            move(board, uci)
+            waitFor(el("drill-next"))
+            el("drill-next").tap()
+        }
+        waitFor(el("complete-duel"))
+        sleep(1)
+        shot("b3-to-duel")
+        el("complete-duel").tap()
+        waitFor(el("story-intro-text"))
+        sleep(1)
+        shot("b4-intro")
+        if !el("story-start").exists { app.buttons["1400"].firstMatch.tap() }
+        waitFor(el("story-start"))
+        el("story-start").tap()
+        let duel = el("story-board")
+        waitFor(duel)
+        sleep(2)
+        shot("b5-duel")
+        waitFor(el("story-hint"))
+        el("story-hint").tap()
+        sleep(3)
+        shot("b6-hint")
+        XCTAssertTrue(el("story-hint").label.hasPrefix("Hint shown"), el("story-hint").label)
+        move(duel, "e2e4")
+        let back = el("story-takeback")
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: back)
+        waitForExpectations(timeout: 40)
+        sleep(1)
+        shot("b7-after-move")
+        back.tap()
+        sleep(3)
+        shot("b8-taken-back")
+        XCTAssertFalse(back.isEnabled)
+        el("story-draw").tap(); sleep(1); el("story-draw").tap(); sleep(1)
+        shot("b9-draw-refused")
+    }
+
+    private func move(_ board: XCUIElement, _ uci: String) {
+        let c = Array(uci)
+        for sq in [String(c[0...1]), String(c[2...3])] {
+            let q = Array(sq), file = Int(q[0].asciiValue!) - 97, rank = Int(String(q[1]))!
+            board.coordinate(withNormalizedOffset: CGVector(dx: (Double(file) + 0.5) / 8, dy: (Double(8 - rank) + 0.5) / 8)).tap()
+        }
+    }
+
+    /// The Games tab as the castle's records.
+    func testEVault() throws {
+        try launch(["PC_DEBUG_TAB": "games"])
+        waitFor(el("vault-header"))
+        waitFor(el("game-row"))
+        sleep(1)
+        shot("c1-vault")
+    }
+
+    /// Production before the new server code: the knight leads Today, with nothing
+    /// to collect and no paid help in a duel.
+    func testFServerWithoutCollectingOrHelp() throws {
+        try launch()
+        waitFor(el("knight-hero"))
+        sleep(4)
+        XCTAssertFalse(el("notice-achievements-go").exists)
+        shot("d1-today")
+        try launch(["PC_DEBUG_TAB": "play"])
+        waitFor(el("pathway-lord-of-the-board"))
+        el("pathway-lord-of-the-board").tap()
+        waitFor(el("story-hero"))
+        reach(el("campaign-stop-start"))
+        shot("d2-stop")
+        let duel = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'duel'")).firstMatch
+        reach(duel)
+        duel.tap()
+        waitFor(el("story-start"))
+        el("story-start").tap()
+        waitFor(el("story-board"))
+        sleep(2)
+        XCTAssertFalse(el("story-hint").exists)
+        XCTAssertFalse(el("story-takeback").exists)
+        shot("d3-duel")
     }
 
     /// A server without the shop: no prices, no newer faces.

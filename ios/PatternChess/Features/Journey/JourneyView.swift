@@ -127,6 +127,7 @@ struct JourneyView: View {
                             Button("Open the armory") { tab = .armory }.buttonStyle(.pc(.primary, compact: true)).accessibilityIdentifier("journey-tour-open-armory")
                             Button("Skip the tour", action: endTour).buttonStyle(.pc(.plain, fullWidth: false, compact: true))
                         }
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("journey-tour-armory")
                     }
                     if let error {

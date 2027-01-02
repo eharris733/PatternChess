@@ -288,13 +288,12 @@ final class EndgameRulesTests: XCTestCase {
 
     // MARK: - Opponent + intro
 
-    func testDefaultOpponentIsNearestRosterBotAtRatingPlus200() throws {
+    func testDefaultOpponentIsTheGraeganAtRatingPlus200() throws {
         let bots = BotRoster.shared.bots
         let def = try XCTUnwrap(EndgameOpponent.defaultFor(rating: 1500, bots: bots))
         XCTAssertEqual(def.elo, 1700)
         XCTAssertTrue(def.isDefault)
-        let nearest = bots.map { abs($0.elo - 1700) }.min()
-        XCTAssertEqual(BotRoster.shared.bot(def.bot.id).map { abs($0.elo - 1700) }, nearest)
+        XCTAssertEqual(def.bot.id, "graegan")
     }
 
     func testNearestRosterBotTieGoesToTheStrongerOne() throws {

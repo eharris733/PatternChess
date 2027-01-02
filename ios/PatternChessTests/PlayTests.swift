@@ -76,7 +76,7 @@ final class PlayTests: XCTestCase {
 
     func testEveryTrackNamesAStorySceneAndAFileThatPlays() throws {
         let tracks = StoryMusicManifest.shared.tracks
-        XCTAssertEqual(Set(tracks.keys), ["village", "forest"])
+        XCTAssertEqual(Set(tracks.keys), ["village", "forest", "classroom"])
         for (scene, track) in tracks {
             XCTAssertNotNil(UIImage(named: "story-scene-\(scene)"), scene)
             XCTAssertTrue(track.volume > 0 && track.volume <= 1, scene)

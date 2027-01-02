@@ -19,7 +19,7 @@ final class JourneyTests: XCTestCase {
 
     func testTablesLoad() {
         XCTAssertEqual(engine.maps.map(\.id), ["hamlet", "village", "city", "kingdom"])
-        XCTAssertEqual(engine.items.count, 64)
+        XCTAssertEqual(engine.items.count, 65)
         XCTAssertEqual(engine.ranks.count, 12)
         XCTAssertEqual(engine.rankPurse(3), 300)
         XCTAssertEqual(engine.renownPurse, 1500)

@@ -76,7 +76,7 @@ struct TodayView: View {
         .onChange(of: changing) { proxy.scrollTo("top", anchor: .top) }
         .onChange(of: tour) { _, step in
             guard step > 0 else { return }
-            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(TodayTour.anchors[step - 1], anchor: step == 1 ? .top : .center) }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(TodayTour.anchors[step - 1], anchor: step == 3 ? .center : .top) }
         }
         // Rows scroll under the status bar, never through the clock.
         .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(PC.paper, ignoresSafeAreaEdges: .top) }
