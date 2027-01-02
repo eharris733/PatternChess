@@ -23,6 +23,9 @@ export type LeaderboardMetric = 'gold' | 'solved' | 'mastered' | 'elo' | 'streak
 export type LeaderboardWindow = 'all' | 'week';
 export type SupporterBadge = 'supporter' | 'early';
 
+/** Ledger reasons left out of this week's Richest: one-off purses, not play. */
+export const WEEK_EXCLUDED_GOLD = ['backpay', 'rank', 'achievement', 'baron_bonus', 'manual'] as const;
+
 const METRICS: readonly LeaderboardMetric[] = ['gold', 'solved', 'mastered', 'elo', 'streak', 'openings', 'endgames'];
 const WINDOWS: readonly LeaderboardWindow[] = ['all', 'week'];
 
@@ -212,9 +215,9 @@ async function metricValues(
         await all(
           db,
           `SELECT user_id, sum(amount) AS value FROM gold_ledger
-           WHERE amount > 0 AND (?1 = 0 OR created_at >= ?2)
+           WHERE amount > 0 AND (?1 = 0 OR (created_at >= ?2 AND reason NOT IN (${WEEK_EXCLUDED_GOLD.map(() => '?').join(', ')})))
            GROUP BY user_id`,
-          [week ? 1 : 0, since],
+          [week ? 1 : 0, since, ...WEEK_EXCLUDED_GOLD],
         ),
       );
     case 'solved':

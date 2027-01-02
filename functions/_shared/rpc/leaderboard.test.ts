@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  WEEK_EXCLUDED_GOLD,
   __test,
   cached,
   cachedRanking,
@@ -239,6 +240,25 @@ describe('leaderboard (SQLite)', () => {
     expect(week.since).toBe('2026-11-16T00:00:00.000Z');
     expect(week.rows.map((r) => [r.label, r.value])).toEqual([['Alpha', 6]]);
     expect(week.me).toBeNull();
+  });
+
+  it('gold this week counts play only: back-pay and purses paid this week stay on all time', async () => {
+    addUser('u1', { lichess_username: 'Veteran' });
+    addUser('u2', { lichess_username: 'Newcomer' });
+    const pay = (uid: string, amount: number, reason: string) => {
+      n += 1;
+      db.sqlite
+        .prepare('INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(`l${n}`, uid, amount, amount, reason, `r${n}`, '2026-11-18T10:00:00.000Z');
+    };
+    for (const reason of WEEK_EXCLUDED_GOLD) pay('u1', 1000, reason);
+    pay('u1', 30, 'position');
+    pay('u2', 60, 'position');
+    pay('u2', 20, 'rent');
+    const week = await __test.leaderboard(db, 'u2', 'gold', 'week', 20, NOW);
+    expect(week.rows.map((r) => [r.label, r.value])).toEqual([['Newcomer', 80], ['Veteran', 30]]);
+    const all = await __test.leaderboard(db, 'u2', 'gold', 'all', 20, NOW);
+    expect(all.rows[0]).toMatchObject({ label: 'Veteran', value: 5030 });
   });
 
   it('never shows a display name: players with no chess handle get a stable generated one', async () => {

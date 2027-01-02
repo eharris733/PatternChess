@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  perkGoldPerDay,
   GOLD_RATES,
   MASTERED_CYCLE,
   backpay,
@@ -133,5 +134,21 @@ describe('gold rules', () => {
     expect(rankPurse(12)).toBe(1200);
     expect(backpay({ positions: 10, openings: 0, endgames: 0, mastered: 0 })).toBe(25);
     expect(backpay({ positions: 0, openings: 0, endgames: 2, mastered: 1 })).toBe(35);
+  });
+});
+
+describe('perkGoldPerDay (audit 4.2)', () => {
+  const day = { positions: 10, openings: 3, endgames: 2, rent: 10 };
+  it('prices a perk on the player’s usual day', () => {
+    expect(perkGoldPerDay('positions', 5, day)).toBe(3); // 10 × 5 gold × 5%
+    expect(perkGoldPerDay('endgames', 10, day)).toBe(3); // 2 × 15 × 10%
+    expect(perkGoldPerDay('all', 4, day)).toBe(4); // (50 + 9 + 30) × 4%
+    expect(perkGoldPerDay('rent', 10, day)).toBe(1);
+  });
+  it('never says 0 for a perk that pays, and stays quiet for perks that aren’t daily', () => {
+    expect(perkGoldPerDay('openings', 1, day)).toBe(1);
+    expect(perkGoldPerDay('mastery', 10, day)).toBeNull();
+    expect(perkGoldPerDay('jumps', 10, day)).toBeNull();
+    expect(perkGoldPerDay('rent', 10, { ...day, rent: 0 })).toBeNull();
   });
 });
