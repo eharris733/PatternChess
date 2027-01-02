@@ -1847,6 +1847,7 @@
   "armory.upgradeHammer": "Usar un martillo",
   "armory.maxLevel": "Nivel máximo",
   "armory.nextLevel": "Siguiente nivel: {perk}",
+  "armory.nextLook": "Nuevo aspecto en el nivel {level}",
   "armory.short": "Aún no tienes oro suficiente",
   "armory.all": "Todo",
   "journey.error": "No se pudo completar. Inténtalo de nuevo.",

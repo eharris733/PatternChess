@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth';
 import { useJourney } from '../../hooks/useJourney';
-import { shownItemIds } from '../../lib/equipment';
+import { levelsOf, shownItemIds } from '../../lib/equipment';
 import { cheapestJump, jumpOptions, mapById } from '../../lib/journey';
 import { RANKS } from '../../lib/ranks';
 import { useT } from '../../i18n/useT';
@@ -27,6 +27,7 @@ export function KnightHero({ greeting }: { greeting: string }) {
   const { data: s } = useJourney();
   const { r, name, toNext, isPending } = useRankSummary();
   const worn = useMemo(() => shownItemIds(s?.items ?? [], s?.hiddenSlots ?? []), [s?.items, s?.hiddenSlots]);
+  const levels = useMemo(() => levelsOf(s?.items ?? []), [s?.items]);
 
   // "40 gold to your next jump" while a jump is out of reach (a reachable one is a notice below).
   const jumpLine = useMemo(() => {
@@ -50,7 +51,7 @@ export function KnightHero({ greeting }: { greeting: string }) {
         aria-label={t('nav.yourKnight')}
         data-testid="knight-hero-knight"
       >
-        <PixelKnight equipped={worn} className="block aspect-square h-auto w-full" title={t('nav.yourKnight')} />
+        <PixelKnight equipped={worn} levels={levels} className="block aspect-square h-auto w-full" title={t('nav.yourKnight')} />
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">

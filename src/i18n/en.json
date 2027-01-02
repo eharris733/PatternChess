@@ -1758,6 +1758,7 @@
   "armory.upgradeHammer": "Use a hammer",
   "armory.maxLevel": "Top level",
   "armory.nextLevel": "Next level: {perk}",
+  "armory.nextLook": "New look at level {level}",
   "armory.short": "Not enough gold yet",
   "armory.all": "All",
   "journey.error": "That didn't go through. Try again.",

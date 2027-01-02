@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useJourney } from '../../hooks/useJourney';
 import { cheapestJump, jumpOptions, mapById } from '../../lib/journey';
-import { shownItemIds } from '../../lib/equipment';
+import { levelsOf, shownItemIds } from '../../lib/equipment';
 import { useT } from '../../i18n/useT';
 import { PixelKnight } from './pixels';
 
@@ -33,7 +33,7 @@ export function JourneyNudge({ className }: { className?: string }) {
       data-testid="journey-nudge"
     >
       <div className="h-12 w-12 shrink-0 border-2 border-text-primary bg-[#EFE4C8]">
-        <PixelKnight equipped={worn} className="h-full w-full" />
+        <PixelKnight equipped={worn} levels={levelsOf(s.items)} className="h-full w-full" />
       </div>
       <span className="flex-1 text-sm font-semibold text-text-primary">{line}</span>
       <span className="btn-ghost !h-9">{t('nav.journey')}</span>

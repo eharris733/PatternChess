@@ -11,7 +11,7 @@ import {
   spritePixels,
   type PixelRun,
 } from '../../lib/armoryArt';
-import { SLOT_ART, itemById, loadoutFor, type Item } from '../../lib/equipment';
+import { SLOT_ART, itemById, loadoutFor, upgradedArt, type Item } from '../../lib/equipment';
 import { knightFace } from '../../lib/knightFace';
 import { useMyAvatarParts } from '../knight/KnightBust';
 import type { AvatarParts } from '../../lib/avatar';
@@ -42,24 +42,43 @@ export function PixelRuns({ runs, size, className, title }: { runs: readonly Pix
  * own face (src/lib/knightFace.ts; the classic face signed out). `banner`
  * draws the backdrop too.
  */
-export function PixelKnight({ equipped, banner = true, className, title, faceOverride }: { equipped: readonly string[]; banner?: boolean; className?: string; title?: string; /** Face parts drawn over the player's own (the Baron sheet's preview of a locked option). */ faceOverride?: Partial<AvatarParts> | null }) {
+export function PixelKnight({
+  equipped,
+  banner = true,
+  className,
+  title,
+  faceOverride,
+  levels,
+}: {
+  equipped: readonly string[];
+  banner?: boolean;
+  className?: string;
+  title?: string;
+  /** Face parts drawn over the player's own (the Baron sheet's preview of a locked option). */
+  faceOverride?: Partial<AvatarParts> | null;
+  /** Each item's level, so upgrades show (walkthrough P10); the player's own knight only. */
+  levels?: Readonly<Record<string, number>>;
+}) {
   const own = useMyAvatarParts();
   const parts = useMemo(() => (own && faceOverride ? { ...own, ...faceOverride } : own), [own, faceOverride]);
+  const levelKey = levels ? Object.entries(levels).map(([k, v]) => `${k}:${v}`).join(',') : '';
   const runs = useMemo(() => {
     const items = equipped.map((id) => itemById(id)).filter((i): i is Item => !!i);
-    const l = loadoutFor(items);
+    const l = loadoutFor(items, [], levels);
     const face = parts ? knightFace(parts) : undefined;
     return banner ? knightPixels(l, face) : knightPixels({ ...l, banner: null }, face);
-  }, [equipped, banner, parts]);
+    // levelKey stands for levels.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [equipped, banner, parts, levelKey]);
   return <PixelRuns runs={runs} size={KNIGHT_GRID} className={className} title={title} />;
 }
 
 /** One item, cropped from its art. */
-export function ItemIcon({ itemId, className }: { itemId: string; className?: string }) {
+export function ItemIcon({ itemId, level = 1, className }: { itemId: string; /** Upgrades show (walkthrough P10). */ level?: number; className?: string }) {
   const icon = useMemo(() => {
     const it = itemById(itemId);
-    return it ? itemIconPixels(it.art, SLOT_ART[it.slot]) : null;
-  }, [itemId]);
+    return it ? itemIconPixels(upgradedArt(it, level), SLOT_ART[it.slot]) : null;
+  }, [itemId, level]);
   if (!icon) return null;
   return <PixelRuns runs={icon.runs} size={icon.size} className={className} />;
 }

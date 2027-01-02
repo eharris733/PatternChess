@@ -9,7 +9,7 @@ import { supabaseService, type JourneyState } from '../services/supabaseService'
 import { ApiError } from '../lib/api';
 import { track } from '../lib/analytics';
 import { JOURNEY_MAPS, JOURNEY_MAP_NAME, cheapestJump, jumpOptions, mapById, type JumpOption, type Prize } from '../lib/journey';
-import { itemById, shownItemIds, type Slot } from '../lib/equipment';
+import { itemById, levelsOf, shownItemIds, type Slot } from '../lib/equipment';
 import { RARITY_COLOR } from '../lib/armoryArt';
 import { GOLD_RATES, formatMultiplier } from '../lib/gold';
 import { DEFAULT_DAILY_GOALS } from '../lib/dailyGoal';
@@ -379,6 +379,7 @@ export default function JourneyRoute() {
               claimed={mapState.claimed}
               options={options}
               equipped={shown}
+              levels={levelsOf(s.items)}
               hot={hot}
               onHot={setHot}
               onPick={pickOnBoard}
