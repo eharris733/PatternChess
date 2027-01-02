@@ -94,5 +94,5 @@ test('a garbage payload shows the invalid-link card with a signup CTA', async ({
   await expect(page.getByText('This puzzle link is invalid')).toBeVisible();
   const cta = page.getByRole('link', { name: /Train your own blunders/i });
   await expect(cta).toBeVisible();
-  await expect(cta).toHaveAttribute('href', '/login');
+  await expect(cta).toHaveAttribute('href', '/login?mode=signup');
 });
