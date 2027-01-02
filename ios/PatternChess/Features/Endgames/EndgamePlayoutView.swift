@@ -39,6 +39,10 @@ struct EndgamePlayoutView: View {
     /// Which move of the slip sentence is on the board (nil = the play-out's own board).
     @State private var slipView: SlipView?
 
+    /// "Move taken back" for two seconds after each press.
+    @State private var tookBack = false
+    @State private var takeBacks = 0
+
     /// What the finished play-out means for the ladder, shown under the result.
     enum ResultNote: Equatable { case tookBack, practice(Date), comesBack(Int) }
 
@@ -92,7 +96,7 @@ struct EndgamePlayoutView: View {
                 PlayoutBody(
                     scenario: scenario, session: session, opponent: opponent, defaultOpponent: defaultOpponent,
                     rating: rating, note: note, planDone: planGoalMet && runNext == nil, introShowing: $introShowing, slipView: $slipView,
-                    onPick: pickOpponent
+                    tookBack: tookBack, onPick: pickOpponent
                 )
                 actionBar(session)
             } else if blocked {
@@ -108,6 +112,11 @@ struct EndgamePlayoutView: View {
             if session == nil && !blocked { begin(at: 0) }
         }
         .onDisappear { session?.cancel() }
+        .task(id: takeBacks) {
+            guard tookBack else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { tookBack = false }
+        }
         .onChange(of: session?.phase) { slipView = nil }
         .onChange(of: session?.history.count) { if (session?.history.count ?? 0) > 0 { introShowing = false } }
         .overlay { ConfettiView(trigger: confetti) }
@@ -232,7 +241,7 @@ struct EndgamePlayoutView: View {
             case .idle, .solving, .judging, .thinking:
                 HStack(spacing: 10) {
                     Button { session.hint() } label: {
-                        GlyphLabel(session.hintLevel == 0 ? "Hint" : session.hintLevel == 1 ? "Show move" : "Hint used", .bulb)
+                        GlyphLabel(session.hintLevel == 0 ? "Hint 1 of 2" : session.hintLevel == 1 ? "Hint 2 of 2" : "No hints left", .bulb)
                     }
                     .buttonStyle(.pc(.secondary))
                     .disabled(!session.canHint)
@@ -240,6 +249,9 @@ struct EndgamePlayoutView: View {
                     Button {
                         slipView = nil
                         session.takeBack()
+                        takeBacks += 1
+                        tookBack = true
+                        Haptics.select()
                     } label: {
                         GlyphLabel("Take back", .undo)
                     }
@@ -307,6 +319,8 @@ private struct PlayoutBody: View {
     let planDone: Bool
     @Binding var introShowing: Bool
     @Binding var slipView: SlipView?
+    /// A move was just taken back.
+    let tookBack: Bool
     let onPick: (String) -> Void
 
     /// Room the result needs under the board.
@@ -345,7 +359,10 @@ private struct PlayoutBody: View {
                 .accessibilityIdentifier("playout-unplayable")
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                if session.history.isEmpty, let opponent {
+                if introShowing, session.history.isEmpty {
+                    // Under the board, never over it.
+                    IntroBubble { introShowing = false }
+                } else if session.history.isEmpty, let opponent {
                     OpponentPicker(opponent: opponent, defaultOpponent: defaultOpponent, rating: rating, compact: true, onPick: onPick)
                 } else {
                     Text("\(EGCopy.goalVerb(session.target)) \(botName)")
@@ -371,7 +388,7 @@ private struct PlayoutBody: View {
             EndgameGoalPill(target: session.target, prefixed: true)
             Spacer(minLength: 4)
             if session.isPlaying {
-                Text(session.phase == .solving ? "Your move" : "\(botName) is thinking…")
+                Text(tookBack ? "Move taken back" : session.phase == .solving ? "Your move" : "\(botName) is thinking…")
                     .font(PCFont.bodyStrong)
                     .foregroundStyle(PC.ink)
                     .lineLimit(1)
@@ -395,7 +412,7 @@ private struct PlayoutBody: View {
             fen: p?.fen ?? session.fen,
             orientation: side,
             lastMove: p != nil ? p?.lastMove : session.lastMove,
-            movable: session.acceptsInput && !introShowing ? side : nil,
+            movable: session.acceptsInput ? side : nil,
             arrows: p?.arrows ?? hintArrows,
             marks: p == nil ? hintMarks : [],
             onMove: { session.play($0) },
@@ -404,11 +421,6 @@ private struct PlayoutBody: View {
         )
         .aspectRatio(1, contentMode: .fit)
         .accessibilityIdentifier("endgame-board")
-        .overlay {
-            if introShowing && session.isPlaying && session.history.isEmpty {
-                IntroBubble { introShowing = false }
-            }
-        }
     }
 
     private var hintArrows: [BoardArrow] {
@@ -571,38 +583,34 @@ private struct IntroBubble: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        ZStack {
-            PC.inkFixed.opacity(0.12)
-            VStack(alignment: .leading, spacing: 12) {
-                Text(EGCopy.introBody)
-                    .font(PCFont.body)
-                    .foregroundStyle(PC.bg)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    Text("First time only").font(PCFont.mono(12, .semibold)).foregroundStyle(PC.bg)
-                    Spacer(minLength: 4)
-                    Button(action: onDismiss) {
-                        Text("Play it out")
-                            .font(PCFont.mono(14, .bold))
-                            .foregroundStyle(PC.bg)
-                            .fixedSize()
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: PC.tap)
-                            .overlay(Rectangle().strokeBorder(PC.bg, lineWidth: PC.border))
-                    }
-                    .buttonStyle(PCRowButtonStyle())
-                    .accessibilityIdentifier("endgames-intro-go")
+        VStack(alignment: .leading, spacing: 12) {
+            Text(EGCopy.introBody)
+                .font(PCFont.body)
+                .foregroundStyle(PC.bg)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Text("First time only").font(PCFont.mono(12, .semibold)).foregroundStyle(PC.bg)
+                Spacer(minLength: 4)
+                Button(action: onDismiss) {
+                    Text("Play it out")
+                        .font(PCFont.mono(14, .bold))
+                        .foregroundStyle(PC.bg)
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: PC.tap)
+                        .overlay(Rectangle().strokeBorder(PC.bg, lineWidth: PC.border))
                 }
+                .buttonStyle(PCRowButtonStyle())
+                .accessibilityIdentifier("endgames-intro-go")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(PC.ink)
-            .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
-            .background(PC.action.offset(x: 4, y: 4))
-            .padding(16)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Endgames")
-            .accessibilityIdentifier("endgames-intro")
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(PC.ink)
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+        .background(PC.action.offset(x: 4, y: 4))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Endgames")
+        .accessibilityIdentifier("endgames-intro")
     }
 }

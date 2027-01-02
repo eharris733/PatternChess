@@ -69,6 +69,12 @@ enum Adjudication {
     static let winHoldPct: Double = 75 // classifyGameState's missedWin band
     static let drawHoldPct: Double = failBelowPct
 
+    /// A win that slipped to a dead-level position: after this many user moves
+    /// within `deadLevelCp` of 0 the play-out ends as a draw, naming the move
+    /// the win went at (`DEAD_LEVEL_MOVES`, `DEAD_LEVEL_CP`).
+    static let deadLevelMoves = 8
+    static let deadLevelCp = 50
+
     /// `DRAW_ACCEPT_CP`, `DRAW_ACCEPT_MIN_DEPTH`, `DRAW_ACCEPT_QUIET_PLIES` (8 quiet moves each side).
     static let drawAcceptCp = 30
     static let drawAcceptMinDepth = 18

@@ -122,6 +122,8 @@ struct DrillView: View {
     @State private var focus: DrillFocus
     /// Part of a plan run: the run stops at the step's goal, then moves on.
     @State private var planRun: Bool
+    /// The campaign's tactics stop before this challenger.
+    @State private var campaignStop: String?
     /// A guest account's session (GuestTrainingRoot): no header (the guest top
     /// bar has it), new positions join while the first import runs, and the end
     /// of the session is the sign-up wall instead of the summary.
@@ -141,11 +143,12 @@ struct DrillView: View {
         var onWall: () -> Void
     }
 
-    init(focus: DrillFocus, planRun: Bool = false, lead: String? = nil, guest: GuestHooks? = nil,
+    init(focus: DrillFocus, planRun: Bool = false, lead: String? = nil, campaignStop: String? = nil, guest: GuestHooks? = nil,
          embedded: Bool = false, backLabel: String = DrillCopy.backToToday, onChooseFocus: @escaping () -> Void = {}) {
         self.backLabel = backLabel
         _focus = State(initialValue: focus)
         _planRun = State(initialValue: planRun)
+        _campaignStop = State(initialValue: campaignStop)
         self.lead = lead
         self.guest = guest
         self.embedded = embedded
@@ -179,6 +182,7 @@ struct DrillView: View {
                         session: session,
                         focus: focus,
                         planRun: planRun,
+                        campaignStop: campaignStop,
                         embedded: embedded,
                         backLabel: backLabel,
                         onClose: close,
@@ -206,6 +210,7 @@ struct DrillView: View {
         .task(id: guest != nil) { await followImport() }
         .onChange(of: session.map { "\($0.phase)|\($0.index)" }) {
             guard let session else { return }
+            if session.phase == .complete, session.totalAttempted > 0, let campaignStop { Campaign.markDone(app.profile?.id, bot: campaignStop) }
             walkthrough.observe(session, context: context)
             updateOpeningTip(session)
         }
@@ -284,7 +289,7 @@ struct DrillView: View {
     private var header: some View {
         DrillHeader(
             session: session,
-            title: focus.title,
+            title: campaignStop == nil ? focus.title : "Tactics stop",
             today: today,
             embedded: embedded,
             onClose: close,
@@ -345,6 +350,7 @@ struct DrillView: View {
             await recorder?.finish()
             seen.formUnion(session?.attemptedIds ?? [])
             planRun = nextPlanRun
+            campaignStop = nil
             focus = next
             session = nil
             recorder = nil
@@ -426,6 +432,12 @@ struct DrillView: View {
             // The Train step leaves opening drills to Openings; endgame play-outs
             // aren't on iOS yet, so those stay for the web.
             items = try await API.dueBlunders().filter { $0.drillKind == .tactic }
+            // A plan run covers the whole step in one session: a due queue
+            // shorter than the goal is topped up with what's due next.
+            if planSized, guest == nil, items.count < (PlanRun.caps(openings: false, plan: app.plan).positions ?? 0) {
+                let have = Set(items.map(\.id))
+                items += try await upcoming(excludeKind: .opening).filter { $0.drillKind == .tactic && !have.contains($0.id) }
+            }
             // A new player's first positions lead with their biggest swings
             // (src/lib/showcase.ts): only until 30 first-attempt positions.
             if Showcase.inShowcase(positionsTrained: app.totals?.positions) {
@@ -479,10 +491,15 @@ struct DrillView: View {
         let day = app.plan.today
         let tz = app.tz
         let fresh = { (d: BlunderRow) in d.lastDrilledDate.map { LocalDate.localDate(tz: tz, date: $0) != day } ?? true }
-        var rows = try await API.drillsOfKind(.opening).filter { $0.isDue() && fresh($0) }
-        if rows.isEmpty { rows = try await upcoming(kind: .opening).filter(fresh) }
+        let rows = try await API.drillsOfKind(.opening).filter { $0.isDue() && fresh($0) }
+        // Due reviews first, then practice ahead, so one session covers the step.
+        let have = Set(rows.map(\.id))
+        let ahead = rows.count < (PlanRun.caps(openings: true, plan: app.plan).openings ?? 0)
+            ? try await upcoming(kind: .opening).filter { fresh($0) && !have.contains($0.id) } : []
         let table = await OpeningTable.load(profile: app.profile)
-        return OpeningKey.planDrills(rows, focus: app.profile?.openingFocus, games: table.gamesByKey)
+        let focus = app.profile?.openingFocus
+        return OpeningKey.planDrills(rows, focus: focus, games: table.gamesByKey)
+            + OpeningKey.planDrills(ahead, focus: focus, games: table.gamesByKey)
     }
 }
 

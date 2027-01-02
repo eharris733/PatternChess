@@ -66,7 +66,7 @@ enum EGCopy {
         if s.phase == .passed { return s.target == .win ? "Won" : "Held" }
         let after = s.slip?.evalAfterSlip
         let failedWinIsDraw = s.target == .win && s.terminal != .checkmateByOpponent
-            && (s.terminal == .stalemate || s.terminal == .drawRule || after == nil || -(after ?? 0) > -lostAfterSlipCp)
+            && (s.slip?.drawnOut == true || s.terminal == .stalemate || s.terminal == .drawRule || after == nil || -(after ?? 0) > -lostAfterSlipCp)
         return failedWinIsDraw ? "Draw" : "Lost"
     }
 

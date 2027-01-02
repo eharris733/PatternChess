@@ -22,6 +22,8 @@ final class AppRouter {
         var planRun = false
         /// Open on this position (the one onboarding showed).
         var lead: String? = nil
+        /// The campaign's tactics stop before this challenger.
+        var campaignStop: String? = nil
     }
 
     var tab: AppTab = .today
@@ -71,6 +73,9 @@ struct EndgamesRequest: Identifiable {
         var tab: JourneyTab = .map
     }
 
+    /// What gold is: shown on the first tap of the chip.
+    var explainGold = false
+
     /// The knight's journey (map, armory, estates), full screen.
     var journey: JourneyRequest?
 
@@ -114,7 +119,7 @@ struct EndgamesRequest: Identifiable {
 
     /// Start a drill run, unless the free daily limit for its kind is used up
     /// (then the daily-limit sheet, like `useQuotaGuard`).
-    func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false, lead: String? = nil) {
+    func startDrill(_ focus: DrillFocus, app: AppModel, planRun: Bool = false, lead: String? = nil, campaignStop: String? = nil) {
         let q = app.quota
         if !q.unlimited {
             let kind: QuotaKind = focus.quotaKind
@@ -124,7 +129,7 @@ struct EndgamesRequest: Identifiable {
                 return
             }
         }
-        drill = DrillRequest(focus: focus, planRun: planRun, lead: lead)
+        drill = DrillRequest(focus: focus, planRun: planRun, lead: lead, campaignStop: campaignStop)
     }
 
     /// Guest mode: anything that needs an account opens the sign-in sheet.
@@ -132,6 +137,15 @@ struct EndgamesRequest: Identifiable {
         signInReason = reason
         signInCreates = create
         showSignIn = true
+    }
+
+    /// From a cleared tactics stop on to its duel, once the drill has closed.
+    func openDuel(_ botId: String) {
+        drill = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            botGame = BotGameRequest(botId: botId)
+        }
     }
 
     func openEndgames(planRun: Bool = false, theme: EndgameTheme? = nil) {
@@ -319,6 +333,8 @@ struct SignedInRoot: View {
                     case .games: AnyView(NavigationStack { GamesView() })
                     }
                 }
+                .collectedToast()
+                .goldExplainer()
                 // A new theme or piece set redraws every tab.
                 .id(LookModel.shared.key)
             }
@@ -355,7 +371,7 @@ struct SignedInRoot: View {
             await bootstrap()
         }
         .fullScreenCover(item: $router.drill) { request in
-            NavigationStack { DrillView(focus: request.focus, planRun: request.planRun, lead: request.lead) }
+            NavigationStack { DrillView(focus: request.focus, planRun: request.planRun, lead: request.lead, campaignStop: request.campaignStop) }
                 .goldPop()
                 .overlay(alignment: .top) { ResumedToast() }
                 .paywallSheet()

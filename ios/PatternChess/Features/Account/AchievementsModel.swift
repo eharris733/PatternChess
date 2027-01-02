@@ -30,6 +30,9 @@ final class AchievementsModel {
     /// Newly earned achievements waiting for their celebration.
     var celebrations: [AchievementDef] = []
 
+    /// Whose gold to re-read once new unlocks are recorded.
+    @ObservationIgnored private weak var app: AppModel?
+
     private static let staleAfter: TimeInterval = 5 * 60
 
     var ready: Bool { metrics != nil }
@@ -52,6 +55,7 @@ final class AchievementsModel {
     /// Reads every metric source. Skips the work when a fresh read exists unless `force`.
     func load(_ app: AppModel, force: Bool = false) async {
         guard !app.isSignedOut, let profile = app.profile else { return }
+        self.app = app
         if userId != profile.id {
             reset()
             userId = profile.id
@@ -141,6 +145,8 @@ final class AchievementsModel {
             Task {
                 guard (try? await API.recordAchievements(toRecord)) != nil else { return }
                 Self.write(recordedKey, Self.read(recordedKey).union(toRecord))
+                // They may pay: show what's ready to collect.
+                await app?.gold.loadPurses()
             }
         }
     }
@@ -170,7 +176,7 @@ struct AchievementCelebration: ViewModifier {
             .overlay { if showing != nil { ConfettiView(trigger: confetti).allowsHitTesting(false) } }
             .overlay(alignment: .top) {
                 if let def = showing {
-                    AchievementBanner(def: def, onClose: { dismiss() }, onShare: {
+                    AchievementBanner(def: def, purse: app.gold.ready.first { $0.id == def.id }, onClose: { dismiss() }, onShare: {
                         sharing = AchievementCardInput.make(def, profile: app.profile, rarityPct: model.rarityPct(def.id))
                         dismiss()
                     })
@@ -209,6 +215,8 @@ struct AchievementCelebration: ViewModifier {
 
 private struct AchievementBanner: View {
     var def: AchievementDef
+    /// Its gold, when it's waiting to be collected.
+    var purse: AchievementPurse?
     var onClose: () -> Void
     var onShare: () -> Void
 
@@ -229,10 +237,14 @@ private struct AchievementBanner: View {
             }
             .buttonStyle(PCRowButtonStyle())
             .accessibilityLabel("Achievement unlocked: \(def.title). \(def.description)")
-            Button(action: onShare) { GlyphLabel("Share", .share, size: 14) }
-                .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
-                .accessibilityLabel("Share \(def.title)")
-                .accessibilityIdentifier("achievement-banner-share")
+            if let purse {
+                CollectButton(ids: [purse.id], gold: purse.amount, id: "achievement-banner-collect").fixedSize()
+            } else {
+                Button(action: onShare) { GlyphLabel("Share", .share, size: 14) }
+                    .buttonStyle(.pc(.secondary, fullWidth: false, compact: true))
+                    .accessibilityLabel("Share \(def.title)")
+                    .accessibilityIdentifier("achievement-banner-share")
+            }
         }
         .pcCard(padding: 12, shadow: true)
     }

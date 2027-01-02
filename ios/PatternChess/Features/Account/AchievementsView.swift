@@ -17,6 +17,9 @@ struct AchievementsView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     if model.ready {
                         summary
+                        if app.gold.ready.count > 1 {
+                            CollectButton(ids: app.gold.ready.map(\.id), gold: app.gold.readyGold, word: "Collect all", wide: true, id: "achievements-collect-all")
+                        }
                         ForEach(AchievementCategory.allCases, id: \.self) { cat in
                             let items = model.evaluated.filter { $0.def.category == cat }
                             if !items.isEmpty {
@@ -42,8 +45,10 @@ struct AchievementsView: View {
         .task {
             await model.load(app)
             model.markViewed()
+            await app.gold.loadPurses()
         }
         .onChange(of: model.unseenIds) { _, ids in if !ids.isEmpty { model.markViewed() } }
+        .collectedToast()
         .sheet(item: $sharing) { AchievementShareSheet(input: $0) }
     }
 
@@ -88,6 +93,9 @@ struct AchievementsView: View {
                     Text(rare ? "Rare · \(label)" : label)
                         .font(PCFont.mono(12, rare ? .bold : .regular))
                         .foregroundStyle(rare ? FlairTone.gold.color : PC.ink)
+                }
+                if let purse = app.gold.ready.first(where: { $0.id == a.id }) {
+                    CollectButton(ids: [a.id], gold: purse.amount, id: "achievement-collect-\(a.id)").padding(.top, 2)
                 }
                 if a.earned {
                     Button { share(a.def) } label: { GlyphLabel("Share", .share, size: 14) }

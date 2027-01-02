@@ -22,7 +22,7 @@ struct PixelPictureView: View {
 }
 
 /// A small picture from letters, one per pixel (CoinIcon, PixelFlameIcon).
-private struct LetterPixels: View {
+struct LetterPixels: View {
     var rows: [String]
     var colors: [Character: Color]
     var width: CGFloat
@@ -115,7 +115,13 @@ struct GoldChip: View {
     @Environment(AppRouter.self) private var router
     var body: some View {
         if app.gold.on, !app.isGuestAccount {
-            Button { router.openJourney() } label: {
+            Button {
+                // The first tap says what gold is; after that it opens the armory.
+                let key = "pc:gold-explained:\(app.profile?.id ?? "")"
+                if UserDefaults.standard.bool(forKey: key) { return router.openJourney(.armory) }
+                UserDefaults.standard.set(true, forKey: key)
+                router.explainGold = true
+            } label: {
                 HStack(spacing: 4) {
                     CoinIcon(size: 18)
                     Text(JourneyEngine.shared.short(app.gold.balance))
@@ -126,7 +132,7 @@ struct GoldChip: View {
                 .frame(minHeight: PC.tap)
             }
             .buttonStyle(PCRowButtonStyle())
-            .accessibilityLabel("\(app.gold.balance) gold. Your knight's journey")
+            .accessibilityLabel("\(app.gold.balance) gold")
             .accessibilityIdentifier("gold-chip")
         }
     }
@@ -138,18 +144,42 @@ private struct GoldPopModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pop: GoldPayout?
 
+    /// Purses say what they are; everyday solves are just a number.
+    private static func named(_ p: GoldPayout) -> String {
+        let named = ["baron_bonus", "rank", "rent", "treasure", "bot_win", "bot_repeat", "daily_plan", "achievement"]
+        return named.contains(p.reason) ? " " + JourneyCopy.purse(p.reason) : ""
+    }
+
+    /// The combo's part as a multiplier on the base ("×1.5").
+    private static func combo(_ p: GoldPayout) -> String? {
+        guard p.breakdown.combo > 0, p.breakdown.base > 0 else { return nil }
+        return JourneyEngine.shared.multiplier(1 + Double(p.breakdown.combo) / Double(p.breakdown.base))
+    }
+
+    /// More coins the higher the combo, most for a purse.
+    private static func coins(_ p: GoldPayout) -> Int {
+        if !named(p).isEmpty { return 7 }
+        guard p.breakdown.combo > 0, p.breakdown.base > 0 else { return 1 }
+        let pct = Double(p.breakdown.combo) / Double(p.breakdown.base)
+        return pct >= 0.9 ? 5 : pct >= 0.45 ? 4 : 3
+    }
+
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
                 if let pop {
-                    HStack(spacing: 6) {
-                        CoinIcon(size: 20)
-                        Text("+\(pop.breakdown.total)").font(PCFont.mono(17, .bold))
+                    HStack(spacing: 8) {
+                        HStack(spacing: -12) { ForEach(0..<Self.coins(pop), id: \.self) { _ in CoinIcon(size: 26) } }
+                        Text("+\(pop.breakdown.total)\(Self.named(pop))").font(PCFont.mono(20, .bold))
+                        if let combo = Self.combo(pop) { Text("combo \(combo)").font(PCFont.mono(14, .bold)).foregroundStyle(PC.goldDark) }
                     }
                     .foregroundStyle(PC.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(PC.surface)
-                    .overlay(Rectangle().strokeBorder(PC.goldDark, lineWidth: PC.border))
+                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: 3))
+                    .padding(.horizontal, 16)
                     .padding(.top, 58)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .accessibilityLabel("\(pop.breakdown.total) gold earned")
@@ -161,7 +191,7 @@ private struct GoldPopModifier: ViewModifier {
             .onChange(of: app.gold.latest) { _, p in pop = p }
             .task(id: pop?.id) {
                 guard pop != nil else { return }
-                try? await Task.sleep(for: .seconds(1.3))
+                try? await Task.sleep(for: .seconds(1.6))
                 if !Task.isCancelled { pop = nil }
             }
     }

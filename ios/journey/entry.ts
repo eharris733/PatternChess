@@ -8,7 +8,7 @@ import { JOURNEY_MAPS, MAP_LOOK, ESTATE_NAME, RENT_HOLD_DAYS, cheapestJump, jump
 import { ITEMS, MAX_LEVEL, SLOT_ART, itemById, loadoutFor, perkValue, shownItemIds, upgradeCost, type Item, type Slot } from '../../src/lib/equipment';
 import { ESTATES, KNIGHT_GRID, PRIZE_ICONS, RARITY_COLOR, itemIconPixels, rankBadgePixels, spritePixels } from '../../src/lib/armoryArt';
 import { bustWithFace, knightWithFace } from '../../src/lib/knightFace';
-import { GOLD_RATES, formatMultiplier, rankPurse, shortGold } from '../../src/lib/gold';
+import { DUEL_ASSIST_PRICES, GOLD_RATES, formatMultiplier, perkGoldPerDay, rankPurse, shortGold } from '../../src/lib/gold';
 import { RANKS, RENOWN_PURSE, rankFor } from '../../src/lib/ranks';
 import { AVATAR_OPTIONS, type AvatarParts } from '../../src/lib/avatar';
 import { shopItems } from '../../src/lib/cosmeticShop';
@@ -38,6 +38,7 @@ export const data = () =>
     positionGold: GOLD_RATES.position,
     shop: shopItems().filter((i) => i.kind !== 'flair'),
     faces: AVATAR_OPTIONS,
+    assistPrices: DUEL_ASSIST_PRICES,
   });
 
 /** `view` = { at, claimed, open }, `ctx` = { gold, baron, discountPct, firstJump }. */
@@ -48,6 +49,8 @@ export function options(mapId: string, view: string, ctx: string) {
 export const rank = (positions: number, activeDays: number) => json(rankFor({ positions, activeDays }));
 export const shown = (items: string, hidden: string) => json(shownItemIds(JSON.parse(items), JSON.parse(hidden) as Slot[]));
 export const days = (last: string | null, today: string) => json(rentDays(last, today));
+/** A gear perk in gold a day (`day` = { positions, openings, endgames, rent }), or null. */
+export const perDay = (kind: string, pct: number, day: string) => json(perkGoldPerDay(kind as Parameters<typeof perkGoldPerDay>[0], pct, JSON.parse(day)));
 export const multiplier = (m: number) => json(formatMultiplier(m));
 export const short = (n: number) => json(shortGold(n));
 

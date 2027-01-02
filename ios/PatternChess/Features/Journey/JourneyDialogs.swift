@@ -71,6 +71,7 @@ struct PrizeReveal: View {
     /// The item it would take the place of.
     var wornInSlot: OwnedGear?
     var onAction: (Action) -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         let engine = JourneyEngine.shared
@@ -78,7 +79,7 @@ struct PrizeReveal: View {
             PrizeFrame(prize: prize)
             Text(JourneyCopy.title(prize, map: map)).font(PCFont.headingLG)
             if case .item(let id) = prize, let item = engine.item(id) { RarityTag(item: item) }
-            Text(JourneyCopy.sub(prize)).font(PCFont.bodyStrong)
+            Text(JourneyCopy.sub(prize, app: app)).font(PCFont.bodyStrong)
             if let wornInSlot, let worn = engine.item(wornInSlot.id) {
                 Text("Replaces your \(worn.name) (\(JourneyCopy.perk(worn, level: wornInSlot.level))).").font(PCFont.small)
             }
@@ -113,19 +114,38 @@ struct PrizeReveal: View {
 struct CrownDialog: View {
     var prize: JourneyPrize
     var map: String
+    var parts: AvatarParts
     var onBecome: () -> Void
     var onClose: () -> Void
+    @Environment(AppModel.self) private var app
+
+    /// The gear on the player's own knight, in place of what's in that slot.
+    private var tryOn: [String]? {
+        guard case .item(let id) = prize, let item = JourneyEngine.shared.item(id) else { return nil }
+        return app.gold.shown.filter { JourneyEngine.shared.item($0)?.slot != item.slot } + [id]
+    }
 
     private var what: String {
         if case .item(let id) = prize, let item = JourneyEngine.shared.item(id) {
-            return "\(item.name) (\(item.rarity.capitalized), \(JourneyCopy.sub(prize)))"
+            return "\(item.name) (\(item.rarity.capitalized), \(JourneyCopy.sub(prize, app: app)))"
         }
         return JourneyCopy.title(prize, map: map)
     }
 
     var body: some View {
         JourneyDialog(id: "journey-crown", onClose: onClose) {
-            PrizeFrame(prize: prize)
+            if let tryOn {
+                HStack(alignment: .bottom, spacing: 12) {
+                    PixelPictureView(picture: JourneyEngine.shared.knight(tryOn, parts, banner: true), size: 140)
+                        .background(Color(hex: "#EFE4C8"))
+                        .overlay(Rectangle().strokeBorder(PC.goldDark, lineWidth: PC.border))
+                        .accessibilityIdentifier("crown-try-on")
+                    PrizeIcon(prize: prize, size: 56).padding(8).background(.white)
+                        .overlay(Rectangle().strokeBorder(JourneyPalette.frame(prize), lineWidth: 3))
+                }
+            } else {
+                PrizeFrame(prize: prize)
+            }
             Text("A crown square").font(PCFont.headingLG)
             Text("Crown squares open for Barons. This one holds \(what).").font(PCFont.body)
             Text("Barons also earn double gold, so every jump comes twice as fast.").font(PCFont.body)

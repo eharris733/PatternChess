@@ -105,13 +105,10 @@ struct AccountWallView: View {
     private var playNow: some View {
         Button { router.tab = .play } label: {
             HStack(spacing: 12) {
-                Image("portrait-bishopman-smug")
-                    .resizable()
-                    .frame(width: 60, height: 60)
-                    .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+                StoryPortraitImage(id: Story.shared.bots[0].id, expression: "smug", size: 60)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Play a villain now").font(PCFont.headingMD)
-                    Text("No account needed. Two of \(BotRoster.shared.city)'s villains are waiting.")
+                    Text("Play \(Story.shared.bots[0].name) now").font(PCFont.headingMD)
+                    Text("No account needed. The first challenger of \(Story.shared.title) is waiting.")
                         .font(PCFont.small)
                         .multilineTextAlignment(.leading)
                 }

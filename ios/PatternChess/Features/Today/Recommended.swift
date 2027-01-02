@@ -58,6 +58,11 @@ struct Recommended: View {
         }
     }
 
+    private var dayZero: Bool {
+        guard let made = app.profile?.createdAt.flatMap(ISODate.parse) else { return false }
+        return LocalDate.localDate(tz: app.tz, date: made) == app.plan.today
+    }
+
     private func items(_ f: GameFacts) -> [Item] {
         var out: [Item] = []
         // Tagged blunders a motif needs before it's called a weakness.
@@ -85,10 +90,23 @@ struct Recommended: View {
         if let r = model.reviewCandidate {
             out.append(Item(id: "review", icon: .review, title: "Review a game", why: "Your game vs \(r.opponent)") { reviewing = r.gameId })
         }
-        let villain = Pathways.nextOpponent(beaten: app.botsBeaten, pathway: Pathways.last())
-        out.append(Item(id: "play", icon: .play, title: "Play", why: villain.map { "Next on the ladder: \($0.name)" } ?? "Play a bot at your level") {
+        // A game against a bot and a review on the first day bring players back:
+        // before a first win the first challenger leads, and on the account's
+        // first day the last game's review comes right after.
+        let beaten = app.botsBeaten
+        let villain = Pathways.nextOpponent(beaten: beaten, pathway: .lordOfTheBoard)
+        let first = beaten.isEmpty ? villain : nil
+        let play = Item(id: "play", icon: .play, title: first.map { "Play \($0.name)" } ?? "Play",
+                        why: first != nil ? (app.gold.on ? "+100 gold for a first win" : "Your first challenger")
+                            : villain.map { "Next: \($0.name)" } ?? "Play a bot at your level") {
             router.tab = .play
-        })
+        }
+        if first != nil { out.insert(play, at: 0) } else { out.append(play) }
+        if dayZero, let at = out.firstIndex(where: { $0.id == "review" }) {
+            var review = out.remove(at: at)
+            review.title = "Review your last game"
+            out.insert(review, at: first != nil ? 1 : 0)
+        }
         return out
     }
 }

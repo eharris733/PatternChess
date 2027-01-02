@@ -131,6 +131,7 @@ final class JourneyEngine {
         var positionGold = 5
         var shop: [ShopItem] = []
         var faces: [String: [AvatarOption]] = [:]
+        var assistPrices: [String: Int] = [:]
     }
     struct ShopItem: Decodable { var kind: String; var id: String; var price: Int }
     struct Options: Decodable { var options: [JumpOption]; var cheapest: JumpOption? }
@@ -190,6 +191,8 @@ final class JourneyEngine {
     }
     /// The web's face options, the newer ones included (`AVATAR_OPTIONS`).
     func faceOptions(_ part: AvatarPart) -> [AvatarOption] { tables.faces[part.rawValue] ?? [] }
+    /// What a hint or take-back costs in a campaign duel.
+    func assistPrice(_ a: GoldStore.Assist) -> Int { tables.assistPrices[a.rawValue] ?? 0 }
     func map(_ id: String) -> JourneyMapDef? { maps.first { $0.id == id } }
     func item(_ id: String?) -> GearItem? { id.flatMap { itemsById[$0] } }
     func estate(_ id: String) -> Estate? { estatesById[id] }
@@ -210,6 +213,14 @@ final class JourneyEngine {
 
     func rank(_ t: TrainingTotals) -> KnightRankProgress? { ask("rank", t.positions, t.activeDays) }
     func rentDays(_ last: String?, today: String) -> Int { ask("days", (last as Any?) ?? NSNull(), today) ?? 0 }
+    /// A player's usual day, to price a perk in gold (`TypicalDay`).
+    struct TypicalDay: Encodable { var positions: Int; var openings: Int; var endgames: Int; var rent: Int }
+    /// What a new item's perk is worth a day; nil for perks that don't pay daily.
+    func perDay(_ item: GearItem, _ day: TypicalDay) -> Int? { ask("perDay", item.perk, item.perkValue(1), Self.text(day)) }
+
+    /// The cheapest jump from where the knight stands.
+    func cheapest(_ s: JourneyState) -> JumpOption? { options(s, map: s.currentMap).cheapest }
+
     func multiplier(_ m: Double) -> String { ask("multiplier", m) ?? "×1" }
     func short(_ n: Int) -> String { ask("short", n) ?? "\(n)" }
     func shownItems(_ s: JourneyState) -> [String] { ask("shown", Self.text(s.items), Self.text(s.hiddenSlots)) ?? [] }

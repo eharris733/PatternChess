@@ -9,10 +9,13 @@ struct EndgamesView: View {
     /// Opened as the plan's Endgames step.
     private let planRun: Bool
     private let onClose: () -> Void
+    /// The ending another screen opened this on.
+    private let openedOn: EndgameTheme?
 
     init(planRun: Bool = false, theme: EndgameTheme? = nil, onClose: @escaping () -> Void = {}) {
         self.planRun = planRun
         self.onClose = onClose
+        openedOn = theme
         _path = State(initialValue: theme.map { [.theme($0)] } ?? [])
     }
 
@@ -38,6 +41,8 @@ struct EndgamesView: View {
     @State private var showPaywall = false
     /// The plan run's choice has been made.
     @State private var chosen = false
+    /// The play-out came from an ending's lesson ("Now practice it").
+    @State private var fromLesson = false
     /// Changes to bring the list back to its top.
     @State private var listVisit = 0
 
@@ -125,7 +130,11 @@ struct EndgamesView: View {
                 path = []
                 listVisit += 1
             }
+        } else if !fromLesson, case .theme(let theme)? = path.last {
+            // Back to where the visit began: the screen that opened this ending, else the list.
+            if path.count == 1, theme == openedOn { onClose() } else { pop() }
         }
+        fromLesson = false
         Task { await model.load() }
     }
 
@@ -181,7 +190,7 @@ struct EndgamesView: View {
             onLearned: { model.markLearned(theme) },
             onPractice: {
                 pop()
-                if let s = model.entry(theme)?.namedPosition { play(s) }
+                if let s = model.entry(theme)?.namedPosition { fromLesson = true; play(s) }
             }
         )
     }

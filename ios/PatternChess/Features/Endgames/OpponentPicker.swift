@@ -14,7 +14,7 @@ struct OpponentPicker: View {
         Button { open = true } label: {
             HStack(spacing: 10) {
                 EndgameRivalPortrait(rival: opponent.bot, size: compact ? 32 : 40)
-                (Text(opponent.bot.name).font(PCFont.bodyStrong) + Text("  \(opponent.strength)").font(PCFont.mono(14, .medium)))
+                (Text(opponent.bot.name).font(PCFont.bodyStrong) + Text(opponent.isDefault ? "  about 200 above you" : "  \(opponent.strength)").font(PCFont.mono(14, .medium)))
                     .lineLimit(compact ? 1 : 2)
                     .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.leading)

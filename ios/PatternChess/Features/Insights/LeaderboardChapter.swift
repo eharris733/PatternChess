@@ -28,7 +28,7 @@ struct LeaderboardChapter: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(LeaderboardMetric.allCases.filter { $0 != .gold || app.gold.on }, id: \.self) { m in
-                        Button { metric = m } label: {
+                        Button { metric = m; if m == .gold { window = .week } } label: {
                             Text(Self.metricLabel[m] ?? m.rawValue)
                                 .font(PCFont.mono(14, .semibold))
                                 .padding(.horizontal, 12).frame(minHeight: PC.tap)

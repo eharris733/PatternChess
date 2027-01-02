@@ -74,6 +74,8 @@ final class EndgamePlayoutSession {
         /// Eval after the slip, side to move (the opponent); nil on terminal fails.
         var evalAfterSlip: Int?
         var historyLenAtSlip: Int
+        /// The win slipped earlier and the play-out then stayed dead level.
+        var drawnOut = false
     }
 
     struct Result: Equatable {
@@ -150,6 +152,14 @@ final class EndgamePlayoutSession {
     private var refSerial = 0
     private var pendingRef: (token: Int, serial: Int, fen: String, task: Task<EngineEval?, Never>)?
     private var slipPayload: SlipPayload?
+    /// A Win-it that slipped to level: the move the win went at, and the dead-level moves since.
+    private var winSlip: SlipPayload?
+    private var levelRun = 0
+
+    private func clearWinSlip() {
+        winSlip = nil
+        levelRun = 0
+    }
 
     private struct SlipPayload {
         var slip: Slip
@@ -215,6 +225,7 @@ final class EndgamePlayoutSession {
     func start() {
         token += 1
         positionFens = [startFen]
+        clearWinSlip()
         heldStreak = 0
         userMovesPlayed = 0
         history = []
@@ -351,6 +362,35 @@ final class EndgamePlayoutSession {
                 return
             }
 
+            // A Win-it that slipped to dead level ends as a draw after a while,
+            // naming the move the win went at.
+            if rules.toTheEnd, target == .win {
+                if after >= Adjudication.winHoldPct {
+                    clearWinSlip()
+                } else {
+                    if winSlip == nil, let ref, let before, before >= Adjudication.winHoldPct {
+                        winSlip = SlipPayload(slip: Slip(
+                            fenBefore: preFen, moveNumber: ChessLogic.moveNumber(preFen), playedUci: uci,
+                            playedSan: applied.san, bestUci: ref.bestMove ?? "",
+                            bestSan: ref.bestMove.map { ChessLogic.san($0, in: preFen) },
+                            chancesLost: max(0, before - after), refutationPv: post.pv, heldStreakAtSlip: streak,
+                            userMovesPlayedAtSlip: played, refEvalAtSlip: ref, evalAfterSlip: post.scoreCp,
+                            historyLenAtSlip: historyLen, drawnOut: true
+                        ), refEval: ref, postEval: post)
+                    }
+                    if let drawn = winSlip {
+                        levelRun = abs(post.scoreCp) <= Adjudication.deadLevelCp ? levelRun + 1 : 0
+                        if levelRun >= Adjudication.deadLevelMoves {
+                            clearWinSlip()
+                            stashSlipLog(drawn.slip, refEval: drawn.refEval, postEval: drawn.postEval)
+                            userMovesPlayed = played + 1
+                            finish(success: false, slip: drawn.slip, ending: .slip, terminal: nil)
+                            return
+                        }
+                    }
+                }
+            }
+
             // A win on the Endgames screen is played to checkmate: no resignation.
             let adjudicated: Adjudicated?
             if judged.verdict == .adjudicatedSuccess {
@@ -446,6 +486,7 @@ final class EndgamePlayoutSession {
     func retry(from: RetryFrom) {
         guard phase != .unplayable else { return }
         token += 1
+        clearWinSlip()
         hintLevel = 0
         ending = nil
         if from == .slip, let s = slip {
@@ -482,6 +523,7 @@ final class EndgamePlayoutSession {
     func takeBack() {
         guard canTakeBack, let entry = history.last else { return }
         token += 1
+        clearWinSlip()
         premove = nil
         pendingRef = nil
         if entry.positionKeysLen < positionFens.count {

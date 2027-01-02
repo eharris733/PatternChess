@@ -8,6 +8,8 @@ struct DrillCompleteView: View {
     let session: DrillSession
     let focus: DrillFocus
     var planRun = false
+    /// This was the campaign's tactics stop before this challenger.
+    var campaignStop: String?
     /// The Blunders tab: "Back to Today" switches tab instead of closing.
     var embedded = false
     var backLabel = DrillCopy.backToToday
@@ -37,6 +39,7 @@ struct DrillCompleteView: View {
 
     /// Opening drills only, whichever way the session started.
     private var openings: Bool { focus.isOpenings || (!session.items.isEmpty && session.items.allSatisfy { $0.drillKind == .opening }) }
+    private var challenger: StoryBot? { session.totalAttempted > 0 ? campaignStop.flatMap { Story.shared.bot($0) } : nil }
     private var runStep: PlanStepId { openings ? .openings : .train }
     private var quotaKind: QuotaKind { openings ? .openings : .positions }
     /// The one opening this session drilled.
@@ -150,7 +153,7 @@ struct DrillCompleteView: View {
             if let progress = DrillCopy.progress(correct: session.totalCorrect, missed: missed, boxesUp: session.boxesUp) {
                 Text(progress).font(PCFont.body).accessibilityIdentifier("complete-progress")
             }
-            GoldTally()
+            GoldTally(planDone: plan.allDone)
             if limited, goOn == nil || session.totalAttempted == 0 {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(DrillCopy.limitBody(quotaKind, count: app.quota[quotaKind].limit)).font(PCFont.body)
@@ -159,7 +162,11 @@ struct DrillCompleteView: View {
                 .accessibilityIdentifier("training-capped")
             }
         } actions: {
-            if let goOn {
+            if let challenger {
+                Button("Duel \(challenger.name)") { router.openDuel(challenger.id) }
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("complete-duel")
+            } else if let goOn {
                 Button(PlanCopy.go(goOn)) { onPlanStep(goOn) }
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("plan-run-go")
@@ -210,9 +217,14 @@ struct DrillCompleteView: View {
                     Text(DrillCopy.streakDay(streak)).font(PCFont.bodyStrong)
                 }
             }
-            GoldTally()
+            GoldTally(planDone: true)
         } actions: {
-            backButton(primary: true)
+            if let challenger {
+                Button("Duel \(challenger.name)") { router.openDuel(challenger.id) }
+                    .buttonStyle(.pcPrimary)
+                    .accessibilityIdentifier("complete-duel")
+            }
+            backButton(primary: challenger == nil)
         }
     }
 
@@ -262,7 +274,7 @@ struct DrillCompleteView: View {
     }
 
     private func backButton(primary: Bool) -> some View {
-        Button(backLabel, action: onClose)
+        Button(campaignStop == nil ? backLabel : "Back to the campaign", action: onClose)
             .buttonStyle(primary ? .pcPrimary : .pc(.plain))
             .accessibilityIdentifier("complete-done")
     }

@@ -49,6 +49,8 @@ struct ReviewPly: Equatable {
 enum ReviewLogic {
     static let brilliantMaxLoss = 5.0
     static let brilliantMaxWinBefore = 90.0
+    /// A move from a position already this good is never brilliant.
+    static let brilliantMaxEvalBeforeCp = 300
     static let brilliantMinWinAfter = 35.0
     static let brilliantMinSacrifice = 2
     /// An only move (Great) that gives up at least this much is brilliant too.
@@ -186,7 +188,7 @@ enum ReviewLogic {
     /// `isBrilliant`.
     static func isBrilliant(_ p: ReviewPly) -> Bool {
         if !playedBest(p), loss(p) > brilliantMaxLoss { return false }
-        if WinningChances.winPercent(Double(p.evalBefore)) >= brilliantMaxWinBefore { return false }
+        if p.evalBefore >= brilliantMaxEvalBeforeCp || WinningChances.winPercent(Double(p.evalBefore)) >= brilliantMaxWinBefore { return false }
         if WinningChances.winPercent(Double(-p.evalAfter)) < brilliantMinWinAfter { return false }
         let sac = materialSacrificed(fenBefore: p.fenBefore, uci: p.uci)
         if sac >= brilliantMinSacrifice { return true }

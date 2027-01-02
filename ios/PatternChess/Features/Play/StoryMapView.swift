@@ -23,6 +23,8 @@ struct StoryMapView: View {
     @State private var goHere = 0
     /// Back from a first win: the next place lights up.
     @State private var won: String?
+    /// What the next tactics stop would drill; nil until it's known.
+    @State private var stopIds: [String]?
 
     private let story = Story.shared
 
@@ -48,15 +50,65 @@ struct StoryMapView: View {
             await load()
         }
         .onAppear { Pathways.remember(.lordOfTheBoard) }
-        .onChange(of: router.botGame == nil) { _, closed in if closed { Task { await load() } } }
+        .onChange(of: router.botGame == nil && router.drill == nil) { _, closed in if closed { Task { await load() } } }
         .sheet(item: $askRatingFor) { bot in ratingSheet(for: bot) }
     }
 
     private func load() async {
+        async let stops: Void = loadStops()
         await model?.load()
+        await stops
         if let id = router.justWon, router.botGame == nil, story.bot(id) != nil, model?.beaten.contains(id) == true {
             router.justWon = nil
             won = id
+        }
+    }
+
+    private func loadStops() async {
+        guard !guest else { return }
+        async let due = try? API.dueBlunders()
+        async let next = try? API.upcomingBlunders(kind: .tactic, limit: Campaign.stopPositions * 2)
+        stopIds = Campaign.pick(due: await due ?? [], upcoming: await next ?? [])
+    }
+
+    private func stopStatus(_ bot: StoryBot, _ m: StoryModel) -> Campaign.StopStatus {
+        let r = m.records[bot.id]
+        return Campaign.status(
+            signedIn: !guest, stopDone: Campaign.doneStops(app.profile?.id).contains(bot.id),
+            played: m.beaten.contains(bot.id) || (r.map { $0.wins + $0.losses + $0.draws > 0 } ?? false),
+            available: stopIds?.count ?? 0, limitReached: !app.quota.unlimited && app.quota.positions.locked)
+    }
+
+    private func startStop(_ bot: StoryBot) {
+        guard let ids = stopIds, !ids.isEmpty else { return }
+        Analytics.capture("campaign_stop_start", ["bot": bot.id])
+        router.startDrill(.positions(ids), app: app, campaignStop: bot.id)
+    }
+
+    /// The tactics stop above its challenger, until they're beaten.
+    @ViewBuilder private func tacticsStop(_ bot: StoryBot, _ m: StoryModel) -> some View {
+        let status = stopStatus(bot, m)
+        if rowLock(bot, m) == nil, !m.beaten.contains(bot.id), status != .skip {
+            HStack(spacing: 12) {
+                Icon(.train, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Tactics stop").font(PCFont.headingMD)
+                    Text(status == .todo ? "\(stopIds?.count ?? 0) position\(stopIds?.count == 1 ? "" : "s") from your games, then \(bot.name)." : "Cleared. On to \(bot.name).")
+                        .font(PCFont.small).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if status == .todo {
+                    Button("Start tactics") { startStop(bot) }
+                        .buttonStyle(.pc(.primary, fullWidth: false, compact: true))
+                        .accessibilityIdentifier("campaign-stop-start")
+                }
+            }
+            .foregroundStyle(Self.parchment)
+            .padding(14)
+            .background(Self.night)
+            .overlay(Rectangle().strokeBorder(PC.goldDark, lineWidth: PC.border))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("campaign-stop-\(bot.id)")
         }
     }
 
@@ -83,7 +135,7 @@ struct StoryMapView: View {
                         ForEach(story.chapters) { chapter in
                             chapterCard(chapter)
                             ForEach(chapter.botIds, id: \.self) { id in
-                                if let bot = story.bot(id) { stop(bot, m).id(id) }
+                                if let bot = story.bot(id) { VStack(spacing: 0) { tacticsStop(bot, m); stop(bot, m) }.id(id) }
                             }
                             if chapter.id == story.interlude.afterChapter { interlude(reached: m.beaten.contains(chapter.botIds.last ?? "")) }
                         }
@@ -329,7 +381,7 @@ struct StoryMapView: View {
         .wakes(won != nil && isNext && lock == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel([place, bot.name, bot.epithet, plays, lockLine ?? (isBeaten ? "Rematch" : "Duel")].joined(separator: ". "))
+        .accessibilityLabel([place, bot.name, bot.epithet, plays, lockLine ?? action(bot, m, beaten: isBeaten)].joined(separator: ". "))
         .accessibilityValue(isBeaten ? "beaten" : lock == nil ? "open" : "locked")
         .accessibilityAction(.default) { open(bot, lock: lock, m) }
         .accessibilityIdentifier("story-bot-\(bot.id)")
@@ -352,7 +404,7 @@ struct StoryMapView: View {
                 if let lockLine {
                     StopLock(text: lockLine).padding(.top, 3)
                 } else {
-                    CardAction(title: state == .beaten ? "Rematch" : "Duel", primary: state == .here).padding(.top, 4)
+                    CardAction(title: action(bot, m, beaten: state == .beaten), primary: state == .here).padding(.top, 4)
                 }
             }
             .foregroundStyle(PC.ink)
@@ -382,10 +434,16 @@ struct StoryMapView: View {
         .allowsHitTesting(false)
     }
 
+    private func action(_ bot: StoryBot, _ m: StoryModel, beaten: Bool) -> String {
+        beaten ? "Rematch" : stopStatus(bot, m) == .todo ? "Tactics stop first" : "Duel"
+    }
+
     private func open(_ bot: StoryBot, lock: RowLock?, _ m: StoryModel) {
         switch lock {
         case nil:
-            if m.rating == nil {
+            if stopStatus(bot, m) == .todo {
+                startStop(bot)
+            } else if m.rating == nil {
                 askRatingFor = bot
             } else {
                 router.botGame = AppRouter.BotGameRequest(botId: bot.id)

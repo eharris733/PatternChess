@@ -8,11 +8,17 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @Environment(SyncCoordinator.self) private var sync
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var today = TodayModel()
     @State private var changing = false
     /// Change my plan's two tips (0 = none).
     @State private var planTip = 0
     @State private var achievements = AchievementsModel.shared
+    /// The first visit's tour (0 = none).
+    @State private var tour = 0
+
+    /// The knight leads Today once the server has the journey.
+    private var knight: Bool { app.gold.on && app.gold.journey != nil && !app.isGuestAccount }
 
     var body: some View {
         let plan = app.plan
@@ -21,8 +27,11 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
-                    TopBar(title: greeting)
-                    GoalLineView(line: today.goalLine, loading: !today.goalLoaded)
+                    TopBar(title: knight ? "Today" : greeting)
+                    if !knight { GoalLineView(line: today.goalLine, loading: !today.goalLoaded) }
+                }
+                if knight, !changing {
+                    KnightHero(greeting: greeting, goalLine: today.goalLine, goalLoaded: today.goalLoaded).tutorialTarget(when: tour == 1)
                 }
                 SyncPill()
                 if let error = app.countsFailure {
@@ -31,7 +40,8 @@ struct TodayView: View {
                 if changing {
                     ChangePlanPanel(onClose: closePanel, tip: $planTip)
                 } else {
-                    FreshBlundersCard()
+                    if !knight { FreshBlundersCard() }
+                    Group {
                     if done {
                         VStack(alignment: .leading, spacing: 10) {
                             PlanDoneSummary(
@@ -46,10 +56,17 @@ struct TodayView: View {
                     } else {
                         TodayPlanCard { changing = true }
                     }
-                    JourneyCard()
+                    }
+                    .tutorialTarget(when: tour == 2)
+                    .id("workout")
+                    if knight {
+                        TodayNotices()
+                        FreshBlundersCard()
+                    }
                     YourGame(facts: today.facts).id("your-game")
                     if done { Recommended(model: today).id("recommended") }
-                    Explore(model: today).id("explore")
+                    if knight { TrophyCase() }
+                    Explore(model: today).tutorialTarget(when: tour == 3).id("explore")
                 }
             }
             .padding(.horizontal, 16)
@@ -57,6 +74,10 @@ struct TodayView: View {
             .id("top")
         }
         .onChange(of: changing) { proxy.scrollTo("top", anchor: .top) }
+        .onChange(of: tour) { _, step in
+            guard step > 0 else { return }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(TodayTour.anchors[step - 1], anchor: step == 1 ? .top : .center) }
+        }
         // Rows scroll under the status bar, never through the clock.
         .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(PC.paper, ignoresSafeAreaEdges: .top) }
         #if DEBUG
@@ -73,8 +94,20 @@ struct TodayView: View {
             onNext: { if planTip < ChangePlanCopy.tips.count { planTip += 1 } else { endTips() } },
             onSkip: endTips
         )
-        .onChange(of: planTip) { _, tip in router.tutorialShowing = tip > 0 }
-        .onDisappear { if planTip > 0 { router.tutorialShowing = false } }
+        .tutorialOverlay(
+            tour > 0 && !covered ? TutorialTip(step: tour, steps: TodayTour.tips.count, text: TodayTour.tips[tour - 1], id: "dash-tour") : nil,
+            onNext: { if tour < TodayTour.tips.count { tour += 1 } else { endTour() } },
+            onSkip: endTour
+        )
+        .task(id: "\(knight)-\(covered)-\(app.gold.backpay == nil)-\(today.goalLoaded)") {
+            guard knight, !covered, app.gold.backpay == nil, today.goalLoaded, tour == 0, TodayTour.pending(app.profile?.id), !DebugLaunch.skipsTours else { return }
+            // After the rewards and the rank have had their turn.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, RewardRevealModel.shared.queue.isEmpty else { return }
+            tour = 1
+        }
+        .onChange(of: planTip + tour) { _, tip in router.tutorialShowing = tip > 0 }
+        .onDisappear { if planTip + tour > 0 { router.tutorialShowing = false } }
         .refreshable {
             await app.refresh()
             await today.load(app)
@@ -84,9 +117,8 @@ struct TodayView: View {
         // Achievements earned since the last read are celebrated here (never mid-drill).
         .achievementCelebration()
         // So are new rewards; held while a drill or the endgames screen covers Today.
-        .rewardReveal(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount && !changing)
-        .rankUp(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount
-                && router.courses == nil && router.openings == nil && router.journey == nil && !changing)
+        .rewardReveal(active: router.drill == nil && !router.showEndgames && router.botGame == nil && !router.showAccount && !changing && tour == 0)
+        .rankUp(active: !covered && tour == 0)
         .task(id: "\(app.profile?.id ?? "")-\(app.totals?.positions ?? -1)") {
             guard !app.isSignedOut else { return }
             await AchievementsModel.shared.load(app)
@@ -111,6 +143,17 @@ struct TodayView: View {
             if fixture == "today-change" { changing = true }
         }
         #endif
+    }
+
+    /// Something else has the screen: no tour or rank-up under it.
+    private var covered: Bool {
+        router.tab != .today || router.drill != nil || router.showEndgames || router.botGame != nil || router.showAccount
+            || router.courses != nil || router.openings != nil || router.journey != nil || router.explainGold || changing
+    }
+
+    private func endTour() {
+        tour = 0
+        if let uid = app.profile?.id { UserDefaults.standard.set(true, forKey: TodayTour.key(uid)) }
     }
 
     private func closePanel() {

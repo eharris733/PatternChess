@@ -71,10 +71,14 @@ struct EndgameOpponent: Equatable {
         return best
     }
 
-    /// `defaultEndgameOpponent`: the nearest villain, playing at rating + 200.
+    /// `DEFAULT_ENDGAME_RIVAL_ID`: the campaign character every play-out defaults to.
+    static let defaultRivalId = "graegan"
+
+    /// `defaultEndgameOpponent`: the Graegan, playing at rating + 200.
     static func defaultFor(rating: Int, bots: [Bot] = BotRoster.shared.bots) -> EndgameOpponent? {
         let elo = StoryStrength.targetElo(rating: rating, offset: offset)
-        return nearestRosterBot(elo, bots: bots).map { EndgameOpponent(bot: EndgameRival($0), elo: elo, isDefault: true) }
+        let rival = Story.shared.bot(defaultRivalId).map { EndgameRival($0) } ?? nearestRosterBot(elo, bots: bots).map { EndgameRival($0) }
+        return rival.map { EndgameOpponent(bot: $0, elo: elo, isDefault: true) }
     }
 
     /// `endgameOpponent`: the saved pick when it names someone, else the default.

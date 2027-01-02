@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The Play tab: the doors to its two pathways (the web's PlayHubRoute). Each
-/// is a painting of where you are in that world, with whoever waits there
-/// saying a line of their own: The Lord of the Board, Kaleth's story whose
-/// challengers adapt to your rating, and Checkham City, the comic-book ladder.
+/// The Play tab: the door to the campaign (the web's PlayHubRoute), The Lord of
+/// the Board, Kaleth's story whose challengers adapt to your rating. It's a
+/// painting of where you are, with whoever waits there saying a line of their
+/// own. Checkham City is out of the menu; its games still open for reviews.
 struct PlayHubView: View {
     enum Destination: Hashable { case story, city }
 
@@ -21,7 +21,6 @@ struct PlayHubView: View {
             VStack(alignment: .leading, spacing: 18) {
                 TopBar(title: "Play")
                 storyDoor
-                cityDoor
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
@@ -56,8 +55,9 @@ struct PlayHubView: View {
         let next = story.next(beaten: beaten)
         let challenger = next ?? story.bots[story.bots.count - 1]
         return PlayDoor(
-            id: "pathway-lord-of-the-board", kicker: "A story by Kaleth", title: story.title, titleFont: PCFont.serif(34, relativeTo: .largeTitle),
-            you: "You are \(story.hero.name), far from home.",
+            id: "pathway-lord-of-the-board", kicker: next == nil ? "Campaign complete" : "Up next: \(challenger.name)", title: story.title, titleFont: PCFont.serif(34, relativeTo: .largeTitle),
+            you: "You are \(story.hero.name), far from home. Before each duel, a tactics stop: \(Campaign.stopPositions) positions from your own games.",
+            go: next == nil ? "Replay campaign" : beatenCount == 0 ? "Enter campaign" : "Continue campaign",
             faceName: challenger.name,
             says: challenger.quotes[next == nil ? QuoteKind.loss.rawValue : QuoteKind.greet.rawValue]?.first ?? "",
             done: beatenCount, of: story.bots.count, pending: pending
@@ -66,29 +66,6 @@ struct PlayHubView: View {
         } face: {
             StoryPortraitImage(id: challenger.id, expression: "smug", size: 88)
         } enter: { open = .story }
-    }
-
-    private var cityDoor: some View {
-        let beatenCount = roster.bots.filter { beaten.contains($0.id) }.count
-        let next = roster.next(beaten: beaten)
-        let villain = next ?? roster.bots[roster.bots.count - 1]
-        let lines = villain.quotes[next == nil ? QuoteKind.loss.rawValue : QuoteKind.greet.rawValue] ?? []
-        return PlayDoor(
-            id: "pathway-checkham-city", kicker: "A comic-book city", title: roster.city, titleFont: PCFont.inter(34, .bold, relativeTo: .largeTitle),
-            you: "You are \(roster.hero.name).\(next == nil ? "" : " The signal is lit.")",
-            faceName: villain.name,
-            says: (next == nil ? lines.dropFirst().first : nil) ?? lines.first ?? "",
-            done: beatenCount, of: roster.bots.count, pending: pending
-        ) {
-            ZStack {
-                Skyline(i: roster.index(villain.id) ?? 0, lit: next == nil)
-                CitySignal(box: CGRect(x: 715, y: -150, width: 420, height: 600))
-                CityRain()
-            }
-        } face: {
-            Image("portrait-\(villain.id)-smug").resizable().frame(width: 88, height: 88)
-                .overlay(Rectangle().strokeBorder(PC.inkFixed, lineWidth: PC.border))
-        } enter: { open = .city }
     }
 
     /// Debug builds: `PC_DEBUG_PLAY=story|city|<bot id>` opens a pathway (or a duel) for screenshots.
@@ -118,6 +95,7 @@ private struct PlayDoor<Art: View, Face: View>: View {
     let title: String
     let titleFont: Font
     let you: String
+    let go: String
     let faceName: String
     let says: String
     let done: Int
@@ -150,7 +128,7 @@ private struct PlayDoor<Art: View, Face: View>: View {
                 .opacity(pending ? 0 : 1)
                 .padding(.bottom, 6)
                 PathwayPips(done: done, of: of).padding(.bottom, 6)
-                Button("Enter", action: enter).buttonStyle(.pcPrimary).allowsHitTesting(false)
+                Button(go, action: enter).buttonStyle(.pcPrimary).allowsHitTesting(false)
             }
             .foregroundStyle(.white)
             .padding(16)
@@ -170,7 +148,7 @@ private struct PlayDoor<Art: View, Face: View>: View {
         .buttonStyle(.pcCard(padding: 0))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(title). \(you) \(pending ? "" : "\(done) of \(of) beaten. ")Enter")
+        .accessibilityLabel("\(title). \(you) \(pending ? "" : "\(done) of \(of) beaten. ")\(go)")
         .accessibilityAction(.default, enter)
         .accessibilityIdentifier(id)
     }

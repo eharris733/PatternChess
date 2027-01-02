@@ -6,6 +6,8 @@ struct ArmoryView: View {
     var state: JourneyState
     var parts: AvatarParts
     var busy: Bool
+    /// The tour is on the gear step.
+    var spotlight = false
     var onEquip: (String) -> Void
     var onUnequip: (String) -> Void
     var onUpgrade: (String, Bool) -> Void
@@ -41,8 +43,8 @@ struct ArmoryView: View {
         let worn = Dictionary(all.filter(\.owned.equipped).map { ($0.item.slot, $0) }, uniquingKeysWith: { a, _ in a })
         let current = owned.first { $0.id == picked } ?? owned.first
         VStack(alignment: .leading, spacing: 18) {
-            knight(worn)
-            adds
+            knight(worn).tutorialTarget(when: spotlight && unworn(all, worn) == nil)
+            adds(unworn(all, worn)).tutorialTarget(when: spotlight && unworn(all, worn) != nil)
             filters
             if owned.isEmpty {
                 Text("Nothing here yet. Jump to a square that holds an item.").font(PCFont.body).pcCard()
@@ -115,12 +117,27 @@ struct ArmoryView: View {
         .accessibilityIdentifier("armory-slot-\(s)")
     }
 
-    private var adds: some View {
+    /// The best owned item whose slot is empty.
+    private func unworn(_ all: [Entry], _ worn: [String: Entry]) -> Entry? {
+        guard worn.isEmpty else { return nil }
+        return all.max { (Self.rarities.firstIndex(of: $0.item.rarity) ?? 0) < (Self.rarities.firstIndex(of: $1.item.rarity) ?? 0) }
+    }
+
+    private func adds(_ unworn: Entry?) -> some View {
         let chips = Self.perkOrder.filter { (state.perks[$0] ?? 0) > 0 }
         return VStack(alignment: .leading, spacing: 8) {
             Text("What your gear adds").font(PCFont.label)
-            if chips.isEmpty {
-                Text(state.items.isEmpty ? "No gear yet." : "Nothing worn yet.").font(PCFont.body)
+            if let unworn {
+                // Gear owned but not worn: say so, and equip it in one press.
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("You own the \(unworn.item.name) (\(JourneyCopy.perk(unworn.item, level: unworn.owned.level))) but aren't wearing it.")
+                        .font(PCFont.body).fixedSize(horizontal: false, vertical: true)
+                    Button("Equip your \(unworn.item.name)") { onEquip(unworn.id) }
+                        .buttonStyle(.pc(.primary, compact: true)).disabled(busy)
+                        .accessibilityIdentifier("armory-equip-nudge")
+                }
+            } else if chips.isEmpty {
+                Text(state.items.isEmpty ? "No gear yet. Your first jump gives you some." : "Nothing worn yet.").font(PCFont.body)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 8)], alignment: .leading, spacing: 8) {
                     ForEach(chips, id: \.self) { k in

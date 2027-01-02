@@ -24,7 +24,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "7"
+    CURRENT_PROJECT_VERSION: "8"
     DEVELOPMENT_TEAM: "BR62C32XKM"
     CODE_SIGN_STYLE: Automatic
 targets:
@@ -58,9 +58,11 @@ targets:
       # Story music (Core/StoryMusic.swift): the track list and its files, from their web path.
       - path: ../src/bots/storyMusic.json
         buildPhase: resources
-      - path: ../public/audio/story/village-v1.mp3
+      - path: ../public/audio/story/village-v2.mp3
         buildPhase: resources
-      - path: ../public/audio/story/forest-v1.mp3
+      - path: ../public/audio/story/forest-v2.mp3
+        buildPhase: resources
+      - path: ../public/audio/story/classroom-v1.mp3
         buildPhase: resources
       # The GPL text, shown under Account → Open-source licences.
       - path: ../public/LICENSE.txt

@@ -14,7 +14,10 @@ struct BotOpponent {
     var allowTakeBack = true
     /// No words (the Graegan): its literal lines become chittering.
     var silent = false
-    let quote: (QuoteKind) -> String
+    /// A line for the moment; nil: nothing left to say.
+    let quote: (QuoteKind) -> String?
+    /// Whether a free line (a refused draw) is new this game.
+    var once: (String) -> Bool = { _ in true }
     /// The bot's move (UCI) after `history` (FENs from the start) and `sans`
     /// (the game's moves so far); nil leaves it thinking.
     let chooseMove: (_ history: [String], _ sans: [String]) async throws -> String?
@@ -36,13 +39,15 @@ struct BotOpponent {
     }
 
     init(id: String, name: String, elo: Int?, allowTakeBack: Bool, silent: Bool,
-         quote: @escaping (QuoteKind) -> String, chooseMove: @escaping ([String], [String]) async throws -> String?) {
+         quote: @escaping (QuoteKind) -> String?, once: @escaping (String) -> Bool = { _ in true },
+         chooseMove: @escaping ([String], [String]) async throws -> String?) {
         self.id = id
         self.name = name
         self.elo = elo
         self.allowTakeBack = allowTakeBack
         self.silent = silent
         self.quote = quote
+        self.once = once
         self.chooseMove = chooseMove
     }
 }
@@ -62,6 +67,8 @@ final class BotGameSession {
     struct Speech: Equatable {
         var text: String
         var expression: Expression
+        /// Plies played when it was said.
+        var ply = 0
         var id = UUID()
     }
 
@@ -81,6 +88,19 @@ final class BotGameSession {
     /// A move queued while the bot thinks (premove), played as soon as it's your turn.
     private(set) var premove: UCIMove?
     private var turnToken = 0
+    /// This game, for what's bought in it.
+    let gameKey = UUID().uuidString.lowercased()
+    /// Moves ever made, take-backs included.
+    private(set) var plies = 0
+    /// The engine's move for this position, once paid for.
+    private(set) var hint: UCIMove?
+    /// A hint or take-back is on its way.
+    private(set) var assisting: GoldStore.Assist?
+    /// A line in the status bar for a few seconds.
+    private(set) var notice: String?
+    private var noticeToken = 0
+    /// The bubble clears once the game has moved on.
+    var speaking: Bool { !speech.text.isEmpty && (phase == .over || moves.count - speech.ply < 4) }
 
     /// Draw offers before this many plies are declined (DRAW_MIN_PLIES).
     static let drawMinPlies = 30
@@ -95,7 +115,7 @@ final class BotGameSession {
     init(opponent: BotOpponent, userColor: BoardSide) {
         self.opponent = opponent
         self.userColor = userColor
-        speech = Speech(text: opponent.quote(.greet), expression: .smug)
+        speech = Speech(text: opponent.quote(.greet) ?? "", expression: .smug)
     }
 
     var userTurn: Bool { phase == .playing && ChessLogic.sideToMove(fen) == userColor }
@@ -128,6 +148,8 @@ final class BotGameSession {
         moves.append(applied.move.uci)
         sans.append(applied.san)
         lastMove = applied.move
+        plies += 1
+        hint = nil
         if let end = gameOver() {
             finish(end)
             return
@@ -241,14 +263,71 @@ final class BotGameSession {
     // MARK: Actions
 
     func takeBack() {
-        guard opponent.allowTakeBack, userTurn, moves.count >= 2 else { return }
+        guard opponent.allowTakeBack else { return }
+        rewind()
+    }
+
+    private func rewind() {
+        guard userTurn, moves.count >= 2 else { return }
         turnToken += 1
+        hint = nil
         premove = nil
         moves.removeLast(2)
         sans.removeLast(2)
         fens.removeLast(2)
         fen = fens.last ?? Position.standard.fen
         lastMove = moves.last.flatMap(UCIMove.init)
+    }
+
+    // MARK: Paid help (duels)
+
+    /// The engine's move, drawn on the board. It's found before it's paid for.
+    func buyHint(_ gold: GoldStore) async {
+        guard userTurn, assisting == nil, hint == nil else { return }
+        assisting = .hint
+        defer { assisting = nil }
+        let at = fen, token = turnToken
+        guard let best = try? await StockfishEngine.shared.evaluate(fen: at, depth: 14).bestMove, let move = UCIMove(best) else {
+            return show("Couldn't do that. Try again.")
+        }
+        guard fen == at, token == turnToken, userTurn else { return }
+        guard await bought(.hint, gold) else { return }
+        if fen == at, userTurn { hint = move }
+    }
+
+    func buyTakeBack(_ gold: GoldStore) async {
+        guard userTurn, assisting == nil, moves.count >= 2 else { return }
+        assisting = .takeBack
+        defer { assisting = nil }
+        let at = fen
+        guard await bought(.takeBack, gold), fen == at else { return }
+        rewind()
+    }
+
+    private func bought(_ kind: GoldStore.Assist, _ gold: GoldStore) async -> Bool {
+        switch await gold.buyAssist(kind, botId: opponent.id, gameKey: gameKey, ply: plies) {
+        case .bought: Haptics.success(); return true
+        case .short: show("Not enough gold for that.")
+        default: show("Couldn't do that. Try again.")
+        }
+        Haptics.error()
+        return false
+    }
+
+    /// Shows a line in the status bar for 3 seconds.
+    private func show(_ text: String) {
+        noticeToken += 1
+        let token = noticeToken
+        notice = text
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if token == noticeToken { notice = nil }
+        }
+    }
+
+    /// A draw refused: said once a game, after that only in the status bar.
+    private func refuse(_ text: String) {
+        if opponent.once(text) { say(text: text, .smug) } else { show(opponent.silent ? "No draw." : text) }
     }
 
     func resign() {
@@ -260,7 +339,7 @@ final class BotGameSession {
     func offerDraw() async {
         guard userTurn, !drawPending else { return }
         if moves.count < Self.drawMinPlies {
-            say(text: "A draw? We've barely started.", .smug)
+            refuse("A draw? We've barely started.")
             return
         }
         drawPending = true
@@ -268,7 +347,7 @@ final class BotGameSession {
         if let ev = try? await StockfishEngine.shared.evaluate(fen: fen, depth: 10), abs(ev.scoreCp) <= Self.drawLevelCp {
             finish(.draw)
         } else {
-            say(text: "No deal. I like my chances.", .smug)
+            refuse("No deal. I like my chances.")
         }
     }
 
@@ -335,12 +414,13 @@ final class BotGameSession {
     }
 
     private func say(_ kind: QuoteKind, _ expression: Expression) {
-        speech = Speech(text: opponent.quote(kind), expression: expression)
+        // Out of lines: the face reacts and the bubble stays shut.
+        speech = Speech(text: opponent.quote(kind) ?? "", expression: expression, ply: moves.count)
     }
 
     /// The loop's own lines; a silent bot only chitters (the web's onLine).
     private func say(text: String, _ expression: Expression) {
-        speech = Speech(text: opponent.silent ? "…kkh…" : text, expression: expression)
+        speech = Speech(text: opponent.silent ? "…kkh…" : text, expression: expression, ply: moves.count)
     }
 
     /// A fresh line from the bot (the story's greeting on a new duel).

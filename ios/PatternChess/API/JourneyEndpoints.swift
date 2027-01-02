@@ -42,6 +42,8 @@ struct GoldMultiplier: Decodable, Equatable {
     /// What the gear adds to a solved position.
     var gear: Double?
     var streak: StreakPart
+    /// The streak's part, in percent.
+    var streakPct: Int { Int((streak.bonus * 100).rounded()) }
     /// What a solved position pays, before the combo.
     var positionRate: Double {
         (1 + (gear ?? 0) + streak.bonus) * (baron ? 2 : 1)
@@ -54,6 +56,27 @@ struct GoldMultiplier: Decodable, Equatable {
         gear = try? c.decode(Double.self, forKey: .gear)
         streak = (try? c.decode(StreakPart.self, forKey: .streak)) ?? StreakPart(bonus: 0)
     }
+}
+
+/// One achievement's gold.
+struct AchievementPurse: Decodable, Equatable, Identifiable {
+    var id: String
+    var amount: Int
+    var at: String?
+}
+
+/// `achievements.ready`.
+struct AchievementPurses: Decodable, Equatable {
+    var ready: [AchievementPurse]
+    var collected: [AchievementPurse]
+}
+
+/// `achievements.collect`.
+struct AchievementPayout: Decodable {
+    var paid: [AchievementPurse]
+    var total: Int
+    var balance: Int
+    var ready: [AchievementPurse]
 }
 
 struct OwnedGear: Codable, Hashable, Identifiable {
@@ -112,6 +135,22 @@ extension API {
     static func claimDailyGold(localDate: String) async throws -> (gold: Int, breakdown: GoldBreakdown?) {
         let r = try await RPCClient.shared.call("gold.claimDaily", ["localDate": .string(localDate)], as: GoldAmount.self)
         return (r.gold, r.breakdown)
+    }
+
+    /// Achievements earned and not collected, and the ones collected.
+    static func achievementPurses() async throws -> AchievementPurses { try await RPCClient.shared.call("achievements.ready", as: AchievementPurses.self) }
+    /// Pays the ids asked for, once each.
+    static func collectAchievements(_ ids: [String]) async throws -> AchievementPayout {
+        try await RPCClient.shared.call("achievements.collect", ["ids": .array(ids.map { .string($0) })], as: AchievementPayout.self)
+    }
+
+    private struct Assist: Decodable { var charged: Int; var balance: Int }
+    /// A paid hint or take-back in a campaign duel. Throws `short` when it isn't covered.
+    static func buyDuelAssist(botId: String, kind: String, gameKey: String, ply: Int) async throws -> (charged: Int, balance: Int) {
+        let r = try await RPCClient.shared.call("bots.buyAssist", [
+            "botId": .string(botId), "kind": .string(kind), "gameKey": .string(gameKey), "ply": .int(ply),
+        ], as: Assist.self)
+        return (r.charged, r.balance)
     }
 
     private struct Owned: Decodable { var owned: [String] }

@@ -4,7 +4,7 @@ import SwiftUI
 /// A duel in The Lord of the Board (the web's StoryGame), full screen over
 /// the challenger's scene: Kaleth's intro and the rewards, then the shared
 /// game loop (`BotGameSession`) at the player's rating plus the challenger's
-/// offset, fixed for the game and stored with it. No take-backs in a duel. A
+/// offset, fixed for the game and stored with it. Hints and take-backs cost gold. A
 /// first win shows the story beat and the rewards ("Use it now"); the next
 /// challenger follows (Chapter 2 needs Supporter).
 struct StoryGameView: View {
@@ -24,12 +24,14 @@ struct StoryGameView: View {
     @State private var confirmLeave = false
     @State private var applied: Set<String> = []
     @State private var savingRating = false
+    @State private var deck: LineDeck
     @State private var music = StoryMusic.shared
 
     private let story = Story.shared
 
     init(bot: StoryBot) {
         _bot = State(initialValue: bot)
+        _deck = State(initialValue: LineDeck(bot.quotes))
     }
 
     private var guest: Bool { app.isSignedOut }
@@ -76,6 +78,7 @@ struct StoryGameView: View {
             if model == nil { model = StoryModel(signedOut: guest) }
             await model?.load()
             refreshElo()
+            if !guest { await app.gold.checkAssist() }
         }
         // The scene's music, from the intro on; not over the review.
         .onAppear { music.play(bot.scene) }
@@ -175,9 +178,13 @@ struct StoryGameView: View {
         guard let elo else { return }
         let color: BoardSide = pick == .random ? (Bool.random() ? .white : .black) : (pick == .white ? .white : .black)
         let challenger = bot
+        // The intro showed a greeting: the duel opens on another.
+        let lines = deck
+        lines.newGame()
+        if session == nil, let first = challenger.quotes[QuoteKind.greet.rawValue]?.first { lines.mark(.greet, first) }
         let opponent = BotOpponent(
             id: challenger.id, name: challenger.name, elo: elo, allowTakeBack: false, silent: challenger.isSilent,
-            quote: { challenger.quote($0) },
+            quote: { lines.next($0) }, once: { lines.once($0) },
             chooseMove: { history, sans in
                 try await StoryEngine.chooseMove(bot: challenger, elo: elo, history: history, sans: sans)
             }
@@ -218,6 +225,8 @@ struct StoryGameView: View {
                             .minimumScaleFactor(0.85)
                             .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                     }
+                    .opacity(s.speaking ? 1 : 0)
+                    .accessibilityHidden(!s.speaking)
                     .id(s.speech.id)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                     .accessibilityIdentifier("story-quote")
@@ -230,6 +239,7 @@ struct StoryGameView: View {
                 orientation: s.userColor,
                 lastMove: s.lastMove,
                 movable: s.acceptsInput ? s.userColor : nil,
+                arrows: s.hint.map { [BoardArrow(from: $0.from, to: $0.to)] } ?? [],
                 onMove: { s.play($0) },
                 premove: s.premove,
                 onPremove: { s.queuePremove($0) }
@@ -239,7 +249,7 @@ struct StoryGameView: View {
             .accessibilityIdentifier("story-board")
 
             VStack(alignment: .leading, spacing: 3) {
-                GameStatusLine(session: s, over: "Duel over")
+                DuelStatusLine(session: s)
                 Text(s.sans.isEmpty ? " " : ChessLogic.numbered(s.sans, from: Position.standard.fen))
                     .font(PCFont.mono(13))
                     .foregroundStyle(PC.ink)
@@ -268,6 +278,7 @@ struct StoryGameView: View {
                     .buttonStyle(.pcPrimary)
                     .accessibilityIdentifier("story-retry")
             } else {
+                if app.gold.assistOn, !guest { help(s) }
                 HStack(spacing: 10) {
                     Button("Draw?") { Task { await s.offerDraw() } }
                         .buttonStyle(.pc(.secondary))
@@ -300,6 +311,40 @@ struct StoryGameView: View {
             }
             Task { await model?.load() }
         }
+    }
+
+    /// Hint and Take back, with what each costs.
+    private func help(_ s: BotGameSession) -> some View {
+        let gold = app.gold.balance
+        let hint = GoldStore.Assist.hint.price, back = GoldStore.Assist.takeBack.price
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                helpButton(s.assisting == .hint ? "Thinking…" : s.hint != nil ? "Hint shown" : "Hint", price: hint,
+                           enabled: s.userTurn && s.assisting == nil && s.hint == nil && gold >= hint, id: "story-hint") { await s.buyHint(app.gold) }
+                helpButton("Take back", price: back,
+                           enabled: s.userTurn && s.assisting == nil && s.moves.count >= 2 && gold >= back, id: "story-takeback") { await s.buyTakeBack(app.gold) }
+            }
+            if gold < back {
+                Text(gold < hint ? "Hints and take-backs cost gold. You have \(gold) gold." : "A take-back costs \(back) gold. You have \(gold) gold.")
+                    .font(PCFont.small).foregroundStyle(.white)
+                    .shadow(color: .black, radius: 2)
+                    .accessibilityIdentifier("story-assist-note")
+            }
+        }
+    }
+
+    private func helpButton(_ title: String, price: Int, enabled: Bool, id: String, _ go: @escaping () async -> Void) -> some View {
+        Button { Task { await go() } } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                CoinIcon(size: 16)
+                Text("\(price)")
+            }
+        }
+        .buttonStyle(.pc(.secondary, compact: true))
+        .disabled(!enabled)
+        .accessibilityLabel("\(title), \(price) gold")
+        .accessibilityIdentifier(id)
     }
 
     // MARK: Result
@@ -437,6 +482,7 @@ struct StoryGameView: View {
             session = nil
             bot = next
         }
+        deck = LineDeck(next.quotes)
         refreshElo()
     }
 
@@ -459,6 +505,34 @@ struct StoryGameView: View {
         .padding(12)
         .background(PC.surface3)
         .overlay(Rectangle().strokeBorder(PC.action, lineWidth: PC.border))
+    }
+}
+
+/// Whose turn it is and the move number, or a short notice in its place.
+private struct DuelStatusLine: View {
+    let session: BotGameSession
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text).font(PCFont.label)
+                .padding(.horizontal, session.userTurn && session.notice == nil ? 8 : 0).padding(.vertical, 2)
+                .background(session.userTurn && session.notice == nil ? PC.action : .clear)
+                .foregroundStyle(session.userTurn && session.notice == nil ? PC.onAction : PC.ink)
+                .accessibilityIdentifier("game-status")
+            Spacer(minLength: 4)
+            Text("Move \(session.moves.count / 2 + 1)").font(PCFont.mono(13)).foregroundStyle(PC.ink).fixedSize()
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+
+    private var text: String {
+        if let notice = session.notice { return notice }
+        switch session.phase {
+        case .over: return "Duel over"
+        case .playing: return "Your turn · \(session.userColor == .white ? "White" : "Black")"
+        case .thinking, .stalled: return "\(session.opponent.name) is thinking"
+        }
     }
 }
 

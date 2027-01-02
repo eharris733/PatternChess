@@ -15,6 +15,8 @@ struct JourneyBoard: View {
     var jumpTo: String?
     var showPaths = true
     var spotlightKnight = false
+    /// A square to point a bouncing arrow at: the tour's free first jump.
+    var pointAt: String?
     var onPick: (JumpOption) -> Void
     /// A Baron square out of reach: shows its gear.
     var onCrown: (String) -> Void
@@ -23,6 +25,7 @@ struct JourneyBoard: View {
     /// The knight's offset in squares while it jumps, and its lift.
     @State private var shift: CGSize = .zero
     @State private var lift: CGFloat = 0
+    @State private var bounce = false
 
     /// How long `jumpTo` takes to play.
     static let jumpSeconds = 0.56
@@ -60,6 +63,18 @@ struct JourneyBoard: View {
                     .accessibilityElement()
                     .accessibilityLabel("Your knight, on \(at)")
                     .accessibilityIdentifier("journey-knight")
+                if let pointAt, jumpTo == nil {
+                    let (px, py) = Self.xy(pointAt)
+                    PointArrow()
+                        .frame(width: cell * 0.8, height: cell * 0.8)
+                        .offset(x: (CGFloat(px) + 0.1) * cell, y: (CGFloat(n - 1 - py) - 0.62 + (bounce ? 0.12 : 0)) * cell)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .onAppear {
+                            guard !reduceMotion else { return }
+                            withAnimation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true)) { bounce = true }
+                        }
+                }
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -175,5 +190,31 @@ struct JourneyBoard: View {
         case .locked: return "\(sq): \(what), Baron square"
         default: return o.cost == 0 ? "\(sq): \(what), free" : "\(sq): \(what), \(o.cost) gold"
         }
+    }
+}
+
+/// The gold arrow that points at the first free jump.
+private struct PointArrow: View {
+    var body: some View {
+        let shape = Path { p in
+            p.addLines([(6, 1), (10, 1), (10, 8), (13, 8), (8, 14), (3, 8), (6, 8)].map { CGPoint(x: $0.0, y: $0.1) })
+            p.closeSubpath()
+        }
+        GeometryReader { geo in
+            let scaled = shape.applying(CGAffineTransform(scaleX: geo.size.width / 16, y: geo.size.height / 16))
+            scaled.fill(Color(hex: "#E8B43A"))
+            scaled.stroke(Color(hex: "#1A1A1A"), lineWidth: 2)
+        }
+    }
+}
+
+extension JourneyBoard {
+    /// Where the tour's arrow points: a free square, lowest rank first, then rightmost.
+    static func tourSquare(_ options: [JumpOption]) -> String? {
+        options.filter { $0.cost == 0 && $0.kind != .travel }
+            .min { a, b in
+                let p = xy(a.sq), q = xy(b.sq)
+                return (p.1, -p.0) < (q.1, -q.0)
+            }?.sq
     }
 }

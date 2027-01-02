@@ -6,6 +6,8 @@ import SwiftUI
 struct GoldTally: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    /// Today's plan is finished: only then is the next jump offered.
+    var planDone = false
 
     struct Line: Identifiable, Equatable {
         var id: String
@@ -13,23 +15,26 @@ struct GoldTally: View {
         var amount: Int
     }
 
-    private static let order = ["rank", "bot_win", "bot_repeat", "endgame_mastery", "mastery", "course", "daily_plan", "endgame",
+    private static let order = ["baron_bonus", "rank", "treasure", "achievement", "bot_win", "bot_repeat", "endgame_mastery", "mastery", "course", "daily_plan", "endgame",
                                 "redemption", "position", "opening", "practice"]
 
-    static func lines(_ session: [GoldPayout]) -> [Line] {
+    static func lines(_ session: [GoldPayout], streakPct: Int = 0) -> [Line] {
         let groups = Dictionary(grouping: session, by: \.reason)
         let reasons = order.filter { groups[$0] != nil } + groups.keys.filter { !order.contains($0) }.sorted()
         var out = reasons.compactMap { r -> Line? in
             let g = groups[r] ?? []
             let base = g.map(\.breakdown.base).reduce(0, +)
-            return base > 0 ? Line(id: r, label: JourneyCopy.tallyLine(r, count: g.count), amount: base) : nil
+            let names = g.flatMap(\.names)
+            let label = names.isEmpty ? JourneyCopy.tallyLine(r, count: g.count)
+                : (names.count == 1 ? "Achievement: " : "Achievements: ") + JourneyCopy.named(names)
+            return base > 0 ? Line(id: r, label: label, amount: base) : nil
         }
         func extra(_ id: String, _ label: String, _ part: KeyPath<GoldBreakdown, Int>) {
             let n = session.map { $0.breakdown[keyPath: part] }.reduce(0, +)
             if n > 0 { out.append(Line(id: id, label: label, amount: n)) }
         }
         extra("gear", "Gear bonus", \.gear)
-        extra("streak", "Streak bonus", \.streak)
+        extra("streak", streakPct > 0 ? "Streak +\(streakPct)%" : "Streak bonus", \.streak)
         extra("combo", "Combo on solves", \.combo)
         extra("baron", "Baron double", \.baron)
         return out
@@ -38,16 +43,22 @@ struct GoldTally: View {
     var body: some View {
         let gold = app.gold
         let total = gold.sessionTotal
-        if gold.on, total > 0 {
+        if gold.on {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Gold this session").font(PCFont.headingMD)
-                ForEach(Self.lines(gold.session)) { l in
+                if total == 0 {
+                    Text("No gold this session. Positions and openings you solve on the first try pay gold.")
+                        .font(PCFont.body).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("gold-tally-none")
+                }
+                ForEach(Self.lines(gold.session, streakPct: gold.multiplier?.streakPct ?? 0)) { l in
                     HStack {
                         Text(l.label).font(PCFont.body)
                         Spacer(minLength: 8)
                         Text(l.amount.formatted()).font(PCFont.mono(15, .bold))
                     }
                 }
+                if total > 0 {
                 Rectangle().fill(PC.ink).frame(height: PC.border)
                 HStack(spacing: 6) {
                     Text("You earned").font(PCFont.bodyStrong)
@@ -55,7 +66,8 @@ struct GoldTally: View {
                     CoinIcon(size: 22)
                     Text(total.formatted()).font(PCFont.mono(20, .bold)).accessibilityIdentifier("gold-tally-total")
                 }
-                if !app.isSupporter {
+                }
+                if !app.isSupporter, total > 0 {
                     Button { router.paywall = .item("Double gold on every coin") } label: {
                         HStack(spacing: 8) {
                             CoinIcon(size: 18)
@@ -70,7 +82,8 @@ struct GoldTally: View {
                     .buttonStyle(PCRowButtonStyle())
                     .accessibilityIdentifier("gold-tally-pitch")
                 }
-                NextJumpBar()
+                NextJumpBar(planDone: planDone)
+                RankBar()
             }
             .foregroundStyle(PC.ink)
             .pcCard()
@@ -84,18 +97,22 @@ struct GoldTally: View {
 struct NextJumpBar: View {
     @Environment(AppModel.self) private var app
 
-    static func line(_ s: JourneyState, _ next: JumpOption?) -> String? {
-        if s.firstJump { return "Make your first jump: it's free" }
+    /// False while today's plan is still going: a jump in reach then waits for it.
+    var planDone = true
+
+    static func line(_ s: JourneyState, _ next: JumpOption?, planDone: Bool = true) -> String? {
+        if s.firstJump { return planDone ? "Make your first jump: it's free" : "Your first jump is free, once today's plan is done" }
         guard let next else { return nil }
-        return next.cost > s.gold ? "\((next.cost - s.gold).formatted()) gold to your next jump" : "You can jump now"
+        return next.cost > s.gold ? "\((next.cost - s.gold).formatted()) gold to your next jump"
+            : planDone ? "You can jump now" : "Enough gold for your next jump, once today's plan is done"
     }
 
     var body: some View {
         if let s = app.gold.journey {
             let next = JourneyEngine.shared.options(s, map: s.currentMap).cheapest
-            if let line = Self.line(s, next) {
+            if let line = Self.line(s, next, planDone: planDone) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(line).font(PCFont.label)
+                    Text(line).font(PCFont.label).fixedSize(horizontal: false, vertical: true)
                     if !s.firstJump, let next, next.cost > 0 {
                         PCProgressBar(value: Double(s.gold) / Double(next.cost), height: 12)
                     }
@@ -107,30 +124,17 @@ struct NextJumpBar: View {
     }
 }
 
-/// Today's card: the knight, the rank and the next jump. Opens the map.
-struct JourneyCard: View {
+/// "N positions to Squire" and the way there.
+struct RankBar: View {
     @Environment(AppModel.self) private var app
-    @Environment(AppRouter.self) private var router
-
     var body: some View {
-        if app.gold.on, app.gold.journey != nil, !app.isGuestAccount {
-            Button { router.openJourney() } label: {
-                HStack(spacing: 14) {
-                    MyAvatar(size: 64, bordered: true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Your knight's journey").font(PCFont.headingMD)
-                        NextJumpBar()
-                    }
-                    Spacer(minLength: 0)
-                    Glyph(.forward, size: 16)
-                }
-                .foregroundStyle(PC.ink)
-                .pcCard()
+        if let t = app.totals, let r = JourneyEngine.shared.rank(t), r.next != nil, r.positionsToNext > 0 {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(JourneyCopy.toNext(r)).font(PCFont.label)
+                PCProgressBar(value: r.fraction, height: 12)
             }
-            .buttonStyle(PCRowButtonStyle())
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("journey-card")
+            .accessibilityIdentifier("gold-tally-rank")
         }
     }
 }

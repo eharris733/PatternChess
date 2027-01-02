@@ -113,7 +113,9 @@ enum Brilliancies {
 extension API {
     /// `getBrilliancies`: every Brilliant / Great move, newest first.
     static func brilliancies() async throws -> [BrillianceRow] {
+        // Brilliants found before the +3 rule stay out.
         try await RPCClient.shared.call("brilliancies.list", as: [BrillianceRow].self)
+            .filter { !$0.isBrilliant || $0.evalBefore < ReviewLogic.brilliantMaxEvalBeforeCp }
     }
 
     /// `upsertBrilliancies`, 200 rows per call.

@@ -27,6 +27,7 @@ struct GamesView: View {
             // re-estimates rows above the fold while scrolling, which made it jump.
             VStack(alignment: .leading, spacing: 12) {
                 TopBar(title: "Games")
+                vaultHeader
                 accounts
                 PCSegmented(options: Filter.allCases, selection: $filter) { $0.rawValue }
                 if !loaded {
@@ -52,7 +53,7 @@ struct GamesView: View {
                 } else {
                     ForEach(filtered.prefix(limit)) { game in
                         NavigationLink(value: game) {
-                            GameRowView(game: game, mistakes: counts[game.id] ?? 0)
+                            GameRowView(game: game, mistakes: counts[game.id] ?? 0, brilliant: brilliantByGame[game.id] ?? 0)
                                 .accessibilityIdentifier("game-row")
                         }
                         .buttonStyle(PCListCardStyle())
@@ -81,6 +82,35 @@ struct GamesView: View {
         .task(id: "\(sync.finishedRuns)|\(router.botGame == nil)") { await load() }
         .pcScreen()
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var brilliantByGame: [String: Int] {
+        brilliancies.reduce(into: [:]) { if $1.isBrilliant { $0[$1.gameId, default: 0] += 1 } }
+    }
+
+    /// The castle's records (the web's Vault header).
+    private var vaultHeader: some View {
+        VStack(spacing: 0) {
+            Bunting()
+            HStack(spacing: 12) {
+                VaultArt.chest(46)
+                    .frame(width: 58, height: 58)
+                    .background(VaultArt.parchment)
+                    .overlay(Rectangle().strokeBorder(VaultArt.frame, lineWidth: 3))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("The Vault").font(PCFont.headingMD).accessibilityAddTraits(.isHeader)
+                    Text(loaded ? "\(games.count.formatted()) game\(games.count == 1 ? "" : "s") in your castle's records" : "Your castle's records")
+                        .font(PCFont.small).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+        }
+        .foregroundStyle(PC.ink)
+        .background(PC.surface)
+        .overlay(Rectangle().strokeBorder(PC.ink, lineWidth: PC.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("vault-header")
     }
 
     private var filtered: [GameRow] {
@@ -123,10 +153,6 @@ struct GamesView: View {
                 AccountChip(logo: "logo-chesscom", template: false, name: c)
             }
             Spacer(minLength: 0)
-            if loaded {
-                Text("\(games.count) game\(games.count == 1 ? "" : "s")")
-                    .font(PCFont.mono(13)).foregroundStyle(PC.ink).lineLimit(1).fixedSize()
-            }
         }
     }
 
@@ -169,18 +195,20 @@ struct AccountChip: View {
 struct GameRowView: View {
     let game: GameRow
     let mistakes: Int
+    /// Brilliant moves in this game.
+    var brilliant = 0
 
     static func outcome(_ g: GameRow) -> String? { GameOutcome.of(g) }
 
     var body: some View {
         let outcome = Self.outcome(game)
         HStack(spacing: 12) {
-            Text(outcome == "win" ? "W" : outcome == "loss" ? "L" : outcome == "draw" ? "D" : "–")
-                .font(PCFont.mono(20, .semibold))
-                .foregroundStyle(outcome == "win" || outcome == "loss" ? .white : PC.ink)
-                .frame(width: 42, height: GamesView.rowHeight)
-                .background(outcome == "win" ? PC.correct : outcome == "loss" ? PC.incorrect : PC.surface3)
-                .accessibilityLabel(outcome?.capitalized ?? "No result")
+            VaultArt.shield(outcome, 36)
+                .frame(width: 50, height: 50)
+                .background(VaultArt.parchment)
+                .overlay(Rectangle().strokeBorder(VaultArt.frame, lineWidth: 3))
+                .accessibilityElement()
+                .accessibilityLabel(outcome == "win" ? "Victory" : outcome == "loss" ? "Defeat" : outcome == "draw" ? "Draw" : "No result")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(game.opponent ?? "Opponent").font(PCFont.headingMD).lineLimit(1)
@@ -197,9 +225,17 @@ struct GameRowView: View {
                 .lineLimit(1)
             }
             Spacer(minLength: 4)
+            if brilliant > 0 {
+                HStack(spacing: 4) {
+                    VaultArt.gem(22)
+                    Text("\(brilliant)").font(PCFont.mono(16, .semibold))
+                }
+                .accessibilityElement()
+                .accessibilityLabel("\(brilliant) brilliant")
+            }
             if mistakes > 0 {
                 HStack(spacing: 4) {
-                    Icon(.blunder, size: 26)
+                    VaultArt.brokenSword(24)
                     Text("\(mistakes)").font(PCFont.mono(16, .semibold))
                 }
                 .accessibilityElement()
@@ -211,6 +247,7 @@ struct GameRowView: View {
             }
         }
         .foregroundStyle(PC.ink)
+        .padding(.leading, 10)
         .padding(.trailing, 12)
         .frame(height: GamesView.rowHeight)
     }

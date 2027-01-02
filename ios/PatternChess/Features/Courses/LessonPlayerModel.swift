@@ -325,8 +325,10 @@ final class LessonPlayerModel {
         if pathKey != lastPathKey {
             lastPathKey = pathKey
             pick = nil
+            keptRefutation = nil
         }
         let r = drill.phase == .refute ? drill.refutation : nil
+        if let text = r.flatMap({ $0.good ? nil : $0.engineText }) { keptRefutation = text }
         if r != lastRefutation {
             lastRefutation = r
             if let r {
@@ -493,10 +495,15 @@ final class LessonPlayerModel {
         return drill.notes
     }
 
+    /// The last wrong move's sentence, while the same move is being tried again.
+    private var keptRefutation: String? = nil
+
     /// The refutation in one sentence ("Black wins the queen.").
     var refutationSentence: String? {
-        guard pick == nil, drill.phase == .refute, let r = drill.refutation, !r.good else { return nil }
-        return r.engineText
+        guard pick == nil else { return nil }
+        if drill.phase == .refute { return drill.refutation.flatMap { $0.good ? nil : $0.engineText } }
+        // It stays up until the next move: it's what the retry needs.
+        return drill.phase == .yourMove ? keptRefutation : nil
     }
 
     /// Where the drill stands: the panel's last row.

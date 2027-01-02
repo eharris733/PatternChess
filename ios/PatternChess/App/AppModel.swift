@@ -8,7 +8,9 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var profile: ProfileRow?
+    private(set) var profile: ProfileRow? {
+        didSet { gold.userId = profile?.id }
+    }
     private(set) var supporter: SupporterStatus?
     private(set) var supporterLoaded = false
     private(set) var counts: TodayCounts?

@@ -22,7 +22,8 @@ struct JourneyView: View {
     @State private var reveal: Shown?
     @State private var crown: Shown?
     @State private var face = false
-    /// The first visit's tour, 1...5 (0: none).
+    /// The first visit's tour, 1...6 (0: none). The jump (3) and opening the
+    /// armory (4) wait for the player; where it stopped is kept per account.
     @State private var tour = 0
 
     private struct Shown: Equatable { var prize: JourneyPrize; var map: String }
@@ -63,7 +64,7 @@ struct JourneyView: View {
             if let reveal {
                 PrizeReveal(prize: reveal.prize, map: reveal.map, wornInSlot: worn(in: reveal.prize)) { act($0, reveal) }
             } else if let crown {
-                CrownDialog(prize: crown.prize, map: crown.map, onBecome: {
+                CrownDialog(prize: crown.prize, map: crown.map, parts: parts, onBecome: {
                     let what = JourneyCopy.title(crown.prize, map: crown.map)
                     self.crown = nil
                     router.paywall = .item(what)
@@ -86,10 +87,25 @@ struct JourneyView: View {
             if loadError == nil { loadError = URLError(.notConnectedToInternet) }
             return
         }
-        if s.introAt == nil, s.firstJump, tab == .map, tour == 0 {
-            tour = 1
-            Analytics.capture("journey_intro_step", ["step": 1])
+        if s.introAt == nil, tour == 0, tab == .map, let start = Self.tourStart(firstJump: s.firstJump, saved: tourKey.map { UserDefaults.standard.integer(forKey: $0) } ?? 0) {
+            if start == 5 { tab = .armory }
+            go(to: start)
         }
+    }
+
+    private var tourKey: String? { app.profile.map { "pc:journey-tour:\($0.id)" } }
+
+    /// Where the tour picks up: before the first jump at most on the jump
+    /// itself, after it at least on the way to the armory. Nil once it's over.
+    static func tourStart(firstJump: Bool, saved: Int) -> Int? {
+        let start = firstJump ? (1...3 ~= saved ? saved : 1) : max(4, saved)
+        return start <= JourneyCopy.tour.count ? start : nil
+    }
+
+    private func go(to step: Int) {
+        tour = step
+        if let tourKey { UserDefaults.standard.set(step, forKey: tourKey) }
+        Analytics.capture("journey_intro_step", ["step": step])
     }
 
     private func content(_ s: JourneyState) -> some View {
@@ -104,15 +120,22 @@ struct JourneyView: View {
                         case .estates: "Estates"
                         }
                     }
-                    .tutorialTarget(when: tour == 4)
                     .id("tabs")
+                    if tour == 4, tab != .armory {
+                        CoachCard {
+                            Text(JourneyCopy.tour[3]).font(PCFont.body)
+                            Button("Open the armory") { tab = .armory }.buttonStyle(.pc(.primary, compact: true)).accessibilityIdentifier("journey-tour-open-armory")
+                            Button("Skip the tour", action: endTour).buttonStyle(.pc(.plain, fullWidth: false, compact: true))
+                        }
+                        .accessibilityIdentifier("journey-tour-armory")
+                    }
                     if let error {
                         Text(error).font(PCFont.bodyStrong).foregroundStyle(PC.incorrectText).accessibilityIdentifier("journey-error")
                     }
                     switch tab {
                     case .map: mapTab(s, proxy)
                     case .armory:
-                        ArmoryView(state: s, parts: parts, busy: busy,
+                        ArmoryView(state: s, parts: parts, busy: busy, spotlight: tour == 5,
                                    onEquip: { id in write("item_equipped", ["item": id, "from": "armory"]) { try await API.equip(id) } },
                                    onUnequip: { slot in write(nil) { try await API.unequip(slot: slot) } },
                                    onUpgrade: { id, hammer in write("item_upgraded", ["item": id, "hammer": hammer]) { try await API.upgrade(id, hammer: hammer) } },
@@ -132,9 +155,14 @@ struct JourneyView: View {
             }
             .onChange(of: tour) { _, step in
                 guard step > 0 else { return }
-                withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(step == 5 ? "train" : "tabs", anchor: step == 5 ? .bottom : .top) }
+                withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(step == 6 ? "train" : "tabs", anchor: step == 6 ? .bottom : .top) }
             }
-            .onChange(of: tab) { error = nil }
+            .onChange(of: tab, initial: true) { _, t in
+                error = nil
+                guard t == .armory else { return }
+                app.gold.markGearSeen()
+                if tour == 4 { go(to: 5) }
+            }
         }
     }
 
@@ -150,6 +178,7 @@ struct JourneyView: View {
             mapTabs(s, current: id)
             JourneyBoard(map: map, at: ms.at, claimed: Set(ms.claimed), options: options, loadout: app.gold.shown, parts: parts,
                          selected: selected, jumpTo: jumpTo, showPaths: tour != 1, spotlightKnight: tour == 1,
+                         pointAt: tour == 3 ? JourneyBoard.tourSquare(options) : nil,
                          onPick: { pick($0, map: id, proxy) },
                          onCrown: { sq in if let p = map.squares[sq]?.prize { showCrown(p, map: id, square: sq) } })
                 .tutorialTarget(when: tour == 2)
@@ -169,7 +198,7 @@ struct JourneyView: View {
             }
             .foregroundStyle(PC.ink)
             VStack(spacing: 8) { ForEach(options) { o in row(o, map: map, gold: s.gold).id("row-\(o.sq)") } }
-            trainStrip.tutorialTarget(when: tour == 5).id("train")
+            trainStrip.tutorialTarget(when: tour == 6).id("train")
             legend
         }
     }
@@ -214,7 +243,7 @@ struct JourneyView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(travel ? "Back to \(o.sq)" : prize.map { JourneyCopy.title($0, map: map.id) } ?? "")
                     .font(travel ? PCFont.label : PCFont.bodyStrong)
-                if !travel, let prize { Text(JourneyCopy.sub(prize)).font(PCFont.small) }
+                if !travel, let prize { Text(JourneyCopy.sub(prize, app: app)).font(PCFont.small) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
@@ -347,8 +376,8 @@ struct JourneyView: View {
         }
         if a == .gate, let next = JourneyCopy.next(after: shown.map) { viewMap = next.id }
         if tour == 3 {
-            tour = 4
-            Analytics.capture("journey_intro_step", ["step": 4])
+            // Gear goes on to the armory; a purse or an estate straight to Train.
+            if case .item = shown.prize { go(to: 4) } else { go(to: 6) }
         }
     }
 
@@ -383,20 +412,23 @@ struct JourneyView: View {
 
     // MARK: Tour
 
-    /// Step 3 waits for the first jump, so it's a card on the page and not the overlay.
+    /// Steps 3 and 4 wait for the player, so they're cards on the page and not the overlay.
     private var tip: TutorialTip? {
-        guard tour > 0, tour != 3, tab == .map, reveal == nil, app.gold.journey != nil else { return nil }
+        guard tour > 0, tour != 3, tour != 4, tab == (tour == 5 ? .armory : .map), reveal == nil, app.gold.journey != nil else { return nil }
         return TutorialTip(step: tour, steps: JourneyCopy.tour.count, text: JourneyCopy.tour[tour - 1], id: "journey-tour")
     }
 
     private func nextTip() {
         if tour >= JourneyCopy.tour.count { return endTour() }
-        tour += 1
-        Analytics.capture("journey_intro_step", ["step": tour])
+        // From the armory back to the map, where Train is.
+        if tour == 5 { tab = .map }
+        go(to: tour + 1)
     }
 
     private func endTour() {
         tour = 0
+        // Here too, so a failed write never reopens it.
+        if let tourKey { UserDefaults.standard.set(JourneyCopy.tour.count + 1, forKey: tourKey) }
         Task { try? await API.journeyIntroDone() }
     }
 }

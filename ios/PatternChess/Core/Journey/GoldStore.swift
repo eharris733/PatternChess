@@ -6,6 +6,8 @@ struct GoldPayout: Identifiable, Equatable {
     let id = UUID()
     var reason: String
     var breakdown: GoldBreakdown
+    /// What paid it, biggest first (achievements).
+    var names: [String] = []
 }
 
 /// The player's gold, knight and map, as the server has them. `on` is false
@@ -30,6 +32,20 @@ final class GoldStore {
     /// The server sells looks for gold and keeps the newer faces (`cosmetics.owned` answers).
     private(set) var shopOn = false
     private(set) var owned: Set<String> = []
+    /// Achievements wait to be collected (`achievements.ready` answers).
+    private(set) var collectOn = false
+    private(set) var ready: [AchievementPurse] = []
+    private(set) var collected: [AchievementPurse] = []
+    /// The last Collect, while its toast shows.
+    var justCollected: GoldPayout?
+    /// Ids whose Collect is on its way.
+    private(set) var collecting: Set<String> = []
+    /// Campaign duels sell hints and take-backs (`bots.buyAssist` answers).
+    private(set) var assistOn = false
+    /// Gear won since the armory was last open, newest store order.
+    private(set) var newGear: [String] = []
+    /// Whose gold this is (the seen-gear list is per player).
+    var userId: String?
     private var claimedDay: String?
     private var claimTries = 0
 
@@ -45,14 +61,17 @@ final class GoldStore {
         } catch let e as APIError where e.code == "unknown_rpc" {
             on = false
             shopOn = false
+            collectOn = false
+            assistOn = false
             return
         } catch {
             // Offline: keep what's on screen.
             return
         }
         async let shop: Void = loadShop()
+        async let purses: Void = loadPurses()
         await loadJourney()
-        await shop
+        _ = await (shop, purses)
     }
 
     private func loadShop() async {
@@ -62,6 +81,96 @@ final class GoldStore {
         } catch let e as APIError where e.code == "unknown_rpc" {
             shopOn = false
         } catch {}
+    }
+
+    // MARK: Achievements
+
+    var readyGold: Int { ready.map(\.amount).reduce(0, +) }
+
+    func loadPurses() async {
+        guard on else { return }
+        do {
+            let p = try await API.achievementPurses()
+            ready = p.ready
+            collected = p.collected
+            collectOn = true
+        } catch let e as APIError where e.code == "unknown_rpc" {
+            collectOn = false
+            ready = []
+            collected = []
+        } catch {}
+    }
+
+    /// Pays what the player pressed Collect on. False when it didn't go through.
+    @discardableResult
+    func collect(_ ids: [String]) async -> Bool {
+        let want = ids.filter { !collecting.contains($0) }
+        guard !want.isEmpty else { return true }
+        collecting.formUnion(want)
+        defer { collecting.subtract(want) }
+        do {
+            let r = try await API.collectAchievements(want)
+            ready = r.ready
+            collected = r.paid + collected
+            let names = r.paid.sorted { $0.amount > $1.amount }.compactMap { p in Achievements.all.first { $0.id == p.id }?.title }
+            pay("achievement", .flat(r.total), names: names)
+            if r.total > 0 { justCollected = latest }
+            balance = r.balance
+            return true
+        } catch {
+            await loadPurses()
+            return false
+        }
+    }
+
+    // MARK: Duel help
+
+    /// Asked once a duel opens: an empty purchase is refused (never charged) by a server that sells help.
+    func checkAssist() async {
+        guard on, !assistOn else { return }
+        do {
+            _ = try await API.buyDuelAssist(botId: "none", kind: "hint", gameKey: "00000000", ply: 0)
+        } catch let e as APIError where e.code == "not_campaign" {
+            assistOn = true
+        } catch {}
+    }
+
+    enum Assist: String {
+        case hint, takeBack
+        @MainActor var price: Int { JourneyEngine.shared.assistPrice(self) }
+    }
+
+    func buyAssist(_ kind: Assist, botId: String, gameKey: String, ply: Int) async -> Purchase {
+        do {
+            balance = try await API.buyDuelAssist(botId: botId, kind: kind.rawValue, gameKey: gameKey, ply: ply).balance
+            return .bought
+        } catch {
+            if let s = try? await API.goldState() { balance = s.balance }
+            return (error as? APIError)?.code == "short" ? .short : .failed
+        }
+    }
+
+    // MARK: Gear not looked at yet
+
+    private var seenKey: String? { userId.map { "pc:armory-seen:\($0)" } }
+
+    /// The first read for a player counts everything owned as seen, so history is never new.
+    private func refreshNewGear(_ s: JourneyState, defaults: UserDefaults = .standard) {
+        guard let seenKey else { return }
+        let owned = s.items.map(\.id)
+        guard let seen = defaults.stringArray(forKey: seenKey) else {
+            defaults.set(owned, forKey: seenKey)
+            newGear = []
+            return
+        }
+        newGear = owned.filter { !seen.contains($0) }
+    }
+
+    /// The armory was opened.
+    func markGearSeen(defaults: UserDefaults = .standard) {
+        guard let seenKey, let s = journey, !newGear.isEmpty else { return }
+        defaults.set(Array(Set(s.items.map(\.id)).union(defaults.stringArray(forKey: seenKey) ?? [])).sorted(), forKey: seenKey)
+        newGear = []
     }
 
     enum Purchase { case bought, short, failed }
@@ -97,6 +206,7 @@ final class GoldStore {
         journey = s
         balance = s.gold
         shown = JourneyEngine.shared.shownItems(s)
+        refreshNewGear(s)
     }
 
     /// Reads the balance again after something whose answer doesn't say what it
@@ -121,10 +231,10 @@ final class GoldStore {
         pay(reason, gold.breakdown ?? .flat(gold.earned))
     }
 
-    func pay(_ reason: String, _ b: GoldBreakdown) {
+    func pay(_ reason: String, _ b: GoldBreakdown, names: [String] = []) {
         guard b.total > 0 else { return }
         on = true
-        let p = GoldPayout(reason: reason, breakdown: b)
+        let p = GoldPayout(reason: reason, breakdown: b, names: names)
         session.append(p)
         latest = p
         balance += b.total

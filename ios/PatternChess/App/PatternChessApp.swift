@@ -149,6 +149,8 @@ enum DebugLaunch {
     #if DEBUG
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var theme: String? { env["PC_DEBUG_THEME"] }
+    /// `PC_SKIP_TOURS=1`: Today's first-visit tour stays away.
+    static var skipsTours: Bool { env["PC_SKIP_TOURS"] == "1" || fixture != nil }
     static var gallery: Bool { env["PC_DEBUG_SHEET"] == "gallery" }
     /// `PC_DEBUG_SHEET=drillfixture`: the drill on seeded positions, no account (`DrillFixture`).
     static var drillFixture: Bool { env["PC_DEBUG_SHEET"] == "drillfixture" }
@@ -161,6 +163,7 @@ enum DebugLaunch {
     static var syncInterval: TimeInterval? { env["PC_DEBUG_SYNC_INTERVAL"].flatMap(TimeInterval.init) }
     #else
     static let theme: String? = nil
+    static let skipsTours = false
     static let resetSession = false
     static let syncInterval: TimeInterval? = nil
     #endif
