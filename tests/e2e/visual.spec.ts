@@ -29,10 +29,11 @@ const ROUTES: Array<{ path: string; name: string; expect: (p: import('@playwrigh
     path: '/vault',
     name: 'vault',
     expect: async (p) => {
-      // Blunders tab by default; empty state.
-      await expect(p.getByTestId('vault-blunders-empty')).toBeVisible();
-      await p.getByTestId('vault-tab-games').click();
+      // The Chronicle (games) by default; empty states.
+      await expect(p.getByTestId('vault-games-empty')).toBeVisible();
       await expect(p.getByText(/No games yet/i)).toBeVisible();
+      await p.getByTestId('vault-tab-blunders').click();
+      await expect(p.getByTestId('vault-blunders-empty')).toBeVisible();
     },
   },
   {

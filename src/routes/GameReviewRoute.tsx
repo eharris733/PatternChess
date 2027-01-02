@@ -570,7 +570,7 @@ function MoveCard({
 function ReviewShell({ children, bottomPad }: { children: React.ReactNode; bottomPad?: boolean }) {
   return (
     <div className={clsx('mx-auto flex max-w-6xl flex-col gap-4', bottomPad && 'pb-72 lg:pb-0')}>
-      <BackLink to="/vault?tab=games" label="Your games" />
+      <BackLink to="/vault" label="Your games" />
       {children}
     </div>
   );
