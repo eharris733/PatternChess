@@ -20,6 +20,7 @@ import { SCENE_TIMBRE } from '../components/story/sceneTimbre';
 import { RewardPreview } from '../components/rewards/RewardPreview';
 import { markRewardsSeen } from '../components/rewards/RewardRevealHost';
 import { useCosmeticsApply } from '../components/rewards/useCosmeticsApply';
+import { rewardHome } from '../lib/rewardHome';
 import { useStoryScene } from '../state/storySceneStore';
 import { openSupporterUnlock } from '../state/supporterUnlockStore';
 import { recordBotGame, type RecordedBotGame } from '../services/db/bots';
@@ -535,7 +536,8 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
               <div className="flex flex-col gap-2 border-2 border-gold-dark bg-surface-3 p-3" data-testid="story-rewards-earned">
                 <span className="label">{bot.rewardText}</span>
                 {earned.map((rw) => (
-                  <div key={rw.id} className="flex items-center gap-3">
+                  <div key={rw.id} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-3">
                     <RewardPreview item={rw.item} size="sm" />
                     <span className="flex-1 text-sm">{rewardTitle(rw.item)}</span>
                     <button
@@ -551,6 +553,16 @@ export function StoryGame({ bot, rating, beatenBefore, guest }: { bot: StoryBot;
                     >
                       {applied.has(rw.id) ? 'On' : 'Use it now'}
                     </button>
+                  </div>
+                  {applied.has(rw.id) && rewardHome(rw.item) && (
+                    // Where it's kept (walkthrough P13).
+                    <p className="text-xs text-text-primary" data-testid={`story-home-${rw.id}`}>
+                      {rewardHome(rw.item)!.text}{' '}
+                      <Link to={rewardHome(rw.item)!.href} className="underline">
+                        {rewardHome(rw.item)!.link}
+                      </Link>
+                    </p>
+                  )}
                   </div>
                 ))}
               </div>

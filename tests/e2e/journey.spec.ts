@@ -301,3 +301,26 @@ test('the armory offers to equip gear you own but don’t wear (audit 4.4)', asy
   await page.getByTestId('armory-equip-nudge-btn').click();
   await rec.waitFor('armory.equip', (a) => a.itemId === 'straw-hood');
 });
+
+test('the sidebar Journey entry shows waiting rent, and new gear dots it and the Armory tab until seen (walkthrough P7, P8)', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  await open(page, j);
+  await expect(page.getByTestId('nav-journey-new')).toHaveCount(0);
+  // A kept prize, not worn: dots on the sidebar entry and the Armory tab.
+  await page.getByTestId('jump-btn-a3').click();
+  await page.getByTestId('reveal-keep').click();
+  await expect(page.getByTestId('nav-journey-new')).toBeVisible();
+  await expect(page.getByTestId('journey-tab-armory-new')).toBeVisible();
+  await page.getByTestId('journey-tab-armory').click();
+  await expect(page.getByTestId('nav-journey-new')).toHaveCount(0);
+  await expect(page.getByTestId('journey-tab-armory-new')).toHaveCount(0);
+});
+
+test('rent waiting shows a coin with the amount on the sidebar Journey entry (walkthrough P8)', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.rentPerDay = 10;
+  j.st.rentThrough = new Date(Date.now() - 2 * 86_400_000).toLocaleDateString('en-CA');
+  await stubApp(page, { rpc: j.handlers });
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('nav-journey-rent')).toHaveText(/^(10|20)$/);
+});

@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { greetingName } from '../lib/greetingName';
 import { returnPathFor, type TrainingFocus } from '../routes/training/trainingFocus';
 import clsx from 'clsx';
+import { JourneyNavBadge } from './journey/JourneyNavBadge';
 import { useAuth } from '../auth/useAuth';
 import { isAdminEmail } from '../auth/admin';
 import { SyncIndicator } from './SyncIndicator';
@@ -139,11 +140,13 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
                   {collapsed && item.to === '/achievements' && (
                     <CollectBadge count={toCollect} className="absolute -right-3 -top-2.5 !h-4 !min-w-[1rem] !text-[10px]" testId="nav-achievements-badge" />
                   )}
+                  {collapsed && item.to === '/journey' && user && !user.isGuest && <JourneyNavBadge collapsed />}
                 </span>
                 {!collapsed && <span className="flex-1">{t(item.labelKey)}</span>}
                 {!collapsed && item.to === '/achievements' && (
                   <CollectBadge count={toCollect} testId="nav-achievements-badge" />
                 )}
+                {!collapsed && item.to === '/journey' && user && !user.isGuest && <JourneyNavBadge collapsed={false} />}
               </>
               );
             }}

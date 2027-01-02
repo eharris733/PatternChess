@@ -152,6 +152,11 @@ test('a first win shows the story beat, its rewards and the next challenger', as
   await expect(page.getByTestId('bot-gold-paid')).toHaveText('+105 gold for the first win');
   await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden pieces');
   await expect(page.getByTestId('story-rewards-earned')).toContainText('Rough Wooden board');
+  // "Use it now" says where the set is kept (walkthrough P13).
+  await expect(page.getByTestId('story-home-story-radomir-rough-wooden')).toHaveCount(0);
+  await page.getByTestId('story-use-story-radomir-rough-wooden').click();
+  await expect(page.getByTestId('story-home-story-radomir-rough-wooden')).toContainText('Saved in Settings, under Look.');
+  await expect(page.getByTestId('story-home-story-radomir-rough-wooden').getByRole('link', { name: 'Open Look' })).toHaveAttribute('href', '/profile#look');
   await expect(page.getByTestId('story-face-next')).toHaveText('Duel Loche');
 });
 
