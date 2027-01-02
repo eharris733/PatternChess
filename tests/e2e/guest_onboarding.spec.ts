@@ -333,8 +333,9 @@ test('the onboarding questions: time controls start the import, answers are save
   // Minutes: 20 is Prodigy.
   await page.getByTestId('onb-minutes-slider').fill('3');
   await expect(page.getByTestId('onb-minutes-level')).toHaveText('Prodigy');
-  // The top free plan names the price of more.
-  await expect(page.getByTestId('onb-minutes-unlimited')).toHaveText('Want more than 20 a day? Barons train with no daily limit, from $5/month.');
+  await expect(page.getByTestId('onb-minutes-knight')).toHaveAttribute('data-level', 'obsessed');
+  // No Baron line on the time screen (walkthrough P3).
+  await expect(page.getByTestId('onb-minutes-unlimited')).toHaveCount(0);
   // Only the question: the plan comes on its own screen.
   await expect(page.getByText('20 blunders')).toHaveCount(0);
   await page.getByTestId('onb-minutes-next').click();
