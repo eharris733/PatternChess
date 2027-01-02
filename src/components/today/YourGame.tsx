@@ -267,7 +267,7 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
             })}
           </div>
           {slipped > 0 && <Practise onClick={practise('missedWin')}>{t('yg.winning.go')}</Practise>}
-          <RowLink onClick={() => navigate('/vault')}>{t('yg.winning.all')}</RowLink>
+          <RowLink onClick={() => navigate('/vault?tab=blunders')}>{t('yg.winning.all')}</RowLink>
         </>
       ),
     });

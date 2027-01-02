@@ -40,8 +40,8 @@ test('bulk delete removes only games played before the chosen date', async ({ pa
     },
   });
 
-  await page.goto('/vault?tab=games');
-  await expect(page.getByText('3 games synced')).toBeVisible();
+  await page.goto('/vault');
+  await expect(page.getByText('3 games in your chronicle')).toBeVisible();
   await page.getByRole('button', { name: 'Delete games…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Delete games' });
   await expect(dialog.getByRole('button', { name: /^Delete \d+ game/ })).toBeDisabled();
@@ -52,5 +52,5 @@ test('bulk delete removes only games played before the chosen date', async ({ pa
 
   await expect(dialog).toBeHidden();
   expect([...deleted].sort()).toEqual(['g-old1', 'g-old2']);
-  await expect(page.getByText('1 game synced')).toBeVisible();
+  await expect(page.getByText('1 game in your chronicle')).toBeVisible();
 });
