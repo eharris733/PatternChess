@@ -198,6 +198,7 @@ export function EndgameDrillView({
             hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'
           }
           onHint={hint.show}
+          countHints
           externalUrl={externalAnalysis?.url ?? null}
           externalLabel={externalAnalysis?.label}
           onStepLine={slipViewer.stepLine}

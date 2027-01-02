@@ -274,11 +274,11 @@ test('Barons get the gold row and frame on leaderboards, and every row shows its
   const tabs = page.getByRole('tablist', { name: 'Leaderboard metric' }).getByRole('tab');
   await expect(tabs.first()).toHaveText('Richest');
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('leaderboard-gold-caption')).toHaveText('Gold earned, all time. Spending it never lowers your place.');
+  // It opens on this week (audit 3.15), where a newcomer can place.
+  await expect(page.getByTestId('leaderboard-gold-caption')).toHaveText('Gold earned by playing this week. Spending it never lowers your place.');
   await expect(page.getByTestId('leaderboard-value').first().locator('svg')).toHaveCount(1);
-  await page.getByRole('tab', { name: 'This week' }).click();
-  await expect(page.getByTestId('leaderboard-gold-caption')).toHaveText('Gold earned this week. Spending it never lowers your place.');
   await page.getByRole('tab', { name: 'All-time' }).click();
+  await expect(page.getByTestId('leaderboard-gold-caption')).toHaveText('Gold earned, all time. Spending it never lowers your place.');
   const rows = page.locator('li', { has: page.getByTestId('leaderboard-knight-rank') });
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-baron', 'true');

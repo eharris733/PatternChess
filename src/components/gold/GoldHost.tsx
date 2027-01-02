@@ -7,6 +7,7 @@ import { formatMultiplier } from '../../lib/gold';
 import { setGoldAwardListener, useGoldStore, type GoldPop } from '../../state/goldStore';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useT } from '../../i18n/useT';
+import type { MessageKey } from '../../i18n/i18n';
 import { RankUpHost } from './RankUpHost';
 import { AchievementGoldHost } from './AchievementGoldHost';
 
@@ -115,13 +116,16 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
       return;
     }
 
+    // A pop you can read (audit 4.1): it bounces in, holds over the board, then drifts up and fades.
     label?.animate(
       [
-        { transform: `translate(${from.x}px, ${from.y}px) scale(0.6)`, opacity: 0 },
-        { transform: `translate(${from.x}px, ${from.y - 36}px) scale(1.15)`, opacity: 1, offset: 0.3 },
-        { transform: `translate(${from.x}px, ${from.y - 70}px) scale(1)`, opacity: 0 },
+        { transform: `translate(${from.x}px, ${from.y}px) scale(0.5)`, opacity: 0 },
+        { transform: `translate(${from.x}px, ${from.y - 44}px) scale(1.25)`, opacity: 1, offset: 0.14 },
+        { transform: `translate(${from.x}px, ${from.y - 52}px) scale(1)`, opacity: 1, offset: 0.24 },
+        { transform: `translate(${from.x}px, ${from.y - 60}px) scale(1)`, opacity: 1, offset: 0.72 },
+        { transform: `translate(${from.x}px, ${from.y - 96}px) scale(0.95)`, opacity: 0 },
       ],
-      { duration: 1000, easing: 'ease-out', fill: 'forwards' },
+      { duration: 1600, easing: 'ease-out', fill: 'forwards' },
     );
     let left = coins.length;
     coins.forEach((el, i) => {
@@ -154,22 +158,31 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
     });
   }, [pop.id, land]);
 
-  const coins = pop.big ? 7 : 1;
+  // A combo throws more coins, one more per rung (×1.2 → 3, ×1.5 → 4, ×2 → 5); a purse throws seven.
+  const coins = pop.big ? 7 : pop.mult == null ? 1 : pop.mult >= 2 ? 5 : pop.mult >= 1.5 ? 4 : 3;
   const showers = pop.shower ? (pop.big ? 28 : 12) : 0;
   return (
     <div ref={layer} data-testid="gold-pop">
+      {pop.amount > 0 && (
       <span
         data-plus=""
-        className={`absolute left-0 top-0 -translate-x-1/2 whitespace-nowrap font-mono font-semibold text-gold-dark drop-shadow-[0_1px_0_rgb(var(--surface))] ${pop.big ? 'text-2xl' : 'text-lg'}`}
+        className={`absolute left-0 top-0 -translate-x-1/2 whitespace-nowrap border-2 border-gold-dark bg-surface px-2.5 py-1 font-mono font-bold text-gold-dark shadow-[3px_3px_0_0_rgba(0,0,0,0.85)] ${pop.big ? 'text-3xl' : 'text-2xl'}`}
         style={{ opacity: 0 }}
       >
         +{pop.amount}
+        {/* A purse the server paid says what it is (walkthrough F10): "+250 Baron's welcome". */}
+        {pop.included && NAMED_POPS.has(pop.reason) && (
+          <span className="ml-1.5 text-[0.55em] text-text-primary" data-testid="gold-pop-name">
+            {t(`gold.reason.${pop.reason}` as MessageKey)}
+          </span>
+        )}
         {pop.mult != null && (
           <span className="ml-1.5 text-[0.8em] text-[#C2410C]" data-testid="gold-pop-combo">
             {t('gold.pop.combo', { mult: formatMultiplier(pop.mult) })}
           </span>
         )}
       </span>
+      )}
       {Array.from({ length: coins }, (_, i) => (
         <span key={`c${i}`} data-coin="" className="absolute left-0 top-0 -ml-3 -mt-3" style={{ opacity: 0 }}>
           <CoinIcon className="h-6 w-6" />
@@ -183,6 +196,9 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
     </div>
   );
 }
+
+/** Server-paid gold that arrives on its own, without a move the player just made. */
+const NAMED_POPS = new Set<GoldPop['reason']>(['baron_bonus', 'rank', 'rent', 'treasure', 'bot_win', 'bot_repeat', 'daily_plan', 'achievement']);
 
 function BackpayNotice({ amount, onClose }: { amount: number; onClose: () => void }) {
   const t = useT();

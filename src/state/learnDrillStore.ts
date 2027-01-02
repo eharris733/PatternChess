@@ -540,7 +540,17 @@ export const useLearnDrillStore = create<LearnDrillState>((set, get) => {
         if (at) {
           const played = new Set(at.path.map((n) => n.id));
           for (const d of at.log) for (const n of d.path) played.add(n.id);
-          set({ path: at.path, runIndex: at.runIndex, decisionLog: at.log, notes: at.notes, revealed: played });
+          // A lesson left halfway never reopens to an empty panel (audit 4.5): with no
+          // note since the last decision, show the last one on the way there, else the intro.
+          const lastNote = [...at.path].reverse().find((n) => n.comment);
+          const notes = at.notes.length
+            ? at.notes
+            : lastNote
+              ? noteOf(lastNote)
+              : chapter.intro
+                ? [{ text: chapter.intro, ts: chapter.introTs ?? null, fen: chapter.startFen }]
+                : [];
+          set({ path: at.path, runIndex: at.runIndex, decisionLog: at.log, notes, revealed: played });
         } else if (chapter.intro) {
           set({
             notes: [{ text: chapter.intro, ts: chapter.introTs ?? null, fen: chapter.startFen }],

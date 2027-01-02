@@ -90,6 +90,8 @@ test('the tour leads to a free first jump, its reveal, and the knight wearing it
   await expect(tour).toHaveAttribute('data-step', '2');
   await page.getByTestId('tour-next').click();
   await expect(tour).toHaveAttribute('data-step', '3');
+  // A pulsing arrow on a free square (walkthrough F12).
+  await expect(page.getByTestId('journey-point')).toHaveAttribute('data-sq', 'd2');
 
   // The first ring from b1 glows, every square in it free.
   for (const sq of ['a3', 'c3', 'd2']) {
@@ -97,6 +99,8 @@ test('the tour leads to a free first jump, its reveal, and the knight wearing it
     await expect(page.getByTestId(`jump-btn-${sq}`)).toHaveText(/free jump/i);
   }
 
+  // Gear is priced in gold a day, so it compares with an estate (audit 4.2).
+  await expect(page.getByTestId('jump-a3')).toContainText(/gold a day/);
   await page.getByTestId('jump-btn-a3').click();
   const reveal = page.getByTestId('journey-reveal');
   await expect(reveal).toContainText('Straw Hood');
@@ -105,14 +109,19 @@ test('the tour leads to a free first jump, its reveal, and the knight wearing it
   await expect(reveal).toHaveCount(0);
   await rec.waitFor('armory.equip', (a) => a.itemId === 'straw-hood');
 
+  // Then the armory, to see it worn, then Train (walkthrough F13).
   await expect(tour).toHaveAttribute('data-step', '4');
+  await expect(page.getByTestId('journey-point')).toHaveCount(0);
+  await expect(page.getByTestId('tour-next')).toHaveCount(0);
+  await page.getByTestId('journey-tab-armory').click();
+  await expect(tour).toHaveAttribute('data-step', '5');
+  await expect(page.getByTestId('armory-slot-helm')).toHaveAttribute('data-item', 'straw-hood');
   await page.getByTestId('tour-next').click();
+  await expect(tour).toHaveAttribute('data-step', '6');
+  await expect(page.getByTestId('journey-train')).toBeVisible();
   await page.getByTestId('tour-next').click();
   await expect(tour).toHaveCount(0);
   await rec.waitFor('journey.introDone');
-
-  await page.getByTestId('journey-tab-armory').click();
-  await expect(page.getByTestId('armory-slot-helm')).toHaveAttribute('data-item', 'straw-hood');
 });
 
 test('after the first jump, prices show and a short square says how much more gold it needs', async ({ page }) => {
@@ -137,8 +146,14 @@ test('a crown square opens the Baron sheet for a free player', async ({ page }) 
   await expect(page.getByTestId('jump-e3')).toHaveAttribute('data-kind', 'locked');
   await page.getByTestId('jump-btn-e3').click();
   await expect(page.getByTestId('journey-crown')).toContainText('Crown squares open for Barons');
+  // e3 holds the Crown Helm: shown on the player's own knight (audit 4.3).
+  await expect(page.getByTestId('crown-try-on')).toBeVisible();
   await page.getByTestId('crown-become').click();
   await expect(page.getByTestId('supporter-unlock')).toBeVisible();
+  // The full page is one tap away (audit 4.7).
+  await page.getByTestId('supporter-unlock-see-all').click();
+  await expect(page).toHaveURL(/\/supporter$/);
+  await expect(page.getByTestId('supporter-unlock')).toHaveCount(0);
 });
 
 test('a Baron can claim a crown square', async ({ page }) => {
@@ -155,8 +170,9 @@ test('the sidebar links the journey and the dashboard shows the next jump', asyn
   const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
   await stubApp(page, { rpc: j.handlers });
   await page.goto('/dashboard');
-  await expect(page.getByTestId('journey-nudge')).toContainText("Make your first jump: it's free");
-  await page.getByTestId('journey-nudge').click();
+  // The dashboard's waiting boxes (B2): a jump you can make, with one button.
+  await expect(page.getByTestId('notice-jump')).toContainText("Make your first jump: it's free");
+  await page.getByTestId('notice-jump-go').click();
   await expect(page).toHaveURL(/\/journey$/);
 });
 
@@ -226,4 +242,36 @@ test('the Estates view shows rent held and collects it on a day you trained', as
   await expect(page.getByTestId('estates-days')).toContainText('1 of 7');
   await page.getByTestId('estates-collect').click();
   await rec.waitFor('journey.collectRent');
+});
+
+test('the plan card says what rent waits before the first position, and the complete screen what it pays', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.claimed.push('c3'); // the Mill
+  j.st.at = 'c3';
+  j.st.rentPerDay = 10;
+  j.st.rentThrough = '2026-12-01';
+  await stubApp(page, { rpc: j.handlers });
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('plan-rent')).toHaveText('Your Mill has 70 gold waiting. Train a position to collect it.');
+});
+
+test('the tour resumes after a reload: past the first jump it picks up at the armory step (audit 4.4)', async ({ page }) => {
+  const j = journeyStub();
+  j.st.claimed.push('a3');
+  j.st.at = 'a3';
+  j.st.items.push({ id: 'straw-hood', level: 1, equipped: true });
+  await open(page, j);
+  await expect(page.getByTestId('journey-tour')).toHaveAttribute('data-step', '4');
+});
+
+test('the armory offers to equip gear you own but don’t wear (audit 4.4)', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.claimed.push('a3');
+  j.st.at = 'a3';
+  j.st.items.push({ id: 'straw-hood', level: 1, equipped: false });
+  const rec = await open(page, j);
+  await page.getByTestId('journey-tab-armory').click();
+  await expect(page.getByTestId('armory-equip-nudge')).toContainText('Straw Hood');
+  await page.getByTestId('armory-equip-nudge-btn').click();
+  await rec.waitFor('armory.equip', (a) => a.itemId === 'straw-hood');
 });

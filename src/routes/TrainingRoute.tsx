@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGoldStore } from '../state/goldStore';
 import type { DrawShape } from 'chessground/draw';
@@ -7,7 +8,7 @@ import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { authService } from '../services/authService';
 import { recordShare } from '../share/recordShare';
-import { flushTrainingWrites, sessionTotalOf, useTrainingStore } from '../state/trainingStore';
+import { DRILL_TRIES, flushTrainingWrites, sessionTotalOf, useTrainingStore } from '../state/trainingStore';
 import { useDueBlunders } from '../hooks/useDueBlunders';
 import { PRACTICE_AHEAD_BATCH, useUpcomingBlunders } from '../hooks/useUpcomingBlunders';
 import { BoardStage } from '../components/BoardStage';
@@ -18,10 +19,12 @@ import { BoardPanel } from '../components/BoardPanel';
 import { BoardActionBar } from '../components/BoardActionBar';
 import { useDrillFeedbackPrefs } from '../hooks/useDrillFeedbackPrefs';
 import { useLineAutoplay, type AutoplaySegment } from '../hooks/useLineAutoplay';
+import { RefutationCover } from '../components/RefutationCover';
 import { useOpeningFocus } from '../hooks/useOpeningFocus';
 import { useOpeningTable } from '../hooks/useOpeningTable';
 import { planOpeningDrills } from '../lib/openingFocus';
 import { sessionOpeningKey } from '../lib/openingPicks';
+import { openingFamilyName } from '../components/training/OpeningPicker';
 import { fetchGamesByIds, applyContextFilter, filterLabel } from './training/trainingQueue';
 import {
   returnLabel,
@@ -55,6 +58,8 @@ import {
 import { playSound } from '../lib/sounds';
 import { useT } from '../i18n/useT';
 import { useQuotaGuard } from '../hooks/useDailyQuota';
+import { CAMPAIGN_PATH, markStopDone } from '../bots/campaign';
+import { storyBotById } from '../bots/pathways';
 import { detectTimezone, localDate } from '../services/streakService';
 import type { QuotaKind } from '../lib/dailyLimit';
 import { inShowcase, leadWith, showcaseOrder } from '../lib/showcase';
@@ -221,6 +226,8 @@ function TrainingSession({
   const focusLabel = effectiveState.focusLabel ?? null;
   const practiceAhead = !!effectiveState.practiceAhead;
   const planRun = !!effectiveState.planRun;
+  const campaignStop = effectiveState.campaignStop ?? null;
+  const campaignBot = campaignStop ? storyBotById(campaignStop) ?? null : null;
   const planTz = profile?.timezone ?? detectTimezone();
   const openingFocus = useOpeningFocus().focus;
   // The plan's Openings step drills the most-played openings first.
@@ -248,11 +255,21 @@ function TrainingSession({
     [walkArrow, state.shapes],
   );
   const queueEmpty = state.phase === 'empty' || state.phase === 'complete';
+  // A plan run tops its due queue up with practice ahead, so one session
+  // covers the whole step: a due queue shorter than the step's goal used to end
+  // on a complete screen that offered the same step again (walkthrough F1).
+  const topUp = planRun && !practiceAhead && !focusIds;
   const upcoming = useUpcomingBlunders(practiceAheadParams(effectiveState), {
-    enabled: practiceAhead || queueEmpty,
+    enabled: practiceAhead || queueEmpty || topUp,
   });
   const sourceQuery = practiceAhead ? upcoming : dueBlunders;
-  const sourceData = sourceQuery.data;
+  const sourceData = useMemo(() => {
+    if (!topUp) return sourceQuery.data;
+    if (!dueBlunders.data || !upcoming.data) return undefined;
+    const due = new Set(dueBlunders.data.map((b) => b.id));
+    return [...dueBlunders.data, ...upcoming.data.filter((b) => !due.has(b.id))];
+  }, [topUp, sourceQuery.data, dueBlunders.data, upcoming.data]);
+  const dueIds = useMemo(() => new Set((dueBlunders.data ?? []).map((b) => b.id)), [dueBlunders.data]);
   // With nothing due at all, skip the landing picker: the empty state (with
   // its "Practice ahead") renders directly instead of a flash of the picker.
   // "Change focus" and "Pick a focus" open the picker regardless.
@@ -311,7 +328,11 @@ function TrainingSession({
       list = list.filter((b) => !(b.lastDrilledAt && localDate(planTz, b.lastDrilledAt) === today));
       // Openings left out of the plan never show up in it.
       const games = new Map((openingTable.table?.rows ?? []).map((r) => [r.key, r.games]));
-      list = planOpeningDrills(list, openingFocus, games);
+      // Due reviews first, then practice ahead, each most-played opening first.
+      list = [
+        ...planOpeningDrills(list.filter((b) => dueIds.has(b.id)), openingFocus, games),
+        ...planOpeningDrills(list.filter((b) => !dueIds.has(b.id)), openingFocus, games),
+      ];
     }
     if (motifFilter) list = list.filter((b) => b.motifs.includes(motifFilter));
     if (needsGames) {
@@ -337,6 +358,7 @@ function TrainingSession({
     showcase,
     leadIds,
     sourceData,
+    dueIds,
     practiceAhead,
     planRun,
     planTz,
@@ -428,6 +450,10 @@ function TrainingSession({
         : focusFilterLabel;
   // Where "Back to …" goes for this focus (/openings, /endgames), if anywhere.
   const returnPath = returnPathFor(effectiveState, state.blunders.length > 0 ? state.blunders : (sourceData ?? null));
+  // A campaign tactics stop is done once its session ends with a position trained: the duel opens.
+  useEffect(() => {
+    if (campaignStop && user && state.phase === 'complete' && state.totalAttempted > 0) markStopDone(user.id, campaignStop);
+  }, [campaignStop, user, state.phase, state.totalAttempted]);
 
   useEffect(() => {
     setContextFilter(contextFilter);
@@ -512,13 +538,18 @@ function TrainingSession({
     const token = state.sequenceToken;
     const real = state.incorrectRequeue;
     const reply = real && autoplayEnabled && state.playedRefutationMoves.length > 1;
+    const lastTry = real && state.missStreak >= DRILL_TRIES;
     const live = () => {
       const cur = useTrainingStore.getState();
       return cur.phase === 'incorrect' && cur.sequenceToken === token ? cur : null;
     };
+    // A real miss holds on the refutation until you press Try again (Space):
+    // the old 1.1-1.7 s slide-back was "too small and too fast" (walkthrough
+    // F4). A "good but not best" nudge still slides back by itself.
     const timers = [
       ...(reply ? [window.setTimeout(() => live()?.selectPlayedRefutationIndex(1), 700)] : []),
-      window.setTimeout(() => live()?.retry(), real ? (reply ? 1700 : 1100) : 1800),
+      // The third miss goes on to the answer by itself: there is no next try.
+      ...(!real ? [window.setTimeout(() => live()?.retry(), 1800)] : lastTry ? [window.setTimeout(() => live()?.retry(), reply ? 1700 : 1100)] : []),
     ];
     return () => timers.forEach((id) => window.clearTimeout(id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -673,6 +704,28 @@ function TrainingSession({
     return busy(s.providers.lichess.phase) || busy(s.providers.chesscom.phase);
   });
   const hasAccount = !!(profile?.lichessUsername || profile?.chesscomUsername);
+
+  // A premove while the drill line's reply plays (walkthrough F6): it is
+  // played the moment the reply lands, if still legal, and dropped otherwise.
+  const [premove, setPremove] = useState<{ from: string; to: string } | null>(null);
+  useEffect(() => setPremove(null), [state.sequenceToken, state.currentIndex]);
+  useEffect(() => {
+    if (!premove || state.phase !== 'solving' || state.evaluating || !state.movableFor) return;
+    const turn = state.fen.split(' ')[1] === 'w' ? 'white' : 'black';
+    if (turn !== state.movableFor) return;
+    const m = premove;
+    setPremove(null);
+    try {
+      const legal = new Chess(state.fen).moves({ verbose: true }).some((x) => x.from === m.from && x.to === m.to);
+      if (legal) void state.processMove(m);
+    } catch {
+      /* a bad FEN: drop it */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [premove, state.fen, state.phase, state.evaluating, state.movableFor]);
+  useEffect(() => {
+    if (state.phase !== 'solving') setPremove(null);
+  }, [state.phase]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -881,7 +934,12 @@ function TrainingSession({
             ? 'openings'
             : 'blunders'
         }
-        returnLabel={returnPath?.startsWith('/courses/') ? returnLabel(returnPath, t) : null}
+        returnLabel={returnPath === CAMPAIGN_PATH ? returnLabel(returnPath, t) : null}
+        campaignNext={
+          campaignBot
+            ? { label: t('campaign.stop.toDuel', { name: campaignBot.name }), go: () => navigate(`/play/${campaignBot.id}`) }
+            : null
+        }
         onReturn={returnPath ? () => navigate(returnPath) : null}
         onKeepTraining={keepTraining}
         onBackToDashboard={() => navigate('/dashboard')}
@@ -908,6 +966,9 @@ function TrainingSession({
     >
       <span className="font-mono text-xs uppercase tracking-tight text-gold-dark">
         {t('train.banner.positions', { focus: activeFilterLabel, count: sessionTotalOf(state) })}
+        {blunder?.kind === 'opening' && blunder.drillData && 'openingFamily' in blunder.drillData && blunder.drillData.openingFamily
+          ? ` · ${openingFamilyName(blunder.drillData.openingFamily)}`
+          : ''}
       </span>
       <span className="flex items-baseline gap-3">
         {returnPath && (
@@ -1048,12 +1109,20 @@ function TrainingSession({
             // While the refutation autoplays, a tap on the board skips it.
             // A tap during a miss's beat slides the board back at once.
             state.phase === 'incorrect' ? (
+              <RefutationCover
+                onTap={slideBackNow}
+                watching={state.incorrectRequeue && autoplayEnabled && state.playedRefutationMoves.length > 1}
+                toAnswer={state.incorrectRequeue && state.missStreak >= DRILL_TRIES}
+                testId="drill-slide-back"
+              />
+            ) : state.phase === 'introducing' ? (
+              // A click on the board skips the replay too (walkthrough F5).
               <button
                 type="button"
-                aria-label={t('train.drill.tryNow')}
-                onClick={slideBackNow}
-                className="absolute inset-0 z-10 bg-transparent"
-                data-testid="drill-slide-back"
+                aria-label={t('train.panel.skipIntro')}
+                onClick={skipIntro}
+                className="absolute inset-0 z-10 cursor-pointer bg-transparent"
+                data-testid="intro-board-skip"
               />
             ) : (
               overlay.enabled &&
@@ -1072,6 +1141,9 @@ function TrainingSession({
           <BoardPanel
             fen={state.fen}
             orientation={state.orientation}
+            premovable={state.phase === 'solving' && blunder?.kind !== 'opening'}
+            premove={premove}
+            onPremove={setPremove}
             movableFor={
               (state.phase === 'solving' || (state.phase === 'revealed' && !state.answerPlayed)) && !paused
                 ? state.movableFor

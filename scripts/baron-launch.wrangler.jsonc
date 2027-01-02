@@ -1,0 +1,8 @@
+// Used only by scripts/baron-launch.ts: the production D1 as a remote binding.
+{
+  "name": "baron-launch",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "patternchess-app", "database_id": "7d359ac5-7829-4a4d-8fa9-5af6379cdf15", "remote": true }
+  ]
+}

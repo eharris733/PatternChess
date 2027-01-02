@@ -54,7 +54,7 @@ export const FAIL_BELOW_PCT = 50;
 const ALREADY_BELOW_DROP_PCT = 5;
 // Hold streaks: a win target counts a move as "held" while it stays clearly
 // winning; a draw target while it stays at 0 or better.
-const WIN_HOLD_PCT = 75; // matches classifyGameState's missedWin band
+export const WIN_HOLD_PCT = 75; // matches classifyGameState's missedWin band
 const DRAW_HOLD_PCT = FAIL_BELOW_PCT;
 
 // "Engine accepts the draw" (finish mode, draw target): the position is
@@ -64,6 +64,14 @@ export const DRAW_ACCEPT_CP = 30;
 export const DRAW_ACCEPT_MIN_DEPTH = 18;
 /** Plies on the halfmove clock — 8 quiet moves each side. */
 export const DRAW_ACCEPT_QUIET_PLIES = 16;
+
+/**
+ * A win that slipped to a dead-level position (walkthrough F8): after this
+ * many user moves within `DEAD_LEVEL_CP` of 0 the play-out ends as a draw,
+ * naming the move the win went at. Without it a Win-it shuffles on forever.
+ */
+export const DEAD_LEVEL_MOVES = 8;
+export const DEAD_LEVEL_CP = 50;
 
 /** Eval (user perspective, cp) at which the progress cue says the engine would resign. */
 export const RESIGN_CP = 1000;

@@ -207,7 +207,7 @@ test('hidden mode: the share button opens a preview modal that copies a /p link'
   await expect(page.getByRole('dialog')).toHaveCount(1);
 });
 
-test('a wrong try shows only its label, then slides back', async ({ page }) => {
+test('a wrong try shows only its label, then slides back on Space', async ({ page }) => {
   const blunders = [
     makeBlunder({
       fen: FREE_QUEEN,
@@ -232,6 +232,7 @@ test('a wrong try shows only its label, then slides back', async ({ page }) => {
   // No swing, lines or cost while unsolved: they would give the answer away.
   await expect(page.getByText('Engine swing')).toHaveCount(0);
   await expect(page.getByTestId('drill-game-cost')).toHaveCount(0);
+  await page.keyboard.press('Space'); // Try again (walkthrough F4: a miss waits for it)
   await expect(page.getByText('White to play')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('drill-miss')).toHaveCount(0);
 });

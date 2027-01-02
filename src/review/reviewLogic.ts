@@ -30,6 +30,12 @@ export const BAD_CLASSES: readonly ReviewClass[] = ['inaccuracy', 'mistake', 'bl
 export const BRILLIANT_MAX_LOSS = 5;
 /** …isn't played from an already-won position (the mover's winning chances)… */
 export const BRILLIANT_MAX_WIN_BEFORE = 90;
+/**
+ * …nor when the mover is already +3 or better (2026-12-30 audit, row 3.10:
+ * 30 brilliants in 55 games, most of them in won positions). The server
+ * drops stored ones past it too (brilliancies.list).
+ */
+export const BRILLIANT_MAX_EVAL_BEFORE_CP = 300;
 /** …doesn't leave the mover clearly worse… */
 export const BRILLIANT_MIN_WIN_AFTER = 35;
 /** …and gives up at least this much material (pawns, by exchange; on its square or a piece it leaves hanging). */
@@ -213,7 +219,7 @@ export function plyLoss(p: Pick<ReviewPly, 'evalBefore' | 'evalAfter'>): number 
  */
 export function isBrilliant(p: ReviewPly): boolean {
   if (!playedBest(p) && plyLoss(p) > BRILLIANT_MAX_LOSS) return false;
-  if (winPercent(p.evalBefore) >= BRILLIANT_MAX_WIN_BEFORE) return false;
+  if (p.evalBefore >= BRILLIANT_MAX_EVAL_BEFORE_CP || winPercent(p.evalBefore) >= BRILLIANT_MAX_WIN_BEFORE) return false;
   if (winPercent(-p.evalAfter) < BRILLIANT_MIN_WIN_AFTER) return false;
   const sac = materialSacrificed(p.fenBefore, p.uci);
   if (sac >= BRILLIANT_MIN_SACRIFICE) return true;

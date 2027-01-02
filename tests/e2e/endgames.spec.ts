@@ -206,7 +206,8 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
   await expect(theme).toContainText('1 from your games');
   // Nothing played yet, so nothing is back for review. No rating: 1500 + 200 → 1800.
   await expect(page.getByTestId('endgames-due')).toHaveCount(0);
-  await expect(page.getByTestId('endgame-opponent')).toContainText('Smothered Mate');
+  await expect(page.getByTestId('endgame-opponent')).toContainText('The Graegan');
+  await expect(page.getByTestId('endgame-opponent-strength')).toHaveText('1700 · about 200 above you');
   await theme.click();
   await expect(page).toHaveURL(/[?&]theme=queenMate/);
   await expect(page.getByRole('heading', { name: 'Queen checkmate' })).toBeVisible();
@@ -220,7 +221,7 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
   await card.click();
 
   await expect(page.getByTestId('endgame-goal')).toContainText('Goal: win it');
-  await expect(page.getByTestId('endgame-goal')).toContainText('Checkmate Smothered Mate');
+  await expect(page.getByTestId('endgame-goal')).toContainText('Checkmate The Graegan');
   // Only the goal, the bot (until the first move) and the status: no context lines, no chances bar.
   await expect(page.getByTestId('endgame-context')).toHaveCount(0);
   await expect(page.getByTestId('your-chances')).toHaveCount(0);
@@ -236,7 +237,9 @@ test('the endgames tab lists dropped endgames and rescues one on mate', async ({
 
   // The primary action returns to the list (Space does the same).
   await page.getByRole('button', { name: 'Return to list (Space)' }).click();
-  await expect(card).toHaveCount(1);
+  // Back to where the visit began, the full list (walkthrough F9).
+  await expect(page).toHaveURL(/\/endgames$/);
+  await expect(theme).toHaveCount(1);
 });
 
 // White Rb1+Ke1 vs black Ra8+Ke8: dead draw, but Rb8+?? drops the rook to Rxb8.
@@ -261,12 +264,12 @@ test('a slip ends in one sentence whose two moves show on the board, then Retry 
   // The hint button is present for the whole play-out — including while the
   // position is still loading or the opponent is thinking (it disables, it
   // never disappears).
-  await expect(page.getByRole('button', { name: 'Hint' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hint 1 of 2' })).toBeVisible();
   await waitForSolving(page);
 
   // Two-level hint, like the tactics trainer.
-  await page.getByRole('button', { name: 'Hint' }).click();
-  await expect(page.getByRole('button', { name: 'Show move' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hint 1 of 2' }).click();
+  await expect(page.getByRole('button', { name: 'Hint 2 of 2' })).toBeVisible();
 
   // Rb8+?? — hangs the rook; the eval judge calls the slip.
   await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
@@ -294,9 +297,9 @@ test('a slip ends in one sentence whose two moves show on the board, then Retry 
   await expect(best).toHaveAttribute('aria-pressed', 'false');
 
   await expect(page.getByTestId('playout-retry')).toHaveText(/Retry from the mistake/);
-  // Next with nothing else due goes back to the ending's page.
+  // Next with nothing else due goes back to where the visit began (walkthrough F9).
   await page.getByTestId('playout-next').click();
-  await expect(page.getByTestId('theme-own').getByTestId('endgame-card')).toHaveCount(1);
+  await expect(page.getByTestId('endgames-own')).toBeVisible();
 });
 
 test('the dashboard summarizes dropped endgames and links to the trainer', async ({ page }) => {
@@ -316,6 +319,30 @@ test('the dashboard summarizes dropped endgames and links to the trainer', async
 
   await row.getByRole('button', { name: 'Practice endgames' }).click();
   await expect(page).toHaveURL(/\/endgames\?theme=/);
+});
+
+test('back from a play-out opened from the dashboard goes back to the dashboard (walkthrough F9)', async ({ page }) => {
+  await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO, { ...DRAW_SCENARIO, status: 'passed' }] });
+  await page.goto('/dashboard');
+  await page.getByTestId('row-endgames-toggle').click({ timeout: 30_000 });
+  await page.getByTestId('row-endgames').getByRole('button', { name: 'Practice endgames' }).click();
+  await expect(page).toHaveURL(/\/endgames\?theme=/);
+  await page.getByTestId('theme-own').getByTestId('endgame-card').first().click({ timeout: 30_000 });
+  await expect(page.getByTestId('endgame-title')).toBeVisible();
+  await page.getByTestId('endgame-menu').click();
+  await page.getByTestId('endgame-menu-back').click();
+  await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test('back from a play-out opened on the full list goes to the full list, not the category (walkthrough F9)', async ({ page }) => {
+  await stubEndgameAuth(page, { blunders: [], scenarios: [SCENARIO, DRAW_SCENARIO] });
+  await page.goto('/endgames');
+  await openOwn(page);
+  await expect(page.getByTestId('endgame-title')).toBeVisible();
+  await page.getByTestId('endgame-menu').click();
+  await page.getByTestId('endgame-menu-back').click();
+  await expect(page).toHaveURL(/\/endgames$/);
+  await expect(page.getByTestId('endgames-own')).toBeVisible();
 });
 
 // Rook + pawn each: not textbook-drawn material, so the play-out keeps going.
@@ -370,6 +397,9 @@ test('take-back rewinds the user move and the bot reply', async ({ page }) => {
 
   await takeBack.click();
   await expect(takeBack).toBeDisabled();
+  // One press acts and says so; a disabled Take back looks disabled (audit 3.13).
+  await expect(page.getByTestId('playout-tookback-flash')).toHaveText('Move taken back');
+  await expect(takeBack).toHaveCSS('opacity', '0.4');
   await expect(page.locator('cg-board square.last-move')).toHaveCount(0);
 });
 
@@ -401,7 +431,7 @@ test('the play-out panel never scrolls sideways on a phone, even with a long bot
     blunders: [],
     scenarios: [DRAW_SCENARIO],
     rpc: {
-      // 1800 + 200: The Clown with the Crown, the longest name on the roster.
+      // The default rival, the Graegan (walkthrough P11), at 1800 + 200.
       'bots.progress': () => ({
         progress: [],
         beaten: [],
@@ -412,7 +442,7 @@ test('the play-out panel never scrolls sideways on a phone, even with a long bot
   await page.goto('/endgames');
   await openOwn(page);
   await expect(page.getByTestId('endgame-opponent')).toBeVisible();
-  await expect(page.getByTestId('endgame-goal')).toContainText('The Clown with the Crown');
+  await expect(page.getByTestId('endgame-goal')).toContainText('The Graegan');
   const overflow = await page.evaluate(() => {
     const aside = document.querySelector('aside.card') as HTMLElement;
     return {
@@ -465,7 +495,8 @@ test('a scenario the user cannot move in says so instead of a dead board', async
 
   await expect(page.getByTestId('playout-unplayable')).toHaveText("This position can't be played out.");
   await page.getByRole('button', { name: 'Return to list' }).click();
-  await expect(page.getByTestId('theme-own').getByTestId('endgame-card')).toBeVisible();
+  // Back to where the visit began, the full list (walkthrough F9).
+  await expect(page.getByTestId('endgames-own')).toBeVisible();
 });
 
 test("the plan's Endgames step plays the picked ending and hands off to the next step", async ({ page }) => {
@@ -518,7 +549,7 @@ test('a scenario that is not due says so and shows its due date; the menu has no
   await expect(page.getByTestId('endgame-menu-back')).toBeVisible();
   await expect(page.getByTestId('snooze-30')).toHaveCount(0);
   await page.getByTestId('endgame-menu-back').click();
-  await expect(page.getByTestId('theme-own').getByTestId('endgame-card')).toBeVisible();
+  await expect(page.getByTestId('endgames-own')).toBeVisible();
   expect(rec.callsTo('endgameScenarios.updateSr')).toHaveLength(0);
 });
 
@@ -595,13 +626,13 @@ test('the opponent defaults to you + 200 and a picked villain is remembered', as
   });
   await page.goto('/endgames');
   const opponent = page.getByTestId('endgame-opponent');
-  await expect(opponent).toHaveAttribute('data-opponent', 'rookler', { timeout: 30_000 });
+  await expect(opponent).toHaveAttribute('data-opponent', 'graegan', { timeout: 30_000 });
 
   // Everyone is in the window, the ladder locks don't apply: Stockfish, 8 villains, 10 challengers.
   await opponent.click();
   const dialog = page.getByTestId('opponent-dialog');
   await expect(dialog.locator('li button')).toHaveCount(19);
-  await expect(dialog.getByTestId('opponent-rookler')).toContainText('Suggested for you');
+  await expect(dialog.getByTestId('opponent-graegan')).toContainText('Suggested for you');
   await expect(dialog.getByTestId('opponent-two-knights')).toContainText('Flips a coin');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -672,10 +703,10 @@ test('take back while the bot is thinking: the reply never lands, and the play-o
   // Kc2: the judge passes it, then the bot thinks (its net is held).
   await dragMove(page, { file: 3, rank: 1 }, { file: 2, rank: 2 });
   const status = page.getByTestId('playout-status');
-  await expect(status).toHaveText('Smothered Mate is thinking…');
+  await expect(status).toHaveText('The Graegan is thinking…');
   // Past the judge's budget: the bot is the one thinking now.
   await page.waitForTimeout(3_000);
-  await expect(status).toHaveText('Smothered Mate is thinking…');
+  await expect(status).toHaveText('The Graegan is thinking…');
 
   const takeBack = page.getByRole('button', { name: 'Take back' });
   await takeBack.click();

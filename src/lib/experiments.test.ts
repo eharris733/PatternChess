@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { idShare, pickVariant } from './experiments';
 
 const V = ['knight', 'none'] as const;
@@ -28,5 +28,27 @@ describe('pickVariant', () => {
     expect(s).toBeGreaterThanOrEqual(0);
     expect(s).toBeLessThan(1);
     expect(idShare('x', 'b')).not.toBe(s);
+  });
+});
+
+describe('variantFor with a flag-only test', () => {
+  it('keeps everyone on the control until the flag names a variant', async () => {
+    vi.resetModules();
+    let flag: unknown = undefined;
+    vi.doMock('./analytics', () => ({ featureFlag: () => flag, captureEvent: vi.fn() }));
+    const { variantFor, DAY0_LIMIT } = await import('./experiments');
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+    expect(variantFor(DAY0_LIMIT, 'u1')).toBe('standard');
+    expect(localStorage.getItem('pc:exp:day0-limit:u1')).toBeNull();
+    flag = 'generous';
+    expect(variantFor(DAY0_LIMIT, 'u1')).toBe('generous');
+    flag = undefined;
+    expect(variantFor(DAY0_LIMIT, 'u1')).toBe('generous');
+    vi.doUnmock('./analytics');
+    vi.unstubAllGlobals();
   });
 });

@@ -10,13 +10,17 @@ import { supabaseService } from '../../services/supabaseService';
 import { platformGameUrl } from '../../services/externalAnalysisUrlService';
 import { loadAnalyzedSet, persistAnalyzedSet } from '../../services/analyzedGamesStore';
 import { orderedPlayers } from '../../models/gameRecord';
+import { useBrilliancies } from '../../hooks/useBrilliancies';
+import { categoryForTimeControl } from '../../services/chessApiService';
+import { timeControlKey } from '../../lib/timeControlLabel';
+import { COLOR_LABEL } from './vaultFilters';
+import { BlunderIcon, BrilliantIcon, PARCHMENT, ResultShield, VAULT_FRAME, VaultChest } from './vaultPixels';
 import type { GameRecord } from '../../models/gameRecord';
 import type { Blunder } from '../../models/blunder';
 import { TrashIcon } from '../icons/TrashIcon';
 import { ChevronIcon } from '../icons/ChevronIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { VaultSelect } from './VaultSelect';
-import { ResultBadge } from './ResultBadge';
 import { GameBlunderThumbs } from './GameBlunderThumbs';
 import { PositionPreviewModal } from './PositionPreviewModal';
 import { BulkDeleteGamesModal } from './BulkDeleteGamesModal';
@@ -26,16 +30,22 @@ import {
   gameSortTime,
   matchesBlunderFilter,
   formatDate,
+  clockText,
   type BlunderFilter,
   type ResultFilter,
   type SortOrder,
 } from './vaultHelpers';
-import { useT } from '../../i18n/useT';
+import { useLabel, useT } from '../../i18n/useT';
 
 /** Rows rendered per "Show more" step — thousands of rows at once made the tab sluggish. */
 const PAGE = 50;
 
-/** The synced-games list: filters, per-game blunders, delete. */
+/**
+ * The Chronicle (the Vault's first section since Baron B5): every game as a
+ * record row (result shield, opponent, opening, date, time control, blunder
+ * and brilliant counts) that opens its review; filters, per-game blunders,
+ * delete.
+ */
 export function VaultGamesTab() {
   const navigate = useNavigate();
   const t = useT();
@@ -88,6 +98,12 @@ export function VaultGamesTab() {
     queryFn: () => supabaseService.getBlunderCountsByGame({ userId: user?.id }),
     enabled: !!user,
   });
+  const brilliancies = useBrilliancies();
+  const brilliantCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of brilliancies.data ?? []) m.set(b.gameId, (m.get(b.gameId) ?? 0) + 1);
+    return m;
+  }, [brilliancies.data]);
   const [analyzedIds, setAnalyzedIds] = useState<Set<string>>(() => loadAnalyzedSet(user?.id));
   const markAnalyzed = useCallback(
     (gameId: string) => {
@@ -181,7 +197,13 @@ export function VaultGamesTab() {
 
   if (!games || games.length === 0) {
     return (
-      <div className="card text-center flex flex-col gap-4">
+      <div className="card text-center flex flex-col items-center gap-4" data-testid="vault-games-empty">
+        <div
+          className="flex h-16 w-16 items-center justify-center border-[3px]"
+          style={{ borderColor: VAULT_FRAME, backgroundColor: PARCHMENT }}
+        >
+          <VaultChest className="h-12 w-12" />
+        </div>
         <h2 className="heading-lg">{t('vault.games.none')}</h2>
         <p className="text-text-primary text-sm">
           {hasAccount
@@ -296,12 +318,13 @@ export function VaultGamesTab() {
         </div>
       ) : (
         <>
-          <ul className="card divide-y divide-text-primary/15 p-0 overflow-hidden">
+          <ul className="flex flex-col gap-2" data-testid="vault-games-list">
             {filteredGames.slice(0, shown).map((g) => (
               <GameRow
                 key={g.id}
                 game={g}
                 blunderCount={blunderCounts?.[g.id] ?? 0}
+                brilliantCount={brilliantCounts.get(g.id) ?? 0}
                 expanded={expandedId === g.id}
                 analyzed={analyzedIds.has(g.id)}
                 onToggle={toggleExpanded}
@@ -400,6 +423,7 @@ export function VaultGamesTab() {
 interface GameRowProps {
   game: GameRecord;
   blunderCount: number;
+  brilliantCount: number;
   expanded: boolean;
   analyzed: boolean;
   onToggle: (gameId: string) => void;
@@ -408,10 +432,21 @@ interface GameRowProps {
   onPreview: (blunder: Blunder, game: GameRecord) => void;
 }
 
-/** One game in the list. Memoized so expanding a row doesn't re-render the rest. */
+const RESULT_KEY = {
+  win: 'vault.games.result.win',
+  loss: 'vault.games.result.loss',
+  draw: 'vault.games.result.draw',
+} as const;
+
+/**
+ * One record in the Chronicle: the result shield, "vs Opponent (rating)" and
+ * the opening link to the review; the counts, Review, the site's analysis and
+ * delete sit beside it. Memoized so expanding a row doesn't re-render the rest.
+ */
 const GameRow = memo(function GameRow({
   game: g,
   blunderCount,
+  brilliantCount,
   expanded,
   analyzed,
   onToggle,
@@ -420,73 +455,130 @@ const GameRow = memo(function GameRow({
   onPreview,
 }: GameRowProps) {
   const t = useT();
+  const label = useLabel();
   const externalUrl = platformGameUrl(g);
   const outcome = gameOutcome(g);
-  const [first, second] = orderedPlayers(g.username, g.opponent, g.userColor);
+  const tc = categoryForTimeControl(g.timeControl);
+  const clock = clockText(g.timeControl);
   const blunderLabel = !g.analyzedAt
     ? t('vault.games.notAnalyzed')
     : blunderCount === 0
       ? t('vault.games.noBlunders')
       : t('vault.games.blunders', { count: blunderCount });
+  const meta = [
+    g.playedAt ? formatDate(g.playedAt, t.locale) : t('vault.games.unknownDate'),
+    [tc ? t(timeControlKey(tc)) : null, clock].filter(Boolean).join(' '),
+    g.platform,
+  ].filter(Boolean);
+  const colorName = g.userColor ? label('color', g.userColor, COLOR_LABEL[g.userColor]) : null;
   return (
-    <li>
-      <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-col min-w-0">
-          <span className="text-sm font-medium truncate">
-            {t.rich('train.panel.vs', { a: first, b: <span className="text-text-primary">{second}</span> })}
+    <li className="border-2 border-text-primary bg-surface" data-testid="vault-game" data-outcome={outcome ?? ''}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 sm:flex-nowrap">
+        <Link
+          to={`/review/${g.id}`}
+          className="group flex min-w-0 flex-1 basis-64 items-center gap-3"
+          data-testid="vault-game-link"
+        >
+          <span
+            className="flex h-12 w-12 shrink-0 items-center justify-center border-[3px]"
+            style={{ borderColor: VAULT_FRAME, backgroundColor: PARCHMENT }}
+          >
+            <ResultShield outcome={outcome} className="h-[39px] w-[39px]" />
           </span>
-          <span className="text-xs text-text-primary mt-0.5">
-            {g.platform} · {g.timeControl ?? '—'} ·{' '}
-            {g.playedAt ? formatDate(g.playedAt, t.locale) : t('vault.games.unknownDate')}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              {g.userColor && (
+                <span
+                  className={clsx(
+                    'h-3 w-3 shrink-0 border-2 border-text-primary',
+                    g.userColor === 'white' ? 'bg-white' : 'bg-[#1C1612]',
+                  )}
+                  title={colorName ?? undefined}
+                >
+                  <span className="sr-only">{colorName}</span>
+                </span>
+              )}
+              <span className="truncate text-[15px] font-bold text-text-primary group-hover:underline">
+                {t('vault.pos.vs', { name: g.opponent })}
+              </span>
+              {g.opponentRating != null && (
+                <span className="shrink-0 font-mono text-xs tabular-nums text-text-primary">({String(g.opponentRating)})</span>
+              )}
+            </span>
+            {(g.openingName ?? g.openingFamily) && (
+              <span className="truncate text-[13px] text-text-primary" data-testid="vault-game-opening">
+                {g.openingName ?? g.openingFamily}
+              </span>
+            )}
+            <span className="font-mono text-xs leading-snug text-text-primary">
+              {outcome && <span className="font-bold uppercase">{t(RESULT_KEY[outcome])} · </span>}
+              {meta.join(' · ')}
+            </span>
           </span>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {blunderCount > 0 ? (
+        </Link>
+        <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:flex-nowrap sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
+            {blunderCount > 0 ? (
+              <button
+                type="button"
+                className={clsx(
+                  'inline-flex h-9 items-center gap-1 border-2 border-text-primary pl-1 pr-2 font-mono text-xs font-bold text-text-primary transition-colors',
+                  expanded ? 'bg-mistake/15' : 'bg-surface hover:bg-accent/10',
+                )}
+                aria-expanded={expanded}
+                onClick={() => onToggle(g.id)}
+              >
+                <BlunderIcon className="h-6 w-6 shrink-0" />
+                {blunderLabel}
+                <ChevronIcon className={clsx('h-3.5 w-3.5 transition-transform', expanded && 'rotate-90')} />
+              </button>
+            ) : (
+              <span className="inline-flex h-9 items-center px-1 font-mono text-xs text-text-primary">{blunderLabel}</span>
+            )}
+            {brilliantCount > 0 && (
+              <span
+                className="inline-flex h-9 items-center gap-1 border-2 border-text-primary/30 pl-1 pr-2 font-mono text-xs font-bold text-text-primary"
+                data-testid="vault-game-brilliant"
+              >
+                <BrilliantIcon className="h-6 w-6 shrink-0" />
+                {t('vault.games.brilliant', { count: brilliantCount })}
+              </span>
+            )}
+          </div>
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <Link to={`/review/${g.id}`} className="btn-primary !h-9 !px-3 !text-xs" data-testid="vault-game-review">
+              {t('vault.games.review')}
+            </Link>
+            {externalUrl ? (
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-ghost h-9 px-2 text-xs gap-1"
+                title={t('vault.games.openAnalysis', { platform: g.platform })}
+                onClick={() => onAnalyze(g.id)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) onAnalyze(g.id);
+                }}
+              >
+                <span className="sr-only sm:not-sr-only">{analyzed ? t('vault.games.reanalyze') : t('vault.games.analyze')}</span>
+                <span aria-hidden>↗</span>
+              </a>
+            ) : (
+              <span className="btn-ghost h-9 px-2 text-xs gap-1 opacity-40 cursor-not-allowed">
+                <span className="sr-only sm:not-sr-only">{t('vault.games.analyze')}</span>
+                <span aria-hidden>↗</span>
+              </span>
+            )}
             <button
               type="button"
-              className="inline-flex items-center gap-1 text-xs text-mistake hover:underline"
-              aria-expanded={expanded}
-              onClick={() => onToggle(g.id)}
+              className="btn-ghost h-9 px-2 text-xs text-text-primary hover:text-incorrect inline-flex items-center"
+              onClick={() => onDelete(g)}
+              aria-label={t('vault.games.deleteGame')}
             >
-              {blunderLabel}
-              <ChevronIcon
-                className={clsx('h-3.5 w-3.5 transition-transform', expanded && 'rotate-90')}
-              />
+              <TrashIcon className="h-4 w-4" />
             </button>
-          ) : (
-            <span className="text-xs text-text-primary">{blunderLabel}</span>
-          )}
-          <ResultBadge outcome={outcome} />
-          <Link to={`/review/${g.id}`} className="btn-outline h-8 px-3 text-xs" data-testid="vault-game-review">
-            {t('vault.games.review')}
-          </Link>
-          {externalUrl ? (
-            <a
-              href={externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={clsx('btn-ghost text-xs gap-1', analyzed && 'text-text-primary')}
-              title={t('vault.games.openAnalysis', { platform: g.platform })}
-              onClick={() => onAnalyze(g.id)}
-              onAuxClick={(e) => {
-                if (e.button === 1) onAnalyze(g.id);
-              }}
-            >
-              {analyzed ? t('vault.games.reanalyze') : t('vault.games.analyze')} <span aria-hidden>↗</span>
-            </a>
-          ) : (
-            <span className="btn-ghost text-xs gap-1 opacity-40 cursor-not-allowed">
-              {t('vault.games.analyze')} <span aria-hidden>↗</span>
-            </span>
-          )}
-          <button
-            type="button"
-            className="btn-ghost text-xs text-text-primary hover:text-incorrect inline-flex items-center"
-            onClick={() => onDelete(g)}
-            aria-label={t('vault.games.deleteGame')}
-          >
-            <TrashIcon className="h-4 w-4" />
-          </button>
+          </div>
         </div>
       </div>
       {expanded && <GameBlunderThumbs game={g} onPreview={(blunder) => onPreview(blunder, g)} />}

@@ -68,3 +68,18 @@ export function blunderOrientation(game: GameRecord, blunder: Blunder): 'white' 
 export function formatDate(d: Date, locale?: string): string {
   return d.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
 }
+
+const FRACTION: Record<number, string> = { 15: '¼', 30: '½', 45: '¾' };
+
+/**
+ * A game's clock as players write it: "600+0" → "10+0", "30+0" → "½+0",
+ * "90+1" → "1.5+1". Null for anything else (chess.com daily "1/86400", "-").
+ */
+export function clockText(raw: string | null): string | null {
+  const m = raw?.trim().match(/^(\d+)(?:\+(\d+))?$/);
+  if (!m) return null;
+  const base = Number(m[1]);
+  const inc = m[2] ?? '0';
+  const minutes = FRACTION[base] ?? String(Math.round((base / 60) * 100) / 100);
+  return `${minutes}+${inc}`;
+}

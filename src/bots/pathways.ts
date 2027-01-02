@@ -1,13 +1,15 @@
 import story from './lord-of-the-board.json';
-import { BOTS, isBotUnlocked as isLadderBotUnlocked, nextBot as nextLadderBot } from './roster';
+import { BOTS, isBotUnlocked as isLadderBotUnlocked } from './roster';
 import type { PlayStyle } from './maiaPolicy';
 import type { QuoteKind } from './roster';
 
 /**
- * Play has two pathways: the Checkham City ladder (src/bots/roster.json,
- * fixed-strength villains, also bundled by iOS) and The Lord of the Board,
- * a story by Kaleth (src/bots/lord-of-the-board.json, web only for now) whose
- * challengers play relative to the player's own rating (src/bots/strength.ts).
+ * Play is one campaign (2027-01-01): The Lord of the Board, a story by Kaleth
+ * (src/bots/lord-of-the-board.json) whose challengers play relative to the
+ * player's own rating (src/bots/strength.ts), with a tactics stop before each
+ * duel (src/bots/campaign.ts). The Checkham City ladder (src/bots/roster.json)
+ * left the web app's menus then; its data stays because iOS bundles it and
+ * the server still records its games, so both pathways remain here.
  *
  * Pure and shared by the client and the server (`bots.recordGame` enforces
  * the unlock rules with `isAnyBotUnlocked`).
@@ -172,30 +174,11 @@ export function jamesQuote(kind: 'win' | 'loss' | 'draw', rand = Math.random()):
   return list[Math.floor(rand * list.length) % list.length];
 }
 
-const LAST_PATHWAY_KEY = 'pc:play-pathway';
-
-/** Remembers the pathway the player opened last (the plan's Play step follows it). */
-export function rememberPathway(id: PathwayId): void {
-  try {
-    localStorage.setItem(LAST_PATHWAY_KEY, id);
-  } catch {
-    /* private mode */
-  }
-}
-
-export function lastPathway(): PathwayId {
-  try {
-    const v = localStorage.getItem(LAST_PATHWAY_KEY);
-    return isPathwayId(v) ? v : 'checkham-city';
-  } catch {
-    return 'checkham-city';
-  }
-}
-
-/** The next opponent in the pathway played last (falls back to the other when it's finished). */
-export function nextOpponent(beaten: ReadonlySet<string>, pathway: PathwayId = lastPathway()): { id: string; name: string } | null {
-  const story = nextStoryBot(beaten);
-  const ladder = nextLadderBot(beaten);
-  const pick = pathway === 'lord-of-the-board' ? (story ?? ladder) : (ladder ?? story);
-  return pick ? { id: pick.id, name: pick.name } : null;
+/**
+ * The next opponent: Play is one campaign since 2027-01-01, so this is the
+ * next Lord of the Board challenger (null once Apollyon is down).
+ */
+export function nextOpponent(beaten: ReadonlySet<string>): { id: string; name: string } | null {
+  const next = nextStoryBot(beaten);
+  return next ? { id: next.id, name: next.name } : null;
 }

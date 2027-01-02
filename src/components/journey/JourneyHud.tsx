@@ -25,7 +25,8 @@ interface Props {
  * and the gold counter (phones have both in the app header already).
  * `ref` is the Armory tab, which the tour points at.
  */
-export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyHud({ view, onView, estates }, armoryRef) {
+/** The knight's rank as the HUD and the dashboard's knight card show it: name, progress and what the next one needs. */
+export function useRankSummary() {
   const t = useT();
   const totals = useTrainingTotals();
   const r = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
@@ -38,6 +39,12 @@ export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyH
       : r.daysToNext > 0
         ? t('journey.hud.daysToNext', { count: r.daysToNext, name: nextName })
         : t('journey.hud.almost', { name: nextName });
+  return { r, name, toNext, isPending: totals.isPending };
+}
+
+export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyHud({ view, onView, estates }, armoryRef) {
+  const t = useT();
+  const { r, name, toNext } = useRankSummary();
 
   return (
     <header

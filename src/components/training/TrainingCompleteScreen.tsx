@@ -10,7 +10,6 @@ import type { TrainingFocus } from '../../routes/training/trainingFocus';
 import { refreshPlanCounts } from '../../state/trainingStore';
 import { useT } from '../../i18n/useT';
 import { openDailyLimit } from '../../state/supporterUnlockStore';
-import { FREE_DAILY_LIMIT } from '../../lib/dailyLimit';
 import { DailyLimitCountdown } from '../supporter/DailyLimitCountdown';
 import { MasteryDots } from '../MasteryDots';
 import { Skeleton } from '../Skeleton';
@@ -68,6 +67,7 @@ export function TrainingCompleteScreen({
   mastered = 0,
   returnLabel = null,
   onReturn = null,
+  campaignNext = null,
   onKeepTraining,
   onBackToDashboard,
   onStartFocus,
@@ -95,9 +95,11 @@ export function TrainingCompleteScreen({
   /** Positions that moved up a mastery box, and those that reached mastered. */
   boxesUp?: number;
   mastered?: number;
-  /** "Back to the lesson" when the session came from a course: the one link back. */
+  /** "Back to the campaign" when the session was a campaign tactics stop: the one link back. */
   returnLabel?: string | null;
   onReturn?: (() => void) | null;
+  /** A campaign tactics stop: the main button leads on to its duel ("Duel Radomir"). */
+  campaignNext?: { label: string; go: () => void } | null;
   onKeepTraining: () => void;
   onBackToDashboard: () => void;
   /** Start another /training focus in place (the "Next" nudge for the Train and Openings steps). */
@@ -219,7 +221,7 @@ export function TrainingCompleteScreen({
   };
 
   const limitKind = cappedKind ?? 'positions';
-  const limitCount = FREE_DAILY_LIMIT[limitKind];
+  const limitCount = quota.limits[limitKind];
   const backlogDays = Math.ceil(backlog / Math.max(1, limitCount));
 
   // The whole plan is done (the session that finished it, or any run of it):
@@ -228,7 +230,7 @@ export function TrainingCompleteScreen({
     return (
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
-        <GoldTally />
+        <GoldTally planDone />
         <PlanDoneSummary plan={plan} showGoal />
         <Recommended plan={plan} />
         <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
@@ -257,11 +259,6 @@ export function TrainingCompleteScreen({
   // An openings session started by hand offers openings, until today's are used up.
   const goOn = nudge && (planRun || !openings || limited) ? nudge : null;
   const back = onReturn && returnLabel ? { label: returnLabel, go: onReturn } : null;
-  const progress = [
-    missed > 0 && totalCorrect > 0 ? t('train.complete.firstTry', { count: totalCorrect }) : null,
-    boxesUp > 0 ? t('train.complete.movedUp', { count: boxesUp }) : null,
-    missed > 0 ? t('train.complete.backTomorrow', { count: missed }) : null,
-  ].filter(Boolean);
 
   const upsell = (
     // One tap to Stripe on the band's default plan (annual in band D); "See plans" opens the full sheet.
@@ -319,11 +316,6 @@ export function TrainingCompleteScreen({
           {t('train.complete.mastered', { count: mastered })}
         </p>
       )}
-      {progress.length > 0 && (
-        <p className="text-text-primary" data-testid="complete-progress">
-          {progress.join(' ')}
-        </p>
-      )}
       {limited && (!goOn || totalAttempted === 0) && (
         <div className="flex flex-col gap-2" data-testid="training-capped">
           <p className="text-text-primary">
@@ -338,7 +330,11 @@ export function TrainingCompleteScreen({
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
-      {!settled && !waited ? (
+      {campaignNext && totalAttempted > 0 ? (
+        <button type="button" className="btn-primary" onClick={campaignNext.go} data-testid="campaign-to-duel">
+          {campaignNext.label}
+        </button>
+      ) : !settled && !waited ? (
         // The plan's counts decide which button this is: never swap it under a finger.
         <Skeleton className="h-11 w-full" />
       ) : goOn && limited ? (

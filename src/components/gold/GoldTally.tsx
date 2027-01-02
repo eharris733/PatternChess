@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sessionTotals, useGoldStore } from '../../state/goldStore';
 import { useCountUp } from '../../hooks/useCountUp';
-import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '../../auth/useAuth';
-import { JOURNEY_KEY } from '../../hooks/useJourney';
-import { supabaseService } from '../../services/supabaseService';
+import { Link } from 'react-router-dom';
+import { useJourney } from '../../hooks/useJourney';
+import { useTrainingTotals } from '../../hooks/useTrainingTotals';
+import { rankFor, rankId } from '../../lib/ranks';
 import { cheapestJump, jumpOptions, mapById } from '../../lib/journey';
 import type { GoldReason } from '../../lib/gold';
 import { openSupporterUnlock } from '../../state/supporterUnlockStore';
 import { CoinIcon } from '../icons/CoinIcon';
-import { JourneyNudge } from '../journey/JourneyNudge';
 import { useT } from '../../i18n/useT';
 import type { MessageKey } from '../../i18n/i18n';
 
@@ -52,9 +51,11 @@ const pct = (part: number, base: number) => (base > 0 ? Math.round((100 * part) 
  * strip "Barons earn double: this session pays N" (opens the Baron sheet),
  * and everyone the gold still needed for the next map jump. The numbers are
  * the server's (goldStore.settle) once the drill writes have answered.
- * With nothing earned it falls back to the journey nudge.
+ * It shows even when nothing was earned (walkthrough F3: the ledger stays where
+ * you expect it), and it never offers a jump while today's plan is still going
+ * (F2): `planDone` adds the journey nudge once the plan is finished.
  */
-export function GoldTally() {
+export function GoldTally({ planDone = false }: { planDone?: boolean }) {
   const t = useT();
   const session = useGoldStore((s) => s.session);
   const baron = useGoldStore((s) => s.baron);
@@ -65,6 +66,13 @@ export function GoldTally() {
   // The streak's rate (gold.multiplier) names its line; gear differs by kind
   // and the combo by run, so those lines name no rate. The amounts are what was paid.
   const streakPct = mult.streakBonus > 0 ? Math.round(mult.streakBonus * 100) : pct(totals.streak, baseTotal);
+  // Achievement gold names what paid it (audit 4.6): "Achievement: Lichess Linked", "Achievements: Lichess Linked and 2 more".
+  const namedLine = (reason: GoldReason, names: string[]) =>
+    reason === 'achievement' && names.length > 0
+      ? names.length === 1
+        ? t('gold.tally.achievementOne', { name: names[0] })
+        : t('gold.tally.achievementMany', { name: names[0], count: names.length - 1 })
+      : t(`gold.reason.${reason}` as MessageKey);
   const rows: Array<{ id: string; label: string; amount: number }> = [
     ...ORDER.flatMap((r) => {
       const l = byReason.get(r);
@@ -74,7 +82,7 @@ export function GoldTally() {
     }),
     ...totals.lines
       .filter((l) => !ORDER.includes(l.reason) && l.base > 0)
-      .map((l) => ({ id: l.reason, label: t(`gold.reason.${l.reason}` as MessageKey), amount: l.base })),
+      .map((l) => ({ id: l.reason, label: namedLine(l.reason, l.names), amount: l.base })),
     ...(totals.gear > 0 ? [{ id: 'gear', label: t('gold.tally.gear'), amount: totals.gear }] : []),
     ...(totals.streak > 0 ? [{ id: 'streak', label: t('gold.tally.streak', { pct: streakPct }), amount: totals.streak }] : []),
     ...(totals.combo > 0 ? [{ id: 'combo', label: t('gold.tally.combo'), amount: totals.combo }] : []),
@@ -88,12 +96,16 @@ export function GoldTally() {
     return () => window.clearTimeout(id);
   }, [shownLines, rows.length]);
   const rolled = useCountUp(total, shownLines >= rows.length && total > 0, 900);
-  if (total <= 0) return <JourneyNudge />;
   const baronPays = total * 2;
 
   return (
     <section className="flex flex-col gap-2 border-2 border-text-primary bg-surface p-4 shadow-card" data-testid="gold-tally">
       <span className="heading-md">{t('gold.tally.title')}</span>
+      {rows.length === 0 && (
+        <p className="text-sm text-text-primary" data-testid="gold-tally-none">
+          {t('gold.tally.none')}
+        </p>
+      )}
       <ul className="flex flex-col gap-1.5">
         {rows.map((l, i) => (
           <li
@@ -116,7 +128,7 @@ export function GoldTally() {
           </span>
         </span>
       </div>
-      {!baron && (
+      {!baron && total > 0 && (
         <button
           type="button"
           onClick={() => openSupporterUnlock({ item: t('gold.tally.baronItem'), earnHint: t('gold.tally.baronPays', { amount: baronPays.toLocaleString() }) })}
@@ -129,40 +141,74 @@ export function GoldTally() {
           <span className="truncate whitespace-nowrap sm:hidden">{t('gold.tally.baronPaysShort', { amount: baronPays.toLocaleString() })}</span>
         </button>
       )}
-      <NextJumpBar />
+      <NextJumpBar planDone={planDone} />
     </section>
   );
 }
 
-/** "N gold to your next jump" and how far the purse is along it (the journey's cheapest open square). */
-function NextJumpBar() {
+/**
+ * "N gold to your next jump" from the live balance (goldStore.display, so this
+ * session's gold counts before the journey cache refetches), "Make your first
+ * jump: it's free" before the first one, then how far the knight is along
+ * its rank (audit row 3.5).
+ */
+function NextJumpBar({ planDone }: { planDone: boolean }) {
   const t = useT();
-  const { user } = useAuth();
-  // The journey's cached state, read without useJourney's one-time coin effects.
-  const { data: s } = useQuery({
-    queryKey: [...JOURNEY_KEY, user?.id],
-    queryFn: () => supabaseService.getJourneyState(),
-    enabled: !!user,
-    staleTime: 30_000,
-  });
+  const { data: s } = useJourney();
+  const display = useGoldStore((st) => st.display);
+  const totals = useTrainingTotals();
+  const rank = totals.data ? rankFor(totals.data) : null;
+  const gold = Math.max(display ?? 0, s?.gold ?? 0);
   const next = useMemo(() => {
     if (!s || s.firstJump) return null;
     const m = s.maps.find((x) => x.id === s.currentMap);
     const map = mapById(s.currentMap);
     if (!m || !map) return null;
-    return cheapestJump(jumpOptions(map, m, { gold: s.gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: false }));
-  }, [s]);
-  if (!s || !next || next.cost <= 0) return null;
-  const short = Math.max(0, next.cost - s.gold);
-  const frac = Math.max(0, Math.min(1, s.gold / next.cost));
-  return (
-    <div className="flex flex-col gap-1.5" data-testid="gold-tally-next-jump">
-      <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
-        {short > 0 ? t('journey.nextJump', { count: short }) : t('journey.nextJumpReady')}
+    return cheapestJump(jumpOptions(map, m, { gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: false }));
+  }, [s, gold]);
+  const jump =
+    s?.firstJump && !planDone ? (
+      <span className="text-sm font-semibold text-text-primary" data-testid="gold-tally-first-jump">
+        {t('journey.firstJumpAfterPlan')}
       </span>
-      <div className="h-3 border-2 border-text-primary bg-surface">
-        <div className="h-full bg-gold-dark" style={{ width: `${Math.round(frac * 100)}%` }} />
+    ) : s?.firstJump ? (
+      <Link to="/journey" className="text-sm font-semibold text-text-primary underline underline-offset-2" data-testid="gold-tally-first-jump">
+        {t('journey.firstJump')}
+      </Link>
+    ) : next && next.cost > 0 ? (
+      <div className="flex flex-col gap-1.5" data-testid="gold-tally-next-jump">
+        <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
+          {gold < next.cost
+            ? t('journey.nextJump', { count: next.cost - gold })
+            : planDone
+              ? t('journey.nextJumpReady')
+              : t('journey.nextJumpAfterPlan')}
+        </span>
+        <Bar frac={gold / next.cost} gold />
       </div>
+    ) : null;
+  const rankBar =
+    rank?.next && rank.positionsToNext > 0 ? (
+      <div className="flex flex-col gap-1.5" data-testid="gold-tally-rank">
+        <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
+          {t('rank.toNext', { count: rank.positionsToNext, name: t.label('rank', rankId(rank.next), rank.next.name) })}
+        </span>
+        <Bar frac={rank.fraction} />
+      </div>
+    ) : null;
+  if (!jump && !rankBar) return null;
+  return (
+    <>
+      {jump}
+      {rankBar}
+    </>
+  );
+}
+
+function Bar({ frac, gold = false }: { frac: number; gold?: boolean }) {
+  return (
+    <div className="h-3 border-2 border-text-primary bg-surface">
+      <div className={gold ? 'h-full bg-gold-dark' : 'h-full bg-text-primary'} style={{ width: `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%` }} />
     </div>
   );
 }

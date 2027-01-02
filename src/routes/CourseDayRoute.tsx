@@ -410,7 +410,7 @@ export function CourseDayRoute() {
       <section className="card flex flex-col gap-2 text-sm text-text-primary">
         {isFocus ? (
           <>
-            <p>This course is in your daily plan. One lesson a day.</p>
+            <p>{t('courseDay.planOn')}</p>
             <button
               type="button"
               className="btn-ghost self-start"
@@ -418,12 +418,12 @@ export function CourseDayRoute() {
               disabled={setFocus.isPending}
               data-testid="course-unfocus"
             >
-              Remove the course from my plan
+              {t('courseDay.removeFromPlan')}
             </button>
           </>
         ) : (
           <>
-            <p>Put one lesson a day in your daily plan.</p>
+            <p>{t('courseDay.planOff')}</p>
             <button
               type="button"
               className="btn-outline self-start"
@@ -431,7 +431,7 @@ export function CourseDayRoute() {
               disabled={setFocus.isPending}
               data-testid="course-focus-button"
             >
-              Add to my plan
+              {t('courseDay.addToPlan')}
             </button>
           </>
         )}

@@ -81,6 +81,8 @@ function distances(start: string, size: number): Map<string, number> {
 
 const RARITY_COST: Record<Item['rarity'], number> = { common: 1, uncommon: 1.4, rare: 1.9, epic: 2.6, legendary: 3.5 };
 const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
+/** What an ordinary purse pays, as a share of its square's cost (below 1: a purse never pays for itself). */
+export const PURSE_RETURN = 0.6;
 
 function prizeWeight(p: Prize): number {
   switch (p.type) {
@@ -311,7 +313,9 @@ function build(spec: MapSpec): JourneyMap {
   const place = (sq: string, prize: Prize, crown: boolean) => {
     const dist = d.get(sq)!;
     const cost = round5(spec.base * (1 + spec.growth * (dist - 1)) * prizeWeight(prize));
-    const p = prize.type === 'gold' ? { type: 'gold' as const, amount: round5(cost * (crown ? 3 : 1.6)) } : prize;
+    // A purse pays less than its square costs (audit 4.2: 130 for 80 made purses free gold);
+    // it's worth taking on the way to a prize. A crown purse stays a Baron's treat.
+    const p = prize.type === 'gold' ? { type: 'gold' as const, amount: round5(cost * (crown ? 3 : PURSE_RETURN)) } : prize;
     squares[sq] = { sq, prize: p, cost, crown, dist };
   };
   ordinary.forEach((sq, i) => place(sq, spec.pool[i], false));

@@ -13,6 +13,22 @@ import { captureEvent, featureFlag } from './analytics';
 export const KNIGHT_WALL = { key: 'knight-before-wall', variants: ['knight', 'none'] as const };
 export type KnightWallVariant = (typeof KNIGHT_WALL.variants)[number];
 
+/**
+ * A new account's first day: the usual free limits (standard) or 40 positions
+ * and 10 opening reviews (generous), judged on day-7 return (audit row 3.1).
+ * Flag-only: nobody is enrolled until the PostHog flag `day0-limit` exists
+ * and names a variant for them, so creating the flag is the decision.
+ */
+export const DAY0_LIMIT = { key: 'day0-limit', variants: ['standard', 'generous'] as const, flagOnly: true };
+export type Day0LimitVariant = (typeof DAY0_LIMIT.variants)[number];
+
+interface AbTest<V extends string> {
+  key: string;
+  variants: readonly V[];
+  /** No flag → the first variant (the control), neither kept nor logged, so the flag can still enroll them later. */
+  flagOnly?: boolean;
+}
+
 /** A stable share in [0, 1) for an id (FNV-1a). */
 export function idShare(id: string, salt = ''): number {
   let h = 0x811c9dc5;
@@ -33,7 +49,7 @@ export function pickVariant<V extends string>(variants: readonly V[], uid: strin
 const storeKey = (key: string, uid: string) => `pc:exp:${key}:${uid}`;
 
 /** The player's variant of a test: kept once chosen, logged on first use. */
-export function variantFor<V extends string>(test: { key: string; variants: readonly V[] }, uid: string): V {
+export function variantFor<V extends string>(test: AbTest<V>, uid: string): V {
   try {
     const kept = localStorage.getItem(storeKey(test.key, uid));
     if (kept && (test.variants as readonly string[]).includes(kept)) return kept as V;
@@ -41,6 +57,7 @@ export function variantFor<V extends string>(test: { key: string; variants: read
     // Private mode: choose again (the hash gives the same answer).
   }
   const { variant, source } = pickVariant(test.variants, uid, test.key, featureFlag(test.key));
+  if (test.flagOnly && source === 'hash') return test.variants[0];
   try {
     localStorage.setItem(storeKey(test.key, uid), variant);
   } catch {

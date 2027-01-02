@@ -36,6 +36,12 @@ interface FacePickerProps {
   /** Onboarding button labels (default Skip / Continue). */
   skipLabel?: string;
   continueLabel?: string;
+  /**
+   * The first-run "Make your knight" screen (walkthrough F11): bigger knight
+   * and swatches, and one row under the picker, Shuffle then Continue, bottom
+   * right. No Skip: Continue keeps whatever is on the knight.
+   */
+  onboarding?: boolean;
 }
 
 /** The parts onboarding asks about first: skin, hair, hair colour, eyes. */
@@ -59,8 +65,9 @@ const GROUP_KEY: Partial<Record<AvatarPart, [MessageKey, MessageKey]>> = {
  * `parts`, `onSkip`). The gear itself lives in the armory.
  * Reward choices show a lock and what unlocks them (src/lib/rewards.ts).
  */
-export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKER_PARTS, armoryLink = true, onSkip, onSaved, compact = false, skipLabel, continueLabel }: FacePickerProps) {
-  const onboarding = onSkip != null;
+export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKER_PARTS, armoryLink = true, onSkip, onSaved, compact = false, skipLabel, continueLabel, onboarding: firstRun = false }: FacePickerProps) {
+  const onboarding = firstRun || onSkip != null;
+  const big = firstRun && !compact;
   const t = useT();
   const label = useLabel();
   const navigate = useNavigate();
@@ -142,7 +149,7 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
         >
           {swatch ? (
             // Colour-only tile: its name is the aria-label.
-            <span className={clsx('flex h-8 w-8 items-center justify-center border border-text-primary/40')} style={{ backgroundColor: o.color }}>
+            <span className={clsx('flex items-center justify-center border border-text-primary/40', big ? 'h-11 w-11' : 'h-8 w-8')} style={{ backgroundColor: o.color }}>
               {locked && (
                 <span className="flex h-5 w-5 items-center justify-center bg-surface/90">
                   <LockIcon className="h-3 w-3" />
@@ -151,7 +158,7 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
             </span>
           ) : (
             <>
-              <KnightBust parts={previews[i]} loadout={bareHead} frame="none" className={clsx(compact ? 'h-8 w-8' : 'h-10 w-10', locked && 'opacity-40')} />
+              <KnightBust parts={previews[i]} loadout={bareHead} frame="none" className={clsx(compact ? 'h-8 w-8' : big ? 'h-14 w-14' : 'h-10 w-10', locked && 'opacity-40')} />
               <span className="flex max-w-full items-center gap-0.5 truncate whitespace-nowrap text-[11px] leading-tight text-text-primary">
                 {locked && <LockIcon className="h-3 w-3 shrink-0" />}
                 {name}
@@ -163,17 +170,28 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
     );
   };
 
-  return (
+  const firstRunActions = (
+    <div className="flex justify-end gap-2" data-testid="face-actions">
+      <button type="button" className="btn-outline whitespace-nowrap px-4" onClick={shuffle} data-testid="face-shuffle">
+        {t('avatar.shuffle')}
+      </button>
+      <button type="button" className="btn-primary min-w-[9rem] whitespace-nowrap px-5" disabled={saving} data-testid="avatar-save" onClick={() => void save(draft)}>
+        {saving ? t('common.saving') : (continueLabel ?? t('face.continue'))}
+      </button>
+    </div>
+  );
+
+  const picker = (
     <div className={clsx('flex flex-col sm:flex-row', compact ? 'gap-3' : 'gap-4')} data-testid="face-picker">
-      <div className={clsx('flex shrink-0 flex-col items-center gap-2', compact ? 'sm:w-48' : 'sm:w-56')}>
+      <div className={clsx('flex shrink-0 flex-col items-center gap-2', compact ? 'sm:w-48' : big ? 'sm:w-72' : 'sm:w-56')}>
         <div className="flex items-end gap-2">
           {/* Bare-headed, so a helm never hides the face being made. */}
-          <KnightBust parts={draft} loadout={bareHead} baron={isSupporter} className={compact ? 'h-20 w-20' : 'h-24 w-24'} title={t('face.bust')} />
-          <span className={clsx('block border-2 border-text-primary bg-surface', compact ? 'h-20 w-20' : 'h-24 w-24')} data-testid="face-knight">
+          <KnightBust parts={draft} loadout={bareHead} baron={isSupporter} className={compact ? 'h-20 w-20' : big ? 'h-32 w-32' : 'h-24 w-24'} title={t('face.bust')} />
+          <span className={clsx('block border-2 border-text-primary bg-surface', compact ? 'h-20 w-20' : big ? 'h-32 w-32' : 'h-24 w-24')} data-testid="face-knight">
             <FacedKnight parts={draft} loadout={bareHead} title={t('face.knight')} />
           </span>
         </div>
-        <div className="flex justify-center gap-2">
+        <div className={clsx('flex justify-center gap-2', firstRun && 'hidden')}>
           <button type="button" className="btn-outline whitespace-nowrap px-2 py-1 text-xs" onClick={shuffle}>
             {t('avatar.shuffle')}
           </button>
@@ -183,7 +201,7 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
             </button>
           )}
         </div>
-        {onboarding ? (
+        {firstRun ? null : onboarding ? (
           <div className="flex w-full gap-2">
             <button type="button" className="btn-ghost shrink-0 whitespace-nowrap px-3" disabled={saving} data-testid="face-skip" onClick={onSkip}>
               {skipLabel ?? t('face.skip')}
@@ -237,6 +255,14 @@ export function FacePicker({ value, custom, lockHint, onSave, parts = FACE_PICKE
           </ul>
         )}
       </div>
+    </div>
+  );
+
+  if (!firstRun) return picker;
+  return (
+    <div className="flex flex-col gap-4">
+      {picker}
+      {firstRunActions}
     </div>
   );
 }

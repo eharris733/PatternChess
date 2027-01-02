@@ -1,4 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useAuth } from '../../auth/useAuth';
+import { useJourney } from '../../hooks/useJourney';
+import { openingsPerDay, playoutsPerDay } from '../../lib/dailyGoal';
+import { perkGoldPerDay, type TypicalDay } from '../../lib/gold';
 import { useT } from '../../i18n/useT';
 import { ESTATES } from '../../lib/armoryArt';
 import { itemById, perkValue, type Item, type PerkKind } from '../../lib/equipment';
@@ -23,7 +27,7 @@ export function useJourneyWords() {
         case 'item':
           return itemById(p.id)?.name ?? p.id;
         case 'estate':
-          return ESTATE_NAME[p.id] ?? p.id;
+          return t.label('estate', p.id, ESTATE_NAME[p.id] ?? p.id);
         case 'gold':
           return t('prize.gold', { amount: p.amount });
         case 'freeze':
@@ -35,7 +39,7 @@ export function useJourneyWords() {
         case 'gate': {
           const i = JOURNEY_MAPS.findIndex((m) => m.id === mapId);
           const next = JOURNEY_MAPS[i + 1];
-          return next ? t('prize.gate', { name: JOURNEY_MAP_NAME[next.id] }) : t('prize.gateEnd');
+          return next ? t('prize.gate', { name: t.label('journeyMap', next.id, JOURNEY_MAP_NAME[next.id] ?? next.id) }) : t('prize.gateEnd');
         }
       }
     },
@@ -66,4 +70,32 @@ export function useJourneyWords() {
     [t, itemPerk],
   );
   return { t, perk, itemPerk, prizeLabel, prizeSub };
+}
+
+/**
+ * The journey screens' words, with gear priced in gold a day for this
+ * player's usual day (their plan's counts and their rent; audit 4.2), so a
+ * Cudgel compares with a Mill. Only the journey screens use it: it reads the
+ * journey state.
+ */
+export function usePricedJourneyWords() {
+  const words = useJourneyWords();
+  const { t, itemPerk, prizeSub: plainSub } = words;
+  const { profile } = useAuth();
+  const rent = useJourney().data?.rentPerDay ?? 0;
+  const goals = profile?.dailyGoals;
+  const day = useMemo<TypicalDay>(
+    () => ({ positions: goals?.positionsPerDay ?? 10, openings: openingsPerDay(goals ?? null), endgames: playoutsPerDay(goals ?? null), rent }),
+    [goals, rent],
+  );
+  const prizeSub = useCallback(
+    (p: Prize | null): string => {
+      const it = p?.type === 'item' ? itemById(p.id) : undefined;
+      if (!it) return plainSub(p);
+      const daily = perkGoldPerDay(it.perk, perkValue(it.perk, it.rarity, 1), day);
+      return daily != null ? `${itemPerk(it)} · ${t('prize.perDay', { amount: daily })}` : itemPerk(it);
+    },
+    [plainSub, itemPerk, t, day],
+  );
+  return { ...words, prizeSub };
 }

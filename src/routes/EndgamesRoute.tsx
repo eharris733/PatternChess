@@ -120,6 +120,8 @@ export function EndgamesRoute() {
     [all],
   );
   const openTheme = parseTheme(searchParams.get('theme'));
+  // The current play-out came from an ending's lesson ("Now practice it").
+  const fromLessonRef = useRef(false);
 
   const dueScenarios = useMemo(
     // Only endings already played come back for review; new ones wait in the list.
@@ -188,6 +190,13 @@ export function EndgamesRoute() {
   // it started (null = due).
   const [earlyUntil, setEarlyUntil] = useState<Date | null>(null);
   const [resultNote, setResultNote] = useState<ResultNote | null>(null);
+  // "Move taken back" for a moment after each press (audit 3.13: no feedback on press).
+  const [tookBackFlash, setTookBackFlash] = useState(0);
+  useEffect(() => {
+    if (!tookBackFlash) return;
+    const id = window.setTimeout(() => setTookBackFlash(0), 2000);
+    return () => window.clearTimeout(id);
+  }, [tookBackFlash]);
   const [paused, setPaused] = useState(false);
   const [preview, setPreview] = useState<SlipPreview | null>(null);
   // The failed play-out's sentence: which of its two moves is on the board.
@@ -322,10 +331,21 @@ export function EndgamesRoute() {
   const takeBack = () => {
     hint.reset();
     setPreview(null);
+    const before = useEndgamePlayoutStore.getState().history.length;
     playout.takeBack();
+    if (useEndgamePlayoutStore.getState().history.length < before) setTookBackFlash((n) => n + 1);
   };
 
   const backToList = () => {
+    // A play-out started from an ending's own page goes back to where the
+    // visit began (walkthrough F9): the page that linked here, else the
+    // full list. The lesson's "Now practice it" stays on the ending.
+    if (selected && openTheme && !fromLessonRef.current) {
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+      if (idx > 0) navigate(-1);
+      else navigate('/endgames', { replace: true });
+    }
+    fromLessonRef.current = false;
     playout.reset();
     setSelected(null);
     setPreview(null);
@@ -385,7 +405,10 @@ export function EndgamesRoute() {
     if (!practiceTheme || !practice || scenariosQuery.isPending || quota.endgames.pending) return;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
     const position = practice.find((s) => s.practice?.name === practiceTheme);
-    if (position) begin(position);
+    if (position) {
+      fromLessonRef.current = true;
+      begin(position);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [practiceTheme, practice, scenariosQuery.isPending, quota.endgames.pending]);
 
@@ -508,7 +531,8 @@ export function EndgamesRoute() {
     const failedWinIsDraw =
       target === 'win' &&
       playout.terminal !== 'checkmate-by-opponent' &&
-      (playout.terminal === 'stalemate' ||
+      (!!playout.slip?.drawnOut ||
+        playout.terminal === 'stalemate' ||
         playout.terminal === 'draw-rule' ||
         afterSlip == null ||
         -afterSlip > -LOST_AFTER_SLIP_CP);
@@ -528,9 +552,7 @@ export function EndgamesRoute() {
           <BoardStage
             paused={paused}
             overlay={
-              intro === 'showing' && playout.history.length === 0 && playing ? (
-                <EndgamesIntroBubble onDismiss={() => setIntro('done')} />
-              ) : (
+              (
                 overlay.enabled &&
                 finished && (
                   <BoardActionOverlay
@@ -581,6 +603,7 @@ export function EndgamesRoute() {
             hintLevel={hint.level}
             hintDisabled={hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'}
             onHint={hint.show}
+            countHints
             externalUrl={null}
             onTakeBack={live ? takeBack : undefined}
             takeBackDisabled={!canTakeBack}
@@ -588,6 +611,9 @@ export function EndgamesRoute() {
         </div>
 
         <aside className="card drill-panel flex min-w-0 flex-col gap-4 overflow-x-hidden [&_.btn-primary]:mr-[3px] [&_.btn-primary]:mb-[3px]">
+          {/* In the side panel, never over the board or above it (audit 4.14: it covered the middle
+              of the board; above it, it moved the board when it closed). */}
+          {intro === 'showing' && playout.history.length === 0 && playing && <EndgamesIntroBubble onDismiss={() => setIntro('done')} />}
           <header className="flex min-w-0 items-center justify-between gap-3">
             <span className="min-w-0 flex-1 truncate text-base font-bold" data-testid="endgame-title">
               {t(planRun ? 'train.bar.today.endgames' : 'eg.panel.title')}
@@ -632,6 +658,11 @@ export function EndgamesRoute() {
           {playing && (
             <p className="break-words text-lg font-semibold text-text-primary" role="status" data-testid="playout-status">
               {playout.phase === 'solving' ? t('eg.status.yourMove') : t('eg.status.thinking', { name: botName })}
+            </p>
+          )}
+          {playing && tookBackFlash > 0 && (
+            <p className="font-mono text-sm font-bold text-text-primary" role="status" data-testid="playout-tookback-flash">
+              {t('eg.tookBackNow')}
             </p>
           )}
 

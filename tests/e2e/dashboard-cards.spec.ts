@@ -93,11 +93,19 @@ test('the dashboard is the workout, then your game in rows, then Explore', async
 
   await page.getByTestId('row-progress-toggle').click();
   const progress = page.getByTestId('row-progress-detail');
-  await expect(progress.getByTestId('path-trained')).toBeVisible();
-  // The mastery ladder uses the shared labels, with the knight rank (src/lib/ranks.ts) under it.
+  // One meter (audit 3.8): the rank block, no separate path meter.
+  await expect(progress.getByTestId('rank-progress')).toBeVisible();
+  await expect(progress.getByTestId('path-trained')).toHaveCount(0);
+  // The mastery ladder uses the shared labels.
   await expect(progress.getByTestId('ladder-bars')).toContainText('New');
   await expect(progress.getByTestId('ladder-bars')).toContainText('Mastered');
-  await expect(progress.getByTestId('rank-line')).toHaveText('Peasant · Next: Page · 25 more positions · 2 more days trained');
+  await expect(progress.getByTestId('rank-line')).toHaveText('Peasant');
+  await expect(progress.getByTestId('rank-next')).toHaveText('Next: Page');
+  await expect(progress.getByTestId('rank-needs')).toHaveText('25 more positions · 2 more days trained');
+  // The knight card says the rank; the row says what's in the vault.
+  await expect(page.getByTestId('row-progress-toggle')).toContainText('3 positions in your vault');
+  await expect(page.getByTestId('knight-hero-rank-name')).toHaveText('Peasant');
+  await expect(page.getByTestId('knight-hero-next')).toHaveText('25 positions to Page');
   await page.getByTestId('row-progress-toggle').click();
   await expect(progress).toHaveCount(0);
 });

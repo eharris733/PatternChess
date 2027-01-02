@@ -1,6 +1,7 @@
 import { rpc } from '../../lib/api';
 import { track } from '../../lib/analytics';
 import { awardGold } from '../../state/goldStore';
+import type { DuelAssist } from '../../lib/gold';
 
 // Server side: functions/_shared/rpc/bots.ts (`bots.*`).
 
@@ -66,4 +67,14 @@ export function setStorySelfRating(rating: number): Promise<{ selfRating: number
 
 export function acceptApollyonDeal(): Promise<{ dealAcceptedAt: string }> {
   return rpc('bots.acceptDeal');
+}
+
+/**
+ * Pays for help in a campaign duel (bots.buyAssist): a hint or a take-back at
+ * DUEL_ASSIST_PRICES. Throws ApiError `short` when the balance doesn't cover
+ * it. `charged` is 0 when this moment was already paid for.
+ */
+export async function buyDuelAssist(args: { botId: string; kind: DuelAssist; gameKey: string; ply: number }): Promise<{ charged: number; balance: number }> {
+  const d = await rpc<{ charged: number; balance: number }>('bots.buyAssist', args);
+  return { charged: Number(d?.charged ?? 0), balance: Number(d?.balance ?? 0) };
 }

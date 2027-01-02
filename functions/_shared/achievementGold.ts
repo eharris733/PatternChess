@@ -13,8 +13,10 @@
  *   in `user_achievements`, and at most UNVERIFIED_ACHIEVEMENT_GOLD.
  *
  * Each achievement pays once: a `gold_ledger` row with reason 'achievement'
- * and ref = its id (unique per player), unmultiplied like rank purses. The
- * first call pays every achievement already held (the back-pay).
+ * and ref = its id (unique per player), unmultiplied like rank purses.
+ * Since 2027-01-01 nothing pays on its own: an earned achievement waits as
+ * "ready to collect" (`achievementCollectState`) until the player presses
+ * Collect (`achievements.collect` → `payAchievements` with its ids).
  */
 import { all, first, scalar } from './db';
 import { awardGold } from './gold';
@@ -147,16 +149,53 @@ export interface AchievementPaid {
   amount: number;
 }
 
-/** Pays every payable achievement not paid yet (once each). Returns what this call paid. */
-export async function payAchievements(db: D1Database, userId: string): Promise<AchievementPaid[]> {
+export interface AchievementCollectState {
+  /** Earned (as the server counts it) and not paid yet: waiting for the player's Collect, biggest purse first. */
+  ready: AchievementPaid[];
+  /** Already paid (collected, or paid automatically before collecting existed), newest first. */
+  collected: Array<AchievementPaid & { at: string }>;
+}
+
+/**
+ * What the player can collect (2027-01-01, B1): every payable achievement
+ * with gold and no 'achievement' ledger row yet. Anything paid before the
+ * Collect step (the automatic payout of 2026-12-30) already has its row, so it
+ * counts as collected and never pays twice.
+ */
+export async function achievementCollectState(db: D1Database, userId: string): Promise<AchievementCollectState> {
+  const [ids, done] = await Promise.all([
+    payableAchievements(db, userId),
+    all<{ ref: string; amount: number; created_at: string }>(
+      db,
+      "SELECT ref, amount, created_at FROM gold_ledger WHERE user_id = ? AND reason = 'achievement' ORDER BY created_at DESC",
+      [userId],
+    ),
+  ]);
+  const paidBefore = new Set(done.map((r) => r.ref));
+  const ready = ids
+    .filter((id) => !paidBefore.has(id))
+    .map((id) => ({ id, amount: achievementGold(id) }))
+    .filter((p) => p.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  return { ready, collected: done.map((r) => ({ id: r.ref, amount: Number(r.amount) || 0, at: r.created_at })) };
+}
+
+/**
+ * Pays the named achievements the player holds and hasn't been paid for
+ * (once each: the ledger's unique (user, 'achievement', id) row, so a double
+ * click or two tabs never pay twice). Ids the server doesn't count as earned
+ * are skipped. `ids` omitted = everything payable. Returns what this call paid.
+ */
+export async function payAchievements(db: D1Database, userId: string, only?: readonly string[]): Promise<AchievementPaid[]> {
   const [ids, done] = await Promise.all([
     payableAchievements(db, userId),
     all<{ ref: string }>(db, "SELECT ref FROM gold_ledger WHERE user_id = ? AND reason = 'achievement'", [userId]),
   ]);
+  const wanted = only ? new Set(only) : null;
   const paidBefore = new Set(done.map((r) => r.ref));
   const out: AchievementPaid[] = [];
   for (const id of ids) {
-    if (paidBefore.has(id)) continue;
+    if (paidBefore.has(id) || (wanted && !wanted.has(id))) continue;
     const base = achievementGold(id);
     if (base <= 0) continue;
     const paid = await awardGold(db, userId, { reason: 'achievement', ref: id, base, multiply: false });

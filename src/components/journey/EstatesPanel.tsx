@@ -6,7 +6,7 @@ import { useCompletedToday } from '../../hooks/useTrainingActivity';
 import { JOURNEY_KEY } from '../../hooks/useJourney';
 import { supabaseService, type JourneyState } from '../../services/supabaseService';
 import { detectTimezone, localDate } from '../../services/streakService';
-import { ESTATES } from '../../lib/armoryArt';
+import { heldEstates, rentWaiting } from '../../lib/rent';
 import { ESTATE_NAME, JOURNEY_MAP_NAME, RENT_HOLD_DAYS, mapById, rentDays } from '../../lib/journey';
 import { awardGold } from '../../state/goldStore';
 import { track } from '../../lib/analytics';
@@ -17,7 +17,6 @@ import { coinBurst } from './fx';
 import { useT } from '../../i18n/useT';
 
 const ESTATE_FRAME = '#7A5A2E';
-const BASE_RENT: Record<string, number> = Object.fromEntries(ESTATES.map((e) => [e.id, e.rent]));
 
 /**
  * The Estates view: every estate the knight holds with its rent a day (the
@@ -36,20 +35,8 @@ export function EstatesPanel({ state, onMap }: { state: JourneyState; onMap: () 
   const today = localDate(profile?.timezone ?? detectTimezone());
   const rentPct = state.perks?.rent ?? 0;
 
-  const estates = useMemo(
-    () =>
-      state.maps.flatMap((m) =>
-        m.claimed.flatMap((sq) => {
-          const p = mapById(m.id)?.squares[sq]?.prize;
-          return p?.type === 'estate' ? [{ key: `${m.id}:${sq}`, mapId: m.id, sq, id: p.id, rent: Math.round((BASE_RENT[p.id] ?? 0) * (1 + rentPct / 100)) }] : [];
-        }),
-      ),
-    [state.maps, rentPct],
-  );
-
-  const days = state.rentPerDay > 0 ? rentDays(state.rentThrough, today) : 0;
-  const waiting = days * state.rentPerDay;
-  const collectedToday = state.rentThrough === today;
+  const estates = useMemo(() => heldEstates(state), [state]);
+  const { gold: waiting, days, collectedToday } = rentWaiting(state, today);
 
   const collect = async () => {
     setBusy(true);
@@ -93,9 +80,9 @@ export function EstatesPanel({ state, onMap }: { state: JourneyState; onMap: () 
                 <PrizeIcon prize={{ type: 'estate', id: e.id }} className="h-9 w-9" />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-[15px] font-bold text-text-primary">{ESTATE_NAME[e.id] ?? e.id}</span>
+                <span className="truncate text-[15px] font-bold text-text-primary">{t.label('estate', e.id, ESTATE_NAME[e.id] ?? e.id)}</span>
                 <span className="truncate font-mono text-xs text-text-primary">
-                  {JOURNEY_MAP_NAME[e.mapId]} · {e.sq}
+                  {t.label('journeyMap', e.mapId, JOURNEY_MAP_NAME[e.mapId] ?? e.mapId)} · {e.sq}
                 </span>
               </div>
               <span className="flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-text-primary">

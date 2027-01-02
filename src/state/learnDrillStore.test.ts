@@ -305,6 +305,15 @@ describe('learnDrillStore lesson mode (counters, hints, replay, tree)', () => {
     expect(s().phase).toBe('yourMove');
   });
 
+  it('a lesson left halfway reopens on the last note on the way there, never an empty panel (audit 4.5)', () => {
+    const pgn = `[Event "t"]
+1. e4 e5 { Black mirrors. } 2. Nf3 Nc6 3. Bb5 *`;
+    const c = chapterFromGame((parse(pgn, { startRule: 'games' }) as unknown as ParsedGame[])[0], 0);
+    s().start(c, { runs: true, refute: true, found: 2 });
+    expect(s().path.map((n) => n.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    expect(s().notes.map((n) => n.text)).toEqual(['Black mirrors.']);
+  });
+
   it('counts the learner decisions of every line as To do', () => {
     // Main line: e4, Nf3, Bb5. Sicilian line: Nf3.
     expect(s().decisionsTotal).toBe(4);

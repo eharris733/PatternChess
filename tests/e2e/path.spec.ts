@@ -78,8 +78,8 @@ const ACTIVE = { status: 'active', current_period_end: null, cancel_at_period_en
 test('the path on the dashboard counts positions trained and marks reached, next and locked rungs', async ({ page }) => {
   await stub(page, { solved: 30 });
   await page.goto('/path');
-  await expect(page.getByTestId('path-trained').getByText('30 positions trained')).toBeVisible();
-  await expect(page.getByTestId('row-progress-toggle')).toContainText('20 positions to your next reward');
+  // One meter (audit 3.8): the rank block carries the next reward.
+  await expect(page.getByTestId('rank-reward')).toContainText('Next reward in 20 positions');
   const rungs = page.getByTestId('path-rung');
   await expect(rungs).toHaveCount(9);
   await expect(rungs.nth(0)).toHaveAttribute('data-state', 'reached');
@@ -95,7 +95,7 @@ test('the path on the dashboard counts positions trained and marks reached, next
 test('supporters are not pitched on the path', async ({ page }) => {
   await stub(page, { solved: 30, supporter: ACTIVE });
   await page.goto('/path');
-  await expect(page.getByTestId('path-trained').getByText('30 positions trained')).toBeVisible();
+  await expect(page.getByTestId('rank-progress')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open every step' })).toHaveCount(0);
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { findReviewBrilliancies } from '../review/brilliancies';
 import { BRILLIANT_BRUSH, GREAT_BRUSH } from '../review/moveClassStyle';
 import { clearReviewBrilliancies, upsertBrilliancies } from '../services/db/brilliancies';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Chess } from 'chess.js';
 import clsx from 'clsx';
@@ -63,6 +63,10 @@ function sanOf(fen: string, uci: string | null): string | null {
 export function GameReviewRoute() {
   const { gameId = '' } = useParams();
   const navigate = useNavigate();
+  // ?ply=N (a Brilliant / Great link, audit 3.11): open the full review at that move, past the quiz.
+  const [search] = useSearchParams();
+  const plyParam = search.get('ply');
+  const startPly = plyParam != null && /^\d+$/.test(plyParam) ? Number(plyParam) : null;
   const queryClient = useQueryClient();
   const gameQuery = useQuery({ queryKey: ['games', 'one', gameId], queryFn: () => getGame(gameId), enabled: !!gameId });
   const savedQuery = useQuery({ queryKey: ['reviews', gameId], queryFn: () => getReview(gameId), enabled: !!gameId });
@@ -103,7 +107,7 @@ export function GameReviewRoute() {
         }
         if (p.length > 0) {
           setTree(createTree(p[0].fenBefore, p.map((x) => ({ uci: x.uci, san: x.san, fen: x.fenAfter }))));
-          setCursor(mainNodeId(p.length));
+          setCursor(mainNodeId(startPly != null && startPly < p.length ? startPly + 1 : p.length));
         }
       })
       .catch((err) => {
@@ -119,8 +123,8 @@ export function GameReviewRoute() {
   // finish first): a game reviewed before opens on its summary.
   useEffect(() => {
     if (stage !== 'preparing' || !plies || savedQuery.isPending) return;
-    setStage(savedQuery.data ? 'summary' : 'question');
-  }, [stage, plies, savedQuery.isPending, savedQuery.data]);
+    setStage(savedQuery.data || (startPly != null && startPly < plies.length) ? 'summary' : 'question');
+  }, [stage, plies, savedQuery.isPending, savedQuery.data, startPly]);
 
   const keys: KeyMove[] = useMemo(
     () => (plies ? pickKeyMoves(plies, userColor, { onlyMine: botGame }) : []),
@@ -566,7 +570,7 @@ function MoveCard({
 function ReviewShell({ children, bottomPad }: { children: React.ReactNode; bottomPad?: boolean }) {
   return (
     <div className={clsx('mx-auto flex max-w-6xl flex-col gap-4', bottomPad && 'pb-72 lg:pb-0')}>
-      <BackLink to="/vault?tab=games" label="Your games" />
+      <BackLink to="/vault" label="Your games" />
       {children}
     </div>
   );

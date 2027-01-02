@@ -660,3 +660,44 @@ describe('endgamePlayoutStore finish mode', () => {
     expect(results).toEqual([{ success: false, terminal: 'draw-rule' }]);
   });
 });
+
+describe('a Win-it that slips to dead level (walkthrough F8)', () => {
+  const WHITE = ['e1d1', 'd1c1', 'c1b1', 'b1a1', 'a1a2', 'a2b2', 'b2c2', 'c2d2'];
+  const BLACK = ['e8d8', 'd8c8', 'c8b8', 'b8a8', 'a8a7', 'a7b7', 'b7c7', 'c7d7'];
+
+  async function startWin() {
+    evalQueue.push(ev(1000, 'e1f1')); // +10 for the user to move
+    await getState().start({ startFen: START_FEN, userColor: 'white', target: 'win', sourceGameId: 'game-1', rules: FINISH_RULES });
+    await awaitRef();
+  }
+
+  /** One user move whose judge score is `after` (opponent to move), then a reply and a ref of `-after`. */
+  async function play(i: number, after: number) {
+    const m = WHITE[i];
+    evalQueue.push(ev(after, BLACK[i], [BLACK[i]]));
+    replyQueue.push(BLACK[i]);
+    evalQueue.push(ev(-after, WHITE[i + 1] ?? 'e2e3'));
+    await getState().processMove({ from: m.slice(0, 2), to: m.slice(2, 4) });
+    await vi.waitFor(() => expect(['solving', 'failed']).toContain(getState().phase));
+    if (getState().phase === 'solving') await awaitRef();
+  }
+
+  it('ends as a draw after 8 dead-level moves, naming the move the win went at', async () => {
+    await startWin();
+    for (let i = 0; i < 7; i++) {
+      await play(i, 0);
+      expect(getState().phase).toBe('solving');
+    }
+    await play(7, 0);
+    expect(getState().phase).toBe('failed');
+    expect(getState().slip).toMatchObject({ drawnOut: true, playedUci: 'e1d1', moveNumber: 40, bestUci: 'e1f1' });
+  });
+
+  it('keeps going while it is still winning, and a win back clears the count', async () => {
+    await startWin();
+    for (let i = 0; i < 4; i++) await play(i, 0); // slipped, level
+    await play(4, -900); // the opponent errs: winning again (user +9)
+    for (let i = 5; i < 8; i++) await play(i, 0); // level again: only 3 moves since
+    expect(getState().phase).toBe('solving');
+  });
+});

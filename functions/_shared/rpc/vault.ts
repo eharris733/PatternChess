@@ -1,4 +1,5 @@
 import { all, batch, insertManyStmts, nowIso, placeholders, run, scalar, uuid } from '../db';
+import { BRILLIANT_MAX_EVAL_BEFORE_CP } from '../../../src/review/reviewLogic';
 import { argString, argStringArray, badRequest, userRpc, type RpcRegistry } from './core';
 import { selectIn } from './training';
 
@@ -120,9 +121,11 @@ Object.assign(handlers, {
               b.sacrifice_pawns, b.class, b.source, b.created_at
          FROM brilliancies b
         WHERE b.user_id = ?
+          -- Rows found before the +3 rule (src/review/reviewLogic.ts BRILLIANT_MAX_EVAL_BEFORE_CP).
+          AND NOT (b.class = 'brilliant' AND b.eval_before >= ?)
         ORDER BY b.created_at DESC, b.ply ASC
         LIMIT 2000`,
-      [ctx.user.id],
+      [ctx.user.id, BRILLIANT_MAX_EVAL_BEFORE_CP],
       'brilliancies',
     ),
   ),

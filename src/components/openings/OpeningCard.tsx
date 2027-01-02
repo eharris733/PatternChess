@@ -92,6 +92,11 @@ export function OpeningCard({ entry, left, onOpen }: { entry: OpeningEntry; left
           <span className="heading-md min-w-0 truncate">{entry.name}</span>
         </span>
         <span data-testid="opening-record">
+          {/* Two Caro-Kann cards were told apart only by the swatch (audit 4.14). */}
+          <span className="font-semibold" data-testid="opening-side">
+            {t(entry.color === 'white' ? 'openings.asWhite' : 'openings.asBlack')}
+          </span>
+          {' · '}
           {t('openings.focus.games', { count: entry.games })}
           {entry.wonPct != null && ` · ${t('openings.won', { pct: String(entry.wonPct) })}`}
         </span>
@@ -133,7 +138,7 @@ export function OpeningDetail({
       <section className="card flex flex-col gap-4">
         <h1 className="heading-lg flex items-center gap-2">
           <SideSwatch color={entry.color} />
-          <span className="min-w-0">{entry.name}</span>
+          <span className="min-w-0">{t(entry.color === 'white' ? 'yg.openings.asWhite' : 'yg.openings.asBlack', { name: entry.name })}</span>
         </h1>
         <OpeningBoard family={entry.family} color={entry.color} className="w-44 sm:w-56" />
         <p className="text-text-primary" data-testid="opening-summary">

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { BoardPanel } from '../BoardPanel';
+import { RefutationCover } from '../RefutationCover';
 import { MoveTree } from '../learn/MoveTree';
 import { ChevronIcon } from '../icons/ChevronIcon';
 import { HintIcon } from '../icons/HintIcon';
@@ -297,6 +298,18 @@ export function LessonPlayer({
     // The autoplay setting is read once per refutation, not re-applied when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refutation]);
+
+  // The refutation's sentence stays up until the next move (audit 4.5): the
+  // board resets under it, and it's what the learner needs while they retry.
+  const refuteText = drill.phase === 'refute' && !drill.refutation?.good ? (drill.refutation?.engineText ?? null) : null;
+  const [keptRefute, setKeptRefute] = useState<string | null>(null);
+  useEffect(() => {
+    if (refuteText) setKeptRefute(refuteText);
+  }, [refuteText]);
+  useEffect(() => {
+    if (drill.phase !== 'refute' && drill.phase !== 'yourMove') setKeptRefute(null);
+  }, [drill.phase]);
+  useEffect(() => setKeptRefute(null), [index, drill.runIndex, drill.review]);
 
   // ...then the position resets by itself.
   const lineDone = !!preview?.refute && (!preview.auto || preview.ply >= preview.line.moves.length);
@@ -594,7 +607,8 @@ export function LessonPlayer({
     const f = drill.feedback;
     // The creator's (or engine's) note on the move just tried.
     const tried = f?.kind === 'covered' || f?.kind === 'good';
-    const line = drill.phase === 'refute' && !drill.refutation?.good ? drill.refutation?.engineText : null;
+    const refuting = drill.phase === 'refute';
+    const line = refuting ? refuteText : keptRefute;
     said = (
       <>
         {line && (
@@ -602,7 +616,8 @@ export function LessonPlayer({
             {line}
           </p>
         )}
-        {tried && drill.message ? note(drill.message, drill.messageTs, drill.messageFen) : saidSoFar}
+        {/* While the refutation plays, only the note on the move tried: older quotes are about other moves. */}
+        {tried && drill.message ? note(drill.message, drill.messageTs, drill.messageFen) : refuting ? null : saidSoFar}
       </>
     );
     standing = pending
@@ -786,6 +801,15 @@ export function LessonPlayer({
             data-testid="lesson-board"
             data-your-move={yourMove || undefined}
           >
+            <div className="relative">
+            {/* A wrong move's line (audit 3.12): labelled, and one tap retries at once. */}
+            {refutation && !refutation.pending && !refutation.good && (
+              <RefutationCover
+                onTap={() => useLearnDrillStore.getState().retry()}
+                watching={autoplay && refutation.moves.length > 0}
+                testId="lesson-refutation-cover"
+              />
+            )}
             <BoardPanel
               fen={boardFen}
               orientation={chapter.orientation}
@@ -794,6 +818,7 @@ export function LessonPlayer({
               shapes={boardShapes}
               onMove={(m) => drill.play(`${m.from}${m.to}${m.promotion ?? ''}`)}
             />
+            </div>
           </div>
         </div>
 

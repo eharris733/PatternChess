@@ -6,6 +6,7 @@ import { pickSlots } from '../../copy/variants';
 import { layout } from '../layout';
 import { featuredSection } from '../sections/featured';
 import { recentSection } from '../sections/recent';
+import { journeySection } from '../sections/journey';
 import { hi, planLine } from '../format';
 import type { EmailData, EmailLinks, RenderedEmail } from '../types';
 
@@ -25,6 +26,7 @@ export function renderStreakAtRisk(d: EmailData, links: EmailLinks): RenderedEma
         ...recentSection(d),
         ...featuredSection(d, links),
         { kind: 'p', html: `${copy.planLine(planLine(d))} ${copy.queueLine(d.dueNow)}`.trim() },
+        ...journeySection(d),
         { kind: 'cta', label: copy.cta, href: links.train },
       ],
     },

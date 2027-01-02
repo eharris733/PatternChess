@@ -130,7 +130,7 @@ async function watchErrors(page: Page) {
 test('vault filters narrow positions and live in the URL', async ({ page }) => {
   const errors = await watchErrors(page);
   await stubVault(page);
-  await page.goto('/vault');
+  await page.goto('/vault?tab=blunders');
   const cards = page.getByTestId('vault-position');
   await expect(cards).toHaveCount(3);
 
@@ -179,8 +179,9 @@ test('vault filters narrow positions and live in the URL', async ({ page }) => {
   await cards.first().getByRole('button', { name: 'Left a piece hanging' }).click();
   await expect(cards).toHaveCount(3);
 
-  // Deep link, carried to Mastered and dropped on Games.
+  // Deep link (no tab: the old Blunders default still opens Blunders), carried to Mastered and dropped on Games.
   await page.goto('/vault?phase=endgame&color=white');
+  await expect(page.getByTestId('vault-tab-blunders')).toHaveAttribute('aria-selected', 'true');
   await expect(cards).toHaveCount(1);
   await page.getByTestId('vault-tab-mastered').click();
   await expect(page).toHaveURL(/phase=endgame/);

@@ -157,17 +157,72 @@ describe('grandfathering', () => {
   });
 });
 
-describe('achievements.payout', () => {
-  type Payout = { paid: { id: string; amount: number }[]; total: number; balance: number };
+describe('achievements.ready + achievements.collect', () => {
+  type Payout = { paid: { id: string; amount: number }[]; total: number; balance: number; ready: { id: string; amount: number }[] };
+  type Ready = { ready: { id: string; amount: number }[]; collected: { id: string; amount: number; at: string }[] };
+  const ready = () => call<Ready>('achievements.ready');
+  /** Collects everything that is ready (the dashboard's Collect all). */
+  const collectAll = async (): Promise<Payout> => {
+    const ids = (await ready()).ready.map((r) => r.id);
+    return ids.length ? call<Payout>('achievements.collect', { ids }) : { paid: [], total: 0, balance: balance(), ready: [] };
+  };
+
+  it('nothing pays until the player collects', async () => {
+    blunder(1, { correct: 1 });
+    const r = await ready();
+    expect(r.ready.map((p) => p.id)).toEqual(['review-1']);
+    expect(r.ready[0].amount).toBe(achievementGold('review-1'));
+    expect(r.collected).toEqual([]);
+    expect(balance()).toBe(0);
+  });
+
+  it('collect pays only the ids asked for, once each, and lists the rest as ready', async () => {
+    blunder(1, { correct: 1 });
+    db.sqlite.prepare("UPDATE profiles SET lichess_username = 'alice' WHERE id = ?").run(alice.id);
+    const one = await call<Payout>('achievements.collect', { ids: ['review-1'] });
+    expect(one.paid).toEqual([{ id: 'review-1', amount: achievementGold('review-1') }]);
+    expect(one.ready.map((p) => p.id)).toEqual(['connect-lichess']);
+    expect(one.balance).toBe(achievementGold('review-1'));
+    // A double click, or the same Collect in a second tab.
+    const twice = await Promise.all([
+      call<Payout>('achievements.collect', { ids: ['review-1'] }),
+      call<Payout>('achievements.collect', { ids: ['review-1'] }),
+    ]);
+    expect(twice.flatMap((p) => p.paid)).toEqual([]);
+    expect(balance()).toBe(achievementGold('review-1'));
+    const r = await ready();
+    expect(r.collected.map((c) => c.id)).toEqual(['review-1']);
+  });
+
+  it('an achievement paid automatically before the Collect step counts as collected', async () => {
+    blunder(1, { correct: 1 });
+    db.sqlite
+      .prepare("INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at) VALUES ('old', ?, 25, 25, 'achievement', 'review-1', '2026-12-30T10:00:00.000Z')")
+      .run(alice.id);
+    const r = await ready();
+    expect(r.ready).toEqual([]);
+    expect(r.collected).toEqual([{ id: 'review-1', amount: 25, at: '2026-12-30T10:00:00.000Z' }]);
+    const again = await call<Payout>('achievements.collect', { ids: ['review-1'] });
+    expect(again.paid).toEqual([]);
+    expect(balance()).toBe(25);
+  });
+
+  it('refuses a call without ids and ignores unknown or unearned ones', async () => {
+    expect(await rejects(call('achievements.collect', {}))).toBe('bad_request');
+    const r = await call<Payout>('achievements.collect', { ids: ['nope', 'master-50', 42] });
+    expect(r.paid).toEqual([]);
+    expect(balance()).toBe(0);
+  });
+
 
   it('pays verified achievements on the server count, once each (the back-pay)', async () => {
     blunder(1, { correct: 1 });
     db.sqlite.prepare("UPDATE profiles SET lichess_username = 'alice' WHERE id = ?").run(alice.id);
-    const first = await call<Payout>('achievements.payout');
+    const first = await collectAll();
     expect(first.paid.map((p) => p.id).sort()).toEqual(['connect-lichess', 'review-1']);
     expect(first.total).toBe(achievementGold('connect-lichess') + achievementGold('review-1'));
     expect(first.balance).toBe(first.total);
-    const again = await call<Payout>('achievements.payout');
+    const again = await collectAll();
     expect(again.paid).toEqual([]);
     expect(balance()).toBe(first.total);
   });
@@ -175,14 +230,14 @@ describe('achievements.payout', () => {
   it('never pays a verified achievement the client claims but the server count misses', async () => {
     recordAch('master-50');
     recordAch('review-1000');
-    const r = await call<Payout>('achievements.payout');
+    const r = await call<Payout>('achievements.collect', { ids: ['master-50', 'review-1000'] });
     expect(r.paid).toEqual([]);
   });
 
   it('pays a recorded unverifiable achievement at most the cap', async () => {
     recordAch('rating-200');
     recordAch('share-25');
-    const r = await call<Payout>('achievements.payout');
+    const r = await collectAll();
     expect(r.paid.map((p) => [p.id, p.amount]).sort()).toEqual([
       ['rating-200', UNVERIFIED_ACHIEVEMENT_GOLD],
       ['share-25', UNVERIFIED_ACHIEVEMENT_GOLD],
@@ -193,7 +248,7 @@ describe('achievements.payout', () => {
   it('caps the stored streak by the days the server saw training', async () => {
     db.sqlite.prepare('UPDATE profiles SET longest_streak_days = 30 WHERE id = ?').run(alice.id);
     for (let d = 1; d <= 7; d++) session(`2026-12-${String(d).padStart(2, '0')}T10:00:00.000Z`, 1, 0);
-    const r = await call<Payout>('achievements.payout');
+    const r = await collectAll();
     const ids = r.paid.map((p) => p.id);
     expect(ids).toContain('streak-3');
     expect(ids).toContain('streak-7');
@@ -203,7 +258,7 @@ describe('achievements.payout', () => {
 
   it('pays mastery from the blunders table', async () => {
     blunder(10, { correct: 5, cycle: 4 });
-    const ids = (await call<Payout>('achievements.payout')).paid.map((p) => p.id);
+    const ids = (await collectAll()).paid.map((p) => p.id);
     expect(ids).toEqual(expect.arrayContaining(['master-1', 'master-10', 'review-1', 'review-50']));
     expect(ids).not.toContain('master-25');
   });

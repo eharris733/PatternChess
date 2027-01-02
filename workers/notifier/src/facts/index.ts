@@ -15,6 +15,7 @@ import type { DecisionExtras } from '../rules/types';
 import type { ContentFields } from '../templates/types';
 import { loadLastVariants, sentKeysLoader } from './core';
 import { featuredLoader } from './featured';
+import { journeyLoader } from './journey';
 import { lessonLoader, lessonOpenDecisionLoader } from './lesson';
 import { milestoneLoader, milestonesDecisionLoader } from './milestones';
 import { noteLoader } from './note';
@@ -45,6 +46,7 @@ export const CONTENT_LOADERS: readonly ContentLoader[] = [
   milestoneLoader,
   lessonLoader,
   noteLoader,
+  journeyLoader,
 ] as ContentLoader[];
 
 async function safely<T>(what: string, fn: () => Promise<Map<string, T>>): Promise<Map<string, T>> {

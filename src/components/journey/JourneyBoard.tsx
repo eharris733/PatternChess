@@ -28,6 +28,8 @@ interface Props {
   locked?: boolean;
   /** Hide the dotted jump lines (the tour's first step). */
   hidePaths?: boolean;
+  /** A square to point a pulsing arrow at: the tour's first free jump (walkthrough F12). */
+  pointAt?: string | null;
 }
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -48,7 +50,7 @@ function lPath(from: string, to: string, n: number): string {
  * that jumps (src/lib/journey.ts `jumpOptions` decides what glows).
  */
 export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function JourneyBoard(
-  { map, at, claimed, options, equipped, hot, onHot, onPick, onCrown, locked = false, hidePaths = false },
+  { map, at, claimed, options, equipped, hot, onHot, onPick, onCrown, locked = false, hidePaths = false, pointAt },
   ref,
 ) {
   const { t, prizeLabel } = useJourneyWords();
@@ -221,6 +223,22 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
           })}
         </svg>
       )}
+      {pointAt && !jumping && (() => {
+        const [px, py] = sqXY(pointAt);
+        return (
+          <div
+            className="jr-point"
+            aria-hidden="true"
+            data-testid="journey-point"
+            data-sq={pointAt}
+            style={{ width: cell, left: px * cell, top: (n - 1 - py) * cell - cell * 0.62 }}
+          >
+            <svg viewBox="0 0 16 16" shapeRendering="crispEdges">
+              <path d="M6 1h4v7h3l-5 6-5-6h3z" fill="#E8B43A" stroke="#1A1A1A" strokeWidth="1" />
+            </svg>
+          </div>
+        );
+      })()}
       <div
         ref={tokenRef}
         className="jr-token"

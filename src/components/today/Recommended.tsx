@@ -25,6 +25,10 @@ import { OpeningBoard } from '../openings/OpeningCard';
 import { VideoStill } from '../courses/CourseThumbnail';
 import { themeName } from '../endgame/EndgameThemes';
 import { ChevronIcon } from '../icons/ChevronIcon';
+import { StoryPortrait, type StoryPortraitId } from '../story/StoryPortrait';
+import { GOLD_RATES } from '../../lib/gold';
+import { isAccountDay0 } from '../../lib/dailyLimit';
+import { localDate } from '../../services/streakService';
 import { TrainIcon } from '../icons/TrainIcon';
 import { BishopmanIcon } from '../icons/BishopmanIcon';
 import { VaultIcon } from '../icons/VaultIcon';
@@ -55,8 +59,9 @@ function IconPicture({ children }: { children: ReactNode }) {
 export function Recommended({ plan, limit = 4 }: { plan: DailyPlan; limit?: number }) {
   const t = useT();
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const { guard } = useQuotaGuard();
+  const dayZero = isAccountDay0(user?.createdAt, plan.tz, plan.today, localDate);
   const motifs = useMotifInsight();
   const openings = useOpeningDeviations();
   const scenarios = useTrainableEndgameScenarios();
@@ -141,19 +146,39 @@ export function Recommended({ plan, limit = 4 }: { plan: DailyPlan; limit?: numb
     items.push({
       id: 'review',
       picture: <IconPicture><VaultIcon className="h-7 w-7" /></IconPicture>,
-      title: t('explore.review.title'),
+      title: dayZero ? t('rec.review.last') : t('explore.review.title'),
       why: t('plan.review.vs', { name: review.data.opponent }),
       go: () => navigate(`/review/${gameId}`),
     });
   }
-  const villain = nextOpponent(new Set(bots.data?.beaten ?? []));
-  items.push({
-    id: 'play',
-    picture: <IconPicture><BishopmanIcon className="h-7 w-7" /></IconPicture>,
-    title: t('nav.play'),
-    why: villain ? t('explore.play.next', { name: villain.name }) : t('explore.play.body'),
-    go: () => navigate('/play'),
-  });
+  const beaten = bots.data?.beaten ?? [];
+  const villain = nextOpponent(new Set(beaten));
+  // Returners played a bot (46% against 7%) and reviewed a game (22% against
+  // 2%) on day 0 far more than the rest (2026-12-30 audit, rows 3.3 and 3.4):
+  // before a first bot win, the first villain and its gold come first, and on
+  // an account's first day the last game's review comes right after.
+  const firstBot = bots.data && beaten.length === 0 && villain ? villain : null;
+  const playItem: Item = firstBot
+    ? {
+        id: 'play',
+        picture: <StoryPortrait id={firstBot.id as StoryPortraitId} expr="smug" className={clsx(PICTURE, 'bg-surface')} title={firstBot.name} />,
+        title: t('rec.play.first', { name: firstBot.name }),
+        why: t('rec.play.firstWhy', { count: GOLD_RATES.bot_win }),
+        go: () => navigate(`/play/${firstBot.id}`),
+      }
+    : {
+        id: 'play',
+        picture: <IconPicture><BishopmanIcon className="h-7 w-7" /></IconPicture>,
+        title: t('nav.play'),
+        why: villain ? t('explore.play.next', { name: villain.name }) : t('explore.play.body'),
+        go: () => navigate('/play'),
+      };
+  if (firstBot) items.unshift(playItem);
+  else items.push(playItem);
+  if (dayZero) {
+    const at = items.findIndex((i) => i.id === 'review');
+    if (at > 0) items.splice(firstBot ? 1 : 0, 0, ...items.splice(at, 1));
+  }
 
   // Hold the list until the first three are known, so rows never jump.
   const pending = motifs.isLoading || openings.isLoading || scenarios.isLoading || practice.isLoading;

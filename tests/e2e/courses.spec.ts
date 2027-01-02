@@ -487,16 +487,22 @@ test.describe('courses', () => {
     await expect(page.getByTestId('course-watch')).toContainText('0:20');
     await expect(page.getByTestId('course-refutation-text')).toHaveText('Black mates.');
     await expect.poll(() => segments(page)).toEqual(['miss']);
+    // The line is labelled on the board (audit 3.12).
+    await expect(page.getByTestId('lesson-refutation-cover')).toContainText('Watch the refutation');
+    await expect(page.getByTestId('lesson-refutation-cover')).toContainText(/Try again \(Space\)|Tap to try again/);
 
     // The refutation plays, then the position resets by itself: no button.
     const board = page.getByTestId('lesson-board');
     await expect(board).toHaveAttribute('data-your-move', 'true', { timeout: 8000 });
-    await expect(page.getByTestId('course-refutation-text')).toHaveCount(0);
+    // The sentence stays up for the retry (audit 4.5).
+    await expect(page.getByTestId('course-refutation-text')).toHaveText('Black mates.');
 
     // Two more misses: the third says so, then the answer shows and plays.
     await dragMove(page, { file: 6, rank: 2 }, { file: 6, rank: 4 });
     await expect(board).not.toHaveAttribute('data-your-move', 'true');
-    await expect(board).toHaveAttribute('data-your-move', 'true', { timeout: 8000 });
+    // One tap on the board skips the line and retries at once.
+    await page.getByTestId('lesson-refutation-cover').click();
+    await expect(board).toHaveAttribute('data-your-move', 'true', { timeout: 1500 });
     await dragMove(page, { file: 6, rank: 2 }, { file: 6, rank: 4 });
     await expect(page.getByTestId('course-status')).toHaveText("Hanging Pawns covers g4 in the video and doesn't recommend it.");
     await expect(page.getByTestId('course-status')).toHaveText('The move is e4.', { timeout: 8000 });

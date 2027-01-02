@@ -1,8 +1,7 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { BOTS, CITY, HERO, botById, isBotUnlocked, nextBot, type Bot } from '../bots/roster';
-import { rememberPathway } from '../bots/pathways';
 import { CITY_PLACES, captionOf, clueLine, midSentence } from '../bots/worlds';
 import { useBotProgress } from '../hooks/useBotProgress';
 import { useSupporter } from '../hooks/useSupporter';
@@ -20,6 +19,10 @@ import { BackLink } from '../components/BackLink';
 const CITY_PATH = '/play/checkham-city';
 
 /**
+ * Unlinked since 2027-01-01: /play is The Lord of the Board campaign and
+ * /play/checkham-city redirects there (App.tsx). Kept, not routed, with the
+ * ladder's data (src/bots/roster.json, bundled by iOS).
+ *
  * /play/checkham-city: the bot ladder as a comic-book page. You are Bishopman;
  * each panel is a villain's corner of the city on a real Maia net
  * (src/bots/roster.json). Beating one lights their district, stamps the case
@@ -28,7 +31,6 @@ const CITY_PATH = '/play/checkham-city';
  * the first two; the rest lead to sign-up.
  */
 export function PlayRoute() {
-  useEffect(() => rememberPathway('checkham-city'), []);
   const navigate = useNavigate();
   const { user } = useAuth();
   const guest = !user;

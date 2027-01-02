@@ -49,6 +49,8 @@ export interface SessionEntry extends GoldBreakdown {
   reason: GoldReason;
   /** True once the server's breakdown replaced the client's guess. */
   settled: boolean;
+  /** What paid it, by name (the achievements a payout was for), for the tally's line. */
+  names?: string[];
 }
 
 /** What gold.multiplier said (src/services/db/gold.ts). */
@@ -91,7 +93,9 @@ interface GoldStoreState {
    * A payout: the server's breakdown or amount when it already paid (the coin
    * is then `included`), else the client's own guess. Returns a token for `settle`.
    */
-  award: (reason: GoldReason, paid?: number | GoldBreakdown) => GoldAwardToken | null;
+  award: (reason: GoldReason, paid?: number | GoldBreakdown, names?: string[]) => GoldAwardToken | null;
+  /** A coin shower with no gold (a new Baron). */
+  shower: () => void;
   /** The drill write answered: its real breakdown (null = it paid nothing) and the server's combo. */
   settle: (token: GoldAwardToken | null, breakdown: GoldBreakdown | null, combo?: number) => void;
   /** A coin reached the chip. */
@@ -118,7 +122,7 @@ export function setGoldAwardListener(fn: (() => void) | null): void {
 }
 
 /** Payouts that aren't a solve, so they don't raise the clink's pitch. */
-const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade', 'achievement', 'cosmetic']);
+const NOT_SOLVES = new Set<GoldReason>(['daily_plan', 'rank', 'backpay', 'treasure', 'rent', 'baron_bonus', 'jump', 'upgrade', 'achievement', 'cosmetic', 'duel_hint', 'duel_takeback']);
 
 const flat = (amount: number): GoldBreakdown => ({ base: amount, gear: 0, streak: 0, combo: 0, baron: 0, total: amount });
 
@@ -148,7 +152,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
       // A fresh read is the truth unless a drill's write is still on its way.
       combo: Object.values(s.session).some((e) => !e.settled) ? s.combo : combo,
     })),
-  award: (reason, paid) => {
+  award: (reason, paid, names) => {
     const { baron, combo, mult, comboSeq } = get();
     const drill = COMBO_REASONS.has(reason);
     const nextCombo = drill ? combo + 1 : combo;
@@ -170,7 +174,7 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
         ...s.pops,
         { id, amount: gold, reason, big, shower: baron, mult: drill && bonuses.combo > 0 ? 1 + bonuses.combo : null, included: paid != null },
       ],
-      session: { ...s.session, [id]: { ...breakdown, reason, settled: paid != null } },
+      session: { ...s.session, [id]: { ...breakdown, reason, settled: paid != null, ...(names?.length ? { names } : {}) } },
       combo: nextCombo,
       comboSeq: seq,
     }));
@@ -196,6 +200,12 @@ export const useGoldStore = create<GoldStoreState>((set, get) => ({
       if (!pop) return s;
       return { pops: s.pops.filter((p) => p.id !== id), display: (s.display ?? 0) + pop.amount, lastLandAt: Date.now() };
     }),
+  shower: () => {
+    // A celebration with no gold in it (a new Baron, audit 4.9): the big burst and the shower, no "+N".
+    const id = nextId++;
+    set((s) => ({ pops: [...s.pops, { id, amount: 0, reason: 'baron_bonus', big: true, shower: true, mult: null, included: true }] }));
+    playSound('coinBig', { step: 0 });
+  },
   miss: () => set((s) => (s.combo ? { combo: 0, comboSeq: s.comboSeq + 1 } : s)),
   spend: (amount) => set((s) => ({ display: Math.max(0, (s.display ?? 0) - Math.max(0, amount)), lastLandAt: 0 })),
   resetSession: () => set({ session: {} }),
@@ -219,7 +229,7 @@ export function awardGold(reason: GoldReason, paid?: number | GoldBreakdown): Go
 /** The session's payouts, summed for the tally. */
 export interface SessionTotals {
   /** Per reason: how many payouts and their base gold. */
-  lines: Array<{ reason: GoldReason; count: number; base: number }>;
+  lines: Array<{ reason: GoldReason; count: number; base: number; names: string[] }>;
   gear: number;
   streak: number;
   combo: number;
@@ -228,13 +238,14 @@ export interface SessionTotals {
 }
 
 export function sessionTotals(session: Record<number, SessionEntry>): SessionTotals {
-  const by = new Map<GoldReason, { count: number; base: number }>();
+  const by = new Map<GoldReason, { count: number; base: number; names: string[] }>();
   const t = { gear: 0, streak: 0, combo: 0, baron: 0, total: 0 };
   for (const e of Object.values(session)) {
     if (!(e.total > 0)) continue;
-    const l = by.get(e.reason) ?? { count: 0, base: 0 };
+    const l = by.get(e.reason) ?? { count: 0, base: 0, names: [] };
     l.count += 1;
     l.base += e.base;
+    if (e.names) l.names.push(...e.names);
     by.set(e.reason, l);
     t.gear += e.gear;
     t.streak += e.streak;

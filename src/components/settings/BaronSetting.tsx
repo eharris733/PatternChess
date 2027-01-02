@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { KnightBust, useMyAvatarParts } from '../knight/KnightBust';
@@ -6,31 +5,11 @@ import { resolveAvatar } from '../../lib/avatar';
 import { useMyLook } from '../../hooks/useMyLook';
 import { useSupporter } from '../../hooks/useSupporter';
 import { useSupporterCheckout } from '../../hooks/useSupporterCheckout';
-import { DEFAULT_SUPPORTER_PLAN, type CheckoutPlan } from '../../lib/supporterPricing';
-import { SupporterPlanChoice } from '../supporter/SupporterPlanChoice';
 import { CoinIcon } from '../icons/CoinIcon';
-import { CheckIcon } from '../icons/CheckIcon';
+import { ChevronIcon } from '../icons/ChevronIcon';
 import { useT } from '../../i18n/useT';
-import type { MessageKey } from '../../i18n/i18n';
 
 const SIGNED_OUT = resolveAvatar(null, 'player');
-
-/** The three things a Baron gets, one short line each (the full table is /supporter's BaronCompare). */
-const PERKS: readonly MessageKey[] = ['profile.baron.perk.unlimited', 'profile.baron.perk.gold', 'profile.baron.perk.crown'];
-
-function PerkList({ className }: { className?: string }) {
-  const t = useT();
-  return (
-    <ul className={clsx('flex flex-col gap-0.5', className)} data-testid="baron-perks">
-      {PERKS.map((k) => (
-        <li key={k} className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
-          <CheckIcon className="h-4 w-4 shrink-0 text-gold-dark" />
-          <span className="truncate">{t(k)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** The player's own knight in the Baron's gold frame: what they look like as a Baron (or already do). */
 function BaronBust({ className }: { className?: string }) {
@@ -40,53 +19,33 @@ function BaronBust({ className }: { className?: string }) {
 }
 
 /**
- * /profile#supporter (2026-12-30): the first section. A free player sees a
- * gold-framed card with their own knight as a Baron, three perks, the plans
- * (SupporterPlanChoice, the visitor's price band) and "Become a Baron"
- * (useSupporterCheckout). A Baron sees their status (renews / ends /
- * Lifetime / invite grant), their founder seat, and "Manage billing" when
- * there is a Stripe subscription to manage.
+ * /profile#supporter, right after Look (audit 4.8, 2027-01-01). A free player
+ * sees one row with their knight in the Baron's gold frame, leading to
+ * /supporter (the plans and checkout). A Baron sees their status (renews /
+ * ends / Lifetime / invite grant), their founder seat, and "Manage billing"
+ * when there is a Stripe subscription to manage.
  */
 export function BaronSetting() {
   const t = useT();
   const { status, isSupporter, isPending } = useSupporter();
-  const { checkout, manage, pending, error } = useSupporterCheckout();
-  const [plan, setPlan] = useState<CheckoutPlan>(DEFAULT_SUPPORTER_PLAN);
+  const { manage, pending, error } = useSupporterCheckout();
   if (isPending) return null;
 
   const frame = 'border-[3px] border-gold-dark bg-gold-light/15 shadow-card';
 
   if (!isSupporter) {
+    // One row below Look (audit 4.8: the full card filled a phone's first
+    // screen of settings). The plans and checkout live on /supporter.
     return (
-      <section id="supporter" className={clsx('flex scroll-mt-20 flex-col gap-4 p-4 sm:p-5', frame)} data-testid="supporter-setting" data-settings-section>
-        <div className="flex items-center gap-4">
-          <BaronBust className="h-20 w-20 sm:h-24 sm:w-24" />
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-gold-dark">
-              <CoinIcon className="h-3.5 w-3.5" />
-              {t('baron.tag')}
-            </span>
-            <h2 className="heading-md truncate">{status?.early ? t('profile.baron.titleAgain') : t('profile.baron.title')}</h2>
-            <PerkList className="hidden sm:flex" />
-          </div>
-        </div>
-        <PerkList className="sm:hidden" />
-        <SupporterPlanChoice value={plan} onChange={setPlan} variant="short" />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={pending != null}
-            onClick={() => checkout(plan, 'profile')}
-            data-testid="profile-baron-cta"
-          >
-            {pending === 'checkout' ? t('supporter.opening') : t('supporter.become')}
-          </button>
-          <Link to="/supporter" className="text-sm font-semibold text-text-primary underline underline-offset-2 hover:text-gold-dark">
-            {t('profile.baron.compare')}
-          </Link>
-        </div>
-        {error && <p className="text-sm text-incorrect">{error}</p>}
+      <section id="supporter" className="scroll-mt-20" data-testid="supporter-setting" data-settings-section>
+        <Link to="/supporter" className={clsx('flex items-center gap-3 px-3 py-2.5 text-text-primary hover:bg-gold-light/25', frame)} data-testid="profile-baron-row">
+          <BaronBust className="h-10 w-10" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{status?.early ? t('profile.baron.rowAgain') : t('profile.baron.row')}</span>
+            <span className="block truncate text-sm">{t('profile.baron.rowSub')}</span>
+          </span>
+          <ChevronIcon className="h-4 w-4 shrink-0" />
+        </Link>
       </section>
     );
   }

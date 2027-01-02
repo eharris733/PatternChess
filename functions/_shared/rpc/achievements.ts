@@ -15,7 +15,7 @@ import { badRequest, userRpc, type RpcRegistry } from './core';
 import { all, batch, chunk, nowIso, placeholders, stmt } from '../db';
 import { ACHIEVEMENTS } from '../../../src/lib/achievements';
 import { cached } from './leaderboard';
-import { payAchievements } from '../achievementGold';
+import { achievementCollectState, payAchievements } from '../achievementGold';
 import { goldBalance } from '../gold';
 
 const KNOWN = new Set(ACHIEVEMENTS.map((a) => a.id));
@@ -75,14 +75,24 @@ export const handlers: RpcRegistry = {
   }),
 
   /**
-   * Pays every achievement the player holds and hasn't been paid for
-   * (functions/_shared/achievementGold.ts: verified on the server's own
-   * counts, or recorded and capped). The first call is the back-pay. `paid`
-   * lists this call's purses so the client can celebrate them.
+   * What waits to be collected (earned on the server's own count, no gold
+   * paid yet) and what was collected, with when (B1, 2027-01-01).
    */
-  'achievements.payout': userRpc(async (ctx) => {
-    const paid = await payAchievements(ctx.db, ctx.user.id);
-    return { paid, total: paid.reduce((n, p) => n + p.amount, 0), balance: await goldBalance(ctx.db, ctx.user.id) };
+  'achievements.ready': userRpc(async (ctx) => achievementCollectState(ctx.db, ctx.user.id)),
+
+  /**
+   * Collect: pays the named achievements (functions/_shared/achievementGold.ts
+   * re-checks each is earned: verified on the server's own counts, or
+   * recorded and capped). Once per achievement per player (the ledger's
+   * unique row), so a repeat or a second tab pays nothing. `paid` lists this
+   * call's purses so the client can celebrate them; `ready` is what's left.
+   */
+  'achievements.collect': userRpc<{ ids?: unknown }>(async (ctx, args) => {
+    if (!Array.isArray(args.ids) || args.ids.length === 0) throw badRequest('ids must be a non-empty array');
+    const ids = [...new Set(args.ids.filter((id): id is string => typeof id === 'string' && KNOWN.has(id)))];
+    const paid = ids.length > 0 ? await payAchievements(ctx.db, ctx.user.id, ids) : [];
+    const [balance, state] = await Promise.all([goldBalance(ctx.db, ctx.user.id), achievementCollectState(ctx.db, ctx.user.id)]);
+    return { paid, total: paid.reduce((n, p) => n + p.amount, 0), balance, ready: state.ready };
   }),
 
   /** Share of players holding each achievement (cached 1 h). */

@@ -1,4 +1,3 @@
-import { JourneyNudge } from '../components/journey/JourneyNudge';
 import { greetingName } from '../lib/greetingName';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/useAuth';
@@ -11,7 +10,10 @@ import { ChangePlanLink, DailyHabitCard } from '../components/insights/DailyHabi
 import { GetStartedHero } from '../components/insights/GetStartedHero';
 import { FreshBlundersCard } from '../components/insights/FreshBlundersCard';
 import { NextAskSlot } from '../components/email/NextAskSlot';
-import { GoalLine } from '../components/today/GoalLine';
+import { KnightHero } from '../components/dashboard/KnightHero';
+import { DashboardNotices } from '../components/dashboard/DashboardNotices';
+import { TrophyCase } from '../components/dashboard/TrophyCase';
+import { DashboardTour } from '../components/dashboard/DashboardTour';
 import { YourGame } from '../components/today/YourGame';
 import { Explore } from '../components/today/Explore';
 import { startEndgameRecordBackfill } from '../services/endgameRecordBackfill';
@@ -89,37 +91,44 @@ export function DashboardRoute() {
     );
   }
 
-  // The "Rows" dashboard (2026-12-19): today's workout, then the player's game
-  // as rows that open in place, then Explore. Each
-  // list is one app frame with thin lines inside.
+  // The knight's dashboard (B2, 2027-01-01): the player's knight with its
+  // rank and gold beside today's workout, then what's waiting (one box each),
+  // then the player's game, the trophy case and Explore. On a laptop the
+  // knight and the workout sit side by side and the boxes pair up under
+  // them; a phone stacks knight, workout, boxes. Every card that has
+  // nothing returns null, and the gaps live on the containers, so nothing
+  // leaves a hole.
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h1 className="heading-lg">{greeting(profile, firstName, t)}</h1>
-        <GoalLine />
-      </header>
-
-      <FreshBlundersCard />
       {changing ? (
         <ChangePlanPanel onClose={() => setChanging(false)} />
       ) : (
         <>
-          {/* An ask sits under the workout on a laptop and after the rows on a phone. */}
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
-            <div className="flex min-w-0 flex-col gap-4">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6">
+            <KnightHero greeting={greeting(profile, firstName, t)} />
+            <div className="flex min-w-0 flex-col gap-4" data-tour="workout">
               <DailyHabitCard onChangePlan={() => setChanging(true)} />
               {/* The finished workout folds to one line, so its link sits under it. */}
               {plan.allDone && <ChangePlanLink onClick={() => setChanging(true)} />}
-              <JourneyNudge />
+              <NextAskSlot />
             </div>
+          </div>
+          <DashboardNotices plan={plan} />
+
+          <FreshBlundersCard />
+
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             {!gamesLoading && gamesCount > 0 && (
-              <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <div className="min-w-0">
                 <YourGame plan={plan} />
               </div>
             )}
-            <NextAskSlot />
+            <div className="flex min-w-0 flex-col gap-6" data-tour="explore">
+              <TrophyCase />
+              <Explore plan={plan} />
+            </div>
           </div>
-          <Explore plan={plan} />
+          <DashboardTour ready={!plan.drillsPending && !gamesLoading} />
         </>
       )}
     </div>

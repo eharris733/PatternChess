@@ -243,6 +243,8 @@ test('an owned flair can be picked on the profile and shows on leaderboards', as
   await expect(sheet).toContainText('Baron flair');
   // The sheet's gold name row wears the flair that was tapped.
   await expect(sheet.getByTestId('baron-row-flair')).toBeVisible();
+  // Never a modal on a modal (audit 4.12): the picker hides under the sheet, and comes back.
+  await expect(picker).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(picker).toBeVisible();
@@ -252,7 +254,7 @@ test('an owned flair can be picked on the profile and shows on leaderboards', as
   await expect(page.locator('header').getByTestId('flair-badge')).toHaveText(/Regular/);
 
   await page.goto('/leaderboards');
-  await expect(page.getByTestId('flair-badge').filter({ hasText: 'Grinder' })).toBeVisible();
+  await expect(page.getByTestId('flair-badge').filter({ hasText: 'Marathoner' })).toBeVisible();
 });
 
 test('a leaderboard that fails to load offers Try again, which loads it', async ({ page }) => {
@@ -263,9 +265,10 @@ test('a leaderboard that fails to load offers Try again, which loads it', async 
     scenarios: [],
     rpc: {
       'profile.trainingTotals': () => ({ minutes: 0, activeDays: 0 }),
-      // The first load and its two retries fail (a busy D1 answers 500).
-      'leaderboard.get': () =>
-        ++calls <= 3
+      // The board's first load and its two retries fail (a busy D1 answers 500).
+      // It opens on this week; the invite card's all-time board is a separate query.
+      'leaderboard.get': (args) =>
+        args.window === 'week' && ++calls <= 3
           ? rpcError(500, 'Something went wrong', 'internal')
           : {
               metric: 'solved',

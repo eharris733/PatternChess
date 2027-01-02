@@ -21,3 +21,12 @@ describe('evaluateFlairs: supporter track', () => {
     expect(unlocked(evaluateFlairs([], { active: false, early: true }))).toEqual(['early-supporter']);
   });
 });
+
+describe('flair names (audit 4.14)', () => {
+  it('never repeats an achievement title, so earning one never looks like owning the other', async () => {
+    const { ACHIEVEMENTS } = await import('./achievements');
+    const { FLAIRS } = await import('./flair');
+    const achievementTitles = new Set(ACHIEVEMENTS.map((a) => a.title));
+    expect(FLAIRS.filter((f) => achievementTitles.has(f.title)).map((f) => f.title)).toEqual([]);
+  });
+});
