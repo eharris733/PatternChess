@@ -10,7 +10,7 @@ import { useT } from '../i18n/useT';
 /**
  * "Make your knight" (src/lib/knightStep.ts): a new account picks its
  * knight's face (skin, hair, hair colour, eyes) with the bust and the whole
- * knight previewing it, Shuffle, Continue or Skip. Both save, so it never
+ * knight previewing it, Shuffle and Continue (no Skip, walkthrough F11). It saves, so it never
  * comes back; the armory's "Customize look" changes it later.
  */
 export function OnboardingKnight({ onDone }: { onDone: () => void }) {
@@ -20,7 +20,7 @@ export function OnboardingKnight({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false);
   if (!profile) return null;
 
-  const finish = async (parts: AvatarParts, how: 'continue' | 'skip') => {
+  const finish = async (parts: AvatarParts, how: 'continue') => {
     if (leaving) return;
     setLeaving(true);
     markKnightStepDone(profile.id);
@@ -46,9 +46,9 @@ export function OnboardingKnight({ onDone }: { onDone: () => void }) {
           custom={false}
           lockHint={cosmetics.lockHint}
           parts={ONBOARDING_FACE_PARTS}
-          compact
+          onboarding
+          armoryLink={false}
           onSave={(parts) => finish(parts ?? defaultAvatar(profile.id), 'continue')}
-          onSkip={() => void finish(defaultAvatar(profile.id), 'skip')}
         />
       </div>
     </div>

@@ -1312,7 +1312,6 @@
   "guestKnight.earned_other": "{count} posiciones, {gold} de oro. Este es quien lo gana.",
   "guestKnight.earnedNoGold_one": "{count} posición hecha. Este es quien entrena.",
   "guestKnight.earnedNoGold_other": "{count} posiciones hechas. Este es quien entrena.",
-  "guestKnight.later": "Más tarde",
   "guestKnight.mine": "Este es mi caballero",
   "onb.tc.title": "¿Con qué partidas entrenamos?",
   "onb.tc.hint": "Elige una o más. Empezamos con tus {first} partidas puntuadas más recientes y luego traemos hasta {total}.",

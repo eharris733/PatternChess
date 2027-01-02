@@ -1243,7 +1243,6 @@
   "guestKnight.earned_other": "{count} positions, {gold} gold. This is who earns it.",
   "guestKnight.earnedNoGold_one": "{count} position done. This is who trains them.",
   "guestKnight.earnedNoGold_other": "{count} positions done. This is who trains them.",
-  "guestKnight.later": "Later",
   "guestKnight.mine": "This is my knight",
   "onb.tc.title": "Which games should we train on?",
   "onb.tc.hint": "Pick one or more. We start with your {first} newest rated games, then bring in up to {total}.",

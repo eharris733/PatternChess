@@ -50,12 +50,6 @@ export function GuestKnightStep({ positions, gold, onDone }: Props) {
     onDone(true);
   };
 
-  const later = () => {
-    if (leaving) return;
-    track('onboarding_answered', { step: 'knight', choice: 'later', flow: 'guest' });
-    onDone(false);
-  };
-
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-bg" role="dialog" aria-modal="true" aria-labelledby="guest-knight-title" data-testid="guest-knight">
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 p-4 sm:p-8 [@media(max-height:700px)]:gap-2">
@@ -76,12 +70,10 @@ export function GuestKnightStep({ positions, gold, onDone }: Props) {
             custom={false}
             lockHint={cosmetics.lockHint}
             parts={ONBOARDING_FACE_PARTS}
-            compact
+            onboarding
             armoryLink={false}
-            skipLabel={t('guestKnight.later')}
             continueLabel={t('guestKnight.mine')}
             onSave={(parts) => make(parts ?? defaultAvatar(profile.id))}
-            onSkip={later}
           />
         </div>
       </div>

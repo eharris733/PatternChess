@@ -103,7 +103,7 @@ test('the phone header bust and gold open the armory', async ({ page }) => {
   await expect(page.getByTestId('header-gold')).toHaveAttribute('href', '/journey?tab=armory');
 });
 
-test('a new account makes its knight once; Skip keeps the default face and never asks again', async ({ page }) => {
+test('a new account makes its knight once; Continue keeps the face shown and it never asks again', async ({ page }) => {
   const rec = await app(page, profile({ created_at: new Date().toISOString(), avatar: null }));
   await page.goto('/dashboard');
   const step = page.getByTestId('onboarding-knight');
@@ -112,7 +112,8 @@ test('a new account makes its knight once; Skip keeps the default face and never
   // The key four parts only.
   await expect(step.getByRole('tab')).toHaveText(['Skin', 'Hair', 'Hair colour', 'Eyes']);
   await expect(step.getByTestId('avatar-options-skin')).not.toContainText('Demon');
-  await step.getByTestId('face-skip').click();
+  await expect(step.getByTestId('face-skip')).toHaveCount(0);
+  await step.getByTestId('avatar-save').click();
   const save = await rec.waitFor('profile.update', (a) => !!(a.patch as { avatar?: unknown } | undefined)?.avatar);
   expect((save.args.patch as { avatar: { skin: string } }).avatar.skin).toMatch(/^s\d+$/);
   await expect(step).toHaveCount(0);
