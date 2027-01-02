@@ -1,3 +1,4 @@
+import { goldChipClick } from './gold/GoldExplainer';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { greetingName } from '../lib/greetingName';
 import { returnPathFor, type TrainingFocus } from '../routes/training/trainingFocus';
@@ -171,6 +172,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
             to={ARMORY_HREF}
             className={clsx('flex min-w-0 items-center hover:bg-accent/10', collapsed ? 'w-full justify-center py-0.5' : 'flex-1 px-3 py-2')}
             aria-label={collapsed ? t('nav.goldArmory') : undefined}
+            onClick={goldChipClick(user?.isGuest ? null : user?.id)}
             data-testid="nav-gold"
           >
             <GoldChip compact={collapsed} rail={collapsed} className={collapsed ? undefined : 'w-full gap-2'} />

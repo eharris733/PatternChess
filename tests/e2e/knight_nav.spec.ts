@@ -200,3 +200,18 @@ test('the unlock sheet fits a 1280×720 window without scrolling', async ({ page
   const [scroll, client] = await sheet.evaluate((el) => [el.scrollHeight, el.clientHeight]);
   expect(scroll).toBeLessThanOrEqual(client);
 });
+
+test('the first tap on the gold says what gold is, then later taps open the armory (walkthrough F10)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await app(page);
+  await page.goto('/dashboard');
+  const nav = page.getByRole('complementary');
+  await nav.getByTestId('nav-gold').click();
+  await expect(page.getByTestId('gold-explainer')).toContainText('This is your gold');
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.getByTestId('gold-explainer-ok').click();
+  await expect(page.getByTestId('gold-explainer')).toHaveCount(0);
+  await nav.getByTestId('nav-gold').click();
+  await expect(page).toHaveURL(/\/journey\?tab=armory/);
+  await expect(page.getByTestId('gold-explainer')).toHaveCount(0);
+});
