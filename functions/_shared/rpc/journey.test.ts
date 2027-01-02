@@ -162,6 +162,25 @@ describe('armory', () => {
   });
 });
 
+describe('the starter sword (walkthrough P5)', () => {
+  it('every knight gets the Wooden Sword once, worn at once', async () => {
+    const r = await call<{ granted: string[]; items: Array<{ id: string; equipped: boolean }> }>('journey.state');
+    expect(r.granted).toEqual(['wooden-sword']);
+    expect(r.items).toEqual([{ id: 'wooden-sword', level: 1, equipped: true }]);
+    expect((await call<{ granted: string[] }>('journey.state')).granted).toEqual([]);
+    expect((await call<{ shown: string[] }>('armory.look')).shown).toEqual(['wooden-sword']);
+  });
+
+  it('is never worn over a weapon the knight already holds', async () => {
+    db.sqlite.prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, 'cudgel', 1, 1, 'map', '2026-12-01T00:00:00.000Z')").run(alice.id);
+    await call('journey.state');
+    expect(sql("SELECT item_id, equipped FROM armory_items ORDER BY item_id")).toEqual([
+      { item_id: 'cudgel', equipped: 1 },
+      { item_id: 'wooden-sword', equipped: 0 },
+    ]);
+  });
+});
+
 describe('earned gear (the old avatar skins, wings and crowns)', () => {
   const beat = (bot: string) =>
     db.sqlite
@@ -174,7 +193,11 @@ describe('earned gear (the old avatar skins, wings and crowns)', () => {
         JSON.stringify({ background: 'gold', skin: 's2', hair: 'short', hairColor: 'brown', eyes: 'dots', mouth: 'smile', outfit: 'tee', outfitColor: 'blue', accessory: 'none', back: 'none', ...parts }),
         alice.id,
       );
-  const owned = () => sql('SELECT item_id, equipped, source FROM armory_items ORDER BY item_id');
+  // These cases are about story and rung gear: the starter sword is already in the pack (unworn) and left out.
+  beforeEach(() => {
+    db.sqlite.prepare("INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, 'wooden-sword', 1, 0, 'starter', '2026-12-01T00:00:00.000Z')").run(alice.id);
+  });
+  const owned = () => sql("SELECT item_id, equipped, source FROM armory_items WHERE item_id != 'wooden-sword' ORDER BY item_id");
 
   it('grants a story skin to whoever beat its challenger, once, and wears it when the avatar did', async () => {
     beat('graegan');
