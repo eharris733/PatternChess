@@ -163,7 +163,33 @@ test('a Baron can claim a crown square', async ({ page }) => {
   await open(page, j);
   await expect(page.getByTestId('jump-e3')).toHaveAttribute('data-kind', 'go');
   await page.getByTestId('jump-btn-e3').click();
+  await page.getByTestId('jump-confirm-go').click();
   await expect(page.getByTestId('journey-reveal')).toContainText('Crown Helm');
+});
+
+test('the first paid jump asks once; with "Don\'t ask again" the next one jumps at once (walkthrough P6)', async ({ page }) => {
+  const j = journeyStub({ gold: 5000, baron: true, introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.claimed.push('d2', 'c4');
+  j.st.at = 'c4';
+  const rec = await open(page, j);
+  await page.getByTestId('jump-btn-e3').click();
+  const ask = page.getByTestId('jump-confirm');
+  await expect(ask).toContainText('Jump to e3?');
+  await expect(ask).toContainText('Crown Helm');
+  // Cancel spends nothing.
+  await page.getByTestId('jump-confirm-cancel').click();
+  await expect(ask).toHaveCount(0);
+  expect(rec.callsTo('journey.jump')).toHaveLength(0);
+  await page.getByTestId('jump-btn-e3').click();
+  await expect(page.getByTestId('jump-confirm-dontask')).toBeChecked();
+  await page.getByTestId('jump-confirm-go').click();
+  await expect(page.getByTestId('journey-reveal')).toBeVisible();
+  await page.getByTestId('reveal-keep').click();
+  await expect(page.getByTestId('journey-reveal')).toHaveCount(0);
+  const next = page.locator('[data-testid^="jump-btn-"]').filter({ hasNotText: /free|travel|baron|more/i }).first();
+  await next.click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => rec.callsTo('journey.jump').length).toBe(2);
 });
 
 test('the sidebar links the journey and the dashboard shows the next jump', async ({ page }) => {
@@ -274,4 +300,27 @@ test('the armory offers to equip gear you own but don’t wear (audit 4.4)', asy
   await expect(page.getByTestId('armory-equip-nudge')).toContainText('Straw Hood');
   await page.getByTestId('armory-equip-nudge-btn').click();
   await rec.waitFor('armory.equip', (a) => a.itemId === 'straw-hood');
+});
+
+test('the sidebar Journey entry shows waiting rent, and new gear dots it and the Armory tab until seen (walkthrough P7, P8)', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  await open(page, j);
+  await expect(page.getByTestId('nav-journey-new')).toHaveCount(0);
+  // A kept prize, not worn: dots on the sidebar entry and the Armory tab.
+  await page.getByTestId('jump-btn-a3').click();
+  await page.getByTestId('reveal-keep').click();
+  await expect(page.getByTestId('nav-journey-new')).toBeVisible();
+  await expect(page.getByTestId('journey-tab-armory-new')).toBeVisible();
+  await page.getByTestId('journey-tab-armory').click();
+  await expect(page.getByTestId('nav-journey-new')).toHaveCount(0);
+  await expect(page.getByTestId('journey-tab-armory-new')).toHaveCount(0);
+});
+
+test('rent waiting shows a coin with the amount on the sidebar Journey entry (walkthrough P8)', async ({ page }) => {
+  const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
+  j.st.rentPerDay = 10;
+  j.st.rentThrough = new Date(Date.now() - 2 * 86_400_000).toLocaleDateString('en-CA');
+  await stubApp(page, { rpc: j.handlers });
+  await page.goto('/dashboard');
+  await expect(page.getByTestId('nav-journey-rent')).toHaveText(/^(10|20)$/);
 });

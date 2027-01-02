@@ -25,7 +25,7 @@ function write(uid: string, ids: string[]): void {
 }
 
 /**
- * Gear the player owns but hasn't opened the armory since winning (the
+ * Gear the player owns, isn't wearing, and hasn't opened the armory since winning (the
  * dashboard's "New in your armory" notice, 2027-01-01). Seen = item ids this
  * browser has shown in the armory (`pc:armory-seen:<uid>`); the first read
  * for a player seeds it with everything owned, so history is never "new".
@@ -37,6 +37,8 @@ export function useNewArmoryItems(): { newIds: string[]; markSeen: () => void } 
   const uid = user?.id;
   const [seen, setSeen] = useState<string[] | null>(() => (uid ? read(uid) : null));
   const ownedKey = (s?.items ?? []).map((i) => i.id).join(',');
+  // Gear already worn is never "new" (walkthrough P7: the dot lasts until it's equipped or seen).
+  const wornKey = (s?.items ?? []).filter((i) => i.equipped).map((i) => i.id).join(',');
 
   useEffect(() => {
     if (!uid) return;
@@ -58,8 +60,9 @@ export function useNewArmoryItems(): { newIds: string[]; markSeen: () => void } 
 
   const newIds = useMemo(() => {
     if (!seen || !ownedKey) return [];
-    return ownedKey.split(',').filter((id) => !seen.includes(id));
-  }, [seen, ownedKey]);
+    const worn = new Set(wornKey ? wornKey.split(',') : []);
+    return ownedKey.split(',').filter((id) => !seen.includes(id) && !worn.has(id));
+  }, [seen, ownedKey, wornKey]);
 
   const markSeen = useCallback(() => {
     if (!uid || !s) return;

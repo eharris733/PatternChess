@@ -19,6 +19,8 @@ interface Props {
   claimed: readonly string[];
   options: readonly JumpOption[];
   equipped: readonly string[];
+  /** Worn items' levels, so upgrades show on the map knight (walkthrough P10). */
+  levels?: Readonly<Record<string, number>>;
   hot: string | null;
   onHot: (sq: string | null) => void;
   onPick: (o: JumpOption) => void;
@@ -50,7 +52,7 @@ function lPath(from: string, to: string, n: number): string {
  * that jumps (src/lib/journey.ts `jumpOptions` decides what glows).
  */
 export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function JourneyBoard(
-  { map, at, claimed, options, equipped, hot, onHot, onPick, onCrown, locked = false, hidePaths = false, pointAt },
+  { map, at, claimed, options, equipped, levels, hot, onHot, onPick, onCrown, locked = false, hidePaths = false, pointAt },
   ref,
 ) {
   const { t, prizeLabel } = useJourneyWords();
@@ -245,7 +247,7 @@ export const JourneyBoard = forwardRef<JourneyBoardHandle, Props>(function Journ
         data-testid="journey-token"
         style={{ width: cell, height: cell, left: tx * cell, top: (n - 1 - ty) * cell }}
       >
-        <PixelKnight equipped={equipped} banner={false} />
+        <PixelKnight equipped={equipped} levels={levels} banner={false} />
       </div>
     </div>
   );

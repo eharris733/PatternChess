@@ -186,7 +186,7 @@ describe('founder seat backfill', () => {
       livemode: number;
     }[];
 
-  it('seats every current Baron in the order they became one, once, after the seats already taken', async () => {
+  it('seats every paying Baron in the order they paid, once, after the seats already taken (never a referral grant)', async () => {
     for (const id of ['paid', 'lapsed', 'life', 'iphone', 'iphoneTest', 'granted', 'oldGrant', 'seated', 'both', 'admin']) addUser(id);
     db.sqlite.prepare("UPDATE user SET email = ? WHERE id = 'admin'").run(ADMIN_EMAILS[0]);
     // Seat 1 is already taken by a payment after the seats launched.
@@ -198,33 +198,31 @@ describe('founder seat backfill', () => {
     await markLifetimePaid(db, { userId: 'life', live: true, sessionId: 'cs_l', paymentIntentId: 'pi_l', amountCents: 25000, currency: 'usd', now: T(7) });
     apple('iphone', 'Production', T(6), T(31));
     apple('iphoneTest', 'Sandbox', T(3), T(31)); // a TestFlight purchase never takes a live seat
-    grant('granted', T(4), T(4), T(31));
-    grant('oldGrant', T(3), T(3), T(10)); // ended: not a Baron now
-    // Both a grant and a subscription: counts once, from the earlier.
+    grant('granted', T(4), T(4), T(31)); // free months from a referral: no seat
+    grant('oldGrant', T(3), T(3), T(10));
+    // A grant and a subscription: seated from the subscription.
     stripe('both', 'active', T(8));
     grant('both', T(2), T(2), T(31));
 
     const now = T(29);
     const dry = await backfillFounderSeats(db, { live: true, dryRun: true, now });
     expect(dry.given.map((g) => [g.userId, g.seat, g.source])).toEqual([
-      ['both', 2, 'grant'],
-      ['granted', 3, 'grant'],
-      ['paid', 4, 'stripe'],
-      ['iphone', 5, 'apple'],
-      ['life', 6, 'lifetime'],
+      ['paid', 2, 'stripe'],
+      ['iphone', 3, 'apple'],
+      ['life', 4, 'lifetime'],
+      ['both', 5, 'stripe'],
     ]);
     expect(seats()).toHaveLength(1); // a dry run writes nothing
 
     const res = await backfillFounderSeats(db, { live: true, now });
     expect(res.given).toEqual(dry.given);
-    expect(res.left).toBe(FOUNDER_SEATS - 6);
+    expect(res.left).toBe(FOUNDER_SEATS - 5);
     expect(seats().map((s) => [s.user_id, s.seat, s.source])).toEqual([
       ['seated', 1, 'stripe'],
-      ['both', 2, 'grant'],
-      ['granted', 3, 'grant'],
-      ['paid', 4, 'stripe'],
-      ['iphone', 5, 'apple'],
-      ['life', 6, 'lifetime'],
+      ['paid', 2, 'stripe'],
+      ['iphone', 3, 'apple'],
+      ['life', 4, 'lifetime'],
+      ['both', 5, 'stripe'],
     ]);
     // Idempotent.
     expect((await backfillFounderSeats(db, { live: true, now })).given).toEqual([]);

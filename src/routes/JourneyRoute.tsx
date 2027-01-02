@@ -4,11 +4,12 @@ import clsx from 'clsx';
 import '../styles/journey.css';
 import { useJourney } from '../hooks/useJourney';
 import { useAuth } from '../auth/useAuth';
+import { JumpConfirm, jumpConfirmOff } from '../components/journey/JumpConfirm';
 import { supabaseService, type JourneyState } from '../services/supabaseService';
 import { ApiError } from '../lib/api';
 import { track } from '../lib/analytics';
 import { JOURNEY_MAPS, JOURNEY_MAP_NAME, cheapestJump, jumpOptions, mapById, type JumpOption, type Prize } from '../lib/journey';
-import { itemById, shownItemIds, type Slot } from '../lib/equipment';
+import { itemById, levelsOf, shownItemIds, type Slot } from '../lib/equipment';
 import { RARITY_COLOR } from '../lib/armoryArt';
 import { GOLD_RATES, formatMultiplier } from '../lib/gold';
 import { DEFAULT_DAILY_GOALS } from '../lib/dailyGoal';
@@ -66,6 +67,7 @@ export default function JourneyRoute() {
   const [error, setError] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ prize: Prize; mapId: string } | null>(null);
   const [crown, setCrown] = useState<{ prize: Prize; mapId: string } | null>(null);
+  const [ask, setAsk] = useState<JumpOption | null>(null);
   const [tour, setTour] = useState<number | null>(null);
   const boardRef = useRef<JourneyBoardHandle>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -173,10 +175,18 @@ export default function JourneyRoute() {
   // travel, crown and short squares act at once, like before.
   const pickOnBoard = (o: JumpOption) => {
     if (o.kind !== 'go' || o.cost === 0) return void doJump(o);
+    // Until "Don't ask again", a tap on a paid square asks right there (walkthrough P6).
+    if (!jumpConfirmOff(user?.id)) return void setAsk(o);
     setHot(o.sq);
     const btn = document.querySelector<HTMLButtonElement>(`[data-testid="jump-btn-${o.sq}"]`);
     btn?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     btn?.focus({ preventScroll: true });
+  };
+
+  // A paid jump asks once first (walkthrough P6): the Jump buttons come here.
+  const requestJump = (o: JumpOption) => {
+    if (o.kind === 'go' && o.cost > 0 && !jumpConfirmOff(user?.id)) return void setAsk(o);
+    void doJump(o);
   };
 
   const doJump = async (o: JumpOption) => {
@@ -369,6 +379,7 @@ export default function JourneyRoute() {
               claimed={mapState.claimed}
               options={options}
               equipped={shown}
+              levels={levelsOf(s.items)}
               hot={hot}
               onHot={setHot}
               onPick={pickOnBoard}
@@ -462,7 +473,7 @@ export default function JourneyRoute() {
                           type="button"
                           className="btn-primary !h-10 min-w-[4.75rem] shrink-0 !bg-text-primary !px-2 !text-xs"
                           disabled={busy || (tour != null && tour < 2)}
-                          onClick={() => doJump(o)}
+                          onClick={() => requestJump(o)}
                           data-testid={`jump-btn-${o.sq}`}
                         >
                           {o.cost === 0 ? (
@@ -478,17 +489,17 @@ export default function JourneyRoute() {
                           )}
                         </button>
                       ) : o.kind === 'short' ? (
-                        <button type="button" className="inline-flex h-10 min-w-[4.75rem] shrink-0 items-center justify-center whitespace-nowrap font-mono text-xs font-bold uppercase text-text-primary" onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
+                        <button type="button" className="inline-flex h-10 min-w-[4.75rem] shrink-0 items-center justify-center whitespace-nowrap font-mono text-xs font-bold uppercase text-text-primary" onClick={() => requestJump(o)} data-testid={`jump-btn-${o.sq}`}>
                           {t('journey.btn.more', { count: o.cost - s.gold })}
                         </button>
                       ) : o.kind === 'locked' ? (
-                        <button type="button" className="btn-primary !h-10 min-w-[4.75rem] shrink-0 !px-2 !text-xs" onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
+                        <button type="button" className="btn-primary !h-10 min-w-[4.75rem] shrink-0 !px-2 !text-xs" onClick={() => requestJump(o)} data-testid={`jump-btn-${o.sq}`}>
                           {t('journey.chip.baron')}
                         </button>
                       ) : o.kind === 'closed' ? (
                         <span className="min-w-[4.75rem] shrink-0 text-center font-mono text-[11px] uppercase text-text-primary">{t('journey.btn.closed')}</span>
                       ) : (
-                        <button type="button" className="btn-outline !h-9 min-w-[4.75rem] shrink-0 !px-2 !text-xs" disabled={busy || tour != null} onClick={() => doJump(o)} data-testid={`jump-btn-${o.sq}`}>
+                        <button type="button" className="btn-outline !h-9 min-w-[4.75rem] shrink-0 !px-2 !text-xs" disabled={busy || tour != null} onClick={() => requestJump(o)} data-testid={`jump-btn-${o.sq}`}>
                           {t('journey.btn.travel')}
                         </button>
                       )}
@@ -528,6 +539,20 @@ export default function JourneyRoute() {
           mapId={reveal.mapId}
           wornInSlot={reveal.prize.type === 'item' ? (worn.find((id) => itemById(id)?.slot === itemById((reveal.prize as { id: string }).id)?.slot) ?? null) : null}
           onAction={onReveal}
+        />
+      )}
+      {ask && (
+        <JumpConfirm
+          uid={user?.id}
+          square={ask.sq}
+          prize={prizeLabel(ask.square.prize, mapId)}
+          cost={ask.cost}
+          onCancel={() => setAsk(null)}
+          onJump={() => {
+            const o = ask;
+            setAsk(null);
+            void doJump(o);
+          }}
         />
       )}
       {crown && (

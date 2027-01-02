@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { rewardHome } from '../../lib/rewardHome';
 import { create } from 'zustand';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/useAuth';
@@ -247,6 +248,8 @@ export function RewardRevealModal({ rewards, onClose }: { rewards: Reward[]; onC
               <div className="flex min-w-0 flex-col">
                 <span className="font-semibold text-text-primary">{rewardTitle(r.item)}</span>
                 <span className="text-xs text-text-primary">For {unlockedFor(r)}</span>
+                {/* Where it's kept once used (walkthrough P13). */}
+                {rewardHome(r.item) && <span className="text-xs text-text-primary" data-testid={`reward-home-${r.id}`}>{rewardHome(r.item)!.text}</span>}
               </div>
               {!single && (
                 <button
