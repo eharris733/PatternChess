@@ -11,18 +11,34 @@ import { soundsEnabled } from './sounds';
  * the story's own music button (`MusicToggle`, localStorage `pc:story-music`,
  * default on). When the browser refuses autoplay (a duel opened from a link)
  * the music starts at the first tap or key; it pauses while the tab is hidden.
+ *
+ * Playback is Web Audio, never an <audio loop> element: an element leaves a
+ * gap of 50-70 ms at every loop (MP3 encoder padding plus the seek), which is
+ * the "music doesn't loop properly" the artist heard. A decoded buffer with
+ * `loop` repeats sample for sample, and `samples` pins the loop end in case a
+ * decoder keeps any padding.
  */
 
 interface Track {
   src: string;
   volume: number;
+  /** The loop's exact length in samples at 44.1 kHz. */
+  samples: number;
 }
 const TRACKS = manifest.tracks as Record<string, Track>;
-const FADE_MS = 1200;
+const FADE_S = 1.2;
 const KEY = 'pc:story-music';
 
-let current: { scene: string; el: HTMLAudioElement } | null = null;
+interface Playing {
+  scene: string;
+  gain: GainNode;
+  source: AudioBufferSourceNode | null;
+}
+
+let ctx: AudioContext | null = null;
+let current: Playing | null = null;
 let wanted: string | null = null;
+const buffers = new Map<string, Promise<AudioBuffer>>();
 
 function readOn(): boolean {
   try {
@@ -50,71 +66,118 @@ export function setMusicOn(on: boolean): void {
   else if (!on) fadeOutCurrent();
 }
 
-const fades = new WeakMap<HTMLAudioElement, number>();
+function context(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  try {
+    ctx ??= new Ctor();
+    return ctx;
+  } catch {
+    return null;
+  }
+}
 
-/** A newer fade on the same element replaces the older one. */
-function fade(el: HTMLAudioElement, to: number, then?: () => void) {
-  window.clearInterval(fades.get(el));
-  const from = el.volume;
-  const start = performance.now();
-  // A timer, not animation frames: those stop in a hidden tab and would leave a track playing.
-  const id = window.setInterval(() => {
-    const k = Math.min(1, (performance.now() - start) / FADE_MS);
-    el.volume = from + (to - from) * k;
-    if (k < 1) return;
-    window.clearInterval(id);
-    then?.();
-  }, 40);
-  fades.set(el, id);
+function load(c: AudioContext, src: string): Promise<AudioBuffer> {
+  let p = buffers.get(src);
+  if (!p) {
+    p = fetch(src)
+      .then((r) => {
+        if (!r.ok) throw new Error(`music ${r.status}`);
+        return r.arrayBuffer();
+      })
+      .then((bytes) => c.decodeAudioData(bytes));
+    // A failed fetch may be retried by the next duel.
+    p.catch(() => buffers.delete(src));
+    buffers.set(src, p);
+  }
+  return p;
+}
+
+/** Resume the context now, or at the first tap or key when autoplay is refused. */
+function resume(c: AudioContext) {
+  if (c.state === 'running') return;
+  void c.resume().then(
+    () => {
+      if (c.state !== 'running') waitForGesture(c);
+    },
+    () => waitForGesture(c),
+  );
+}
+
+let gestureWait = false;
+function waitForGesture(c: AudioContext) {
+  if (gestureWait) return;
+  gestureWait = true;
+  const retry = () => {
+    window.removeEventListener('pointerdown', retry);
+    window.removeEventListener('keydown', retry);
+    gestureWait = false;
+    if (current && !document.hidden) void c.resume();
+  };
+  window.addEventListener('pointerdown', retry);
+  window.addEventListener('keydown', retry);
 }
 
 function fadeOutCurrent() {
   const prev = current;
   current = null;
-  if (prev) fade(prev.el, 0, () => prev.el.pause());
-}
-
-function startCurrent() {
-  const now = current;
-  if (!now) return;
-  now.el.play().then(
-    () => {
-      if (current === now) fade(now.el, TRACKS[now.scene].volume);
-    },
-    () => {
-      // Autoplay refused: try again at the first gesture, if this is still the scene.
-      const retry = () => {
-        window.removeEventListener('pointerdown', retry);
-        window.removeEventListener('keydown', retry);
-        if (current === now) startCurrent();
-      };
-      window.addEventListener('pointerdown', retry);
-      window.addEventListener('keydown', retry);
-    },
-  );
+  if (!prev || !ctx) return;
+  const now = ctx.currentTime;
+  prev.gain.gain.cancelScheduledValues(now);
+  prev.gain.gain.setValueAtTime(prev.gain.gain.value, now);
+  prev.gain.gain.linearRampToValueAtTime(0, now + FADE_S);
+  try {
+    prev.source?.stop(now + FADE_S + 0.05);
+  } catch {
+    /* already stopped */
+  }
+  // A track still loading never starts: `current` no longer points at it.
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (!current) return;
-    if (document.hidden) current.el.pause();
-    else startCurrent();
+    if (!ctx || !current) return;
+    if (document.hidden) void ctx.suspend();
+    else resume(ctx);
   });
 }
 
 /** Crossfade to `scene`'s track (or to silence when it has none). */
 export function playSceneMusic(scene: string): void {
   wanted = scene;
-  if (typeof Audio === 'undefined') return;
   if (current?.scene === scene) return;
   fadeOutCurrent();
   const track = TRACKS[scene];
   if (!track || !soundsEnabled() || !useMusicOn.getState().on) return;
-  const el = new Audio(track.src);
-  el.loop = true;
-  el.volume = 0;
-  current = { scene, el };
-  startCurrent();
+  const c = context();
+  if (!c) return;
+  const gain = c.createGain();
+  gain.gain.value = 0;
+  gain.connect(c.destination);
+  const now: Playing = { scene, gain, source: null };
+  current = now;
+  resume(c);
+  load(c, track.src).then(
+    (buffer) => {
+      if (current !== now) return;
+      const source = c.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const loopEnd = track.samples / 44100;
+      // Seconds, so it holds when the context resampled to 48 kHz.
+      if (loopEnd < buffer.duration) source.loopEnd = loopEnd;
+      source.connect(gain);
+      source.start();
+      now.source = source;
+      const t = c.currentTime;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(track.volume, t + FADE_S);
+    },
+    () => {
+      if (current === now) current = null;
+    },
+  );
 }
 
 export function stopSceneMusic(): void {
