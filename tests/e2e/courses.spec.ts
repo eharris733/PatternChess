@@ -488,7 +488,8 @@ test.describe('courses', () => {
     await expect(page.getByTestId('course-refutation-text')).toHaveText('Black mates.');
     await expect.poll(() => segments(page)).toEqual(['miss']);
     // The line is labelled on the board (audit 3.12).
-    await expect(page.getByTestId('lesson-refutation-cover')).toContainText('Watch the refutation · Tap to try again');
+    await expect(page.getByTestId('lesson-refutation-cover')).toContainText('Watch the refutation');
+    await expect(page.getByTestId('lesson-refutation-cover')).toContainText(/Try again \(Space\)|Tap to try again/);
 
     // The refutation plays, then the position resets by itself: no button.
     const board = page.getByTestId('lesson-board');

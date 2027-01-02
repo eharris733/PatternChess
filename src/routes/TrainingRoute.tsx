@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGoldStore } from '../state/goldStore';
 import type { DrawShape } from 'chessground/draw';
@@ -7,7 +8,7 @@ import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
 import { authService } from '../services/authService';
 import { recordShare } from '../share/recordShare';
-import { flushTrainingWrites, sessionTotalOf, useTrainingStore } from '../state/trainingStore';
+import { DRILL_TRIES, flushTrainingWrites, sessionTotalOf, useTrainingStore } from '../state/trainingStore';
 import { useDueBlunders } from '../hooks/useDueBlunders';
 import { PRACTICE_AHEAD_BATCH, useUpcomingBlunders } from '../hooks/useUpcomingBlunders';
 import { BoardStage } from '../components/BoardStage';
@@ -529,13 +530,18 @@ function TrainingSession({
     const token = state.sequenceToken;
     const real = state.incorrectRequeue;
     const reply = real && autoplayEnabled && state.playedRefutationMoves.length > 1;
+    const lastTry = real && state.missStreak >= DRILL_TRIES;
     const live = () => {
       const cur = useTrainingStore.getState();
       return cur.phase === 'incorrect' && cur.sequenceToken === token ? cur : null;
     };
+    // A real miss holds on the refutation until you press Try again (Space):
+    // the old 1.1-1.7 s slide-back was "too small and too fast" (walkthrough
+    // F4). A "good but not best" nudge still slides back by itself.
     const timers = [
       ...(reply ? [window.setTimeout(() => live()?.selectPlayedRefutationIndex(1), 700)] : []),
-      window.setTimeout(() => live()?.retry(), real ? (reply ? 1700 : 1100) : 1800),
+      // The third miss goes on to the answer by itself: there is no next try.
+      ...(!real ? [window.setTimeout(() => live()?.retry(), 1800)] : lastTry ? [window.setTimeout(() => live()?.retry(), reply ? 1700 : 1100)] : []),
     ];
     return () => timers.forEach((id) => window.clearTimeout(id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -690,6 +696,28 @@ function TrainingSession({
     return busy(s.providers.lichess.phase) || busy(s.providers.chesscom.phase);
   });
   const hasAccount = !!(profile?.lichessUsername || profile?.chesscomUsername);
+
+  // A premove while the drill line's reply plays (walkthrough F6): it is
+  // played the moment the reply lands, if still legal, and dropped otherwise.
+  const [premove, setPremove] = useState<{ from: string; to: string } | null>(null);
+  useEffect(() => setPremove(null), [state.sequenceToken, state.currentIndex]);
+  useEffect(() => {
+    if (!premove || state.phase !== 'solving' || state.evaluating || !state.movableFor) return;
+    const turn = state.fen.split(' ')[1] === 'w' ? 'white' : 'black';
+    if (turn !== state.movableFor) return;
+    const m = premove;
+    setPremove(null);
+    try {
+      const legal = new Chess(state.fen).moves({ verbose: true }).some((x) => x.from === m.from && x.to === m.to);
+      if (legal) void state.processMove(m);
+    } catch {
+      /* a bad FEN: drop it */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [premove, state.fen, state.phase, state.evaluating, state.movableFor]);
+  useEffect(() => {
+    if (state.phase !== 'solving') setPremove(null);
+  }, [state.phase]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1071,7 +1099,17 @@ function TrainingSession({
               <RefutationCover
                 onTap={slideBackNow}
                 watching={state.incorrectRequeue && autoplayEnabled && state.playedRefutationMoves.length > 1}
+                toAnswer={state.incorrectRequeue && state.missStreak >= DRILL_TRIES}
                 testId="drill-slide-back"
+              />
+            ) : state.phase === 'introducing' ? (
+              // A click on the board skips the replay too (walkthrough F5).
+              <button
+                type="button"
+                aria-label={t('train.panel.skipIntro')}
+                onClick={skipIntro}
+                className="absolute inset-0 z-10 cursor-pointer bg-transparent"
+                data-testid="intro-board-skip"
               />
             ) : (
               overlay.enabled &&
@@ -1090,6 +1128,9 @@ function TrainingSession({
           <BoardPanel
             fen={state.fen}
             orientation={state.orientation}
+            premovable={state.phase === 'solving' && blunder?.kind !== 'opening'}
+            premove={premove}
+            onPremove={setPremove}
             movableFor={
               (state.phase === 'solving' || (state.phase === 'revealed' && !state.answerPlayed)) && !paused
                 ? state.movableFor

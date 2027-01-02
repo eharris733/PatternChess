@@ -1478,6 +1478,9 @@ export const useTrainingStore = create<TrainingStateShape>((set, get) => ({
         shapes: [{ orig: toKey(move.from), dest: toKey(move.to), brush: 'green' }],
         interactedBlunderIds: new Set(s.interactedBlunderIds).add(blunder.id),
         pendingTryAgain: false,
+        // The player's side stays movable through the reply's beat: it is the
+        // opponent's turn, so a drag queues a premove (walkthrough F6).
+        movableFor: playerSide,
         stepFeedback: 'Correct — keep going',
         playedMovesFromBlunder: playedSoFar,
       }));
