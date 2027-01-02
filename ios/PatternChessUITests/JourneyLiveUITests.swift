@@ -384,18 +384,7 @@ final class JourneyLiveUITests: XCTestCase {
         sleep(1)
         shot("b2-stop")
         start.tap()
-        let board = el("drill-board")
-        waitFor(board)
-        let answers = ["3R2K1": "d1d8", "4R1K1": "e1e8", "2R4K": "c1c8", "K5R1": "g1g8"]
-        for _ in 1...3 {
-            sleep(2)
-            for b in app.buttons.allElementsBoundByIndex where b.identifier.hasSuffix("-skip") && b.isHittable { b.tap(); sleep(1) }
-            let placement = ((board.value as? String) ?? "").split(separator: " ").first.map(String.init) ?? ""
-            guard let uci = answers[placement.split(separator: "/").last.map(String.init) ?? ""] else { shot("failed"); return XCTFail("unknown board \(placement)") }
-            move(board, uci)
-            waitFor(el("drill-next"))
-            el("drill-next").tap()
-        }
+        solveStop()
         waitFor(el("complete-duel"))
         sleep(1)
         shot("b3-to-duel")
@@ -429,6 +418,21 @@ final class JourneyLiveUITests: XCTestCase {
         shot("b9-draw-refused")
     }
 
+    private func solveStop() {
+        let board = el("drill-board")
+        waitFor(board)
+        let answers = ["3R2K1": "d1d8", "4R1K1": "e1e8", "2R4K": "c1c8", "K5R1": "g1g8"]
+        for _ in 1...3 {
+            sleep(2)
+            for b in app.buttons.allElementsBoundByIndex where b.identifier.hasSuffix("-skip") && b.isHittable { b.tap(); sleep(1) }
+            let placement = ((board.value as? String) ?? "").split(separator: " ").first.map(String.init) ?? ""
+            guard let uci = answers[placement.split(separator: "/").last.map(String.init) ?? ""] else { shot("failed"); return XCTFail("unknown board \(placement)") }
+            move(board, uci)
+            waitFor(el("drill-next"))
+            el("drill-next").tap()
+        }
+    }
+
     private func move(_ board: XCUIElement, _ uci: String) {
         let c = Array(uci)
         for sq in [String(c[0...1]), String(c[2...3])] {
@@ -460,9 +464,10 @@ final class JourneyLiveUITests: XCTestCase {
         waitFor(el("story-hero"))
         reach(el("campaign-stop-start"))
         shot("d2-stop")
-        let duel = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'duel'")).firstMatch
-        reach(duel)
-        duel.tap()
+        el("campaign-stop-start").tap()
+        solveStop()
+        waitFor(el("complete-duel"))
+        el("complete-duel").tap()
         waitFor(el("story-start"))
         el("story-start").tap()
         waitFor(el("story-board"))
