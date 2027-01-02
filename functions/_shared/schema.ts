@@ -108,8 +108,10 @@ export const TABLES: Record<string, TableSpec> = {
   discord_puzzles: spec({ ts: ['posted_at', 'created_at'] }),
   // D1-native (0043): YouTube videos announced in #new-videos (workers/notifier/src/discordVideos.ts).
   discord_videos: spec({ ts: ['created_at'] }),
+  // D1-native (0045): what the Worker posted in #ranks-and-leaderboards (discordBoards.ts).
+  discord_state: spec({ ts: ['updated_at'] }),
   // D1-native (0044): connected Discord accounts (workers/notifier/src/discordLink.ts).
-  discord_links: spec({ bool: ['in_server'], json: ['roles'], ts: ['synced_at', 'created_at'] }),
+  discord_links: spec({ bool: ['in_server', 'announce'], json: ['roles'], ts: ['synced_at', 'created_at'] }),
   // D1-native (0005): Supporter perks granted without Stripe (the referral reward).
   supporter_grants: spec({ ts: ['starts_at', 'ends_at', 'created_at'] }),
   // D1-native (0010_apple_iap.sql): App Store subscriptions from the iOS app.
@@ -174,6 +176,7 @@ export const APP_TABLES: readonly string[] = Object.keys(TABLES).filter(
       'discord_puzzles',
       'discord_videos',
       'discord_links',
+      'discord_state',
       'supporter_grants',
       'course_progress',
       'course_focus',

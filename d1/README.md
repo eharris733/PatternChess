@@ -15,6 +15,7 @@ d1/
   migrations/0003_social_posts.sql  daily puzzle video queue (scripts/social/)
   migrations/0042_discord.sql       joined_discord + the #daily-puzzle queue (scripts/discord/)
   migrations/0043_discord_videos.sql  YouTube videos announced in #new-videos
+  migrations/0045_discord_ranks.sql  rank-up posts and leaderboards on Discord
   migrations/0044_discord_links.sql  connected Discord accounts and the roles we gave them
   migrations/0004_events_state.sql  profiles.events_state
   migrations/0005_cosmetics_referral.sql  avatars, piece sets, supporter_grants
