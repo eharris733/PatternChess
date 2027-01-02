@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNewArmoryItems } from '../../hooks/useNewArmoryItems';
 import clsx from 'clsx';
 import { RARITIES, RARITY_COLOR } from '../../lib/armoryArt';
 import { ITEMS, LEVEL_NUMERAL, MAX_LEVEL, SLOTS, itemById, perkValue, shownItemIds, upgradeCost, type PerkKind, type Slot } from '../../lib/equipment';
@@ -61,6 +62,9 @@ function EyeIcon({ open }: { open: boolean }) {
  */
 export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide }: Props) {
   const { t, itemPerk } = useJourneyWords();
+  // Opening the armory is seeing what's in it: the dashboard's "New in your armory" notice clears.
+  const { markSeen } = useNewArmoryItems();
+  useEffect(() => markSeen(), [markSeen]);
   const [slot, setSlot] = useState<Slot | 'all'>('all');
   const [picked, setPicked] = useState<string | null>(null);
   const [lookOpen, setLookOpen] = useState(false);

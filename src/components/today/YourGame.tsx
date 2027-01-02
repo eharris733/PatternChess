@@ -375,16 +375,20 @@ export function YourGame({ plan }: { plan: DailyPlan }) {
     id: 'progress',
     icon: <PathIcon />,
     title: t('yg.progress'),
-    // One meter (audit 3.8): the rank, then what it still needs.
-    fact: [
-      withRenown(t.label('rank', rankId(rank.current), rank.current.name), rank.renown),
-      rank.next &&
-        (rank.positionsToNext > 0
-          ? t('rank.toNext', { count: rank.positionsToNext, name: t.label('rank', rankId(rank.next), rank.next.name) })
-          : rankNeeds(t, rank)),
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    // The knight card at the top says the rank (B2, 2027-01-01), so the row
+    // names what's in the vault; the rank line stays for an empty vault.
+    fact:
+      sr && sr.total > 0
+        ? t('yg.progress.positions', { count: sr.total })
+        : [
+            withRenown(t.label('rank', rankId(rank.current), rank.current.name), rank.renown),
+            rank.next &&
+              (rank.positionsToNext > 0
+                ? t('rank.toNext', { count: rank.positionsToNext, name: t.label('rank', rankId(rank.next), rank.next.name) })
+                : rankNeeds(t, rank)),
+          ]
+            .filter(Boolean)
+            .join(' · '),
     detail: (
       <>
         <RankProgressBlock rank={rank} path={path} pathOn={pathOn} startOpen={hash === '#path'} />

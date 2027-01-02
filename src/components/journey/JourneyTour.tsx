@@ -28,7 +28,24 @@ function box(els: Array<Element | null>) {
  * bubble that explains it (copy `tour.1`…`tour.5`). `step` is controlled by
  * the route, so a "wait" step moves on when the player acts.
  */
-export function JourneyTour({ steps, step, hidden, onNext, onSkip }: { steps: TourStep[]; step: number; hidden: boolean; onNext: () => void; onSkip: () => void }) {
+export function JourneyTour({
+  steps,
+  step,
+  hidden,
+  onNext,
+  onSkip,
+  textKey = (i) => `tour.${i + 1}` as MessageKey,
+  testId = 'journey-tour',
+}: {
+  steps: TourStep[];
+  step: number;
+  hidden: boolean;
+  onNext: () => void;
+  onSkip: () => void;
+  /** Each step's copy (default `tour.1`…: the journey's). */
+  textKey?: (step: number) => MessageKey;
+  testId?: string;
+}) {
   const t = useT();
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<ReturnType<typeof box>>(null);
@@ -85,11 +102,11 @@ export function JourneyTour({ steps, step, hidden, onNext, onSkip }: { steps: To
 
   if (!s || hidden) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[55]" data-testid="journey-tour" data-step={step + 1}>
+    <div className="pointer-events-none fixed inset-0 z-[55]" data-testid={testId} data-step={step + 1}>
       {spot && <div className="jr-spot" style={spot} />}
       <div ref={bubbleRef} className="jr-bubble card pointer-events-auto !p-4" style={pos} role="dialog" aria-label={t('tour.step', { n: step + 1, total: steps.length })}>
         <div className="mb-1.5 font-mono text-[11px] font-bold">{t('tour.step', { n: step + 1, total: steps.length })}</div>
-        <p className="mb-2.5 text-text-primary">{t(`tour.${step + 1}` as MessageKey)}</p>
+        <p className="mb-2.5 text-text-primary">{t(textKey(step))}</p>
         <div className="flex items-center justify-between gap-2">
           <button type="button" className="min-h-11 text-sm underline" onClick={onSkip} data-testid="tour-skip">
             {t('tour.skip')}

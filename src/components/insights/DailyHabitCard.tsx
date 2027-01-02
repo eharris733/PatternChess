@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RentWaitingLine } from './RentWaitingLine';
 import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import { useRentClaim } from '../../hooks/useJourney';
 import clsx from 'clsx';
@@ -188,7 +187,6 @@ export function DailyHabitCard({ onChangePlan }: { onChangePlan?: () => void } =
     <section className="flex flex-col gap-3" data-testid="daily-plan">
       <h2 className="heading-md -mb-1">{t('plan.title')}</h2>
       <UpdatingLine active={plan.refreshing} />
-      <RentWaitingLine today={plan.today} trainedToday={plan.drillsToday > 0} />
 
       {notice && (
         <div className="flex items-start gap-2 border-2 border-accent/40 bg-accent/10 px-4 py-3 text-sm" role="status">

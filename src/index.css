@@ -1,6 +1,7 @@
 @import './styles/fonts.css';
 @import './styles/themes.css';
 @import './styles/boardSkins.css';
+@import './styles/tour.css';
 /* Chessground's own CSS (incl. the 11 kB base64 piece set) lives in
    src/styles/chessground.css and loads with the lazy board chunk, so public
    pages without a board never download it. */

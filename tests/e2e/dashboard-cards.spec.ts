@@ -102,7 +102,10 @@ test('the dashboard is the workout, then your game in rows, then Explore', async
   await expect(progress.getByTestId('rank-line')).toHaveText('Peasant');
   await expect(progress.getByTestId('rank-next')).toHaveText('Next: Page');
   await expect(progress.getByTestId('rank-needs')).toHaveText('25 more positions · 2 more days trained');
-  await expect(page.getByTestId('row-progress-toggle')).toContainText('Peasant · 25 positions to Page');
+  // The knight card says the rank; the row says what's in the vault.
+  await expect(page.getByTestId('row-progress-toggle')).toContainText('3 positions in your vault');
+  await expect(page.getByTestId('knight-hero-rank-name')).toHaveText('Peasant');
+  await expect(page.getByTestId('knight-hero-next')).toHaveText('25 positions to Page');
   await page.getByTestId('row-progress-toggle').click();
   await expect(progress).toHaveCount(0);
 });
