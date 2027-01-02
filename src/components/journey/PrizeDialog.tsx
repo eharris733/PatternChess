@@ -73,7 +73,7 @@ export function PrizeReveal({
             <button type="button" className="btn-primary" onClick={act('equip')} data-testid="reveal-equip">
               {t('reveal.equip')}
             </button>
-            <button type="button" className="btn-outline" onClick={act('keep')}>
+            <button type="button" className="btn-outline" onClick={act('keep')} data-testid="reveal-keep">
               {t('reveal.keep')}
             </button>
           </>
