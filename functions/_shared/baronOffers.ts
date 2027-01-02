@@ -236,17 +236,12 @@ export async function backfillFounderSeats(
                        WHERE r.user_id = a.user_id AND r.revoked_at IS NULL AND r.expires_at > ?2
                          AND (r.environment = 'Production') = (?1 = 1))
         GROUP BY a.user_id
-       UNION ALL
-       SELECT g.user_id, 'grant', min(g.created_at)
-         FROM supporter_grants g
-        WHERE EXISTS (SELECT 1 FROM supporter_grants r
-                       WHERE r.user_id = g.user_id AND r.starts_at <= ?2 AND r.ends_at > ?2)
-        GROUP BY g.user_id
      ) c
      JOIN user u ON u.id = c.user_id
      WHERE NOT EXISTS (SELECT 1 FROM founder_seats f WHERE f.user_id = c.user_id)`,
     [flag(live), now],
   );
+  // Paying Barons only (walkthrough decision, 2027-01-02): a referral grant's free months never take a seat.
   // Earliest source per player, then everyone in the order they became Barons.
   const first = new Map<string, { source: SeatSource; since: string }>();
   for (const c of candidates) {
