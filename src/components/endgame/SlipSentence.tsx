@@ -93,7 +93,11 @@ export function SlipSentence({
   const best = slip.bestSan ? move('best', slip.bestSan) : null;
   return (
     <p className="text-base text-text-primary" data-testid="slip-sentence">
-      {best
+      {slip.drawnOut
+        ? best
+          ? t.rich('eg.slip.drawnOut', { n: String(slip.moveNumber), played, best })
+          : t.rich('eg.slip.drawnOutOnly', { n: String(slip.moveNumber), played })
+        : best
         ? t.rich(target === 'win' ? 'eg.slip.win' : 'eg.slip.draw', { played, best })
         : t.rich(target === 'win' ? 'eg.slip.winOnly' : 'eg.slip.drawOnly', { played })}
     </p>

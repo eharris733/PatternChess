@@ -531,7 +531,8 @@ export function EndgamesRoute() {
     const failedWinIsDraw =
       target === 'win' &&
       playout.terminal !== 'checkmate-by-opponent' &&
-      (playout.terminal === 'stalemate' ||
+      (!!playout.slip?.drawnOut ||
+        playout.terminal === 'stalemate' ||
         playout.terminal === 'draw-rule' ||
         afterSlip == null ||
         -afterSlip > -LOST_AFTER_SLIP_CP);

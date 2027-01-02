@@ -1048,6 +1048,8 @@
   "eg.slip.draw": "{played} pierde las tablas. {best} las mantiene.",
   "eg.slip.winOnly": "{played} deja escapar la victoria.",
   "eg.slip.drawOnly": "{played} pierde las tablas.",
+  "eg.slip.drawnOut": "Esto ya son tablas. La victoria se escapó en la jugada {n}: {played}. {best} gana.",
+  "eg.slip.drawnOutOnly": "Esto ya son tablas. La victoria se escapó en la jugada {n}: {played}.",
   "eg.intro.title": "Finales",
   "eg.intro.body": "Juégalo contra un bot con unos 200 puntos más que tú.",
   "eg.intro.firstTime": "Solo la primera vez",

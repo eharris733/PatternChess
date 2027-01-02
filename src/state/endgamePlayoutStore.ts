@@ -6,6 +6,9 @@ import {
   engineResigns,
   judgeTerminal,
   judgeUserMove,
+  DEAD_LEVEL_CP,
+  DEAD_LEVEL_MOVES,
+  WIN_HOLD_PCT,
   playoutStartProblem,
   resignationAllowed,
   PlayoutStartProblem,
@@ -58,6 +61,8 @@ export interface PlayoutSlip {
   refutationPv: string[];
   /** Hold progress at the moment of the slip, restored by retry('slip'). */
   heldStreakAtSlip: number;
+  /** The win slipped earlier and the play-out then stayed dead level (walkthrough F8). */
+  drawnOut?: boolean;
   userMovesPlayedAtSlip: number;
   /** Reference eval of `fenBefore`, so retry('slip') needs no fresh engine call. */
   refEvalAtSlip: PositionEval | null;
@@ -226,6 +231,15 @@ function positionKey(fen: string): string {
 // each reply), as full FENs — chess.js built from a bare FEN can't see
 // repetition, and a bot (Maia) reads the game's history.
 let positionKeys: string[] = [];
+
+// A Win-it that slipped to level (walkthrough F8): the move the win went at,
+// with its evals for the opt-in slip log, and the dead-level moves since.
+let winSlip: { slip: PlayoutSlip; refEval: PositionEval | null; postEval: PositionEval } | null = null;
+let levelRun = 0;
+function clearWinSlip() {
+  winSlip = null;
+  levelRun = 0;
+}
 
 function repetitions(fen: string): number {
   const key = positionKey(fen);
@@ -434,6 +448,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       activeOpts = opts;
       stopOpponentSearch();
       positionKeys = [opts.startFen];
+      clearWinSlip();
       set({
         startFen: opts.startFen,
         userColor: opts.userColor,
@@ -596,6 +611,45 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
           finish({ success: false, slip, ending: 'slip', terminal: null });
           return;
         }
+        // A Win-it that slipped to dead level ends as a draw after a while,
+        // naming the move the win went at (walkthrough F8).
+        if (rules.mode === 'finish' && target === 'win' && !rules.failBelowPct) {
+          if (userWinPctAfter >= WIN_HOLD_PCT) clearWinSlip();
+          else {
+            if (!winSlip && userWinPctBefore >= WIN_HOLD_PCT) {
+              winSlip = {
+                slip: {
+                  fenBefore: preFen,
+                  moveNumber: fullmoveFromFen(preFen),
+                  playedUci: uci,
+                  playedSan: result.san,
+                  bestUci: slipRef?.bestMove ?? '',
+                  bestSan: slipRef ? uciToSan(preFen, slipRef.bestMove) : null,
+                  chancesLost: Math.max(0, userWinPctBefore - userWinPctAfter),
+                  refutationPv: postEval.principalVariation,
+                  heldStreakAtSlip: heldStreak,
+                  userMovesPlayedAtSlip: userMovesPlayed,
+                  refEvalAtSlip: slipRef,
+                  evalAfterSlip: postEval.scoreCp,
+                  historyLenAtSlip: historyLen,
+                  drawnOut: true,
+                },
+                refEval: slipRef,
+                postEval,
+              };
+            }
+            if (winSlip) {
+              levelRun = Math.abs(postEval.scoreCp) <= DEAD_LEVEL_CP ? levelRun + 1 : 0;
+              if (levelRun >= DEAD_LEVEL_MOVES) {
+                const { slip: drawn, refEval: drawnRef, postEval: drawnPost } = winSlip;
+                clearWinSlip();
+                set({ slipLog: stashSlipLog(drawn, drawnRef, drawnPost), userMovesPlayed: userMovesPlayed + 1 });
+                finish({ success: false, slip: drawn, ending: 'slip', terminal: null });
+                return;
+              }
+            }
+          }
+        }
         // A win on the Endgames tab is played to checkmate: no resignation.
         const adjudication: PlayoutAdjudication | null =
           judged.verdict === 'adjudicated-success'
@@ -720,6 +774,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       if (slip) {
         // Retrying from the mistake keeps the hold progress earned before it
         // and the cached reference eval, so there's no wait.
+        clearWinSlip();
         const slipEntry = state.history[slip.historyLenAtSlip];
         positionKeys.length = slipEntry?.positionKeysLen ?? positionKeys.length;
         set({
@@ -738,6 +793,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
             ? state.slip.refEvalAtSlip
             : null;
       positionKeys = [opts.startFen];
+      clearWinSlip();
       set({ heldStreak: 0, userMovesPlayed: 0, history: [], tookBack: false });
       beginFrom(opts.startFen, token, startRef);
     },
@@ -754,6 +810,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       activeToken = token;
       pendingRef = null;
       positionKeys.length = entry.positionKeysLen;
+      clearWinSlip();
       set({
         phase: 'solving',
         tookBack: true,
@@ -792,6 +849,7 @@ export const useEndgamePlayoutStore = create<EndgamePlayoutState>((set, get) => 
       pendingSlipLog = null;
       pendingRef = null;
       positionKeys = [];
+      clearWinSlip();
       stopOpponentSearch();
       set({
         phase: 'idle',

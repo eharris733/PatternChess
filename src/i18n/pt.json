@@ -1048,6 +1048,8 @@
   "eg.slip.draw": "{played} perde o empate. {best} segura o empate.",
   "eg.slip.winOnly": "{played} deixa a vitória escapar.",
   "eg.slip.drawOnly": "{played} perde o empate.",
+  "eg.slip.drawnOut": "Agora é empate. A vitória escapou no lance {n}: {played}. {best} vence.",
+  "eg.slip.drawnOutOnly": "Agora é empate. A vitória escapou no lance {n}: {played}.",
   "eg.intro.title": "Finais",
   "eg.intro.body": "Jogue contra um bot com uns 200 pontos a mais que você.",
   "eg.intro.firstTime": "Só na primeira vez",

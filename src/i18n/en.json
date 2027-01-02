@@ -1048,6 +1048,8 @@
   "eg.slip.draw": "{played} gives up the draw. {best} holds.",
   "eg.slip.winOnly": "{played} gives up the win.",
   "eg.slip.drawOnly": "{played} gives up the draw.",
+  "eg.slip.drawnOut": "This is a draw now. The win slipped at move {n}: {played}. {best} wins.",
+  "eg.slip.drawnOutOnly": "This is a draw now. The win slipped at move {n}: {played}.",
   "eg.intro.title": "Endgames",
   "eg.intro.body": "Play it out against a bot rated about 200 above you.",
   "eg.intro.firstTime": "First time only",
