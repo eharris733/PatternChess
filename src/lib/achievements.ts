@@ -232,6 +232,121 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'rating-200', title: 'Soaring', description: 'Gain 200 rating points.', category: 'rating', metric: 'ratingGained', threshold: 200 },
 ] as const;
 
+/**
+ * Gold for an achievement (2026-12-30): paid once, by difficulty. Tier 1 is a
+ * first step, tier 5 a long haul. The one source for the payout table; the
+ * server pays it (functions/_shared/achievementGold.ts).
+ */
+export const ACHIEVEMENT_GOLD_TIERS = [25, 50, 100, 250, 500] as const;
+export type AchievementTier = 1 | 2 | 3 | 4 | 5;
+
+export const ACHIEVEMENT_TIER: Readonly<Record<string, AchievementTier>> = {
+  'connect-lichess': 1,
+  'connect-chesscom': 1,
+  'follow-instagram': 1,
+  'follow-tiktok': 1,
+  'follow-youtube': 1,
+  'join-discord': 1,
+  'streak-3': 1,
+  'streak-7': 2,
+  'streak-14': 3,
+  'streak-30': 4,
+  'streak-100': 5,
+  'active-days-30': 3,
+  'active-days-100': 4,
+  'time-10h': 3,
+  'time-50h': 4,
+  'master-1': 1,
+  'master-10': 2,
+  'master-25': 3,
+  'master-50': 3,
+  'master-100': 4,
+  'master-150': 4,
+  'master-300': 5,
+  'review-1': 1,
+  'review-50': 2,
+  'review-100': 2,
+  'review-500': 3,
+  'review-1000': 4,
+  'review-2500': 5,
+  'opening-review-1': 1,
+  'opening-review-10': 2,
+  'opening-drill-1': 1,
+  'opening-drill-25': 2,
+  'opening-drill-100': 3,
+  'opening-master-10': 3,
+  'book-deep-10': 2,
+  'book-deep-50': 3,
+  'endgame-rescue-1': 1,
+  'endgame-rescue-5': 2,
+  'endgame-rescue-15': 3,
+  'endgame-playout-10': 2,
+  'endgame-playout-50': 3,
+  'endgame-solved-25': 3,
+  'endgame-master-1': 2,
+  'endgame-master-10': 4,
+  'learn-chapter-1': 1,
+  'learn-chapter-10': 3,
+  'filtered-training-1': 1,
+  'share-1': 1,
+  'share-5': 2,
+  'share-25': 3,
+  'invite-1': 3,
+  'invite-5': 4,
+  'games-10': 1,
+  'games-50': 2,
+  'games-100': 2,
+  'games-250': 3,
+  'blunders-25': 1,
+  'blunders-100': 2,
+  'blunders-250': 3,
+  'rating-10': 1,
+  'rating-20': 2,
+  'rating-50': 3,
+  'rating-100': 4,
+  'rating-200': 5,
+};
+
+/**
+ * Metrics the server computes from its own tables, so it pays their
+ * achievements on its own judgement. The rest (follows, shares, the training
+ * filter flag, opening reviews opened, rating gained) rest on client-written
+ * counters or client-side maths: they pay only once the client has recorded
+ * the achievement, and at most UNVERIFIED_ACHIEVEMENT_GOLD.
+ */
+export const SERVER_VERIFIED_METRICS: ReadonlySet<keyof AchievementMetrics> = new Set<keyof AchievementMetrics>([
+  'reviewed',
+  'mastered',
+  'totalBlunders',
+  'gamesAnalyzed',
+  'longestStreakDays',
+  'connectedLichess',
+  'connectedChesscom',
+  'endgamesRescued',
+  'referralsCount',
+  'minutesTrained',
+  'activeDays',
+  'openingSolved',
+  'openingMastered',
+  'bookDepthGames',
+  'lessonsFinished',
+  'endgamePlayouts',
+  'endgameSolved',
+  'endgameMastered',
+]);
+
+/** The most an achievement the server can't verify pays. */
+export const UNVERIFIED_ACHIEVEMENT_GOLD = 25;
+
+/** Gold the achievement pays (its tier's amount, capped when the server can't verify it). */
+export function achievementGold(id: string): number {
+  const def = ACHIEVEMENTS.find((a) => a.id === id);
+  const tier = ACHIEVEMENT_TIER[id];
+  if (!def || !tier) return 0;
+  const full = ACHIEVEMENT_GOLD_TIERS[tier - 1];
+  return SERVER_VERIFIED_METRICS.has(def.metric) ? full : Math.min(full, UNVERIFIED_ACHIEVEMENT_GOLD);
+}
+
 export interface EvaluatedAchievement extends AchievementDef {
   value: number;
   earned: boolean;
