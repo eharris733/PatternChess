@@ -10,7 +10,7 @@ import {
   nextLocalMidnight,
   type QuotaKind,
 } from '../lib/dailyLimit';
-import { DAY0_LIMIT, variantFor } from '../lib/experiments';
+import { DAY0_LIMIT, variantFor, experimentOverride } from '../lib/experiments';
 import { localDate } from '../services/streakService';
 import { openDailyLimit } from '../state/supporterUnlockStore';
 import { useGuestWallStore } from '../state/guestWallStore';
@@ -66,7 +66,10 @@ export function useDailyQuota() {
   const unlimited = !guest && supporter.isSupporter;
   // The day-0 test (audit 3.1): only a free account on its first local day is asked for its arm.
   const day0 = !!user && !guest && !unlimited && isAccountDay0(user.createdAt, plan.tz, plan.today, localDate);
-  const limits = day0 && variantFor(DAY0_LIMIT, user.id) === 'generous' ? DAY0_GENEROUS_LIMIT : FREE_DAILY_LIMIT;
+  // A tester's ?limits= override (walkthrough F14) applies on any day.
+  const forced = !!user && !guest && !unlimited ? experimentOverride(DAY0_LIMIT) : null;
+  const arm = forced ?? (day0 ? variantFor(DAY0_LIMIT, user!.id) : 'standard');
+  const limits = arm === 'generous' ? DAY0_GENEROUS_LIMIT : FREE_DAILY_LIMIT;
   const ready = !supporter.isPending;
   const state = (used: number, limit: number, countPending: boolean, known: boolean): QuotaState => ({
     used,

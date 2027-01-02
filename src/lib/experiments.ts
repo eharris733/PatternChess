@@ -48,8 +48,56 @@ export function pickVariant<V extends string>(variants: readonly V[], uid: strin
 
 const storeKey = (key: string, uid: string) => `pc:exp:${key}:${uid}`;
 
+/**
+ * Testing overrides (walkthrough F14): `?limits=standard|generous` picks the
+ * day-0 arm and `?knight=knight|none` the knight test, kept for this browser.
+ * Only in dev, on preview deploys (*.pages.dev) and for admins, so a shared
+ * production link can never raise anyone's limits. `?limits=` also applies
+ * the generous limits past the account's first day, so any test account can
+ * try either arm.
+ */
+const URL_OVERRIDES: Record<string, string> = { limits: DAY0_LIMIT.key, knight: KNIGHT_WALL.key };
+const overrideKey = (key: string) => `pc:exp-override:${key}`;
+
+function overridesAllowed(admin: boolean): boolean {
+  if (import.meta.env.DEV || admin) return true;
+  try {
+    return /\.pages\.dev$/.test(window.location.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Reads `?limits=` / `?knight=` once at boot (main.tsx); `?limits=off` clears it. */
+export function captureExperimentOverrides(admin = false): void {
+  if (!overridesAllowed(admin)) return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    for (const [param, key] of Object.entries(URL_OVERRIDES)) {
+      const v = params.get(param);
+      if (v == null) continue;
+      if (v === 'off' || v === '') localStorage.removeItem(overrideKey(key));
+      else localStorage.setItem(overrideKey(key), v);
+    }
+  } catch {
+    /* private mode */
+  }
+}
+
+/** A tester's forced variant for `test`, when one is set and valid. */
+export function experimentOverride<V extends string>(test: AbTest<V>): V | null {
+  try {
+    const v = localStorage.getItem(overrideKey(test.key));
+    return v && (test.variants as readonly string[]).includes(v) ? (v as V) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The player's variant of a test: kept once chosen, logged on first use. */
 export function variantFor<V extends string>(test: AbTest<V>, uid: string): V {
+  const forced = experimentOverride(test);
+  if (forced) return forced;
   try {
     const kept = localStorage.getItem(storeKey(test.key, uid));
     if (kept && (test.variants as readonly string[]).includes(kept)) return kept as V;
