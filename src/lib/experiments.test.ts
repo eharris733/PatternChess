@@ -52,3 +52,26 @@ describe('variantFor with a flag-only test', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('testing overrides (walkthrough F14)', () => {
+  it('?limits= forces the day-0 arm in dev, and ?limits=off clears it', async () => {
+    const { captureExperimentOverrides, experimentOverride, DAY0_LIMIT, variantFor } = await import('./experiments');
+    const store = new Map<string, string>();
+    globalThis.localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    } as Storage;
+    const loc = (search: string) => Object.defineProperty(globalThis, 'window', { value: { location: { search, hostname: 'localhost' } }, configurable: true });
+    loc('?limits=generous');
+    captureExperimentOverrides();
+    expect(experimentOverride(DAY0_LIMIT)).toBe('generous');
+    expect(variantFor(DAY0_LIMIT, 'anyone')).toBe('generous');
+    loc('?limits=nonsense');
+    captureExperimentOverrides();
+    expect(experimentOverride(DAY0_LIMIT)).toBeNull();
+    loc('?limits=off');
+    captureExperimentOverrides();
+    expect(experimentOverride(DAY0_LIMIT)).toBeNull();
+  });
+});

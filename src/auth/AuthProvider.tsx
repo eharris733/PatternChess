@@ -17,6 +17,7 @@ import { updateCosmetics } from '../services/db/cosmetics';
 import { setCachedUserId } from '../services/db/currentUser';
 import { ProfileFreshness } from './profileFreshness';
 import { isAdminEmail } from './admin';
+import { captureExperimentOverrides } from '../lib/experiments';
 import { analyticsSignedOut, identifyUser, setPersonProps } from '../lib/analytics';
 import { trackSignupOnce } from '../lib/guestLink';
 import { requestedLocale } from '../i18n/localeStore';
@@ -364,6 +365,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The session can't tell Google from an email sign-in (both verified): the linked accounts can.
       void resolveSignInProvider(user).then((provider) => {
         identifyUser({ id: user.id, provider, isAdmin: isAdminEmail(user.email), createdAt: user.createdAt });
+        // Admins may force an A/B arm on production too (walkthrough F14).
+        if (isAdminEmail(user.email)) captureExperimentOverrides(true);
         trackSignupOnce({ ...user, provider });
       });
     }
