@@ -265,8 +265,10 @@ export function defaultRpcValue(name: string, _args: Record<string, any> = {}): 
       return { gold: 0, balance: 0 };
     case 'cosmetics.owned':
       return { owned: [] };
-    case 'achievements.payout':
-      return { paid: [], total: 0, balance: 0 };
+    case 'achievements.ready':
+      return { ready: [], collected: [] };
+    case 'achievements.collect':
+      return { paid: [], total: 0, balance: 0, ready: [] };
     case 'leaderboard.get':
       return { since: null, rows: [], me: null };
     case 'leaderboard.public':
@@ -529,17 +531,25 @@ export interface StubAppOptions extends SeedData {
    * spec asks for it.
    */
   knightStep?: boolean;
+  /** Show the dashboard's first-visit tour (src/components/dashboard/DashboardTour.tsx). Off by default. */
+  dashboardTour?: boolean;
 }
 
 /** `stubSession` + `stubRpc(seededHandlers(...))` in one call. */
 export async function stubApp(page: Page, opts: StubAppOptions = {}): Promise<RpcRecorder> {
-  const { user = E2E_USER, rpc, fallback, knightStep = false, ...seed } = opts;
+  const { user = E2E_USER, rpc, fallback, knightStep = false, dashboardTour = false, ...seed } = opts;
   await stubSession(page, user);
+  const ids = [...new Set([String(seed.profile?.id ?? DEFAULT_PROFILE_ROW.id), user?.id].filter(Boolean))] as string[];
   if (!knightStep) {
-    const ids = [...new Set([String(seed.profile?.id ?? DEFAULT_PROFILE_ROW.id), user?.id].filter(Boolean))];
     await page.addInitScript((list: string[]) => {
       for (const id of list) localStorage.setItem(`pc:knight-made:${id}`, '1');
-    }, ids as string[]);
+    }, ids);
+  }
+  // The dashboard's first-visit tour is done unless a spec asks for it.
+  if (!dashboardTour) {
+    await page.addInitScript((list: string[]) => {
+      for (const id of list) if (!localStorage.getItem(`pc:dash-tour:${id}`)) localStorage.setItem(`pc:dash-tour:${id}`, 'done');
+    }, ids);
   }
   return stubRpc(page, { ...seededHandlers(seed), ...(rpc ?? {}) }, { fallback });
 }

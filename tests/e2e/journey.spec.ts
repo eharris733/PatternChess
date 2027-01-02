@@ -163,8 +163,9 @@ test('the sidebar links the journey and the dashboard shows the next jump', asyn
   const j = journeyStub({ introAt: '2026-12-01T00:00:00.000Z' });
   await stubApp(page, { rpc: j.handlers });
   await page.goto('/dashboard');
-  await expect(page.getByTestId('journey-nudge')).toContainText("Make your first jump: it's free");
-  await page.getByTestId('journey-nudge').click();
+  // The dashboard's waiting boxes (B2): a jump you can make, with one button.
+  await expect(page.getByTestId('notice-jump')).toContainText("Make your first jump: it's free");
+  await page.getByTestId('notice-jump-go').click();
   await expect(page).toHaveURL(/\/journey$/);
 });
 
