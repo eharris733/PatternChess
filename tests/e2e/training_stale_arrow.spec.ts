@@ -152,6 +152,8 @@ for (const waitMs of [300, 1500, 4000])
       await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', String(miss - 1));
       await play(page, 'c8c2', 'black'); // the game move again: a miss
       await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+      // A miss waits for Try again (walkthrough F4); the third goes on to the answer.
+      if (miss < 3) await page.getByTestId('drill-slide-back').click();
       await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 10_000 });
     }
     await expect(page.getByTestId('drill-revealed')).toBeVisible({ timeout: 10_000 });

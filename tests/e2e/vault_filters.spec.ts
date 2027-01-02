@@ -136,7 +136,10 @@ test('vault tabs list blunders and mastered positions, each shareable', async ({
   await stubVault(page);
   await page.goto('/vault');
 
-  // Blunders is the default tab: every tactic, whatever its progress.
+  // The Chronicle (games) is the default tab; Blunders lists every tactic, whatever its progress.
+  await expect(page.getByTestId('vault-tab-games')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('vault-tab-blunders').click();
+  await expect(page).toHaveURL(/tab=blunders/);
   await expect(page.getByTestId('vault-tab-blunders')).toHaveAttribute('aria-selected', 'true');
   const cards = page.getByTestId('vault-position');
   await expect(cards).toHaveCount(3);
@@ -157,6 +160,39 @@ test('vault tabs list blunders and mastered positions, each shareable', async ({
 
   // The repertoire tab is gone (2026-12-16 review, item 6).
   await expect(page.getByTestId('vault-tab-repertoire')).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
+test('the Chronicle lists each game as a record that opens its review', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+  await stubVault(page, {
+    rpc: {
+      'brilliancies.list': () => [
+        { id: 'br-1', game_id: 'game-b', ply: 8, fen: 'rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5', played_uci: 'f3e5', played_san: 'Nxe5', best_uci: 'f3e5', eval_before: 222, eval_after: -235, sacrifice_pawns: 5, class: 'brilliant', source: 'analysis', created_at: NOW },
+      ],
+    },
+  });
+  await page.goto('/vault');
+
+  const rows = page.getByTestId('vault-game');
+  await expect(rows).toHaveCount(3);
+  // Newest first: MysteryMan (won, not analyzed), CleanPlayer (lost, one brilliant move), MagnusFan (won as Black, 2 blunders).
+  await expect(rows.nth(0)).toHaveAttribute('data-outcome', 'win');
+  await expect(rows.nth(0)).toContainText('Victory');
+  await expect(rows.nth(0)).toContainText('Not analyzed');
+  await expect(rows.nth(1)).toContainText('Defeat');
+  await expect(rows.nth(1)).toContainText('Italian Game');
+  await expect(rows.nth(1).getByTestId('vault-game-brilliant')).toHaveText('1 brilliant');
+  await expect(rows.nth(2)).toContainText('vs MagnusFan');
+  await expect(rows.nth(2)).toContainText('Sicilian Defense');
+  await expect(rows.nth(2)).toContainText('Rapid 10+5');
+  await expect(rows.nth(2).getByRole('button', { name: /2 blunders/ })).toBeVisible();
+
+  // The record itself opens the game review.
+  await rows.nth(2).getByTestId('vault-game-link').click();
+  await expect(page).toHaveURL(/\/review\/game-a$/);
 
   expect(errors).toEqual([]);
 });
@@ -240,7 +276,7 @@ test('expanding a game shows blunder thumbnails and a position preview modal', a
 
 test('a shared puzzle link carries the invite code and says what a sign-up earns', async ({ page }) => {
   await stubVault(page, { profile: { referral_code: 'abcd1234' } });
-  await page.goto('/vault');
+  await page.goto('/vault?tab=blunders');
   await expect(page.getByTestId('share-reward-tag')).toHaveCount(3);
   await page.getByTestId('vault-position').first().getByRole('button', { name: /Share/ }).click();
   const share = page.getByRole('dialog', { name: 'Share this puzzle' });
@@ -260,7 +296,7 @@ test('a paying Supporter gets the invite code on the link but no reward pitch', 
     profile: { referral_code: 'abcd1234' },
     rpc: { 'supporters.mine': () => ({ status: 'active', current_period_end: null, cancel_at_period_end: false }) },
   });
-  await page.goto('/vault');
+  await page.goto('/vault?tab=blunders');
   await page.getByTestId('vault-position').first().getByRole('button', { name: /Share/ }).click();
   const share = page.getByRole('dialog', { name: 'Share this puzzle' });
   await expect(share.getByLabel('Share link')).toHaveValue(/&ref=abcd1234$/);

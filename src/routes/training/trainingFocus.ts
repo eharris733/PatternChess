@@ -9,11 +9,12 @@ import {
 import type { Translator } from '../../i18n/useT';
 
 /** Pages a focused session can send you back to. */
-export type ReturnPath = '/openings' | '/endgames';
+export type ReturnPath = '/openings' | '/endgames' | '/play/lord-of-the-board';
 
 /** The "Back to …" label for a return page. */
 export function returnLabel(path: ReturnPath, t?: Translator): string {
   if (path === '/openings') return t ? t('train.backToOpenings') : 'Back to Openings';
+  if (path === '/play/lord-of-the-board') return t ? t('train.backToCampaign') : 'Back to the campaign';
   return t ? t('train.backToEndgames') : 'Back to Endgames';
 }
 
@@ -46,6 +47,12 @@ export interface TrainingFocus {
   /** Where "Back to …" goes when the focus runs out. */
   returnTo?: ReturnPath;
   /**
+   * A campaign tactics stop (src/bots/campaign.ts): the challenger whose duel
+   * these positions open. Finishing the session marks the stop done, and the
+   * complete screen leads on to the duel.
+   */
+  campaignStop?: string;
+  /**
    * Drill these first, then the rest of the queue (onboarding's "Fix them
    * now"). Ordering only, never a filter, and never carried to the next session.
    */
@@ -53,7 +60,7 @@ export interface TrainingFocus {
 }
 
 function isReturnPath(v: unknown): v is ReturnPath {
-  return v === '/openings' || v === '/endgames';
+  return v === '/openings' || v === '/endgames' || v === '/play/lord-of-the-board';
 }
 
 /** Any filter that narrows the queue (practice-ahead alone is not a filter). */
@@ -94,8 +101,10 @@ export function returnPathFor(f: TrainingFocus, blunders: readonly Blunder[] | n
  */
 export function continueFocus(focus: TrainingFocus, blunders: readonly Blunder[] = []): TrainingFocus | null {
   // "Keep training" goes past the plan's ask, so it's no longer a plan run.
-  const { planRun: _planRun, leadWith: _lead, ...f } = focus;
+  const { planRun: _planRun, leadWith: _lead, campaignStop: _stop, ...f } = focus;
   if (f.gameIds) return null;
+  // A tactics stop is done once: more training goes back to the picker.
+  if (_stop) return null;
   if (f.blunderIds) {
     const back = returnPathFor(f, blunders);
     if (back === '/openings') return { kindFilter: 'opening', returnTo: back };
@@ -108,7 +117,8 @@ export function continueFocus(focus: TrainingFocus, blunders: readonly Blunder[]
 
 /** The same focus, drilling what's due next. */
 export function practiceAheadFocus(f: TrainingFocus): TrainingFocus {
-  const { blunderIds: _ids, focusLabel: _label, gameIds: _games, leadWith: _lead, ...rest } = f;
+  const { blunderIds: _ids, focusLabel: _label, gameIds: _games, leadWith: _lead, campaignStop: _stop, ...rest } = f;
+  if (rest.returnTo === '/play/lord-of-the-board') delete rest.returnTo;
   return { ...rest, practiceAhead: true };
 }
 

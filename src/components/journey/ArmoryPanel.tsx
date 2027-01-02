@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNewArmoryItems } from '../../hooks/useNewArmoryItems';
 import clsx from 'clsx';
 import { RARITIES, RARITY_COLOR } from '../../lib/armoryArt';
-import { ITEMS, LEVEL_NUMERAL, MAX_LEVEL, SLOTS, itemById, perkValue, shownItemIds, upgradeCost, type PerkKind, type Slot } from '../../lib/equipment';
+import { ITEMS, LEVEL_NUMERAL, MAX_LEVEL, SLOTS, itemById, levelsOf, nextLookLevel, perkValue, shownItemIds, upgradeCost, type PerkKind, type Slot } from '../../lib/equipment';
 import type { JourneyState, OwnedItem } from '../../services/supabaseService';
 import { CoinIcon } from '../icons/CoinIcon';
 import { ItemIcon, PixelKnight, PrizeIcon } from './pixels';
@@ -61,6 +62,9 @@ function EyeIcon({ open }: { open: boolean }) {
  */
 export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide }: Props) {
   const { t, itemPerk } = useJourneyWords();
+  // Opening the armory is seeing what's in it: the dashboard's "New in your armory" notice clears.
+  const { markSeen } = useNewArmoryItems();
+  useEffect(() => markSeen(), [markSeen]);
   const [slot, setSlot] = useState<Slot | 'all'>('all');
   const [picked, setPicked] = useState<string | null>(null);
   const [lookOpen, setLookOpen] = useState(false);
@@ -82,6 +86,7 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
   const selId = picked && ownedBy.has(picked) ? picked : (owned[0]?.item.id ?? null);
   const sel = selId ? { o: ownedBy.get(selId)!, item: itemById(selId)! } : null;
   const shown = shownItemIds(state.items, hidden);
+  const levels = useMemo(() => levelsOf(state.items), [state.items]);
   const chips = PERK_ORDER.filter((k) => (state.perks?.[k] ?? 0) > 0);
   // The best owned item in a slot nothing is worn in: what "Equip your Cudgel" offers.
   const unworn = useMemo(() => {
@@ -109,7 +114,7 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
             style={{ borderColor: item ? RARITY_COLOR[item.rarity] : 'rgb(var(--text-primary) / 0.4)' }}
           >
             {item ? (
-              <ItemIcon itemId={item.id} className={clsx('h-12 w-12', off && 'opacity-40')} />
+              <ItemIcon itemId={item.id} level={w!.level} className={clsx('h-12 w-12', off && 'opacity-40')} />
             ) : (
               <span className="font-mono text-[10px] font-bold uppercase text-[#1C1612]">{t('armory.empty')}</span>
             )}
@@ -158,7 +163,7 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
         <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 sm:gap-4">
           <div className="flex flex-col gap-2">{LEFT.map(slotBox)}</div>
           <div className="mx-auto aspect-square w-full max-w-[22rem] border-2 border-text-primary bg-[#EEF2DA]" data-armory-portrait="">
-            <PixelKnight equipped={shown} className="h-full w-full" title={t('armory.wearing')} />
+            <PixelKnight equipped={shown} levels={levels} className="h-full w-full" title={t('armory.wearing')} />
           </div>
           <div className="flex flex-col gap-2">{RIGHT.map(slotBox)}</div>
         </div>
@@ -224,7 +229,7 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
                   data-testid={`armory-item-${item.id}`}
                   data-worn={o.equipped ? 'true' : 'false'}
                 >
-                  <ItemIcon itemId={item.id} className="h-[72%] w-[72%]" />
+                  <ItemIcon itemId={item.id} level={o.level} className="h-[72%] w-[72%]" />
                   {o.equipped && <span className="absolute left-0.5 top-0 font-mono text-[10px] font-bold uppercase leading-tight text-[#1C1612]">{t('armory.on')}</span>}
                 </button>
               </li>
@@ -236,7 +241,7 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
           <div className="card flex shrink-0 flex-col gap-3 !p-4" data-testid="armory-detail" data-item={sel.item.id}>
             <div className="flex min-w-0 items-center gap-3.5">
               <div className="flex h-[4.5rem] w-[4.5rem] shrink-0 items-center justify-center border-[3px] bg-white" style={{ borderColor: RARITY_COLOR[sel.item.rarity] }}>
-                <ItemIcon itemId={sel.item.id} className="h-14 w-14" />
+                <ItemIcon itemId={sel.item.id} level={sel.o.level} className="h-14 w-14" />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-lg font-bold text-text-primary">
@@ -255,6 +260,12 @@ export function ArmoryPanel({ state, busy, onEquip, onUnequip, onUpgrade, onHide
                   </span>
                 ) : (
                   !maxed && <span className="truncate text-[13px] text-text-primary">{t('armory.nextLevel', { perk: itemPerk(sel.item, sel.o.level + 1) })}</span>
+                )}
+                {nextLookLevel(sel.item, sel.o.level) != null && (
+                  // Upgrades change the look every third level (walkthrough P10).
+                  <span className="truncate text-[13px] text-text-primary" data-testid="armory-next-look">
+                    {t('armory.nextLook', { level: LEVEL_NUMERAL[nextLookLevel(sel.item, sel.o.level)!] })}
+                  </span>
                 )}
               </div>
             </div>

@@ -18,12 +18,15 @@ import { initLocale } from './i18n/localeStore';
 import { initAnalytics } from './lib/analytics';
 import { trackEmailVisit } from './lib/emailVisit';
 import { installTranslateGuard } from './lib/translateGuard';
+import { captureExperimentOverrides } from './lib/experiments';
 import './index.css';
 
 // Before React touches the DOM: browser page translation must not crash it.
 installTranslateGuard();
 captureReferralFromUrl();
 captureSignupSourceFromUrl();
+// ?limits= / ?knight= for testers, in dev and on previews (walkthrough F14).
+captureExperimentOverrides();
 installStaleChunkReload();
 initAnalytics();
 // Arrived from an email link (?ev=<sendId>): one PostHog event, then the param goes.

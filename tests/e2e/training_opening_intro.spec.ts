@@ -188,6 +188,8 @@ test('three misses on an opening drill reveal the book move with the same panel'
     if (miss < 3) {
       await expect(page.getByTestId('opening-verdict')).toHaveCount(0);
       await expect(page.getByText('Nf3')).toHaveCount(0);
+      // A miss waits for Try again (walkthrough F4); the third goes on to the answer.
+      await page.keyboard.press('Space');
     }
     await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 5_000 });
   }
@@ -208,7 +210,7 @@ test('three misses on an opening drill reveal the book move with the same panel'
   await expect(page.getByTestId('training-complete')).toBeVisible();
 });
 
-test('a miss reads Not book, then the board slides back', async ({ page }) => {
+test('a miss reads Not book, then Try again slides the board back', async ({ page }) => {
   await stub(page);
   await openOpenings(page);
   await page.getByTestId('skip-intro').click();
@@ -217,6 +219,7 @@ test('a miss reads Not book, then the board slides back', async ({ page }) => {
   // 2.Ba6: legal, not book (and it hangs the bishop).
   await dragMove(page, { file: 5, rank: 1 }, { file: 0, rank: 6 });
   await expect(page.getByTestId('drill-miss')).toHaveText('2.Ba6 · Not book', { timeout: 20_000 });
+  await page.getByTestId('drill-slide-back').click();
   await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 5_000 });
   await expect(page.getByTestId('drill-prompt')).toHaveText('White to play');
 });
@@ -234,4 +237,12 @@ test('Space skips the intro, and an opening drill never fills the daily "Train" 
   // training_sessions feeds "Train N positions"; openings have their own step.
   await expect.poll(() => rpc.callsTo('sessions.update').length).toBeGreaterThan(0);
   for (const w of rpc.callsTo('sessions.update')) expect(w.args.patch.blunders_attempted ?? 0).toBe(0);
+});
+
+test('a click on the board skips the intro (walkthrough F5)', async ({ page }) => {
+  await stub(page);
+  await openOpenings(page);
+  await expect(page.getByTestId('skip-intro')).toBeVisible();
+  await page.getByTestId('intro-board-skip').click();
+  await expect(page.getByTestId('drill-prompt')).toHaveText('White to play', { timeout: 1500 });
 });

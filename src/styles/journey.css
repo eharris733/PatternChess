@@ -69,12 +69,10 @@
 @keyframes jr-pop { from { transform: scale(0.6) rotate(-4deg); opacity: 0; } }
 .jr-glow { box-shadow: 0 0 0 6px color-mix(in srgb, var(--r) 30%, transparent), 0 0 30px var(--r); }
 
-.jr-spot { position: fixed; border: 3px solid #e4b842; box-shadow: 0 0 0 9999px rgba(28, 22, 18, 0.62); transition: all 0.35s ease; pointer-events: none; z-index: 55; }
-.jr-bubble { position: fixed; z-index: 56; transition: top 0.35s, left 0.35s; width: min(330px, calc(100vw - 32px)); }
+/* .jr-spot / .jr-bubble (the tours' spotlight) live in tour.css: the dashboard's tour uses them too. */
 
 @media (prefers-reduced-motion: reduce) {
   .jr-sq.lit .icon, .jr-paths path, .jr-pop { animation: none !important; }
-  .jr-spot, .jr-bubble { transition: none !important; }
 }
 
 /* The map view fits the window on a wide screen (2026-12-29): the board is a
@@ -85,4 +83,26 @@
   .jr-map .jr-mapboard {
     width: min(calc(100dvh - 9.75rem), calc(100% - 28.5rem));
   }
+}
+
+/* The tour's pointer at the first free jump (walkthrough F12). */
+.jr-point {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  animation: jr-point-bob 0.9s ease-in-out infinite;
+}
+.jr-point svg {
+  width: 44%;
+  max-width: 2.25rem;
+  filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.6));
+}
+@keyframes jr-point-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(18%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jr-point { animation: none; }
 }

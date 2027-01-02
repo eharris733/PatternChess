@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FREE_MAX_POSITIONS } from '../lib/dailyGoal';
-import { useSupporterPricing } from '../hooks/useSupporterPricing';
-import { formatUsd } from '../lib/regionalPricing';
 import { FIRST_BATCH_GAMES, FIRST_SYNC_GAMES } from '../services/syncService';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -20,6 +18,9 @@ import {
   type CommitmentPreset,
 } from '../lib/dailyGoal';
 import { FOCUS_AREAS, MAX_FOCUS_AREAS, type FocusArea } from '../lib/onboardingQuestions';
+import { FocusPicture } from '../components/onboarding/focusPixels';
+import { PixelKnight } from '../components/journey/pixels';
+import { PLAN_KNIGHT } from '../lib/planKnights';
 import { IDLE_READY_MS, planBuildPercent, stallReason } from '../lib/planBuild';
 import { defaultPlanOrder } from '../lib/planPrefs';
 import {
@@ -515,7 +516,6 @@ function MinutesStep() {
   const label = useLabel();
   const { level, target, patch } = useGuestOnboardingStore();
   const index = Math.max(0, LEVELS.indexOf(level));
-  const pricing = useSupporterPricing().pricing;
 
   const next = (skip: boolean) => {
     const chosen = skip ? 'regular' : level;
@@ -526,13 +526,19 @@ function MinutesStep() {
   return (
     <StepCard title={t('onb.minutes.title')} hint={target ? t('onb.minutes.hintTarget', { target: String(target) }) : undefined}>
       <div className="flex flex-col gap-3 border-2 border-text-primary bg-surface p-4 shadow-card">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="whitespace-nowrap font-mono text-3xl tabular-nums sm:text-4xl" data-testid="onb-minutes-value">
-            {t('onb.minutes.value', { minutes: String(COMMITMENT_MINUTES[level]) })}
-          </span>
-          <span className="label" data-testid="onb-minutes-level">
-            {label('commitment', level, COMMITMENT_LABEL[level])}
-          </span>
+        <div className="flex items-center gap-4">
+          {/* A better-armed knight for a bigger plan (walkthrough P2). */}
+          <div className="shrink-0 border-2 border-text-primary bg-paper" data-testid="onb-minutes-knight" data-level={level}>
+            <PixelKnight equipped={PLAN_KNIGHT[level]} banner={false} className="h-24 w-24 sm:h-28 sm:w-28" />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="label" data-testid="onb-minutes-level">
+              {label('commitment', level, COMMITMENT_LABEL[level])}
+            </span>
+            <span className="whitespace-nowrap font-mono text-3xl tabular-nums sm:text-4xl" data-testid="onb-minutes-value">
+              {t('onb.minutes.value', { minutes: String(COMMITMENT_MINUTES[level]) })}
+            </span>
+          </div>
         </div>
         <input
           type="range"
@@ -551,12 +557,6 @@ function MinutesStep() {
             <span key={l}>{COMMITMENT_MINUTES[l]}</span>
           ))}
         </div>
-        {level === 'obsessed' && (
-          // The top free plan meets the price of more (2026-12-31 audit: 30% picked it and never saw one).
-          <p className="text-sm text-text-primary" data-testid="onb-minutes-unlimited">
-            {t('onb.minutes.unlimited', { price: t('commitment.unlimited.from', { amount: formatUsd(pricing.annual.perMonth) }), count: FREE_MAX_POSITIONS })}
-          </p>
-        )}
       </div>
       <StepButtons testId="onb-minutes" onNext={() => next(false)} nextLabel={t('onb.continue')} onSkip={() => next(true)} />
     </StepCard>
@@ -604,7 +604,7 @@ function FocusStep() {
 
   return (
     <StepCard title={t('onb.focus.title')} hint={t('onb.focus.hint')}>
-      <div className="flex flex-wrap gap-2" data-testid="onb-focus-options">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="onb-focus-options">
         {FOCUS_AREAS.map((f) => {
           const on = focus.includes(f);
           return (
@@ -615,12 +615,14 @@ function FocusStep() {
               disabled={!on && full}
               onClick={() => toggle(f)}
               className={clsx(
-                'border-2 px-3 py-2 font-mono text-sm transition-colors disabled:opacity-40',
+                'flex flex-col items-center gap-2 border-2 px-3 py-3 text-center font-mono text-sm transition-colors disabled:opacity-40',
                 on ? 'border-text-primary bg-gold/20 shadow-card' : 'border-text-primary/30 bg-surface hover:border-text-primary',
               )}
               data-testid={`onb-focus-${f}`}
             >
-              {t(FOCUS_KEY[f])}
+              {/* A picture per choice (walkthrough P4). */}
+              <FocusPicture area={f} className="h-12 w-12" />
+              <span>{t(FOCUS_KEY[f])}</span>
             </button>
           );
         })}

@@ -1,3 +1,4 @@
+import { GoldExplainerHost, goldChipClick } from './gold/GoldExplainer';
 import { ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ARMORY_HREF, SidebarNav } from './SidebarNav';
@@ -88,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <BrandLockup size="md" className="hidden min-[400px]:inline-flex" />
           </Link>
           {!user?.isGuest && <GoldMultiplierChip className="ml-auto mr-1" compact />}
-          <Link to={ARMORY_HREF} className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
+          <Link to={ARMORY_HREF} onClick={goldChipClick(user?.isGuest ? null : user?.id)} className={clsx(user?.isGuest && 'ml-auto', 'mr-1')} data-testid="header-gold">
             <GoldChip className="px-2" compact />
           </Link>
           {!user?.isGuest && (
@@ -139,6 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SupporterThanksNotice />
       {/* Coins flying to the chip, the session's gold, rank-ups (src/lib/gold.ts, src/lib/ranks.ts). */}
       <GoldHost />
+      <GoldExplainerHost armoryHref={ARMORY_HREF} />
     </div>
   );
 }

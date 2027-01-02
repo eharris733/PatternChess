@@ -95,3 +95,19 @@ describe('practice ahead', () => {
     expect(practiceAheadParams({ motifFilter: 'missedFork' }).limit).toBe(200);
   });
 });
+
+describe('campaign tactics stops', () => {
+  const stop = { blunderIds: ['a', 'b', 'c'], focusLabel: 'Tactics stop: Radomir', returnTo: '/play/lord-of-the-board' as const, campaignStop: 'radomir' };
+
+  it('come back to the campaign', () => {
+    expect(returnPathFor(stop)).toBe('/play/lord-of-the-board');
+    expect(returnLabel('/play/lord-of-the-board')).toBe('Back to the campaign');
+  });
+
+  it('are done once: more training goes back to the picker, and practice ahead leaves the campaign', () => {
+    expect(continueFocus(stop)).toBeNull();
+    const ahead = practiceAheadFocus(stop);
+    expect(ahead).not.toHaveProperty('campaignStop');
+    expect(ahead).not.toHaveProperty('returnTo');
+  });
+});

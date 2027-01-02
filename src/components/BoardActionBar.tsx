@@ -27,6 +27,8 @@ interface BoardActionBarProps {
   /** Rewind the last move pair (Endgames tab play-outs only). Hidden when absent. */
   onTakeBack?: () => void;
   takeBackDisabled?: boolean;
+  /** Label hints as a count ("Hint 1 of 2", "No hints left"): the endgame play-outs (walkthrough F7). */
+  countHints?: boolean;
 }
 
 function formatElapsed(ms: number): string {
@@ -51,6 +53,7 @@ export function BoardActionBar({
   onStepLine,
   onTakeBack,
   takeBackDisabled = false,
+  countHints = false,
 }: BoardActionBarProps) {
   const t = useT();
   const [elapsed, setElapsed] = useState(0);
@@ -73,7 +76,17 @@ export function BoardActionBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, resetKey]);
 
-  const hintLabel = hintLevel === 0 ? t('board.hint') : hintLevel === 1 ? t('board.showMove') : t('board.hintShown');
+  const hintLabel = countHints
+    ? hintLevel === 0
+      ? t('board.hintCount', { n: 1 })
+      : hintLevel === 1
+        ? t('board.hintCount', { n: 2 })
+        : t('board.noHintsLeft')
+    : hintLevel === 0
+      ? t('board.hint')
+      : hintLevel === 1
+        ? t('board.showMove')
+        : t('board.hintShown');
   // The cost is stated before the click: level 1 is free, level 2 forfeits credit.
   const hintTitle =
     hintLevel === 0

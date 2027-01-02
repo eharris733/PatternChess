@@ -82,16 +82,25 @@ test('an owned piece set is worn at once, and the classic set is free', async ({
   await expect(look.getByTestId('piece-set-price-fantasy')).toBeVisible();
 });
 
-test('achievement tiles show their gold, and a payout is celebrated with a tally', async ({ page }) => {
-  await stub(page, {
+test('achievement tiles show their gold, and a collect is celebrated with a tally', async ({ page }) => {
+  let ready = [{ id: 'connect-lichess', amount: 25 }, { id: 'review-1', amount: 25 }];
+  const rec = await stub(page, {
     rpc: {
-      'achievements.payout': () => ({ paid: [{ id: 'connect-lichess', amount: 25 }, { id: 'review-1', amount: 25 }], total: 50, balance: 50 }),
+      'achievements.ready': () => ({ ready, collected: [] }),
+      'achievements.collect': () => {
+        const paid = ready;
+        ready = [];
+        return { paid, total: 50, balance: 50, ready: [] };
+      },
     },
   });
-  await page.addInitScript(() => sessionStorage.removeItem('pc:ach-payout:e2e-user'));
   await page.goto('/achievements');
   await expect(page.getByTestId('achievement-gold-streak-100')).toContainText('500');
   await expect(page.getByTestId('achievement-gold-connect-lichess')).toContainText('25');
+  // Nothing pays on its own: the gold waits for Collect.
+  await expect(page.getByTestId('achievements-ready-bar')).toContainText('2 achievements ready to collect');
+  expect(rec.callsTo('achievements.collect')).toHaveLength(0);
+  await page.getByTestId('achievements-collect-all').click();
   const toast = page.getByTestId('achievement-gold-toast');
   await expect(toast).toContainText('+50 gold');
   // Named, and clear of the board: at the top of the screen (audit 4.6).

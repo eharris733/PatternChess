@@ -103,7 +103,7 @@ test('the phone header bust and gold open the armory', async ({ page }) => {
   await expect(page.getByTestId('header-gold')).toHaveAttribute('href', '/journey?tab=armory');
 });
 
-test('a new account makes its knight once; Skip keeps the default face and never asks again', async ({ page }) => {
+test('a new account makes its knight once; Continue keeps the face shown and it never asks again', async ({ page }) => {
   const rec = await app(page, profile({ created_at: new Date().toISOString(), avatar: null }));
   await page.goto('/dashboard');
   const step = page.getByTestId('onboarding-knight');
@@ -112,7 +112,8 @@ test('a new account makes its knight once; Skip keeps the default face and never
   // The key four parts only.
   await expect(step.getByRole('tab')).toHaveText(['Skin', 'Hair', 'Hair colour', 'Eyes']);
   await expect(step.getByTestId('avatar-options-skin')).not.toContainText('Demon');
-  await step.getByTestId('face-skip').click();
+  await expect(step.getByTestId('face-skip')).toHaveCount(0);
+  await step.getByTestId('avatar-save').click();
   const save = await rec.waitFor('profile.update', (a) => !!(a.patch as { avatar?: unknown } | undefined)?.avatar);
   expect((save.args.patch as { avatar: { skin: string } }).avatar.skin).toMatch(/^s\d+$/);
   await expect(step).toHaveCount(0);
@@ -199,4 +200,19 @@ test('the unlock sheet fits a 1280×720 window without scrolling', async ({ page
   await page.getByTestId('founder-offer-toggle').click();
   const [scroll, client] = await sheet.evaluate((el) => [el.scrollHeight, el.clientHeight]);
   expect(scroll).toBeLessThanOrEqual(client);
+});
+
+test('the first tap on the gold says what gold is, then later taps open the armory (walkthrough F10)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await app(page);
+  await page.goto('/dashboard');
+  const nav = page.getByRole('complementary');
+  await nav.getByTestId('nav-gold').click();
+  await expect(page.getByTestId('gold-explainer')).toContainText('This is your gold');
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.getByTestId('gold-explainer-ok').click();
+  await expect(page.getByTestId('gold-explainer')).toHaveCount(0);
+  await nav.getByTestId('nav-gold').click();
+  await expect(page).toHaveURL(/\/journey\?tab=armory/);
+  await expect(page.getByTestId('gold-explainer')).toHaveCount(0);
 });

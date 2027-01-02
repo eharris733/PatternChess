@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { useNewArmoryItems } from '../../hooks/useNewArmoryItems';
 import clsx from 'clsx';
 import { useTrainingTotals } from '../../hooks/useTrainingTotals';
 import { RANKS, rankFor, rankId } from '../../lib/ranks';
@@ -25,7 +26,8 @@ interface Props {
  * and the gold counter (phones have both in the app header already).
  * `ref` is the Armory tab, which the tour points at.
  */
-export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyHud({ view, onView, estates }, armoryRef) {
+/** The knight's rank as the HUD and the dashboard's knight card show it: name, progress and what the next one needs. */
+export function useRankSummary() {
   const t = useT();
   const totals = useTrainingTotals();
   const r = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
@@ -38,6 +40,13 @@ export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyH
       : r.daysToNext > 0
         ? t('journey.hud.daysToNext', { count: r.daysToNext, name: nextName })
         : t('journey.hud.almost', { name: nextName });
+  return { r, name, toNext, isPending: totals.isPending };
+}
+
+export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyHud({ view, onView, estates }, armoryRef) {
+  const t = useT();
+  const { r, name, toNext } = useRankSummary();
+  const newGear = useNewArmoryItems().newIds.length;
 
   return (
     <header
@@ -80,6 +89,10 @@ export const JourneyHud = forwardRef<HTMLButtonElement, Props>(function JourneyH
           >
             {t(`journey.tab.${id}` as MessageKey)}
             {id === 'estates' && estates > 0 && <span className="tabular-nums">{estates}</span>}
+            {id === 'armory' && newGear > 0 && view !== 'armory' && (
+              // New gear unworn and unseen (walkthrough P7).
+              <span aria-label={t('nav.journey.newGear')} className="h-2.5 w-2.5 shrink-0 border-2 border-current bg-gold-light" data-testid="journey-tab-armory-new" />
+            )}
           </button>
         ))}
       </nav>

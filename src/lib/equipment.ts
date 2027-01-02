@@ -12,7 +12,7 @@
  * - Items come from map squares (src/lib/journey.ts), the blacksmith and
  *   achievements.
  */
-import { RARITIES, type Loadout, type Rarity } from './armoryArt';
+import { RARITIES, type Loadout, type Material, type Rarity, type Trim } from './armoryArt';
 import type { GoldReason } from './gold';
 
 export type Slot = 'helm' | 'armour' | 'weapon' | 'shield' | 'cloak' | 'boots' | 'aura' | 'banner';
@@ -119,9 +119,11 @@ export interface Item {
   /**
    * Gear never found on the map: earned elsewhere and granted by the server
    * (functions/_shared/earnedGear.ts). `story` = beat this challenger in The
-   * Lord of the Board; `rung` = this many lifetime positions trained.
+   * Lord of the Board; `rung` = this many lifetime positions trained;
+   * `starter` = every knight has it from the start, worn when the slot is
+   * empty (walkthrough P5: an empty armory made the idea fall flat).
    */
-  earned?: { story: string } | { rung: number };
+  earned?: { story: string } | { rung: number } | { starter: true };
   /** The art: this slot's entry of a Loadout. */
   art: Partial<Loadout>;
 }
@@ -138,6 +140,9 @@ const bn = (id: string, name: string, rarity: Rarity, art: Loadout['banner'], ba
 const RED = '#B0302A';
 const GOLD = '#E4B842';
 const DARK = '#2B2F36';
+
+/** The starter gear every knight owns (walkthrough P5). */
+export const STARTER_ITEM_ID = 'wooden-sword';
 
 export const ITEMS: readonly Item[] = [
   // Helms
@@ -161,6 +166,7 @@ export const ITEMS: readonly Item[] = [
   a('kingsguard-plate', 'Kingsguard Plate', 'legendary', 'positions', { shape: 'cuirass', material: 'gilded', trim: 'gold' }),
   a('radiant-plate', 'Radiant Plate', 'legendary', 'all', { shape: 'radiant', material: 'gilded', trim: 'gold' }, true),
   // Weapons
+  { ...w('wooden-sword', 'Wooden Sword', 'common', 'endgames', { shape: 'shortsword', material: 'wood', trim: 'leather' }), earned: { starter: true } },
   w('cudgel', 'Cudgel', 'common', 'positions', { shape: 'club', material: 'wood' }),
   w('iron-mace', 'Iron Mace', 'uncommon', 'positions', { shape: 'club', material: 'iron' }),
   w('hedge-spear', 'Hedge Spear', 'uncommon', 'endgames', { shape: 'spear', material: 'iron', trim: 'iron' }),
@@ -227,7 +233,55 @@ export function itemById(id: string): Item | undefined {
 }
 
 /** The knight's look from what it wears (one item per slot; missing and hidden slots stay bare). */
-export function loadoutFor(equipped: readonly Item[], hidden: readonly Slot[] = []): Loadout {
+/**
+ * Upgrades show (walkthrough P10, 2027-01-02): a new look every third level.
+ * Level 3 takes the trim one step up (rope, leather, iron, gold); the top
+ * level (MAX_LEVEL) adds gold trim and a better material (wood and leather
+ * to iron, iron to steel, steel to gilded; boots get plates). Rare metals,
+ * cloth, cloaks, auras and banners keep their look. Pure: the art only.
+ */
+const TRIM_STEP: Partial<Record<Trim, Trim>> = { rope: 'leather', leather: 'iron', iron: 'gold' };
+const MATERIAL_STEP: Partial<Record<Material, Material>> = { rags: 'padded', padded: 'leather', wood: 'iron', leather: 'iron', iron: 'steel', steel: 'gilded' };
+
+export function lookTier(level: number): 0 | 1 | 2 {
+  return level >= MAX_LEVEL ? 2 : level >= 3 ? 1 : 0;
+}
+
+function upTrim(t: Trim | undefined, tier: 1 | 2): Trim | undefined {
+  if (tier === 2) return 'gold';
+  return t ? (TRIM_STEP[t] ?? t) : 'iron';
+}
+function upMaterial(m: Material, tier: 1 | 2): Material {
+  return tier === 2 ? (MATERIAL_STEP[m] ?? m) : m;
+}
+
+export function upgradedArt(item: Item, level = 1): Partial<Loadout> {
+  const tier = lookTier(level);
+  if (tier === 0) return item.art;
+  const a = item.art;
+  const out: Partial<Loadout> = { ...a };
+  if (a.helm) out.helm = { ...a.helm, material: upMaterial(a.helm.material, tier), trim: upTrim(a.helm.trim, tier) };
+  if (a.torso) out.torso = { ...a.torso, material: upMaterial(a.torso.material, tier), trim: upTrim(a.torso.trim, tier)! };
+  if (a.weapon) out.weapon = { ...a.weapon, material: upMaterial(a.weapon.material, tier), trim: upTrim(a.weapon.trim, tier) };
+  if (a.shield) out.shield = { ...a.shield, material: upMaterial(a.shield.material, tier), trim: upTrim(a.shield.trim, tier)! };
+  if (a.legs) out.legs = { ...a.legs, boots: tier === 2 ? upMaterial(a.legs.boots, 2) : a.legs.boots, plated: tier === 2 ? true : a.legs.plated };
+  return out;
+}
+
+/** The next level that changes this item's look, or null (maxed, or a cloak, aura or banner). */
+export function nextLookLevel(item: Item, level: number): number | null {
+  const base = JSON.stringify(upgradedArt(item, level));
+  for (let lv = level + 1; lv <= MAX_LEVEL; lv++) if (lookTier(lv) > lookTier(level) && JSON.stringify(upgradedArt(item, lv)) !== base) return lv;
+  return null;
+}
+
+/** Each owned item's level by id, for loadoutFor / PixelKnight (walkthrough P10). */
+export function levelsOf(items: ReadonlyArray<{ id: string; level: number }>): Record<string, number> {
+  return Object.fromEntries(items.map((i) => [i.id, i.level]));
+}
+
+/** `levels`: each worn item's level (the player's own knight), so upgrades show; missing = level 1. */
+export function loadoutFor(equipped: readonly Item[], hidden: readonly Slot[] = [], levels?: Readonly<Record<string, number>>): Loadout {
   const l: Loadout = {
     helm: null,
     torso: { shape: 'tunic', material: 'rags', trim: 'rope' },
@@ -238,7 +292,7 @@ export function loadoutFor(equipped: readonly Item[], hidden: readonly Slot[] = 
     aura: null,
     banner: null,
   };
-  for (const item of equipped) if (!hidden.includes(item.slot)) Object.assign(l, item.art);
+  for (const item of equipped) if (!hidden.includes(item.slot)) Object.assign(l, levels ? upgradedArt(item, levels[item.id] ?? 1) : item.art);
   return l;
 }
 

@@ -7,6 +7,7 @@ import { formatMultiplier } from '../../lib/gold';
 import { setGoldAwardListener, useGoldStore, type GoldPop } from '../../state/goldStore';
 import { CoinIcon } from '../icons/CoinIcon';
 import { useT } from '../../i18n/useT';
+import type { MessageKey } from '../../i18n/i18n';
 import { RankUpHost } from './RankUpHost';
 import { AchievementGoldHost } from './AchievementGoldHost';
 
@@ -169,6 +170,12 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
         style={{ opacity: 0 }}
       >
         +{pop.amount}
+        {/* A purse the server paid says what it is (walkthrough F10): "+250 Baron's welcome". */}
+        {pop.included && NAMED_POPS.has(pop.reason) && (
+          <span className="ml-1.5 text-[0.55em] text-text-primary" data-testid="gold-pop-name">
+            {t(`gold.reason.${pop.reason}` as MessageKey)}
+          </span>
+        )}
         {pop.mult != null && (
           <span className="ml-1.5 text-[0.8em] text-[#C2410C]" data-testid="gold-pop-combo">
             {t('gold.pop.combo', { mult: formatMultiplier(pop.mult) })}
@@ -189,6 +196,9 @@ function FlyingCoins({ pop }: { pop: GoldPop }) {
     </div>
   );
 }
+
+/** Server-paid gold that arrives on its own, without a move the player just made. */
+const NAMED_POPS = new Set<GoldPop['reason']>(['baron_bonus', 'rank', 'rent', 'treasure', 'bot_win', 'bot_repeat', 'daily_plan', 'achievement']);
 
 function BackpayNotice({ amount, onClose }: { amount: number; onClose: () => void }) {
   const t = useT();

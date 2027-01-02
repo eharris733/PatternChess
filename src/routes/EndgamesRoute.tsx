@@ -120,6 +120,8 @@ export function EndgamesRoute() {
     [all],
   );
   const openTheme = parseTheme(searchParams.get('theme'));
+  // The current play-out came from an ending's lesson ("Now practice it").
+  const fromLessonRef = useRef(false);
 
   const dueScenarios = useMemo(
     // Only endings already played come back for review; new ones wait in the list.
@@ -335,6 +337,15 @@ export function EndgamesRoute() {
   };
 
   const backToList = () => {
+    // A play-out started from an ending's own page goes back to where the
+    // visit began (walkthrough F9): the page that linked here, else the
+    // full list. The lesson's "Now practice it" stays on the ending.
+    if (selected && openTheme && !fromLessonRef.current) {
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+      if (idx > 0) navigate(-1);
+      else navigate('/endgames', { replace: true });
+    }
+    fromLessonRef.current = false;
     playout.reset();
     setSelected(null);
     setPreview(null);
@@ -394,7 +405,10 @@ export function EndgamesRoute() {
     if (!practiceTheme || !practice || scenariosQuery.isPending || quota.endgames.pending) return;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
     const position = practice.find((s) => s.practice?.name === practiceTheme);
-    if (position) begin(position);
+    if (position) {
+      fromLessonRef.current = true;
+      begin(position);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [practiceTheme, practice, scenariosQuery.isPending, quota.endgames.pending]);
 
@@ -517,7 +531,8 @@ export function EndgamesRoute() {
     const failedWinIsDraw =
       target === 'win' &&
       playout.terminal !== 'checkmate-by-opponent' &&
-      (playout.terminal === 'stalemate' ||
+      (!!playout.slip?.drawnOut ||
+        playout.terminal === 'stalemate' ||
         playout.terminal === 'draw-rule' ||
         afterSlip == null ||
         -afterSlip > -LOST_AFTER_SLIP_CP);
@@ -588,6 +603,7 @@ export function EndgamesRoute() {
             hintLevel={hint.level}
             hintDisabled={hint.level >= 2 || !playout.refEval || paused || playout.phase !== 'solving'}
             onHint={hint.show}
+            countHints
             externalUrl={null}
             onTakeBack={live ? takeBack : undefined}
             takeBackDisabled={!canTakeBack}

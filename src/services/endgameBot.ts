@@ -63,10 +63,14 @@ export function nearestRosterBot(elo: number, bots: readonly Bot[] = BOTS): Bot 
   return best;
 }
 
-/** The default opponent for a player rated `rating`: nearest villain, playing at rating + 200. */
+/** The story character every play-out defaults to (walkthrough P11: a face from the lore, not Checkham City). */
+export const DEFAULT_ENDGAME_RIVAL_ID = 'graegan';
+
+/** The default opponent for a player rated `rating`: the Graegan, playing at rating + 200. */
 export function defaultEndgameOpponent(rating: number): EndgameOpponent {
   const elo = targetElo(rating, ENDGAME_BOT_OFFSET);
-  return { bot: villain(nearestRosterBot(elo)), elo, isDefault: true };
+  const graegan = STORY_BOTS.find((b) => b.id === DEFAULT_ENDGAME_RIVAL_ID);
+  return { bot: graegan ? challenger(graegan) : villain(nearestRosterBot(elo)), elo, isDefault: true };
 }
 
 /** The opponent for this play-out: the saved pick when it names a villain, else the default. */

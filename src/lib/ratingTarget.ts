@@ -5,7 +5,7 @@ import type { TimeControlCategory } from '../services/chessApiService';
  * per-player percentile (`fetchLichessPercentile`) pins the curve at the
  * player's current rating; ratings around it follow a normal curve with the
  * typical spread of that pool. Chess.com publishes no distribution, so its
- * players get `CHESSCOM_POOL`, and the copy calls it our estimate.
+ * players get `CHESSCOM_POOL` (walkthrough P1: the copy no longer says "our estimate").
  */
 export const POOL_SPREAD: Record<TimeControlCategory, number> = {
   bullet: 340,

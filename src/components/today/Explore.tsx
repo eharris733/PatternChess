@@ -10,7 +10,7 @@ import { useT } from '../../i18n/useT';
 import { CalendarIcon } from '../icons/CalendarIcon';
 import { CourseIcon } from '../icons/CourseIcon';
 import { EndgameIcon } from '../icons/EndgameIcon';
-import { TrophyIcon } from '../icons/TrophyIcon';
+import { PodiumIcon } from '../icons/PodiumIcon';
 import { formatDateRange, nextMeetings, UpcomingEventsCard } from '../insights/UpcomingEventsCard';
 import { LinkRow, OpenRow } from './OpenRow';
 
@@ -67,7 +67,7 @@ export function Explore({ plan }: { plan: DailyPlan }) {
           fact={t('explore.endings.fact')}
           onClick={() => navigate('/endgames?theme=lucena')}
         />
-        <LinkRow id="leaderboards" icon={<TrophyIcon />} title={t('nav.leaderboards')} onClick={() => navigate('/leaderboards')} />
+        <LinkRow id="leaderboards" icon={<PodiumIcon />} title={t('nav.leaderboards')} onClick={() => navigate('/leaderboards')} />
         {showEvents && (
           <OpenRow
             id="tournaments"

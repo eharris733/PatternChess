@@ -1,0 +1,7 @@
+/* The first-visit tours' spotlight and bubble (JourneyTour: /journey and the dashboard). */
+.jr-spot { position: fixed; border: 3px solid #e4b842; box-shadow: 0 0 0 9999px rgba(28, 22, 18, 0.62); transition: all 0.35s ease; pointer-events: none; z-index: 55; }
+.jr-bubble { position: fixed; z-index: 56; transition: top 0.35s, left 0.35s; width: min(330px, calc(100vw - 32px)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .jr-spot, .jr-bubble { transition: none !important; }
+}

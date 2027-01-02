@@ -175,7 +175,8 @@ test('Start today\'s plan stops Train at the goal, then a tap starts openings', 
 
   // No countdown (review round 2): the next step starts on a tap.
   await expect(page.getByTestId('complete-headline')).toHaveText('2 positions trained');
-  await expect(page.getByTestId('complete-progress')).toHaveText('2 positions climbed a step toward mastered.');
+  // No summary sentence (walkthrough P9).
+  await expect(page.getByTestId('complete-progress')).toHaveCount(0);
   await expect(page.getByTestId('plan-run-go')).toHaveText('Start openings');
   await page.getByTestId('plan-run-go').click();
   await expect(page.getByTestId('training-focus-banner')).toContainText('Opening reviews', { timeout: 6_000 });

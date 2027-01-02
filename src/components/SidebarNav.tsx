@@ -1,7 +1,9 @@
+import { goldChipClick } from './gold/GoldExplainer';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { greetingName } from '../lib/greetingName';
 import { returnPathFor, type TrainingFocus } from '../routes/training/trainingFocus';
 import clsx from 'clsx';
+import { JourneyNavBadge } from './journey/JourneyNavBadge';
 import { useAuth } from '../auth/useAuth';
 import { isAdminEmail } from '../auth/admin';
 import { SyncIndicator } from './SyncIndicator';
@@ -12,6 +14,9 @@ import { VaultIcon } from './icons/VaultIcon';
 import { TrainIcon } from './icons/TrainIcon';
 import { AnalyticsIcon } from './icons/AnalyticsIcon';
 import { TrophyIcon } from './icons/TrophyIcon';
+import { PodiumIcon } from './icons/PodiumIcon';
+import { CollectBadge } from './achievements/CollectBadge';
+import { useAchievementCollect } from '../hooks/useAchievementCollect';
 import { EndgameIcon } from './icons/EndgameIcon';
 import { OpeningIcon } from './icons/OpeningIcon';
 import { BishopmanIcon } from './icons/BishopmanIcon';
@@ -43,7 +48,9 @@ const NAV_ITEMS = [
   ...(AVAILABLE_COURSES.length > 0 ? [{ to: '/courses', labelKey: 'nav.courses' as MessageKey, Icon: CourseIcon }] : []),
   // The knight's journey: spend training gold on map jumps and gear (2026-12-29).
   { to: '/journey', labelKey: 'nav.journey' as MessageKey, Icon: PathIcon },
-  { to: '/leaderboards', labelKey: 'nav.leaderboards' as MessageKey, Icon: TrophyIcon },
+  // Achievements you collect (B1, 2027-01-01): the badge counts the ones waiting for Collect.
+  { to: '/achievements', labelKey: 'nav.achievements' as MessageKey, Icon: TrophyIcon },
+  { to: '/leaderboards', labelKey: 'nav.leaderboards' as MessageKey, Icon: PodiumIcon },
   { to: '/vault', labelKey: 'nav.vault' as MessageKey, Icon: VaultIcon },
 ];
 
@@ -72,6 +79,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
   });
   const navItems = isAdminEmail(user?.email) ? [...released, ADMIN_NAV_ITEM] : released;
   const totals = useTrainingTotals();
+  const { count: toCollect } = useAchievementCollect();
   const held = rankFor(totals.data ?? { positions: 0, activeDays: 0 });
   // The star sits outside the truncation, so a long rank name never hides it.
   const rankName = totals.data ? t.label('rank', rankId(held.current), held.current.name) : undefined;
@@ -127,10 +135,18 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
               const isActive = activeFor(item.to, routeActive);
               return (
               <>
-                <span className={clsx('shrink-0', isActive ? 'text-gold-light' : 'text-text-primary')}>
+                <span className={clsx('relative shrink-0', isActive ? 'text-gold-light' : 'text-text-primary')}>
                   <item.Icon className="h-5 w-5" />
+                  {collapsed && item.to === '/achievements' && (
+                    <CollectBadge count={toCollect} className="absolute -right-3 -top-2.5 !h-4 !min-w-[1rem] !text-[10px]" testId="nav-achievements-badge" />
+                  )}
+                  {collapsed && item.to === '/journey' && user && !user.isGuest && <JourneyNavBadge collapsed />}
                 </span>
-                {!collapsed && <span>{t(item.labelKey)}</span>}
+                {!collapsed && <span className="flex-1">{t(item.labelKey)}</span>}
+                {!collapsed && item.to === '/achievements' && (
+                  <CollectBadge count={toCollect} testId="nav-achievements-badge" />
+                )}
+                {!collapsed && item.to === '/journey' && user && !user.isGuest && <JourneyNavBadge collapsed={false} />}
               </>
               );
             }}
@@ -159,6 +175,7 @@ export function SidebarNav({ collapsed, onLogoClick }: { collapsed: boolean; onL
             to={ARMORY_HREF}
             className={clsx('flex min-w-0 items-center hover:bg-accent/10', collapsed ? 'w-full justify-center py-0.5' : 'flex-1 px-3 py-2')}
             aria-label={collapsed ? t('nav.goldArmory') : undefined}
+            onClick={goldChipClick(user?.isGuest ? null : user?.id)}
             data-testid="nav-gold"
           >
             <GoldChip compact={collapsed} rail={collapsed} className={collapsed ? undefined : 'w-full gap-2'} />

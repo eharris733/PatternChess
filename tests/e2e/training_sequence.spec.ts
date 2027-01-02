@@ -124,6 +124,16 @@ test('a stored mate line drills as a two-move sequence', async ({ page }) => {
   await expect(page.getByTestId('drill-solved')).toBeVisible();
 });
 
+test('a premove during the reply plays the next step as soon as it lands (walkthrough F6)', async ({ page }) => {
+  await stubTrainingAuth(page, [makeSequenceBlunder()]);
+  await page.goto('/training');
+  await expect(page.getByText('Move 1 of 2')).toBeVisible();
+  await dragMove(page, { file: 0, rank: 2 }, { file: 0, rank: 7 }); // 1.Ra7
+  // Straight away, while ...Kg8 is still coming: queue 2.Rb8#.
+  await dragMove(page, { file: 1, rank: 1 }, { file: 1, rank: 8 });
+  await expect(page.getByTestId('drill-solved')).toBeVisible({ timeout: 10_000 });
+});
+
 test('a wrong move mid-sequence fails the drill', async ({ page }) => {
   await stubTrainingAuth(page, [makeSequenceBlunder()]);
   await page.goto('/training');
@@ -138,8 +148,9 @@ test('a wrong move mid-sequence fails the drill', async ({ page }) => {
     timeout: 60_000,
   });
 
-  // A miss slides back to the start by itself (2026-12-16): no buttons, no requeue.
+  // A miss holds until Try again on the board (walkthrough F4), then goes back to the start; no requeue.
   await expect(page.getByTestId('drill-try-again')).toHaveCount(0);
+  await page.getByTestId('drill-slide-back').click();
   await expect(page.getByText('Move 1 of 2')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', '1');
   // The retry solves it; it was already counted, so it doesn't climb.
@@ -152,7 +163,7 @@ test('a wrong move mid-sequence fails the drill', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('a miss slides back under the thumb with no result bar to dismiss', async ({ page }) => {
+  test('a miss slides back under the thumb after one tap, with no result bar to dismiss', async ({ page }) => {
     await stubTrainingAuth(page, [makeSequenceBlunder()]);
     await page.goto('/training');
 
@@ -162,6 +173,7 @@ test.describe('on a phone', () => {
     await dragMove(page, { file: 0, rank: 7 }, { file: 0, rank: 1 });
 
     await expect(page.getByTestId('drill-miss')).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId('drill-slide-back').click();
     await expect(page.getByText('Move 1 of 2')).toBeVisible({ timeout: 10_000 });
   });
 });

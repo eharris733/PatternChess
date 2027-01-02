@@ -208,16 +208,19 @@ async function expectNoAnswer(page: Page) {
 
 /** A miss slides back to the position on its own: the board is live again. */
 async function waitForSlideBack(page: Page, used: number) {
+  // A miss holds on the board until Try again (walkthrough F4).
+  await page.getByTestId('drill-slide-back').click();
   await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 10_000 });
   await expect(page.getByTestId('drill-tries')).toHaveAttribute('data-used', String(used));
   await expect(page.getByText('White to play')).toBeVisible();
 }
 
-test('a miss slides back with no button; misses 1 and 2 show no answer, the third reveals it', async ({ page }) => {
+test('a miss waits for Try again; misses 1 and 2 show no answer, the third reveals it', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: false, blunders: [makeBlunder()] });
   await startAndMiss(page);
-  // No Try again / Next: the board resets by itself.
+  // The board holds the miss until Try again, on the board itself.
   await expect(page.getByTestId('drill-try-again')).toHaveCount(0);
+  await expect(page.getByTestId('drill-slide-back-button')).toBeVisible();
   await waitForSlideBack(page, 1);
   await expectNoAnswer(page);
 
@@ -266,7 +269,7 @@ test('the show-answer profile flag no longer reveals early: still three tries', 
 test('a tap on the board during a miss slides it back at once', async ({ page }) => {
   await stubTrainingAuth(page, { autoplayRefutation: true, blunders: [makeBlunder()] });
   await startAndMiss(page);
-  await expect(page.getByTestId('drill-slide-back')).toContainText('Tap to try again');
+  await expect(page.getByTestId('drill-slide-back')).toContainText(/Try again \(Space\)|Tap to try again/);
   await page.getByTestId('drill-slide-back').click();
   await expect(page.getByTestId('drill-miss')).toHaveCount(0, { timeout: 1_000 });
   await expect(page.getByText('White to play')).toBeVisible();

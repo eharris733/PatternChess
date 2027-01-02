@@ -64,7 +64,6 @@ const LeaderboardsRoute = lazy(() =>
 );
 const JourneyRoute = lazy(() => import('./routes/JourneyRoute'));
 const GameReviewRoute = lazy(() => import('./routes/GameReviewRoute').then((m) => ({ default: m.GameReviewRoute })));
-const PlayRoute = lazy(() => import('./routes/PlayRoute').then((m) => ({ default: m.PlayRoute })));
 const PlayHubRoute = lazy(() => import('./routes/PlayHubRoute').then((m) => ({ default: m.PlayHubRoute })));
 const StoryMapRoute = lazy(() => import('./routes/StoryMapRoute').then((m) => ({ default: m.StoryMapRoute })));
 const BotGameRoute = lazy(() => import('./routes/BotGameRoute').then((m) => ({ default: m.BotGameRoute })));
@@ -213,7 +212,8 @@ export default function App() {
         <Route path="/endgames" element={<EndgamesRoute />} />
         <Route path="/endgames/lesson/:theme" element={<EndgameLessonRoute />} />
         <Route path="/play" element={<PlayHubRoute />} />
-        <Route path="/play/checkham-city" element={<PlayRoute />} />
+        {/* Checkham City left Play on 2027-01-01 (the campaign is The Lord of the Board); old links land on /play. */}
+        <Route path="/play/checkham-city" element={<Navigate to="/play" replace />} />
         <Route path="/play/lord-of-the-board" element={<StoryMapRoute />} />
         <Route path="/play/:botId" element={<BotGameRoute />} />
         <Route path="/review/:gameId" element={<GameReviewRoute />} />

@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
 import { GoldTally } from '../gold/GoldTally';
-import { TomorrowLine } from './TomorrowLine';
 import { useRentClaim } from '../../hooks/useJourney';
 import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import { useIsFetching } from '@tanstack/react-query';
@@ -68,6 +67,7 @@ export function TrainingCompleteScreen({
   mastered = 0,
   returnLabel = null,
   onReturn = null,
+  campaignNext = null,
   onKeepTraining,
   onBackToDashboard,
   onStartFocus,
@@ -95,9 +95,11 @@ export function TrainingCompleteScreen({
   /** Positions that moved up a mastery box, and those that reached mastered. */
   boxesUp?: number;
   mastered?: number;
-  /** "Back to the lesson" when the session came from a course: the one link back. */
+  /** "Back to the campaign" when the session was a campaign tactics stop: the one link back. */
   returnLabel?: string | null;
   onReturn?: (() => void) | null;
+  /** A campaign tactics stop: the main button leads on to its duel ("Duel Radomir"). */
+  campaignNext?: { label: string; go: () => void } | null;
   onKeepTraining: () => void;
   onBackToDashboard: () => void;
   /** Start another /training focus in place (the "Next" nudge for the Train and Openings steps). */
@@ -228,8 +230,7 @@ export function TrainingCompleteScreen({
     return (
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
-        <GoldTally />
-        <TomorrowLine />
+        <GoldTally planDone />
         <PlanDoneSummary plan={plan} showGoal />
         <Recommended plan={plan} />
         <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
@@ -258,11 +259,6 @@ export function TrainingCompleteScreen({
   // An openings session started by hand offers openings, until today's are used up.
   const goOn = nudge && (planRun || !openings || limited) ? nudge : null;
   const back = onReturn && returnLabel ? { label: returnLabel, go: onReturn } : null;
-  const progress = [
-    missed > 0 && totalCorrect > 0 ? t('train.complete.firstTry', { count: totalCorrect }) : null,
-    boxesUp > 0 ? t('train.complete.movedUp', { count: boxesUp }) : null,
-    missed > 0 ? t('train.complete.backTomorrow', { count: missed }) : null,
-  ].filter(Boolean);
 
   const upsell = (
     // One tap to Stripe on the band's default plan (annual in band D); "See plans" opens the full sheet.
@@ -314,16 +310,10 @@ export function TrainingCompleteScreen({
       </h1>
       {results.length > 0 && <SessionSegments results={results} />}
       <GoldTally />
-      {totalAttempted > 0 && <TomorrowLine />}
       {mastered > 0 && (
         <p className="flex items-center gap-3 text-text-primary" data-testid="complete-mastered">
           <MasteryDots cycleNumber={SPACED_REPETITION_DAYS.length} pop />
           {t('train.complete.mastered', { count: mastered })}
-        </p>
-      )}
-      {progress.length > 0 && (
-        <p className="text-text-primary" data-testid="complete-progress">
-          {progress.join(' ')}
         </p>
       )}
       {limited && (!goOn || totalAttempted === 0) && (
@@ -340,7 +330,11 @@ export function TrainingCompleteScreen({
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
-      {!settled && !waited ? (
+      {campaignNext && totalAttempted > 0 ? (
+        <button type="button" className="btn-primary" onClick={campaignNext.go} data-testid="campaign-to-duel">
+          {campaignNext.label}
+        </button>
+      ) : !settled && !waited ? (
         // The plan's counts decide which button this is: never swap it under a finger.
         <Skeleton className="h-11 w-full" />
       ) : goOn && limited ? (

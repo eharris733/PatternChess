@@ -208,15 +208,14 @@ test('knight arm: "Make your knight" after five positions, then a wall that save
   await expect(step).toHaveCount(0);
 });
 
-test('knight arm: "Later" goes straight to the wall, which names the positions and gold', async ({ page }) => {
-  const rpc = await setup(page, [], positions.length, { knight: 'knight', gold: 40 });
+test('knight arm: no Skip on Make your knight, only Shuffle and Continue (walkthrough F11)', async ({ page }) => {
+  await setup(page, [], positions.length, { knight: 'knight', gold: 40 });
   await startAsGuest(page);
   await solveFive(page, () => page.keyboard.press('Space'));
-  await page.getByTestId('guest-knight').getByRole('button', { name: 'Later' }).click();
-  const wall = page.getByTestId('guest-wall');
-  await expect(wall.getByRole('heading', { name: 'Save your 5 positions' })).toBeVisible();
-  await expect(page.getByTestId('guest-wall-found')).toContainText('Sign up to keep them and the 40 gold you earned.');
-  expect(rpc.callsTo('profile.update').filter((c) => 'avatar' in (c.args.patch ?? {}))).toHaveLength(0);
+  const step = page.getByTestId('guest-knight');
+  await expect(step.getByTestId('face-actions').getByRole('button')).toHaveText(['Shuffle', /./]);
+  await expect(step.getByRole('button', { name: 'Later' })).toHaveCount(0);
+  await expect(step.getByTestId('face-skip')).toHaveCount(0);
 });
 
 test('a guest drills blunders only: opening drills wait for an account', async ({ page }) => {
@@ -334,8 +333,9 @@ test('the onboarding questions: time controls start the import, answers are save
   // Minutes: 20 is Prodigy.
   await page.getByTestId('onb-minutes-slider').fill('3');
   await expect(page.getByTestId('onb-minutes-level')).toHaveText('Prodigy');
-  // The top free plan names the price of more.
-  await expect(page.getByTestId('onb-minutes-unlimited')).toHaveText('Want more than 20 a day? Barons train with no daily limit, from $5/month.');
+  await expect(page.getByTestId('onb-minutes-knight')).toHaveAttribute('data-level', 'obsessed');
+  // No Baron line on the time screen (walkthrough P3).
+  await expect(page.getByTestId('onb-minutes-unlimited')).toHaveCount(0);
   // Only the question: the plan comes on its own screen.
   await expect(page.getByText('20 blunders')).toHaveCount(0);
   await page.getByTestId('onb-minutes-next').click();

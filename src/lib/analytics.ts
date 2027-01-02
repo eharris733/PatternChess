@@ -60,6 +60,8 @@ export type AnalyticsEvent =
   | 'rent_collected'
   | 'crown_square_viewed'
   | 'journey_intro_step'
+  | 'dash_tour_step'
+  | 'achievement_collected'
   | 'course_day_completed'
   | 'course_subscribe_clicked'
   | 'app_opened'

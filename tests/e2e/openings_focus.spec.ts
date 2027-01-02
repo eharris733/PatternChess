@@ -190,5 +190,5 @@ test('the Vault has no Repertoire tab, and ?tab=repertoire falls back', async ({
   await stub(page);
   await page.goto('/vault?tab=repertoire');
   await expect(page.getByTestId('vault-tab-repertoire')).toHaveCount(0);
-  await expect(page.getByTestId('vault-tab-blunders')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('vault-tab-games')).toHaveAttribute('aria-selected', 'true');
 });

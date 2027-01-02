@@ -2,7 +2,8 @@
  * Earned gear and shown loadouts (2026-12-29, Baron round 2: one knight =
  * your avatar).
  *
- * - `grantEarnedGear`: the armory items that are never on the map
+ * - `grantEarnedGear`: the armory items that are never on the map (plus the
+ *   starter Wooden Sword everyone gets, worn when the weapon slot is empty)
  *   (src/lib/equipment.ts `earned`): the old avatar's story skins, wings and
  *   crowns. A story item is granted once its challenger is beaten in The Lord
  *   of the Board (Apollyon's via his deal too), judged on the server's own
@@ -57,6 +58,7 @@ export async function grantEarnedGear(db: D1Database, userId: string): Promise<s
 
   const due = missing.filter((i) => {
     const e = i.earned!;
+    if ('starter' in e) return true;
     if ('story' in e) return story.has(e.story);
     return positions >= e.rung || (supporter && wearsOldPart(i, avatar));
   });
@@ -65,9 +67,11 @@ export async function grantEarnedGear(db: D1Database, userId: string): Promise<s
   const wornSlots = new Set(ownedRows.filter((r) => r.equipped).map((r) => itemById(r.item_id)?.slot).filter((s): s is Slot => !!s));
   const now = nowIso();
   for (const item of due) {
-    const wear = wearsOldPart(item, avatar) && !wornSlots.has(item.slot);
+    const e = item.earned!;
+    // The starter sword is worn at once unless the knight already holds a weapon.
+    const wear = ('starter' in e || wearsOldPart(item, avatar)) && !wornSlots.has(item.slot);
     if (wear) wornSlots.add(item.slot);
-    const source = 'story' in item.earned! ? `story:${item.earned.story}` : `rung:${item.earned!.rung}`;
+    const source = 'starter' in e ? 'starter' : 'story' in e ? `story:${e.story}` : `rung:${e.rung}`;
     await run(
       db,
       'INSERT INTO armory_items (user_id, item_id, level, equipped, source, acquired_at) VALUES (?, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING',

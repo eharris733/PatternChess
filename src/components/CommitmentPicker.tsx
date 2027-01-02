@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
+import { PixelKnight } from './journey/pixels';
+import { PLAN_KNIGHT } from '../lib/planKnights';
 import { useAuth } from '../auth/useAuth';
 import { supabaseService } from '../services/supabaseService';
 import {
@@ -157,6 +159,9 @@ export function CommitmentPicker() {
               className={clsx('panel-row !min-h-0 !py-2.5', active && 'bg-gold-light/25')}
             >
               {radio(active)}
+              <span className="shrink-0 border border-text-primary/40 bg-paper" aria-hidden data-testid={`commitment-knight-${level}`}>
+                <PixelKnight equipped={PLAN_KNIGHT[level]} banner={false} className="h-10 w-10" />
+              </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 font-semibold">
                   {isLocked && <LockIcon className="h-3.5 w-3.5 shrink-0" />}
