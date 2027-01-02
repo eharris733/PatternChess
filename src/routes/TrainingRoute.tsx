@@ -23,6 +23,7 @@ import { useOpeningFocus } from '../hooks/useOpeningFocus';
 import { useOpeningTable } from '../hooks/useOpeningTable';
 import { planOpeningDrills } from '../lib/openingFocus';
 import { sessionOpeningKey } from '../lib/openingPicks';
+import { openingFamilyName } from '../components/training/OpeningPicker';
 import { fetchGamesByIds, applyContextFilter, filterLabel } from './training/trainingQueue';
 import {
   returnLabel,
@@ -249,11 +250,21 @@ function TrainingSession({
     [walkArrow, state.shapes],
   );
   const queueEmpty = state.phase === 'empty' || state.phase === 'complete';
+  // A plan run tops its due queue up with practice ahead, so one session
+  // covers the whole step: a due queue shorter than the step's goal used to end
+  // on a complete screen that offered the same step again (walkthrough F1).
+  const topUp = planRun && !practiceAhead && !focusIds;
   const upcoming = useUpcomingBlunders(practiceAheadParams(effectiveState), {
-    enabled: practiceAhead || queueEmpty,
+    enabled: practiceAhead || queueEmpty || topUp,
   });
   const sourceQuery = practiceAhead ? upcoming : dueBlunders;
-  const sourceData = sourceQuery.data;
+  const sourceData = useMemo(() => {
+    if (!topUp) return sourceQuery.data;
+    if (!dueBlunders.data || !upcoming.data) return undefined;
+    const due = new Set(dueBlunders.data.map((b) => b.id));
+    return [...dueBlunders.data, ...upcoming.data.filter((b) => !due.has(b.id))];
+  }, [topUp, sourceQuery.data, dueBlunders.data, upcoming.data]);
+  const dueIds = useMemo(() => new Set((dueBlunders.data ?? []).map((b) => b.id)), [dueBlunders.data]);
   // With nothing due at all, skip the landing picker: the empty state (with
   // its "Practice ahead") renders directly instead of a flash of the picker.
   // "Change focus" and "Pick a focus" open the picker regardless.
@@ -312,7 +323,11 @@ function TrainingSession({
       list = list.filter((b) => !(b.lastDrilledAt && localDate(planTz, b.lastDrilledAt) === today));
       // Openings left out of the plan never show up in it.
       const games = new Map((openingTable.table?.rows ?? []).map((r) => [r.key, r.games]));
-      list = planOpeningDrills(list, openingFocus, games);
+      // Due reviews first, then practice ahead, each most-played opening first.
+      list = [
+        ...planOpeningDrills(list.filter((b) => dueIds.has(b.id)), openingFocus, games),
+        ...planOpeningDrills(list.filter((b) => !dueIds.has(b.id)), openingFocus, games),
+      ];
     }
     if (motifFilter) list = list.filter((b) => b.motifs.includes(motifFilter));
     if (needsGames) {
@@ -338,6 +353,7 @@ function TrainingSession({
     showcase,
     leadIds,
     sourceData,
+    dueIds,
     practiceAhead,
     planRun,
     planTz,
@@ -909,6 +925,9 @@ function TrainingSession({
     >
       <span className="font-mono text-xs uppercase tracking-tight text-gold-dark">
         {t('train.banner.positions', { focus: activeFilterLabel, count: sessionTotalOf(state) })}
+        {blunder?.kind === 'opening' && blunder.drillData && 'openingFamily' in blunder.drillData && blunder.drillData.openingFamily
+          ? ` · ${openingFamilyName(blunder.drillData.openingFamily)}`
+          : ''}
       </span>
       <span className="flex items-baseline gap-3">
         {returnPath && (

@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
 import { GoldTally } from '../gold/GoldTally';
-import { TomorrowLine } from './TomorrowLine';
 import { useRentClaim } from '../../hooks/useJourney';
 import { useDailyGoldClaim } from '../../hooks/useDailyGold';
 import { useIsFetching } from '@tanstack/react-query';
@@ -228,8 +227,7 @@ export function TrainingCompleteScreen({
     return (
       <div className="max-w-2xl mx-auto flex flex-col gap-5" data-testid="training-complete" data-plan-done="true">
         <h1 className="heading-lg">{t('train.complete.planDone')}</h1>
-        <GoldTally />
-        <TomorrowLine />
+        <GoldTally planDone />
         <PlanDoneSummary plan={plan} showGoal />
         <Recommended plan={plan} />
         <button type="button" className="self-start text-sm text-text-primary underline underline-offset-2" onClick={onBackToDashboard}>
@@ -258,11 +256,6 @@ export function TrainingCompleteScreen({
   // An openings session started by hand offers openings, until today's are used up.
   const goOn = nudge && (planRun || !openings || limited) ? nudge : null;
   const back = onReturn && returnLabel ? { label: returnLabel, go: onReturn } : null;
-  const progress = [
-    missed > 0 && totalCorrect > 0 ? t('train.complete.firstTry', { count: totalCorrect }) : null,
-    boxesUp > 0 ? t('train.complete.movedUp', { count: boxesUp }) : null,
-    missed > 0 ? t('train.complete.backTomorrow', { count: missed }) : null,
-  ].filter(Boolean);
 
   const upsell = (
     // One tap to Stripe on the band's default plan (annual in band D); "See plans" opens the full sheet.
@@ -314,16 +307,10 @@ export function TrainingCompleteScreen({
       </h1>
       {results.length > 0 && <SessionSegments results={results} />}
       <GoldTally />
-      {totalAttempted > 0 && <TomorrowLine />}
       {mastered > 0 && (
         <p className="flex items-center gap-3 text-text-primary" data-testid="complete-mastered">
           <MasteryDots cycleNumber={SPACED_REPETITION_DAYS.length} pop />
           {t('train.complete.mastered', { count: mastered })}
-        </p>
-      )}
-      {progress.length > 0 && (
-        <p className="text-text-primary" data-testid="complete-progress">
-          {progress.join(' ')}
         </p>
       )}
       {limited && (!goOn || totalAttempted === 0) && (

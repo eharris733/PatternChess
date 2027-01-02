@@ -405,9 +405,9 @@ test('"Today\'s plan: done" shows once every plan step is done', async ({ page }
   // The collapsed summary and Explore (2026-12-16 review, item 10).
   await expect(done.getByTestId('plan-done')).toContainText("Today's workout is done");
   await expect(done.getByTestId('plan-run-go')).toHaveCount(0);
-  // Why tomorrow (audit 3.5): what's due and the streak bonus a session then reaches.
-  await expect(done.getByTestId('complete-tomorrow-due')).toHaveText('4 positions due');
-  await expect(done.getByTestId('complete-tomorrow-streak')).toHaveText(/Your streak bonus goes to \+\d+%/);
+  // No Tomorrow box (walkthrough P9): the ledger and the next step carry the screen.
+  await expect(done.getByTestId('complete-tomorrow-due')).toHaveCount(0);
+  await expect(done.getByTestId('gold-tally')).toBeVisible();
   // Day 0, no bot beaten yet: the first villain and its gold lead, then the last game (audit 3.3, 3.4).
   const rows = done.getByTestId('recommended').getByRole('listitem');
   await expect(rows.first()).toContainText('Play Pawnguin');

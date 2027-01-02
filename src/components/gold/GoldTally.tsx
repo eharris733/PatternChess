@@ -9,7 +9,6 @@ import { cheapestJump, jumpOptions, mapById } from '../../lib/journey';
 import type { GoldReason } from '../../lib/gold';
 import { openSupporterUnlock } from '../../state/supporterUnlockStore';
 import { CoinIcon } from '../icons/CoinIcon';
-import { JourneyNudge } from '../journey/JourneyNudge';
 import { useT } from '../../i18n/useT';
 import type { MessageKey } from '../../i18n/i18n';
 
@@ -52,9 +51,11 @@ const pct = (part: number, base: number) => (base > 0 ? Math.round((100 * part) 
  * strip "Barons earn double: this session pays N" (opens the Baron sheet),
  * and everyone the gold still needed for the next map jump. The numbers are
  * the server's (goldStore.settle) once the drill writes have answered.
- * With nothing earned it falls back to the journey nudge.
+ * It shows even when nothing was earned (walkthrough F3: the ledger stays where
+ * you expect it), and it never offers a jump while today's plan is still going
+ * (F2): `planDone` adds the journey nudge once the plan is finished.
  */
-export function GoldTally() {
+export function GoldTally({ planDone = false }: { planDone?: boolean }) {
   const t = useT();
   const session = useGoldStore((s) => s.session);
   const baron = useGoldStore((s) => s.baron);
@@ -95,12 +96,16 @@ export function GoldTally() {
     return () => window.clearTimeout(id);
   }, [shownLines, rows.length]);
   const rolled = useCountUp(total, shownLines >= rows.length && total > 0, 900);
-  if (total <= 0) return <JourneyNudge />;
   const baronPays = total * 2;
 
   return (
     <section className="flex flex-col gap-2 border-2 border-text-primary bg-surface p-4 shadow-card" data-testid="gold-tally">
       <span className="heading-md">{t('gold.tally.title')}</span>
+      {rows.length === 0 && (
+        <p className="text-sm text-text-primary" data-testid="gold-tally-none">
+          {t('gold.tally.none')}
+        </p>
+      )}
       <ul className="flex flex-col gap-1.5">
         {rows.map((l, i) => (
           <li
@@ -123,7 +128,7 @@ export function GoldTally() {
           </span>
         </span>
       </div>
-      {!baron && (
+      {!baron && total > 0 && (
         <button
           type="button"
           onClick={() => openSupporterUnlock({ item: t('gold.tally.baronItem'), earnHint: t('gold.tally.baronPays', { amount: baronPays.toLocaleString() }) })}
@@ -136,7 +141,7 @@ export function GoldTally() {
           <span className="truncate whitespace-nowrap sm:hidden">{t('gold.tally.baronPaysShort', { amount: baronPays.toLocaleString() })}</span>
         </button>
       )}
-      <NextJumpBar />
+      <NextJumpBar planDone={planDone} />
     </section>
   );
 }
@@ -147,7 +152,7 @@ export function GoldTally() {
  * jump: it's free" before the first one, then how far the knight is along
  * its rank (audit row 3.5).
  */
-function NextJumpBar() {
+function NextJumpBar({ planDone }: { planDone: boolean }) {
   const t = useT();
   const { data: s } = useJourney();
   const display = useGoldStore((st) => st.display);
@@ -162,14 +167,22 @@ function NextJumpBar() {
     return cheapestJump(jumpOptions(map, m, { gold, baron: s.baron, discountPct: s.perks?.jumps ?? 0, firstJump: false }));
   }, [s, gold]);
   const jump =
-    s?.firstJump ? (
+    s?.firstJump && !planDone ? (
+      <span className="text-sm font-semibold text-text-primary" data-testid="gold-tally-first-jump">
+        {t('journey.firstJumpAfterPlan')}
+      </span>
+    ) : s?.firstJump ? (
       <Link to="/journey" className="text-sm font-semibold text-text-primary underline underline-offset-2" data-testid="gold-tally-first-jump">
         {t('journey.firstJump')}
       </Link>
     ) : next && next.cost > 0 ? (
       <div className="flex flex-col gap-1.5" data-testid="gold-tally-next-jump">
         <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
-          {gold < next.cost ? t('journey.nextJump', { count: next.cost - gold }) : t('journey.nextJumpReady')}
+          {gold < next.cost
+            ? t('journey.nextJump', { count: next.cost - gold })
+            : planDone
+              ? t('journey.nextJumpReady')
+              : t('journey.nextJumpAfterPlan')}
         </span>
         <Bar frac={gold / next.cost} gold />
       </div>
