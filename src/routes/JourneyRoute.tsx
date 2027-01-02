@@ -37,6 +37,19 @@ import type { MessageKey } from '../i18n/i18n';
  * blacksmith's hammer, and crown squares open for Barons. Rules in
  * src/lib/journey.ts, enforced again by functions/_shared/rpc/journey.ts.
  */
+/** The first-visit tour's length (copy tour.1…tour.6). */
+const TOUR_STEPS = 6;
+
+/**
+ * Where the tour's arrow points on the jump step: a free square, the lowest
+ * rank first (then the rightmost), so it stays clear of the bubble above.
+ */
+function tourPointSquare(options: readonly JumpOption[]): string | null {
+  const free = options.filter((o) => o.cost === 0 && o.kind !== 'travel');
+  free.sort((a, z) => Number(a.sq[1]) - Number(z.sq[1]) || z.sq.charCodeAt(0) - a.sq.charCodeAt(0));
+  return free[0]?.sq ?? null;
+}
+
 export default function JourneyRoute() {
   const { t, prizeLabel, prizeSub } = usePricedJourneyWords();
   const [params, setParams] = useSearchParams();
@@ -84,7 +97,7 @@ export default function JourneyRoute() {
     if (s.introAt) return;
     const saved = Number(tourKey ? localStorage.getItem(tourKey) : NaN);
     const start = s.firstJump ? (Number.isInteger(saved) && saved >= 0 && saved <= 2 ? saved : 0) : Number.isInteger(saved) && saved >= 3 ? saved : 3;
-    if (start >= 5) return;
+    if (start >= TOUR_STEPS) return;
     setTour(start);
     track('journey_intro_step', { step: start + 1, resumed: start > 0 || undefined });
   }, [s, tab, tourKey]);
@@ -97,6 +110,14 @@ export default function JourneyRoute() {
       /* private mode */
     }
   }, [tour, tourKey]);
+
+  // The "open the armory" step moves on when the player opens it.
+  useEffect(() => {
+    if (tour === 3 && tab === 'armory') {
+      setTour(4);
+      track('journey_intro_step', { step: 5 });
+    }
+  }, [tour, tab]);
 
   const mapId = viewMap ?? s?.currentMap ?? 'hamlet';
   const map = mapById(mapId)!;
@@ -113,7 +134,7 @@ export default function JourneyRoute() {
   const doneTour = useCallback(() => {
     void supabaseService.markJourneyIntroDone().catch(() => {});
     try {
-      if (tourKey) localStorage.setItem(tourKey, '5');
+      if (tourKey) localStorage.setItem(tourKey, String(TOUR_STEPS));
     } catch {
       /* private mode */
     }
@@ -130,11 +151,13 @@ export default function JourneyRoute() {
     setTour((i) => {
       if (i == null) return null;
       const n = i + 1;
-      if (n >= 5) {
+      if (n >= TOUR_STEPS) {
         doneTour();
-        track('journey_intro_step', { step: 5, done: true });
+        track('journey_intro_step', { step: TOUR_STEPS, done: true });
         return null;
       }
+      // From the armory step back to the map, where Train is.
+      if (i === 4) setParams({}, { replace: true });
       track('journey_intro_step', { step: n + 1 });
       return n;
     });
@@ -223,8 +246,10 @@ export default function JourneyRoute() {
       if (next) setViewMap(next.id);
     }
     if (tour === 2) {
-      setTour(3);
-      track('journey_intro_step', { step: 4 });
+      // Gear goes to the armory steps; a purse or an estate straight to Train.
+      const n = p.type === 'item' ? 3 : 5;
+      setTour(n);
+      track('journey_intro_step', { step: n + 1 });
     }
   };
 
@@ -283,11 +308,18 @@ export default function JourneyRoute() {
     }
   };
 
+  // After the first jump the tour takes the player to the armory to wear the
+  // prize, then to Train (walkthrough F13).
   const tourSteps: TourStep[] = [
     { target: () => [boardRef.current?.token() ?? null], placeBy: () => [boardRef.current?.element() ?? null] },
     { target: () => [boardRef.current?.element() ?? null] },
     { target: () => [boardRef.current?.element() ?? null, listRef.current], wait: true },
-    { target: () => [armoryTabRef.current] },
+    { target: () => [armoryTabRef.current], wait: true },
+    {
+      target: () => [
+        document.querySelector<HTMLElement>('[data-testid="armory-equip-nudge"]') ?? document.querySelector<HTMLElement>('[data-armory-portrait]'),
+      ],
+    },
     { target: () => [trainRef.current] },
   ];
 
@@ -346,6 +378,7 @@ export default function JourneyRoute() {
               }}
               locked={busy || (tour != null && tour < 2)}
               hidePaths={tour === 0}
+              pointAt={tour === 2 ? tourPointSquare(options) : null}
             />
           </div>
 

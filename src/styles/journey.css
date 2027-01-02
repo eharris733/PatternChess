@@ -84,3 +84,25 @@
     width: min(calc(100dvh - 9.75rem), calc(100% - 28.5rem));
   }
 }
+
+/* The tour's pointer at the first free jump (walkthrough F12). */
+.jr-point {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  animation: jr-point-bob 0.9s ease-in-out infinite;
+}
+.jr-point svg {
+  width: 44%;
+  max-width: 2.25rem;
+  filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.6));
+}
+@keyframes jr-point-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(18%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jr-point { animation: none; }
+}

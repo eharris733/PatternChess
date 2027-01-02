@@ -90,6 +90,8 @@ test('the tour leads to a free first jump, its reveal, and the knight wearing it
   await expect(tour).toHaveAttribute('data-step', '2');
   await page.getByTestId('tour-next').click();
   await expect(tour).toHaveAttribute('data-step', '3');
+  // A pulsing arrow on a free square (walkthrough F12).
+  await expect(page.getByTestId('journey-point')).toHaveAttribute('data-sq', 'd2');
 
   // The first ring from b1 glows, every square in it free.
   for (const sq of ['a3', 'c3', 'd2']) {
@@ -107,14 +109,19 @@ test('the tour leads to a free first jump, its reveal, and the knight wearing it
   await expect(reveal).toHaveCount(0);
   await rec.waitFor('armory.equip', (a) => a.itemId === 'straw-hood');
 
+  // Then the armory, to see it worn, then Train (walkthrough F13).
   await expect(tour).toHaveAttribute('data-step', '4');
+  await expect(page.getByTestId('journey-point')).toHaveCount(0);
+  await expect(page.getByTestId('tour-next')).toHaveCount(0);
+  await page.getByTestId('journey-tab-armory').click();
+  await expect(tour).toHaveAttribute('data-step', '5');
+  await expect(page.getByTestId('armory-slot-helm')).toHaveAttribute('data-item', 'straw-hood');
   await page.getByTestId('tour-next').click();
+  await expect(tour).toHaveAttribute('data-step', '6');
+  await expect(page.getByTestId('journey-train')).toBeVisible();
   await page.getByTestId('tour-next').click();
   await expect(tour).toHaveCount(0);
   await rec.waitFor('journey.introDone');
-
-  await page.getByTestId('journey-tab-armory').click();
-  await expect(page.getByTestId('armory-slot-helm')).toHaveAttribute('data-item', 'straw-hood');
 });
 
 test('after the first jump, prices show and a short square says how much more gold it needs', async ({ page }) => {
