@@ -22,14 +22,12 @@ beforeEach(() => {
 });
 
 describe('endgame bot choice', () => {
-  it('names the roster villain nearest rating + 200, playing at rating + 200', () => {
+  it('defaults to the Graegan, playing at rating + 200 (walkthrough P11)', () => {
     const opp = defaultEndgameOpponent(1520);
     expect(opp.elo).toBe(1720);
-    expect(opp.bot.id).toBe('smothered-mate'); // 1800 beats 1600
+    expect(opp.bot).toMatchObject({ id: 'graegan', name: 'The Graegan', from: 'story' });
     expect(opp.isDefault).toBe(true);
-    expect(defaultEndgameOpponent(1000).bot.id).toBe('rookler'); // 1200
-    expect(defaultEndgameOpponent(2400).bot.id).toBe('clown-with-the-crown');
-    expect(defaultEndgameOpponent(2400).elo).toBe(2600);
+    expect(defaultEndgameOpponent(2400)).toMatchObject({ elo: 2600, bot: { id: 'graegan' } });
   });
 
   it('breaks a tie toward the stronger villain', () => {
@@ -41,7 +39,7 @@ describe('endgame bot choice', () => {
     const pick = endgameOpponent(1520, 'two-knights');
     expect(pick).toMatchObject({ elo: 1400, isDefault: false });
     expect(pick.bot.id).toBe('two-knights');
-    expect(endgameOpponent(1520, 'smothered-mate')).toMatchObject({ elo: 1720, isDefault: true });
+    expect(endgameOpponent(1520, 'graegan')).toMatchObject({ elo: 1720, isDefault: true });
     expect(endgameOpponent(1520, 'no-such-bot').isDefault).toBe(true);
   });
 

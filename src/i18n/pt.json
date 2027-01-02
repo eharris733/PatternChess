@@ -706,6 +706,8 @@
   "board.hint": "Dica",
   "board.showMove": "Mostrar lance",
   "board.hintShown": "Dica mostrada",
+  "board.hintCount": "Dica {n} de 2",
+  "board.noHintsLeft": "Sem dicas restantes",
   "board.hintTitle1": "Destacar a peça a mover (grátis)",
   "board.hintTitle2": "Mostrar o lance completo (esta tentativa não conta como acerto)",
   "board.elapsed": "Tempo decorrido",

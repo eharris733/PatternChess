@@ -706,6 +706,8 @@
   "board.hint": "Pista",
   "board.showMove": "Mostrar jugada",
   "board.hintShown": "Pista mostrada",
+  "board.hintCount": "Pista {n} de 2",
+  "board.noHintsLeft": "No quedan pistas",
   "board.hintTitle1": "Resaltar la pieza que se mueve (gratis)",
   "board.hintTitle2": "Mostrar la jugada completa (este intento no cuenta como acierto)",
   "board.elapsed": "Tiempo transcurrido",

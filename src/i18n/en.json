@@ -706,6 +706,8 @@
   "board.hint": "Hint",
   "board.showMove": "Show move",
   "board.hintShown": "Hint shown",
+  "board.hintCount": "Hint {n} of 2",
+  "board.noHintsLeft": "No hints left",
   "board.hintTitle1": "Highlight the piece to move (free)",
   "board.hintTitle2": "Show the full move (no credit for this attempt)",
   "board.elapsed": "Elapsed time",
