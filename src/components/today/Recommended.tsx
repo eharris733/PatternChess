@@ -25,7 +25,7 @@ import { OpeningBoard } from '../openings/OpeningCard';
 import { VideoStill } from '../courses/CourseThumbnail';
 import { themeName } from '../endgame/EndgameThemes';
 import { ChevronIcon } from '../icons/ChevronIcon';
-import { BotPortrait, type PortraitId } from '../bots/BotPortrait';
+import { StoryPortrait, type StoryPortraitId } from '../story/StoryPortrait';
 import { GOLD_RATES } from '../../lib/gold';
 import { isAccountDay0 } from '../../lib/dailyLimit';
 import { localDate } from '../../services/streakService';
@@ -161,7 +161,7 @@ export function Recommended({ plan, limit = 4 }: { plan: DailyPlan; limit?: numb
   const playItem: Item = firstBot
     ? {
         id: 'play',
-        picture: <BotPortrait id={firstBot.id as PortraitId} expr="smug" className={clsx(PICTURE, 'bg-surface')} title={firstBot.name} />,
+        picture: <StoryPortrait id={firstBot.id as StoryPortraitId} expr="smug" className={clsx(PICTURE, 'bg-surface')} title={firstBot.name} />,
         title: t('rec.play.first', { name: firstBot.name }),
         why: t('rec.play.firstWhy', { count: GOLD_RATES.bot_win }),
         go: () => navigate(`/play/${firstBot.id}`),

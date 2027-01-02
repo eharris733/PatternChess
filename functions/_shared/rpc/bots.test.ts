@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionUser } from '../auth';
 import type { AppEnv } from '../db';
 import { BOTS } from '../../../src/bots/roster';
+import { DUEL_ASSIST_PRICES } from '../../../src/lib/gold';
 import { STORY_BOTS } from '../../../src/bots/pathways';
 import { RpcError } from './core';
 import { handlers } from './bots';
@@ -229,5 +230,46 @@ describe('the Lord of the Board story', () => {
   it('keeps a free player out of the deal', async () => {
     db.sqlite.prepare("INSERT INTO bot_progress (user_id, bot_id, beaten_at, updated_at) VALUES ('u-alice', 'lady-imatra', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
     await rejects(call('bots.acceptDeal', alice), 403);
+  });
+});
+
+describe('bots.buyAssist (paid help in a campaign duel)', () => {
+  const give = (amount: number) =>
+    db.sqlite
+      .prepare("INSERT INTO gold_ledger (id, user_id, amount, base, reason, ref, created_at) VALUES (?, 'u-alice', ?, ?, 'treasure', ?, ?)")
+      .run(`g-${amount}-${Math.random()}`, amount, amount, `test:${Math.random()}`, new Date().toISOString());
+  const buy = (args: Record<string, unknown>) =>
+    call<{ charged: number; balance: number }>('bots.buyAssist', alice, { botId: 'radomir', gameKey: 'game-key-1', ply: 4, ...args });
+
+  it('charges a hint and a take-back their prices, once per game and ply', async () => {
+    give(100);
+    expect(await buy({ kind: 'hint' })).toEqual({ charged: DUEL_ASSIST_PRICES.hint, balance: 100 - DUEL_ASSIST_PRICES.hint });
+    // A retried call for the same moment charges nothing more.
+    expect(await buy({ kind: 'hint' })).toEqual({ charged: 0, balance: 100 - DUEL_ASSIST_PRICES.hint });
+    expect(await buy({ kind: 'takeBack' })).toEqual({ charged: DUEL_ASSIST_PRICES.takeBack, balance: 100 - DUEL_ASSIST_PRICES.hint - DUEL_ASSIST_PRICES.takeBack });
+    expect((await buy({ kind: 'hint', ply: 6 })).charged).toBe(DUEL_ASSIST_PRICES.hint);
+    const rows = db.sqlite.prepare("SELECT amount, reason, ref FROM gold_ledger WHERE reason LIKE 'duel_%' ORDER BY rowid").all();
+    expect(rows).toEqual([
+      { amount: -DUEL_ASSIST_PRICES.hint, reason: 'duel_hint', ref: 'radomir:game-key-1:4' },
+      { amount: -DUEL_ASSIST_PRICES.takeBack, reason: 'duel_takeback', ref: 'radomir:game-key-1:4' },
+      { amount: -DUEL_ASSIST_PRICES.hint, reason: 'duel_hint', ref: 'radomir:game-key-1:6' },
+    ]);
+  });
+
+  it('refuses when the balance is short, and never goes below zero', async () => {
+    give(DUEL_ASSIST_PRICES.hint - 1);
+    await rejects(buy({ kind: 'hint' }), 409);
+    expect(db.sqlite.prepare("SELECT count(*) AS n FROM gold_ledger WHERE reason = 'duel_hint'").get()).toEqual({ n: 0 });
+  });
+
+  it('is for open campaign challengers only', async () => {
+    give(500);
+    // Checkham City duels (and anything else) are not the campaign.
+    await rejects(buy({ botId: BOTS[0].id, kind: 'hint' }), 400);
+    // Loche is closed until Radomir is beaten.
+    await rejects(buy({ botId: 'loche', kind: 'hint' }), 403);
+    await rejects(buy({ kind: 'nudge' }), 400);
+    await rejects(buy({ kind: 'hint', gameKey: 'x' }), 400);
+    await rejects(buy({ kind: 'hint', ply: -1 }), 400);
   });
 });

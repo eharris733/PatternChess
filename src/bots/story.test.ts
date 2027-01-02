@@ -180,12 +180,11 @@ describe('pathway routing', () => {
     for (const slug of PATHWAY_IDS) expect(ids).not.toContain(slug);
   });
 
-  it('names the next opponent in the pathway played last, then the other one', async () => {
+  it('names the next campaign challenger, and none once the story is done', async () => {
     const { nextOpponent, STORY_BOTS } = await import('./pathways');
-    const { BOTS } = await import('./roster');
-    expect(nextOpponent(new Set(), 'lord-of-the-board')?.id).toBe('radomir');
-    expect(nextOpponent(new Set(), 'checkham-city')?.id).toBe(BOTS[0].id);
-    const allStory = new Set(STORY_BOTS.map((b) => b.id));
-    expect(nextOpponent(allStory, 'lord-of-the-board')?.id).toBe(BOTS[0].id);
+    expect(nextOpponent(new Set())?.id).toBe('radomir');
+    expect(nextOpponent(new Set(['radomir']))?.id).toBe('loche');
+    expect(nextOpponent(new Set(STORY_BOTS.map((b) => b.id)))).toBeNull();
   });
+
 });

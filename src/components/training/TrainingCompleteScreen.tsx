@@ -68,6 +68,7 @@ export function TrainingCompleteScreen({
   mastered = 0,
   returnLabel = null,
   onReturn = null,
+  campaignNext = null,
   onKeepTraining,
   onBackToDashboard,
   onStartFocus,
@@ -95,9 +96,11 @@ export function TrainingCompleteScreen({
   /** Positions that moved up a mastery box, and those that reached mastered. */
   boxesUp?: number;
   mastered?: number;
-  /** "Back to the lesson" when the session came from a course: the one link back. */
+  /** "Back to the campaign" when the session was a campaign tactics stop: the one link back. */
   returnLabel?: string | null;
   onReturn?: (() => void) | null;
+  /** A campaign tactics stop: the main button leads on to its duel ("Duel Radomir"). */
+  campaignNext?: { label: string; go: () => void } | null;
   onKeepTraining: () => void;
   onBackToDashboard: () => void;
   /** Start another /training focus in place (the "Next" nudge for the Train and Openings steps). */
@@ -340,7 +343,11 @@ export function TrainingCompleteScreen({
           {limitResetsAt != null && <DailyLimitCountdown resetsAt={limitResetsAt} className="text-sm" />}
         </div>
       )}
-      {!settled && !waited ? (
+      {campaignNext && totalAttempted > 0 ? (
+        <button type="button" className="btn-primary" onClick={campaignNext.go} data-testid="campaign-to-duel">
+          {campaignNext.label}
+        </button>
+      ) : !settled && !waited ? (
         // The plan's counts decide which button this is: never swap it under a finger.
         <Skeleton className="h-11 w-full" />
       ) : goOn && limited ? (

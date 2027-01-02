@@ -30,10 +30,13 @@ export type GoldReason =
   | 'upgrade'
   // 2026-12-30: an achievement's one-time purse (ACHIEVEMENT_TIER), and buying a cosmetic (src/lib/cosmeticShop.ts).
   | 'achievement'
-  | 'cosmetic';
+  | 'cosmetic'
+  // 2027-01-01: paid help in a campaign duel (DUEL_ASSIST_PRICES): a hint or a take-back.
+  | 'duel_hint'
+  | 'duel_takeback';
 
 /** Base gold per reason, before equipment and the Baron doubling. The one source. */
-export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade' | 'achievement' | 'cosmetic'>, number> = {
+export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasure' | 'rent' | 'baron_bonus' | 'jump' | 'upgrade' | 'achievement' | 'cosmetic' | 'duel_hint' | 'duel_takeback'>, number> = {
   practice: 1,
   opening: 3,
   position: 5,
@@ -46,6 +49,17 @@ export const GOLD_RATES: Record<Exclude<GoldReason, 'rank' | 'backpay' | 'treasu
   bot_win: 100,
   bot_repeat: 10,
 };
+
+/**
+ * Help in a campaign duel (The Lord of the Board) costs gold: a hint shows the
+ * engine's move, a take-back undoes your last move and the reply. Priced
+ * against what a duel pays (a first win 100, a repeat win 10) and what a
+ * position pays (5): a hint is three solved positions, a take-back five, so a
+ * first win still pays after a few. Endgame drills keep their free hints.
+ * bots.buyAssist charges these on the server.
+ */
+export const DUEL_ASSIST_PRICES = { hint: 15, takeBack: 25 } as const;
+export type DuelAssist = keyof typeof DUEL_ASSIST_PRICES;
 
 /** Paid repeat wins a player can collect in one local day (bots.recordGame enforces it). */
 export const REPEAT_WINS_PER_DAY = 5;

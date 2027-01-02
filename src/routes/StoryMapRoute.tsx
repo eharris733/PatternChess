@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -9,7 +9,6 @@ import {
   dealComplete,
   dealOffered,
   nextStoryBot,
-  rememberPathway,
   storyBotById,
   storyIndex,
   storyLock,
@@ -36,8 +35,13 @@ import { Skeleton } from '../components/Skeleton';
 import { LockIcon } from '../components/icons/LockIcon';
 import { SceneArt, SceneSvg } from '../components/story/StoryScene';
 import { BeatenTick, RouteLine, YouAreHere, useArrival, useJustWon, type StopState } from '../components/play/Pathway';
+import { CheckIcon } from '../components/icons/CheckIcon';
+import { TrainIcon } from '../components/icons/TrainIcon';
+import { useCampaignStops } from '../hooks/useCampaignStops';
+import { CAMPAIGN_PATH, STOP_POSITIONS } from '../bots/campaign';
+import { useT } from '../i18n/useT';
 
-const PATH = '/play/lord-of-the-board';
+const PATH = CAMPAIGN_PATH;
 
 function offsetLabel(offset: number): string {
   if (offset === 0) return 'your level';
@@ -53,13 +57,14 @@ function offsetLabel(offset: number): string {
  * first duel.
  */
 export function StoryMapRoute() {
-  useEffect(() => rememberPathway('lord-of-the-board'), []);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const guest = !user;
   const supporter = useSupporter();
   const story = useStoryState();
+  const stops = useCampaignStops();
+  const t = useT();
   const isSupporter = !guest && supporter.isSupporter;
   const pending = !story.ready || (!guest && supporter.isPending);
   const next = nextStoryBot(story.beaten);
@@ -87,7 +92,9 @@ export function StoryMapRoute() {
     }
     const lock = storyLock(bot.id, story.beaten, isSupporter);
     if (lock === null) {
-      navigate(`/play/${bot.id}`);
+      // The tactics stop comes first; a duel already played (or with nothing to train) opens straight away.
+      if (stops.ready && stops.statusOf(bot.id) === 'todo') stops.start(bot.id);
+      else navigate(`/play/${bot.id}`);
       return;
     }
     if (lock === 'supporter') {
@@ -196,12 +203,25 @@ export function StoryMapRoute() {
           <ol className="flex flex-col">
             {STORY.chapters.flatMap((chapter) => [
               <ChapterCard key={chapter.id} chapter={chapter} isSupporter={isSupporter} />,
-              ...chapter.botIds.map((id) => {
+              ...chapter.botIds.flatMap((id) => {
                 const bot = storyBotById(id)!;
                 const i = storyIndex(id);
                 const lock = guest ? (i < GUEST_STORY_BOTS ? null : 'guest') : storyLock(id, story.beaten, isSupporter);
                 const state: StopState = story.beaten.has(id) ? 'beaten' : lock !== null ? 'ahead' : next?.id === id ? 'here' : 'open';
-                return (
+                const stop = !guest && stops.ready && state !== 'beaten' ? stops.statusOf(id) : 'skip';
+                const stopOpen = stop === 'todo' && lock === null && !needsRating;
+                return [
+                  stop !== 'skip' ? (
+                    <TacticsStop
+                      key={`stop-${id}`}
+                      botId={id}
+                      botName={bot.name}
+                      done={stop === 'done'}
+                      count={stopOpen ? stops.count : STOP_POSITIONS}
+                      onStart={stopOpen ? () => stops.start(id) : null}
+                      t={t}
+                    />
+                  ) : null,
                   <Stop
                     key={id}
                     bot={bot}
@@ -224,9 +244,10 @@ export function StoryMapRoute() {
                     purse={!guest}
                     waking={!!won && next?.id === id && lock === null}
                     innerRef={won === id ? wonRef : next?.id === id ? here : undefined}
+                    stopFirst={stopOpen ? t('campaign.stop.first') : null}
                     onOpen={() => open(bot)}
-                  />
-                );
+                  />,
+                ];
               }),
               chapter.id === STORY.interlude.afterChapter ? (
                 <li key="interlude" className="relative min-h-[12rem] overflow-hidden text-white" data-testid="story-interlude">
@@ -323,6 +344,7 @@ function Stop({
   purse,
   waking,
   innerRef,
+  stopFirst,
   onOpen,
 }: {
   bot: StoryBot;
@@ -337,6 +359,8 @@ function Stop({
   purse: boolean;
   waking: boolean;
   innerRef: Ref<HTMLLIElement> | undefined;
+  /** The tactics stop is still to do: the card says so, and a tap starts the stop. */
+  stopFirst: string | null;
   onOpen: () => void;
 }) {
   const left = i % 2 === 1;
@@ -344,6 +368,8 @@ function Stop({
   const beaten = state === 'beaten';
   const rewards = storyRewardsFor(bot.id);
   const blocked = !canPlay && !ahead;
+  const t = useT();
+  const startStopLabel = t('campaign.stop.start');
   return (
     <li ref={innerRef} className={clsx('relative flex min-h-[28rem] flex-col overflow-hidden sm:min-h-[25rem]', waking && 'world-wake')}>
       <div className={clsx('absolute inset-0', ahead && 'brightness-[.66] grayscale-[.25]')} aria-hidden>
@@ -399,6 +425,14 @@ function Stop({
                   <LockIcon className="h-3.5 w-3.5 shrink-0" />
                   {lockText}
                 </span>
+              ) : stopFirst ? (
+                <span className="mt-1 flex flex-col items-start gap-2">
+                  <span className="flex items-center gap-1.5 text-sm" data-testid={`story-bot-${bot.id}-stop-first`}>
+                    <TrainIcon className="h-3.5 w-3.5 shrink-0" />
+                    {stopFirst}
+                  </span>
+                  <span className="btn-primary h-9 px-4 text-xs">{startStopLabel}</span>
+                </span>
               ) : (
                 canPlay && <span className={clsx('mt-1 h-9 px-4 text-xs', state === 'here' ? 'btn-primary' : 'btn-outline')}>{beaten ? 'Rematch' : 'Duel'}</span>
               )}
@@ -410,6 +444,49 @@ function Stop({
         <YouAreHere left={left}>
           <StoryPortrait id="james" expr="neutral" className="h-12 w-12" title="You are here" />
         </YouAreHere>
+      )}
+    </li>
+  );
+}
+
+/**
+ * A tactics stop on the road (src/bots/campaign.ts): positions from the
+ * player's own games before the duel below it. Its button starts /training on
+ * them; once trained it stays cleared.
+ */
+function TacticsStop({
+  botId,
+  botName,
+  done,
+  count,
+  onStart,
+  t,
+}: {
+  botId: string;
+  botName: string;
+  done: boolean;
+  count: number;
+  /** Set when this stop can start now (its duel is next and open). */
+  onStart: (() => void) | null;
+  t: ReturnType<typeof useT>;
+}) {
+  return (
+    <li
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y-2 border-[#C49B2A] bg-[#1B1620] px-4 py-3 text-[#F6ECD2] sm:px-8"
+      data-testid={`campaign-stop-${botId}`}
+      data-state={done ? 'done' : onStart ? 'open' : 'ahead'}
+    >
+      <span className={clsx('inline-flex h-9 w-9 shrink-0 items-center justify-center border-2', done ? 'border-correct bg-correct text-white' : 'border-[#C49B2A] text-[#F2C94C]')}>
+        {done ? <CheckIcon className="h-4 w-4" /> : <TrainIcon className="h-5 w-5" />}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-semibold">{t('campaign.stop.title')}</span>
+        <span className="text-sm">{done ? t('campaign.stop.cleared', { name: botName }) : t('campaign.stop.body', { count, name: botName })}</span>
+      </span>
+      {onStart && !done && (
+        <button type="button" className="btn-primary h-9 px-4 text-xs" onClick={onStart} data-testid={`campaign-stop-${botId}-start`}>
+          {t('campaign.stop.start')}
+        </button>
       )}
     </li>
   );
