@@ -89,3 +89,15 @@ describe('journey', () => {
     expect(free / baronDay).toBeLessThan(14);
   });
 });
+
+describe('purses (audit 4.2)', () => {
+  it('an ordinary purse pays less than its square costs; only a crown purse pays more', () => {
+    for (const map of JOURNEY_MAPS) {
+      for (const sq of Object.values(map.squares)) {
+        if (sq.prize.type !== 'gold' || sq.cost === 0 || sq.prize.amount === 0) continue;
+        if (sq.crown) expect(sq.prize.amount, `${map.id} ${sq.sq}`).toBeGreaterThan(sq.cost);
+        else expect(sq.prize.amount, `${map.id} ${sq.sq}`).toBeLessThan(sq.cost);
+      }
+    }
+  });
+});

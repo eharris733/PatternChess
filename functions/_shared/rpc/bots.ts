@@ -1,14 +1,15 @@
 import { Chess } from 'chess.js';
 import { grantEarnedGear } from '../earnedGear';
-import { awardGold, payOrSkip } from '../gold';
+import { awardGold, goldBalance, payOrSkip, spendGold } from '../gold';
 import { localDay } from './admin';
-import { REPEAT_WINS_PER_DAY } from '../../../src/lib/gold';
+import { DUEL_ASSIST_PRICES, REPEAT_WINS_PER_DAY, type DuelAssist } from '../../../src/lib/gold';
 import { BOTS, botById } from '../../../src/bots/roster';
 import {
   STORY,
   STORY_BOTS,
   dealOffered,
   isAnyBotUnlocked,
+  isStoryBotUnlocked,
   pathwayOfBot,
   storyBotById,
   storyIndex,
@@ -278,6 +279,33 @@ export const handlers: RpcRegistry = {
       unlocked: firstWin && next && isAnyBotUnlocked(next, nowBeaten, supporter) ? next : null,
       next: firstWin ? next : null,
     };
+  }),
+
+  /**
+   * Paid help in a campaign duel (2027-01-01): `{ botId, kind: 'hint' |
+   * 'takeBack', gameKey, ply }` charges DUEL_ASSIST_PRICES[kind] with the
+   * guarded spendGold, once per game and ply (ref `<botId>:<gameKey>:<ply>`),
+   * so a retried call never charges twice. Story challengers only (the
+   * campaign), and only one open to this player. 409 `short` when the balance
+   * doesn't cover it. The hint itself is the client's engine: gold is the gate.
+   */
+  'bots.buyAssist': userRpc(async (ctx, args) => {
+    const botId = argString(args, 'botId');
+    if (!storyBotById(botId)) throw badRequest('Campaign duels only', 'not_campaign');
+    const kind = argString(args, 'kind');
+    if (kind !== 'hint' && kind !== 'takeBack') throw badRequest('kind must be hint or takeBack');
+    const gameKey = argString(args, 'gameKey');
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(gameKey)) throw badRequest('bad gameKey');
+    const ply = argNumber(args, 'ply');
+    if (!Number.isInteger(ply) || ply < 0 || ply > 1000) throw badRequest('bad ply');
+    const [beaten, supporter] = await Promise.all([beatenSet(ctx.db, ctx.user.id), hasSupporterPerks(ctx.db, ctx.user.id)]);
+    if (!isStoryBotUnlocked(botId, beaten, supporter)) throw forbidden('locked');
+    const cost = DUEL_ASSIST_PRICES[kind as DuelAssist];
+    const reason = kind === 'hint' ? 'duel_hint' : 'duel_takeback';
+    const ref = `${botId}:${gameKey}:${ply}`;
+    const paid = await first<{ n: number }>(ctx.db, 'SELECT 1 AS n FROM gold_ledger WHERE user_id = ? AND reason = ? AND ref = ?', [ctx.user.id, reason, ref]);
+    if (!paid && !(await spendGold(ctx.db, ctx.user.id, { reason, ref, cost }))) throw conflict('not enough gold', 'short');
+    return { charged: paid ? 0 : cost, balance: await goldBalance(ctx.db, ctx.user.id) };
   }),
 
   /** The strength a player with no rated games picked in the prologue. */
